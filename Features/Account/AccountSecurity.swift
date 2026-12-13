@@ -63,28 +63,41 @@ struct AccountProfileView: View {
         List {
             if let user = app.vicuSession {
                 Section {
-                    Text(verbatim: user.accountTitle).font(AppTypography.rowTitle).monospacedDigit().textSelection(.enabled)
-                    Text(verbatim: user.userID).font(AppTypography.caption).monospacedDigit().textSelection(.enabled)
-                    if !user.profile.email.isEmpty {
-                        Text(verbatim: user.accountSummary)
+                    AccountIdentityHeader(title: user.accountTitle) {
+                        AppAccountAvatar(size: 76, iconSize: 76)
+                    } details: {
+                        AppCopyableIdentifier(
+                            value: user.userID,
+                            accessibilityLabel: "acct.userID",
+                            font: AppTypography.rowMeta.monospacedDigit(),
+                            minHeight: 44
+                        )
+                        .padding(.vertical, -10)
+                        if !user.profile.email.isEmpty {
+                            Text(verbatim: user.accountSummary)
+                        }
                     }
                 }
                 Section {
                     NavigationLink { AccountSecurityView() } label: { Label("acct.security", systemImage: "person.badge.key") }
                     NavigationLink { MembershipView() } label: {
-                        LabeledContent("acct.membership", value: user.tier.displayTitle(locale: locale))
+                        LabeledContent {
+                            Text(verbatim: user.tier.displayTitle(locale: locale))
+                        } label: {
+                            Label("acct.membership", systemImage: "star")
+                        }
                     }
                 }
                 Section {
                     Button(L10n.VicuOAuth.logoutAction) { app.isConfirmingSignOut = true }
-                }
-                Section {
                     Button(L10n.VicuOAuth.deleteCloudAccountAction, role: .destructive) { confirmDeletion = true }
                 }
             }
         }
         .disabled(busy || app.isOAuthAuthorizing)
+        .listStyle(.insetGrouped)
         .navigationTitle("acct.title")
+        .navigationBarTitleDisplayMode(.inline)
         .alert(L10n.VicuOAuth.deleteCloudAccountConfirmTitle, isPresented: $confirmDeletion) {
             Button(L10n.VicuOAuth.deleteCloudAccountConfirmButton, role: .destructive) {
                 busy = true

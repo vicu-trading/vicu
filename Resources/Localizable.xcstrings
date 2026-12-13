@@ -567,6 +567,22 @@
         }
       }
     },
+    "acct.authExpired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authorization expired"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "授权已失效"
+          }
+        }
+      }
+    },
     "acct.autoCreate": {
       "localizations": {
         "en": {
@@ -804,6 +820,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接券商账户后即可查看订单、持仓与券商自选。"
+          }
+        }
+      }
+    },
+    "acct.connected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接"
+          }
+        }
+      }
+    },
+    "acct.connectedOn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected on"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接于"
+          }
+        }
+      }
+    },
+    "acct.connectionDetail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection details"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接详情"
           }
         }
       }
@@ -1785,6 +1849,22 @@
         }
       }
     },
+    "acct.status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状态"
+          }
+        }
+      }
+    },
     "acct.switch": {
       "localizations": {
         "en": {
@@ -1813,6 +1893,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "未提交的草稿将关闭，已提交订单不受影响。"
+          }
+        }
+      }
+    },
+    "acct.switchTo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换至"
           }
         }
       }
@@ -2057,6 +2153,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近使用"
+          }
+        }
+      }
+    },
+    "acct.userID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User ID"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用户 ID"
           }
         }
       }
