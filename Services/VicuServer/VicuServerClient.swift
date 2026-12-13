@@ -137,7 +137,6 @@ actor VicuSessionCoordinator {
     private var sessionGeneration: UInt64 = 0
     struct Handlers: Sendable {
         var invalidated: (@Sendable () -> Void)?
-        var passkeyRequired: (@Sendable (VicuSession) -> Void)?
         var restriction: (@Sendable (VicuSession, String?) -> Void)?
         var registrationRequired: (@Sendable () -> Void)?
         var refreshed: (@Sendable () -> Void)?
@@ -229,11 +228,6 @@ actor VicuSessionCoordinator {
         switch reason {
         case "ACCOUNT_REGISTRATION_REQUIRED" where current.isGuest:
             handlers.registrationRequired?()
-        case "PASSKEY_ENROLLMENT_REQUIRED" where current.hasPasskey && !current.isGuest:
-            current.hasPasskey = false
-            current.profile.passkeyCount = 0
-            try? saveSession(current)
-            handlers.passkeyRequired?(current)
         case "ACCOUNT_DISABLED", "ACCOUNT_ACTIVATION_REQUIRED":
             let targetStatus: VicuAccountStatus = reason == "ACCOUNT_DISABLED" ? .disabled : .pendingActivation
             guard current.profile.status != targetStatus else { return }

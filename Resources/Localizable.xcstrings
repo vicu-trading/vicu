@@ -15714,38 +15714,6 @@
         }
       }
     },
-    "passkey.create": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create Passkey"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "创建通行密钥"
-          }
-        }
-      }
-    },
-    "passkey.explanation": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create a passkey for this Vicu account to continue. Confirm with Face ID, Touch ID or your device passcode."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请为此 Vicu 账号创建通行密钥。使用面容 ID、触控 ID 或设备密码确认后即可继续。"
-          }
-        }
-      }
-    },
     "passkey.login": {
       "localizations": {
         "en": {
@@ -15774,54 +15742,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "通行密钥登录失败，重试"
-          }
-        }
-      }
-    },
-    "passkey.registration_error": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retry passkey setup"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通行密钥创建失败，重试"
-          }
-        }
-      }
-    },
-    "passkey.security": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Account Security"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "账号安全"
-          }
-        }
-      }
-    },
-    "passkey.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set up a passkey"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "设置通行密钥"
           }
         }
       }

@@ -143,8 +143,7 @@ struct VicuSession: Codable, Sendable, Equatable {
     var profile = AccountProfile()
     var accountTitle: String { profile.username ?? "Vicu" }
     var requiresActivation: Bool { profile.status == .pendingActivation }
-    var requiresPasskey: Bool { accountType == .registered && profile.status == .active && !hasPasskey }
-    var ready: Bool { profile.status == .active && accountType == .registered && hasPasskey }
+    var ready: Bool { profile.status == .active && accountType == .registered }
     var loginIdentities: [VicuLinkedIdentity] {
         identities.filter { !$0.isGuest && $0.brokerProvider == nil }
     }

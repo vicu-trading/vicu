@@ -91,7 +91,7 @@ struct BrokerOnboardingView: View {
             LoginMethods(broker: { app.presentBrokerConnectSheet() }, email: { app.accessSheet = .email })
             browseButton
             if app.canOfferPasskeyLogin {
-                PasskeyActionButton(enrolling: false)
+                PasskeyLoginButton()
             }
         }
 

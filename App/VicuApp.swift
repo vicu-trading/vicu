@@ -72,10 +72,6 @@ private struct RootView: View {
                 } actions: {
                     Button(L10n.VicuOAuth.logoutAction) { app.isConfirmingSignOut = true }
                 }
-            case .requiresPasskey:
-                NavigationStack {
-                    PasskeyEnrollmentView()
-                }
             case .unlocked:
                 appTabs(selection: $app.selectedTab)
                     .id(app.pageCacheScopeID)

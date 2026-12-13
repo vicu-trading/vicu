@@ -4160,7 +4160,7 @@ final class BrokerPasskeyTests: XCTestCase {
         return try await api.requestEmailCode(address: "a@example.com", language: "en", continuing: owner)
     }
 
-    func testGuestKeepsSessionUntilEmailVerificationAndThenMustEnroll() async throws {
+    func testGuestKeepsSessionUntilEmailVerificationAndUnlocksWithoutPasskey() async throws {
         let api = client()
         let auth = APIPaths.VicuServer.Auth.self
         await transport.setResponse(forPathSuffix: auth.startGuestSession, statusCode: 200,
@@ -4178,7 +4178,7 @@ final class BrokerPasskeyTests: XCTestCase {
             json: #"{"upgradedFromGuest":true,"tokens":{"accessToken":"active","refreshToken":"active-r"},"user":{"id":"usr_owner","accountType":"registered","tier":"pro","status":"active","email":"a@example.com","emailVerified":true,"entitlements":["beta"]}}"#)
         let active = try await api.signIn(.email(challenge, code: "012345"), deviceName: "phone", continuing: guest.userID)
         await model.applyAuthenticatedSession(active, environment: .paper, previousSession: guest)
-        XCTAssertEqual(model.credentialGateState, .requiresPasskey)
+        XCTAssertEqual(model.credentialGateState, .unlocked)
         XCTAssertEqual(active.tier, .pro)
         XCTAssertEqual(active.profile.entitlements, ["beta"])
         XCTAssertTrue(active.profile.emailVerified)
@@ -4238,7 +4238,8 @@ final class BrokerPasskeyTests: XCTestCase {
         for _ in 0..<50 where app.vicuSession == nil {
             try await Task.sleep(for: .milliseconds(100))
         }
-        XCTAssertTrue(app.vicuSession?.requiresPasskey == true)
+        XCTAssertTrue(app.vicuSession?.ready == true)
+        XCTAssertEqual(app.vicuSession?.hasPasskey, false)
         XCTAssertNil(app.emailChallenge)
         XCTAssertNil(app.pendingEmailLink)
         XCTAssertNil(AppModel(services: services).emailChallenge)
@@ -4259,8 +4260,8 @@ final class BrokerPasskeyTests: XCTestCase {
         await transport.setResponse(forPathSuffix: path, statusCode: 200,
             json: #"{"created":true,"tokens":{"accessToken":"new","refreshToken":"new-r"},"user":{"id":"usr_new","accountType":"registered","status":"active","tier":"free","email":"a@example.com","emailVerified":true}}"#)
         let session = try await api.signIn(.email(challenge, code: "123456"), deviceName: "phone", continuing: nil)
-        XCTAssertTrue(session.requiresPasskey)
-        XCTAssertFalse(session.ready)
+        XCTAssertFalse(session.hasPasskey)
+        XCTAssertTrue(session.ready)
         let requests = await transport.requests(forPathSuffix: path)
         XCTAssertEqual(requests.count, 1)
         let first = try XCTUnwrap(requests.first)
@@ -4349,7 +4350,7 @@ final class BrokerPasskeyTests: XCTestCase {
         XCTAssertTrue(relaunched.authProviders.passkeyEnabled)
         XCTAssertFalse(relaunched.canOfferPasskeyLogin)
         do {
-            try await relaunched.authenticateWithPasskey(using: Authenticator(), enrolling: false)
+            try await relaunched.authenticateWithPasskey(using: Authenticator())
             XCTFail("Passkey login was offered after guest logout")
         } catch APIClientError.cancelled {}
         let attempts = await transport.requestCount(forPathSuffix: auth.beginPasskeyLogin)
@@ -4365,7 +4366,7 @@ final class BrokerPasskeyTests: XCTestCase {
         let model = AppModel(services: .testing(vicuAuth: api, vicuSessionStore: store, deviceKeyStore: keys, sessionCoordinator: api.sessionCoordinator))
         await model.bootstrap()
         do {
-            try await model.authenticateWithPasskey(using: Authenticator(), enrolling: false)
+            try await model.authenticateWithPasskey(using: Authenticator())
             XCTFail("Guest started a passkey login")
         } catch APIClientError.cancelled {}
         let attempts = await transport.requestCount(forPathSuffix: auth.beginPasskeyLogin)
@@ -4373,30 +4374,29 @@ final class BrokerPasskeyTests: XCTestCase {
         XCTAssertEqual(try store.load(), guest)
     }
 
-    func testBrokerSignInColdStartCancellationAndEnrollment() async throws {
+    func testBrokerLoginUnlocksBeforeOptionalPasskeyEnrollment() async throws {
         await configure()
         let api = client()
         let pending = try await api.loginWithAlpacaOAuth(code: "c", state: "s", deviceName: "phone")
-        XCTAssertTrue(pending.requiresPasskey)
+        XCTAssertFalse(pending.hasPasskey)
+        XCTAssertTrue(pending.ready)
         XCTAssertEqual(pending.tier, .elite)
         let model = AppModel(services: .testing(vicuAuth: api, vicuSessionStore: store, deviceKeyStore: keys,
                                                 sessionCoordinator: api.sessionCoordinator))
         await model.bootstrap()
-        XCTAssertEqual(model.credentialGateState, .requiresPasskey)
-        XCTAssertNil(model.activeAccountContext)
-        XCTAssertFalse(model.requireBrokerAccount())
-        model.presentBrokerConnectSheet()
-        model.presentOAuthReconnectSheet(provider: .alpaca)
-        XCTAssertNil(model.brokerConnectPrompt)
-        XCTAssertNil(model.oauthReconnectPrompt)
+        XCTAssertEqual(model.credentialGateState, .unlocked)
+        XCTAssertEqual(model.activeAccountContext?.identityID, "broker")
+        XCTAssertTrue(model.requireBrokerAccount())
         let key = try XCTUnwrap(keys.loadSigningKey()).keyID
         do {
-            try await model.authenticateWithPasskey(using: Authenticator(cancelled: true), enrolling: true)
+            _ = try await model.services.account.registerPasskey(using: Authenticator(cancelled: true))
             XCTFail("cancelled")
         } catch is CancellationError {}
         XCTAssertEqual(try store.load(), pending)
-        XCTAssertEqual(model.credentialGateState, .requiresPasskey)
-        try await model.authenticateWithPasskey(using: Authenticator(), enrolling: true)
+        XCTAssertEqual(model.credentialGateState, .unlocked)
+        let enrolled = try await model.services.account.registerPasskey(using: Authenticator())
+        await model.applyRefreshedSession(enrolled)
+        XCTAssertTrue(model.vicuSession?.hasPasskey == true)
         XCTAssertEqual(model.credentialGateState, .unlocked)
         XCTAssertEqual(model.activeAccountContext?.identityID, "broker")
         XCTAssertEqual(try keys.loadSigningKey()?.keyID, key)
@@ -4459,7 +4459,7 @@ final class BrokerPasskeyTests: XCTestCase {
                 XCTAssertFalse(app.isStartingGuestSession)
                 XCTAssertEqual(app.credentialMessage, message)
                 do {
-                    try await app.authenticateWithPasskey(using: Authenticator(), enrolling: false)
+                    try await app.authenticateWithPasskey(using: Authenticator())
                     XCTFail("Passkey endpoint should fail")
                 } catch {
                     XCTAssertFalse(error.isRequestCancellation)
@@ -5534,11 +5534,6 @@ final class BrokerLoginLayoutTests: XCTestCase {
             createdAt: .now, lastLoginAt: .now, oauthConnected: false
         )
         check(BrokerOnboardingView().environment(app), name: "expired", width: 320, height: 520, type: .accessibility5)
-        app.vicuSession = VicuSession(
-            accessToken: "access", accessExpiresAt: .now, refreshToken: "refresh", refreshExpiresAt: .now,
-            userID: "usr_test", displayName: "Test Account", accountType: .registered, hasPasskey: false, identities: []
-        )
-        check(PasskeyEnrollmentView().environment(app), name: "enroll", width: 320, height: 476, type: .accessibility5)
     }
 
     private func check(_ view: some View, name: String, width: CGFloat, height: CGFloat,

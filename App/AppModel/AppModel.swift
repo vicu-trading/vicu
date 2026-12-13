@@ -244,11 +244,6 @@ final class AppModel: AssetDetailServicing {
                     await self?.handleServerSessionInvalidated()
                 }
             },
-            passkeyRequired: { [weak self] session in
-                Task { @MainActor [weak self] in
-                    await self?.requirePasskey(for: session)
-                }
-            },
             restriction: { [weak self] session, requirement in
                 Task { @MainActor [weak self] in
                     guard let self, self.vicuSession?.userID == session.userID else { return }
@@ -290,7 +285,7 @@ final class AppModel: AssetDetailServicing {
     }
 
     func rememberPasskeyLogin(for session: VicuSession?) {
-        let eligible = session?.ready == true
+        let eligible = session?.ready == true && session?.hasPasskey == true
         guard lastSessionHadPasskey != eligible else { return }
         lastSessionHadPasskey = eligible
         services.configurationStore.setValue(eligible, for: AppConfigurationKeys.Auth.lastSessionHadPasskey)
@@ -316,9 +311,6 @@ final class AppModel: AssetDetailServicing {
         guard let session = vicuSession else { return .requiresCredentials }
         if session.profile.status == .disabled { return .disabled }
         if session.requiresActivation { return .requiresActivation }
-        if session.requiresPasskey {
-            return .requiresPasskey
-        }
         return .unlocked
     }
 

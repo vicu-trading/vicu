@@ -91,6 +91,5 @@ enum CredentialGateState {
     case requiresCredentials
     case requiresActivation
     case disabled
-    case requiresPasskey
     case unlocked
 }

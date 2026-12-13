@@ -565,7 +565,7 @@
 		0BA000000000000000000202 /* Services/Credentials/KeychainVicuSessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Credentials/KeychainVicuSessionStore.swift; sourceTree = "<group>"; };
 		0BA000000000000000000203 /* Services/VicuServer/VicuServerClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuServerClient.swift; sourceTree = "<group>"; };
 		0BA000000000000000000204 /* Services/VicuServer/VicuAuthClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuAuthClient.swift; sourceTree = "<group>"; };
-		C0D300000000000000000202 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Brokerage/PasskeyEnrollmentView.swift; sourceTree = "<group>"; };
+		C0D300000000000000000202 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Brokerage/PasskeyLoginButton.swift; sourceTree = "<group>"; };
 		C0D300000000000000000206 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Account/AccountSecurity.swift; sourceTree = "<group>"; };
 		C0D300000000000000000205 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Account/BrokerManager.swift; sourceTree = "<group>"; };
 		C0D300000000000000000204 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Account/AccountAccess.swift; sourceTree = "<group>"; };

@@ -316,7 +316,7 @@ extension AppModel {
     func applyRefreshedSession(_ updated: VicuSession) async {
         guard vicuSession?.userID == updated.userID else { return }
         if vicuSession?.profile.status != updated.profile.status ||
-            vicuSession?.requiresPasskey != updated.requiresPasskey {
+            vicuSession?.accountType != updated.accountType {
             await applyAuthenticatedSession(updated, environment: environment, previousSession: vicuSession)
             return
         }
@@ -484,41 +484,16 @@ extension AppModel {
         }
     }
 
-    func requirePasskey(for session: VicuSession) async {
-        guard session.requiresPasskey, let current = vicuSession, current.userID == session.userID,
-              !current.requiresPasskey else { return }
-        guard let stored = await services.sessionCoordinator.currentSession(), stored.requiresPasskey,
-              stored.userID == session.userID, vicuSession?.userID == current.userID else { return }
-        await applyAuthenticatedSession(stored, environment: environment, previousSession: current)
-    }
-
-    func authenticateWithPasskey(
-        using authenticator: any VicuPasskeyAuthenticating,
-        enrolling: Bool,
-        retry: Bool = false
-    ) async throws {
-        let allowed = enrolling ? vicuSession?.requiresPasskey == true : canOfferPasskeyLogin
-        guard !isOAuthAuthorizing, !isStartingGuestSession, allowed else {
+    func authenticateWithPasskey(using authenticator: any VicuPasskeyAuthenticating) async throws {
+        guard !isOAuthAuthorizing, !isStartingGuestSession, canOfferPasskeyLogin else {
             throw APIClientError.cancelled
         }
         isOAuthAuthorizing = true
         defer { isOAuthAuthorizing = false }
-        let previous = vicuSession
-        let session: VicuSession
-        if enrolling {
-            if retry, let recovered = try? await services.vicuAuth.fetchCurrentUser(), recovered.hasPasskey {
-                session = recovered
-            } else {
-                session = try await services.vicuAuth.registerPasskey(using: authenticator)
-            }
-        } else {
-            session = try await services.vicuAuth.loginWithPasskey(using: authenticator, deviceName: UIDevice.current.name)
-        }
-        guard session.hasPasskey, !session.isGuest, !enrolling || session.userID == previous?.userID else {
-            throw APIClientError.invalidResponse
-        }
+        let session = try await services.vicuAuth.loginWithPasskey(using: authenticator, deviceName: UIDevice.current.name)
+        guard session.hasPasskey, session.ready else { throw APIClientError.invalidResponse }
         let target = session.environmentHoldingBrokerAccount(preferring: environment)
-        await applyAuthenticatedSession(session, environment: target, previousSession: previous)
+        await applyAuthenticatedSession(session, environment: target, previousSession: nil)
     }
 
     func applyAuthenticatedSession(

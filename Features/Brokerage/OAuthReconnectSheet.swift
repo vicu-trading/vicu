@@ -135,7 +135,7 @@ struct PaperAccountConnectedSheet: View {
         errorMessage = nil
         switch await app.signInWithBrokerOAuth(.longbridge) {
         case .success(let environment):
-            guard app.vicuSession?.requiresPasskey != true else { return }
+            guard app.vicuSession?.ready == true else { return }
             if environment == .live {
                 successTrigger += 1
                 toastCenter.show(app.connectedAccountToastMessage(for: .live, provider: prompt.provider, locale: locale))
