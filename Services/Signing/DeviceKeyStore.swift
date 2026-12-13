@@ -147,7 +147,7 @@ final class KeychainDeviceKeyStore: DeviceKeyStoring, @unchecked Sendable {
 
     init(
         service: String = "com.starriv.vicu.signing",
-        account: String = "device-signing-key-v1",
+        account: String = APIPaths.VicuServer.endpointScoped("device-signing-key-v1"),
         preferSecureEnclave: Bool = true
     ) {
         self.service = service

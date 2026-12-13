@@ -19,7 +19,21 @@ struct OrderDetailNavigationRequest: Equatable, Hashable, Identifiable, Sendable
     }
 }
 
+enum PendingLaunchRoute {
+    case deepLink(URL)
+    case notification(AppNotificationRoute)
+}
+
 extension AppModel {
+    func openPendingLaunchRoute() {
+        guard let route = pendingLaunchRoute else { return }
+        pendingLaunchRoute = nil
+        switch route {
+        case .deepLink(let url): handleDeepLink(url)
+        case .notification(let route): handleNotificationRoute(route)
+        }
+    }
+
     func openOrdersList(symbol: String, reason: OrdersListRequestReason) {
         guard requireBrokerAccount() else {
             return
@@ -107,6 +121,10 @@ extension AppModel {
         guard let destination = VicuDeepLink.destination(for: url) else {
             return false
         }
+        guard isCredentialBootstrapComplete else {
+            pendingLaunchRoute = .deepLink(url)
+            return true
+        }
 
         switch destination {
         case .orderDetail(let orderID, let symbol, let armsCancellation):
@@ -125,6 +143,10 @@ extension AppModel {
     }
 
     func handleNotificationRoute(_ route: AppNotificationRoute) {
+        guard isCredentialBootstrapComplete else {
+            pendingLaunchRoute = .notification(route)
+            return
+        }
         switch route {
         case .orderDetail(let orderID, let symbol, let identityID):
             if let identityID, !identityID.isEmpty {

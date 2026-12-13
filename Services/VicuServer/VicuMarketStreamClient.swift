@@ -525,6 +525,10 @@ final class VicuMarketStreamClient: VicuMarketStreaming, @unchecked Sendable {
                 }
                 pingToCancel?.cancel()
                 let resolvedResponse = failedTask?.response as? HTTPURLResponse
+                let needsSessionRefresh = Self.needsSessionRefresh(
+                    statusCode: resolvedResponse?.statusCode,
+                    closeCode: failedTask?.closeCode
+                )
                 failedTask?.cancel(with: .normalClosure, reason: nil)
                 Self.logger.debug("Vicu market WS disconnected: \(error.localizedDescription, privacy: .public)")
                 if resolvedResponse?.statusCode == 403 {
@@ -532,7 +536,7 @@ final class VicuMarketStreamClient: VicuMarketStreaming, @unchecked Sendable {
                         broadcast(.connection(.disconnected))
                     }
                     return
-                } else if resolvedResponse?.statusCode == 401 {
+                } else if needsSessionRefresh {
                     var didRefresh = false
                     do {
                         _ = try await connect.sessionCoordinator.refreshSessionSingleFlight()
@@ -570,6 +574,10 @@ final class VicuMarketStreamClient: VicuMarketStreaming, @unchecked Sendable {
                 }
             }
         }
+    }
+
+    static func needsSessionRefresh(statusCode: Int?, closeCode: URLSessionWebSocketTask.CloseCode?) -> Bool {
+        statusCode == 401 || closeCode == .policyViolation
     }
 
     private func startPingLoop(for wsTask: URLSessionWebSocketTask, generation: Int) {

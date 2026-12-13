@@ -25,9 +25,11 @@ extension AppModel {
 
         portfolio.prepareForRefresh()
         defer {
-            portfolio.isRefreshing = false
-            if portfolioHistoryTask == nil {
-                portfolio.isLoadingHistory = false
+            if isCurrentAccountContext(activeContext) {
+                portfolio.isRefreshing = false
+                if portfolioHistoryTask == nil {
+                    portfolio.isLoadingHistory = false
+                }
             }
         }
 
@@ -156,7 +158,9 @@ extension AppModel {
         }
 
         portfolio.isRefreshing = true
-        defer { portfolio.isRefreshing = false }
+        defer {
+            if isCurrentAccountContext(activeContext) { portfolio.isRefreshing = false }
+        }
 
         let portfolioRequestStartedAt = Date()
 
@@ -341,6 +345,7 @@ extension AppModel {
         }
 
         let account = try await services.home.fetchAccount(context: activeContext)
+        guard isCurrentAccountContext(activeContext) else { throw CancellationError() }
         portfolio.applyAccount(account)
         return account
     }
@@ -363,6 +368,7 @@ extension AppModel {
         }
 
         let order = try await services.orders.fetchOrder(id: orderID, nested: true, context: activeContext)
+        guard isCurrentAccountContext(activeContext) else { throw CancellationError() }
         mergePortfolioOrder(order)
         return order
     }
@@ -460,6 +466,7 @@ extension AppModel {
         try await refreshingAfterUncertainWrite {
             try await services.orders.cancelOrder(id: order.id, context: activeContext)
         }
+        guard isCurrentAccountContext(activeContext) else { return }
         lastError = nil
         await refresh()
     }
@@ -481,6 +488,7 @@ extension AppModel {
                 context: activeContext
             )
         }
+        guard isCurrentAccountContext(activeContext) else { return order }
         mergePortfolioOrder(order)
         await liveActivities.orderDidChange(order)
         lastError = nil
@@ -529,6 +537,7 @@ extension AppModel {
                 context: activeContext
             )
         }
+        guard isCurrentAccountContext(activeContext) else { return replacedOrder }
         replacePortfolioOrder(oldID: order.id, with: replacedOrder)
         await liveActivities.orderDidChange(replacedOrder)
         lastError = nil
@@ -566,7 +575,8 @@ extension AppModel {
                 await appNotifier.notify(
                     orderSubmitted: submittedOrder,
                     locale: notificationLocale,
-                    preferences: notificationPreferencesSnapshot
+                    preferences: notificationPreferencesSnapshot,
+                    identityID: activeContext.identityID
                 )
             }
             Task { @MainActor [weak self] in
@@ -576,7 +586,7 @@ extension AppModel {
             return .success(submittedOrder)
         } catch {
             let message = localizedErrorDescription(error, locale: appLanguage.locale)
-            lastError = message
+            if isCurrentAccountContext(activeContext) { lastError = message }
             return .failure(message)
         }
     }

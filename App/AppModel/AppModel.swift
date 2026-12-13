@@ -14,10 +14,26 @@ final class AppModel: AssetDetailServicing {
         }
     }
     var hasCredentials = false
-    var isCredentialBootstrapComplete = false
+    var isCredentialBootstrapComplete = false {
+        didSet {
+            if !oldValue, isCredentialBootstrapComplete { openPendingLaunchRoute() }
+        }
+    }
+    @ObservationIgnored var pendingLaunchRoute: PendingLaunchRoute?
     var credentialsStatus: CredentialsStatus = .missing
     var connectionDiagnostics: ConnectionDiagnostics?
-    var vicuSession: VicuSession?
+    var vicuSession: VicuSession? {
+        didSet {
+            if oldValue?.userID != vicuSession?.userID || oldValue?.accountType != vicuSession?.accountType {
+                isConfirmingSignOut = false
+                if let challenge = emailChallenge, challenge.owner != vicuSession?.userID {
+                    emailChallenge = nil
+                }
+            }
+            if let vicuSession { rememberPasskeyLogin(for: vicuSession) }
+        }
+    }
+    private var lastSessionHadPasskey = false
     var activeAccountContext: ActiveAccountContext?
     var expiredOAuthIdentity: VicuLinkedIdentity?
     var oauthReconnectPrompt: OAuthReconnectPrompt?
@@ -44,9 +60,16 @@ final class AppModel: AssetDetailServicing {
     var paperAccountConnectedPrompt: PaperAccountConnectedPrompt?
     @ObservationIgnored var pendingPaperAccountPrompt: PaperAccountConnectedPrompt?
     @ObservationIgnored var isRenewingGuestSession = false
+    @ObservationIgnored var needsGuestRenewal = false
     @ObservationIgnored var lastGuestRenewalAttemptAt: Date?
+    var isConfirmingSignOut = false
+    var isSigningOut = false
     var isStartingGuestSession = false
-    var isOAuthAuthorizing = false
+    var isOAuthAuthorizing = false {
+        didSet {
+            if oldValue, !isOAuthAuthorizing { resumeDeferredGuestRenewal() }
+        }
+    }
 
     var appearanceMode: AppearanceMode = .system {
         didSet {
@@ -185,10 +208,9 @@ final class AppModel: AssetDetailServicing {
         self.notificationPreferences = AppNotificationPreferences.load(from: configurationStore)
         self.liveActivitySettings = LiveActivitySettings.load(from: configurationStore)
         self.authProviders = configurationStore.value(for: AppConfigurationKeys.Auth.authProviders)
+        self.lastSessionHadPasskey = configurationStore.value(for: AppConfigurationKeys.Auth.lastSessionHadPasskey)
         self.vicuSession = try? services.vicuSessionStore.load()
-        if let session = self.vicuSession, !session.isGuest, session.hasPasskey {
-            UserDefaults.standard.set(true, forKey: "vicu.passkey.usedOnDevice")
-        }
+        if let vicuSession { rememberPasskeyLogin(for: vicuSession) }
         if let challenge = configurationStore.value(for: AppConfigurationKeys.Auth.emailChallenge) {
             if challenge.isValid(for: vicuSession?.userID, at: services.sessionCoordinator.signer.clock.serverNow()) {
                 self.emailChallenge = challenge
@@ -244,6 +266,12 @@ final class AppModel: AssetDetailServicing {
                     }
                 }
             },
+            registrationRequired: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.accessSheet == nil, !self.isOAuthAuthorizing else { return }
+                    self.requireRegisteredAccount()
+                }
+            },
             refreshed: { [weak self] in
                 Task { @MainActor [weak self] in
                     await self?.refreshVicuUserSessionSilently()
@@ -255,6 +283,17 @@ final class AppModel: AssetDetailServicing {
                 }
             }
         ))
+    }
+
+    var canOfferPasskeyLogin: Bool {
+        vicuSession == nil && lastSessionHadPasskey && authProviders.passkeyEnabled
+    }
+
+    func rememberPasskeyLogin(for session: VicuSession?) {
+        let eligible = session?.ready == true
+        guard lastSessionHadPasskey != eligible else { return }
+        lastSessionHadPasskey = eligible
+        services.configurationStore.setValue(eligible, for: AppConfigurationKeys.Auth.lastSessionHadPasskey)
     }
 
     var canUseAlpacaAPI: Bool {
@@ -291,6 +330,7 @@ final class AppModel: AssetDetailServicing {
         do {
             vicuSession = try services.vicuSessionStore.load()
         } catch KeychainError.invalidData {
+            try? services.vicuSessionStore.clear()
             vicuSession = nil
             setCredentialMessage(L10n.API.sessionExpired(locale: appLanguage.locale))
         } catch {

@@ -89,7 +89,7 @@ struct VicuAssistantSheet: View {
                 scopePicker(store)
                     .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                     .padding(.top, 16)
-                PortfolioLockedPreview()
+                PortfolioLockedPreview { dismiss() }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .sensoryFeedback(.selection, trigger: store.scope)

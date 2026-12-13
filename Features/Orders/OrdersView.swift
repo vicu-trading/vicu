@@ -117,13 +117,12 @@ struct OrdersView: View {
 
     @ViewBuilder
     private var content: some View {
-        if !app.hasCredentials {
-            AppEmptyStateView(
-                title: "acct.noTrading",
-                message: "acct.connectBrokerDetail",
-                systemImage: "building.columns",
-                style: .page
-            )
+        if app.portfolio.orders.isEmpty, !app.portfolio.hasLoadedOrders {
+            if app.portfolio.isRefreshing || app.credentialsStatus.isTesting {
+                OrdersLockedSkeleton()
+            } else {
+                PortfolioLoadFailureView(style: .page)
+            }
         } else if app.portfolio.orders.isEmpty {
             emptyState(systemImage: AppIcon.More.orders)
         } else {

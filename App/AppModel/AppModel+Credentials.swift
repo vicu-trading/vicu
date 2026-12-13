@@ -20,6 +20,7 @@ extension AppModel {
         pendingOrdersListRequest = nil
         pendingOrderDetailRequest = nil
         pendingCancellationOrderID = nil
+        pendingLaunchRoute = nil
         connectionDiagnostics = nil
         clearCredentialMessage()
         portfolio.clear()
@@ -185,6 +186,7 @@ extension AppModel {
                 return
             }
             credentialsStatus = .untested(context.environment)
+            finishPortfolioLoading()
         } catch {
             guard isCurrentCredentialOperation(generation, environment: context.environment) else {
                 refreshTask.cancel()
@@ -222,8 +224,14 @@ extension AppModel {
             } else {
                 credentialsStatus = .untested(context.environment)
             }
+            finishPortfolioLoading()
             setCredentialMessage(message)
         }
+    }
+
+    private func finishPortfolioLoading() {
+        portfolio.isRefreshing = false
+        portfolio.isLoadingHistory = false
     }
 
     static var connectionCheckEndpoint: String {

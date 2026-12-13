@@ -51,6 +51,11 @@ struct AccountAction: View {
     var onBegin: (() -> Void)?
     let action: @MainActor () async throws -> Void
 
+    static func cooldownTitle(_ retryAfter: String?) -> LocalizedStringKey {
+        guard let seconds = retryAfter.flatMap({ Int($0) }), seconds > 0 else { return "acct.wait" }
+        return seconds < 60 ? "acct.waitSeconds \(seconds)" : "acct.waitMinutes \((seconds - 1) / 60 + 1)"
+    }
+
     private func submit() {
         guard !busy, !app.isOAuthAuthorizing, !app.isStartingGuestSession else { return }
         onBegin?()
@@ -69,11 +74,12 @@ struct AccountAction: View {
                 if let conflict, case VicuServerError.connectError(_, _, _, "ACCOUNT_EMAIL_CONFLICT", _) = error {
                     conflict()
                 } else {
-                    if case VicuServerError.connectError(_, _, _, let reason, _) = error {
+                    if case VicuServerError.connectError(_, _, _, let reason, let metadata) = error {
                         switch reason {
                         case "VERIFICATION_CODE_INVALID": retryTitle = "acct.incorrect"
                         case "VERIFICATION_LOCKED", "VERIFICATION_EXPIRED": retryTitle = "acct.expiredCode"
-                        case "VERIFICATION_COOLDOWN": retryTitle = "acct.wait"
+                        case "VERIFICATION_COOLDOWN": retryTitle = Self.cooldownTitle(metadata["retry_after"])
+                        case "ACCOUNT_IDENTITY_IN_USE": retryTitle = "acct.identityInUse"
                         default: break
                         }
                     }
@@ -203,30 +209,80 @@ extension AppModel {
     }
 }
 
+private struct EmailCodeInput: UIViewRepresentable {
+    @Binding var code: String
+    @Binding var focused: Bool
+    let isLocked: Bool
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var input: EmailCodeInput
+
+        init(_ input: EmailCodeInput) { self.input = input }
+
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            if !input.focused { input.focused = true }
+        }
+
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            if input.focused { input.focused = false }
+        }
+
+        @objc func changed(_ field: UITextField) {
+            let accepted = input.isLocked ? input.code : EmailCodeField.digits(field.text ?? "")
+            if field.text != accepted { field.text = accepted }
+            if input.code != accepted { input.code = accepted }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.keyboardType = .numberPad
+        field.textContentType = .oneTimeCode
+        field.textColor = .clear
+        field.tintColor = .clear
+        field.delegate = context.coordinator
+        field.addTarget(context.coordinator, action: #selector(Coordinator.changed), for: .editingChanged)
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        context.coordinator.input = self
+        if field.text != code { field.text = code }
+        guard focused != field.isFirstResponder else { return }
+        Task { @MainActor [weak field] in
+            guard let field, field.window != nil, focused != field.isFirstResponder else { return }
+            if focused { field.becomeFirstResponder() } else { field.resignFirstResponder() }
+        }
+    }
+}
+
 struct EmailCodeField: View {
     @Binding var code: String
-    let focused: FocusState<Bool>.Binding
+    let isLocked: Bool
+    @Binding var focused: Bool
 
     static func digits(_ input: String) -> String {
-        String(input.filter { $0.isASCII && $0.isNumber }.prefix(6))
+        String(input.lazy.filter { $0.isASCII && $0.isNumber }.prefix(6))
     }
 
     var body: some View {
         let digits = Array(code)
-        TextField("", text: Binding(get: { code }, set: { code = Self.digits($0) }))
-            .textContentType(.oneTimeCode)
-            .keyboardType(.numberPad)
-            .focused(focused)
-            .autocorrectionDisabled()
-            .foregroundStyle(.clear)
-            .tint(.clear)
+        EmailCodeInput(code: $code, focused: $focused, isLocked: isLocked)
             .frame(height: 56)
+            .background {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { focused = true }
+                    .accessibilityHidden(true)
+            }
             .accessibilityLabel("acct.code")
             .accessibilityIdentifier("acct.emailCode")
             .overlay {
                 HStack(spacing: 8) {
                     ForEach(0..<6, id: \.self) { i in
-                        let active = focused.wrappedValue && digits.count == i
+                        let active = focused && digits.count == i
                         let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
                         Text(verbatim: i < digits.count ? String(digits[i]) : "")
                             .font(.title2.weight(.semibold).monospacedDigit())
@@ -247,28 +303,45 @@ struct EmailCodeField: View {
 
 struct AccountAccess: View {
     @Environment(AppModel.self) private var app
+    let route: AccountRoute
+    var mandatory = false
+
+    var body: some View {
+        AccountAccessFlow(route: route, mandatory: mandatory, app: app)
+    }
+}
+
+private struct AccountAccessFlow: View {
+    let app: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var step: AccountRoute
     @State private var history: [AccountRoute] = []
     @State private var email = ""
     @State private var code = ""
+    @State private var lastChallenge: EmailChallenge?
     @FocusState private var editingEmail: Bool
-    @FocusState private var editingCode: Bool
+    @State private var editingCode = false
     private let mandatory: Bool
+    private let detents: Set<PresentationDetent>
 
-    init(route: AccountRoute, mandatory: Bool = false) {
+    init(route: AccountRoute, mandatory: Bool, app: AppModel) {
+        self.app = app
         self.mandatory = mandatory
+        detents = route == .conflict ? [.height(344), .large] : [.fraction(0.9)]
         _step = State(initialValue: route)
+        if let pending = app.currentEmailChallenge {
+            _email = State(initialValue: pending.address)
+            _lastChallenge = State(initialValue: pending)
+            if route == .signIn {
+                if app.pendingEmailLink != nil { _history = State(initialValue: [.email, .verify]) }
+            } else if route != .conflict {
+                _history = State(initialValue: [.verify])
+            }
+        }
     }
 
     private var activeRoute: AccountRoute {
         history.last ?? step
-    }
-
-    private var detents: Set<PresentationDetent> {
-        if activeRoute == .broker { return [.large] }
-        let tall = step == .signIn || activeRoute == .verify
-        return [.height(tall ? 464 : 344), .large]
     }
 
     private var language: String { app.appLanguage.locale.language.languageCode?.identifier == "zh" ? "zh-CN" : "en" }
@@ -295,21 +368,19 @@ struct AccountAccess: View {
         }
         .inAppWebSheet()
         .interactiveDismissDisabled(app.isOAuthAuthorizing)
-        .onAppear {
-            if let pending = app.currentEmailChallenge {
-                email = pending.address
-                if step != .signIn && history.isEmpty && step != .conflict { history = [.verify] }
-            }
+        .onChange(of: app.emailChallenge?.id) { _, _ in
+            if let pending = app.emailChallenge { lastChallenge = pending }
+        }
+        .onChange(of: app.vicuSession?.userID) { _, userID in
+            guard app.isGuestSession, let lastChallenge, lastChallenge.owner != userID else { return }
+            self.lastChallenge = nil
+            if history.last == .verify { history.removeLast() }
         }
         .onChange(of: history.count) { old, new in
             if new < old {
                 code = ""
                 app.pendingEmailLink = nil
             }
-        }
-        .onChange(of: app.pendingEmailLink, initial: true) { _, link in
-            guard link != nil else { return }
-            routeToPendingVerificationIfNeeded()
         }
         .onChange(of: app.pendingEmailLinkNonce) { _, _ in
             guard app.pendingEmailLink != nil else { return }
@@ -344,11 +415,9 @@ struct AccountAccess: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if mandatory {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("passkey.sign_out") {
-                        Task { await app.logoutVicuSession() }
-                    }
-                    .disabled(app.isOAuthAuthorizing)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(L10n.VicuOAuth.logoutAction) { app.isConfirmingSignOut = true }
+                        .disabled(app.isOAuthAuthorizing)
                 }
             } else {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -384,7 +453,7 @@ struct AccountAccess: View {
         case .email, .linkEmail, .activation:
             emailEntry(route)
         case .verify:
-            if let pending = app.emailChallenge { verification(pending) }
+            if let pending = app.emailChallenge ?? lastChallenge { verification(pending) }
         case .conflict:
             Text("acct.conflict").multilineTextAlignment(.center)
             Button("acct.done") {
@@ -393,34 +462,13 @@ struct AccountAccess: View {
         }
     }
 
-    @ViewBuilder private var choices: some View {
-        GeometryReader { geometry in
-            let expansion = min(1, max(0, (geometry.size.height - 400) / 300))
-            ViewThatFits(in: .vertical) {
-                choicesLayout(
-                    markSize: 72 + 40 * expansion,
-                    markBottom: 22 + 18 * expansion,
-                    providersTop: 24 + 8 * expansion,
-                    footerSpacer: 18,
-                    footerBottom: 12
-                )
-                choicesLayout(
-                    markSize: 44,
-                    markBottom: 12,
-                    providersTop: 14,
-                    footerSpacer: 8,
-                    footerBottom: 8
-                )
-                choicesLayout(
-                    markSize: 0,
-                    markBottom: 0,
-                    providersTop: 12,
-                    footerSpacer: 6,
-                    footerBottom: 6
-                )
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private var choices: some View {
+        ViewThatFits(in: .vertical) {
+            choicesLayout(markSize: 104, markBottom: 36, providersTop: 32, footerSpacer: 18, footerBottom: 12)
+            choicesLayout(markSize: 44, markBottom: 12, providersTop: 14, footerSpacer: 8, footerBottom: 8)
+            choicesLayout(markSize: 0, markBottom: 0, providersTop: 12, footerSpacer: 6, footerBottom: 6)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func choicesLayout(
@@ -440,10 +488,10 @@ struct AccountAccess: View {
                     .padding(.bottom, markBottom)
             }
             LoginMethods(broker: { move(to: .broker) }, email: {
-                move(to: .email)
-                if let pending = app.currentEmailChallenge {
-                    email = pending.address
-                    move(to: .verify)
+                if app.currentEmailChallenge != nil {
+                    routeToPendingVerificationIfNeeded()
+                } else {
+                    move(to: .email)
                 }
             })
             if hasProviders {
@@ -453,7 +501,7 @@ struct AccountAccess: View {
             Spacer(minLength: footerSpacer)
             Text("acct.noMerge")
                 .font(AppTypography.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(.secondaryLabel))
                 .multilineTextAlignment(.center)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -470,12 +518,12 @@ struct AccountAccess: View {
             .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface))
             .submitLabel(.done).onSubmit { editingEmail = false }
             .task {
-                if activeRoute == route {
+                if step == route && activeRoute == route {
                     editingEmail = true
                 }
             }
         Text(route == .email ? "acct.autoCreate" : "acct.emailHint")
-            .font(AppTypography.description).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            .font(AppTypography.description).foregroundStyle(Color(.secondaryLabel)).multilineTextAlignment(.center)
         AccountAction(title: "acct.sendCode", primary: true, resetTrigger: email, onBegin: { editingEmail = false }) {
             if let pending = app.currentEmailChallenge,
                pending.address.caseInsensitiveCompare(address) == .orderedSame,
@@ -504,17 +552,17 @@ struct AccountAccess: View {
                         .font(.system(size: 38, weight: .medium))
                         .foregroundStyle(AppTheme.ColorToken.brandText)
                         .accessibilityHidden(true)
-                    Text("acct.sent").font(AppTypography.rowMeta).foregroundStyle(.secondary)
+                    Text("acct.sent").font(AppTypography.rowMeta).foregroundStyle(Color(.secondaryLabel))
                     Text(verbatim: pending.address).font(AppTypography.rowValue).lineLimit(1).truncationMode(.middle)
                     Text(linking ? "acct.linkInstructions" : "acct.signInInstructions")
-                        .font(AppTypography.rowMeta).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                        .font(AppTypography.rowMeta).multilineTextAlignment(.center).foregroundStyle(Color(.secondaryLabel))
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, 8)
                 Text(verbatim: pending.address).font(AppTypography.rowMeta).lineLimit(1).truncationMode(.middle)
                 Color.clear.frame(height: 0)
             }
-            EmailCodeField(code: editable($code), focused: $editingCode)
+            EmailCodeField(code: $code, isLocked: app.isOAuthAuthorizing, focused: $editingCode)
                 .padding(.bottom, 12)
                 .layoutPriority(1)
                 .onChange(of: code) { _, _ in app.pendingEmailLink = nil }
@@ -528,7 +576,7 @@ struct AccountAccess: View {
                 },
                 autoSubmit: link != nil,
                 autoSubmitNonce: app.pendingEmailLinkNonce,
-                resetTrigger: code,
+                resetTrigger: pending.id + code,
                 onBegin: { editingCode = false }
             ) {
                 let previous = app.vicuSession
@@ -563,14 +611,14 @@ struct AccountAccess: View {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 let seconds = pending.resendSeconds(at: app.services.sessionCoordinator.signer.clock.serverNow())
                 if seconds > 0 {
-                    Text("acct.resendIn \(seconds)").monospacedDigit().foregroundStyle(.secondary).frame(height: 52)
+                    Text("acct.resendIn \(seconds)").monospacedDigit().foregroundStyle(Color(.secondaryLabel)).frame(height: 52)
                 } else {
                     AccountAction(title: "acct.resend") { try await send(to: pending.address) }
                 }
             }
             .font(AppTypography.rowMeta)
         }
-        .id(pending.id)
+        .geometryGroup()
         .task(id: pending.id) {
             if app.pendingEmailLink == nil {
                 editingCode = true

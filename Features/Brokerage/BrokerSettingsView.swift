@@ -10,7 +10,6 @@ struct BrokerOnboardingView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
 
-    @AppStorage("vicu.passkey.usedOnDevice") private var usedPasskey = false
     @State private var guestError: String?
     @ScaledMetric(relativeTo: .largeTitle) private var headlineSize: CGFloat = 40
 
@@ -91,7 +90,7 @@ struct BrokerOnboardingView: View {
         VStack(spacing: 4) {
             LoginMethods(broker: { app.presentBrokerConnectSheet() }, email: { app.accessSheet = .email })
             browseButton
-            if usedPasskey && app.authProviders.passkeyEnabled {
+            if app.canOfferPasskeyLogin {
                 PasskeyActionButton(enrolling: false)
             }
         }
@@ -342,7 +341,7 @@ struct BrokerConnectSheet: View {
     private var authorizationContent: some View {
         VStack(spacing: 12) {
             if let session = app.vicuSession, session.ready {
-                Text(verbatim: session.accountSummary).font(AppTypography.caption).foregroundStyle(.secondary)
+                Text(verbatim: session.accountSummary).font(AppTypography.caption).foregroundStyle(Color(.secondaryLabel))
             }
             authorizeStep(prompt?.provider ?? provider)
         }
@@ -391,7 +390,7 @@ struct BrokerConnectSheet: View {
 
             Text(L10n.Broker.disclosureGrant(provider, locale: locale))
                 .font(AppTypography.detail)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(.secondaryLabel))
                 .lineSpacing(AppTypography.secondaryLineSpacing)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 2)
@@ -421,8 +420,8 @@ struct BrokerConnectSheet: View {
 
             Text(disclaimer(for: provider))
                 .font(AppTypography.caption)
-                .foregroundStyle(.tertiary)
-                .tint(.secondary)
+                .foregroundStyle(Color(.secondaryLabel))
+                .tint(Color(.secondaryLabel))
                 .lineSpacing(AppTypography.secondaryLineSpacing)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 2)
@@ -503,7 +502,7 @@ struct BrokerConnectSheet: View {
                 if !(provider == .longbridge && environment == .paper) {
                     toastCenter.show(app.connectedAccountToastMessage(for: environment, provider: provider, locale: locale))
                 }
-                dismiss()
+                if !embedded { dismiss() }
             case .failure(let message):
                 errorMessage = message
                 if message == L10n.string("acct.mismatch", locale: locale) { mismatch = true }

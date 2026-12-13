@@ -14,7 +14,7 @@ final class KeychainVicuSessionStore: VicuSessionStoring, @unchecked Sendable {
 
     init(
         service: String = "com.starriv.vicu.session",
-        account: String = "vicu-app-session-v1"
+        account: String = APIPaths.VicuServer.endpointScoped("vicu-app-session-v1")
     ) {
         self.service = service
         self.account = account

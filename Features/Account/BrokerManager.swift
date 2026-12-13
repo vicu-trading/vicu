@@ -63,12 +63,17 @@ struct BrokerManager: View {
                     }
                     if failed {
                         Button("acct.stale") { Task { await reload() } }
-                    } else if loading {
-                        ProgressView()
                     }
                 } header: {
-                    Text(verbatim: session.accountSummary)
-                        .textCase(nil)
+                    HStack {
+                        Text(verbatim: session.accountSummary)
+                            .textCase(nil)
+                        Spacer()
+                        ProgressView()
+                            .controlSize(.small)
+                            .opacity(loading ? 1 : 0)
+                            .accessibilityHidden(!loading)
+                    }
                 }
                 Section {
                     if app.activeAccountContext != nil {
@@ -163,7 +168,7 @@ struct BrokerManager: View {
             } else {
                 try await app.selectBroker(identity)
             }
-        } catch VicuServerError.connectError(_, "failed_precondition", _, _, _) {
+        } catch VicuServerError.connectError(_, "failed_precondition", _, _, _) where unlink {
             lastLoginBlocked = true
         } catch {
             actionFailed = true

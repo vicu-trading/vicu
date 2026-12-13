@@ -214,6 +214,58 @@ final class WatchlistsStoreTests: XCTestCase {
         XCTAssertFalse(store.isMutating(initial))
     }
 
+    func testMutationsFinishedAfterAccountSwitchDoNotTouchNewAccountLists() async throws {
+        let initial = makeWatchlist(id: "wl-old", name: "Old", symbols: ["AAPL", "MSFT"])
+        let current = makeWatchlist(id: "wl-new", name: "New", symbols: ["NVDA"])
+        let mutations: [(WatchlistsStore, AppModel) async throws -> Void] = [
+            { store, app in _ = try await store.create(name: "Late", symbols: [], app: app) },
+            { store, app in _ = try await store.update(id: "wl-old", name: "Renamed", symbols: ["AAPL"], app: app) },
+            { store, app in _ = try await store.addSymbol("TSLA", to: initial, app: app) },
+            { store, app in _ = try await store.removeSymbol("AAPL", from: initial, app: app) },
+            { store, app in try await store.delete(initial, app: app) }
+        ]
+
+        for mutate in mutations {
+            let gate = AsyncGate()
+            let service = StubWatchlistsService(initial: [initial])
+            await service.setMutationGate(gate)
+            let app = makeManagedApp(watchlists: service)
+            let store = WatchlistsStore()
+            store.watchlists = [initial]
+
+            let pending = Task { try await mutate(store, app) }
+            await gate.waitUntilEntered()
+            store.reset()
+            store.watchlists = [current]
+            store.selectedWatchlistID = current.id
+            await gate.release()
+            try await pending.value
+
+            XCTAssertEqual(store.watchlists.map(\.id), ["wl-new"])
+            XCTAssertEqual(store.selectedWatchlistID, "wl-new")
+        }
+    }
+
+    func testReorderFailureAfterAccountSwitchDoesNotRestoreOldList() async throws {
+        let initial = makeWatchlist(id: "wl-old", name: "Old", symbols: ["AAPL", "MSFT"])
+        let gate = AsyncGate()
+        let service = StubWatchlistsService(initial: [initial])
+        await service.setMutationGate(gate)
+        await service.setNextUpdateError(APIClientError.underlying("Save failed"))
+        let app = makeManagedApp(watchlists: service)
+        let store = WatchlistsStore()
+        store.watchlists = [initial]
+        let reorder = try XCTUnwrap(store.reorderAssetsLocally(in: initial, from: IndexSet(integer: 1), to: 0))
+
+        let pending = Task { try await store.persistReorderedAssets(reorder, app: app) }
+        await gate.waitUntilEntered()
+        store.reset()
+        await gate.release()
+        _ = await pending.result
+
+        XCTAssertTrue(store.watchlists.isEmpty)
+    }
+
     func testVicuStockQuoteDTOResolvesEffectivePrevCloseAndFallback() throws {
         let withServerField = """
         {
@@ -487,6 +539,7 @@ private actor RecordingMarketsService: MarketsServicing {
 private actor StubWatchlistsService: WatchlistsServicing {
     private var lists: [AlpacaWatchlist]
     private var fetchGate: AsyncGate?
+    private var mutationGate: AsyncGate?
     private var fetchError: Error?
     private var nextUpdateError: Error?
     private(set) var callCounts = (addSymbol: 0, update: 0)
@@ -497,6 +550,10 @@ private actor StubWatchlistsService: WatchlistsServicing {
 
     func setFetchGate(_ gate: AsyncGate) {
         fetchGate = gate
+    }
+
+    func setMutationGate(_ gate: AsyncGate) {
+        mutationGate = gate
     }
 
     func setFetchError(_ error: Error?) {
@@ -523,12 +580,14 @@ private actor StubWatchlistsService: WatchlistsServicing {
     }
 
     func createWatchlist(name: String, symbols: [String], context: ActiveAccountContext) async throws -> AlpacaWatchlist {
+        await mutationGate?.enterAndWait()
         let created = AlpacaWatchlist(id: UUID().uuidString, accountID: "acct-1", name: name, assets: symbols.map(Self.asset), createdAt: nil, updatedAt: nil)
         lists.append(created)
         return created
     }
 
     func updateWatchlist(id: String, name: String, symbols: [String], context: ActiveAccountContext) async throws -> AlpacaWatchlist {
+        await mutationGate?.enterAndWait()
         callCounts.update += 1
         if let err = nextUpdateError {
             nextUpdateError = nil
@@ -542,10 +601,12 @@ private actor StubWatchlistsService: WatchlistsServicing {
     }
 
     func deleteWatchlist(id: String, context: ActiveAccountContext) async throws {
+        await mutationGate?.enterAndWait()
         lists.removeAll { $0.id == id }
     }
 
     func addSymbol(_ symbol: String, toWatchlist id: String, context: ActiveAccountContext) async throws -> AlpacaWatchlist {
+        await mutationGate?.enterAndWait()
         callCounts.addSymbol += 1
         guard let idx = lists.firstIndex(where: { $0.id == id }) else { throw APIClientError.emptyResponse }
         var assets = lists[idx].assets ?? []
@@ -556,6 +617,7 @@ private actor StubWatchlistsService: WatchlistsServicing {
     }
 
     func removeSymbol(_ symbol: String, fromWatchlist id: String, context: ActiveAccountContext) async throws -> AlpacaWatchlist {
+        await mutationGate?.enterAndWait()
         guard let idx = lists.firstIndex(where: { $0.id == id }) else { throw APIClientError.emptyResponse }
         let assets = (lists[idx].assets ?? []).filter { $0.symbol != symbol }
         let updated = AlpacaWatchlist(id: id, accountID: "acct-1", name: lists[idx].name, assets: assets, createdAt: nil, updatedAt: nil)

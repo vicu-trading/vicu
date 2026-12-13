@@ -139,6 +139,7 @@ actor VicuSessionCoordinator {
         var invalidated: (@Sendable () -> Void)?
         var passkeyRequired: (@Sendable (VicuSession) -> Void)?
         var restriction: (@Sendable (VicuSession, String?) -> Void)?
+        var registrationRequired: (@Sendable () -> Void)?
         var refreshed: (@Sendable () -> Void)?
         var oauthReconnect: (@Sendable (TradeEnvironment, String?) -> Void)?
     }
@@ -226,6 +227,8 @@ actor VicuSessionCoordinator {
         guard case let .connectError(_, _, _, reason, metadata) = error,
               generation == sessionGeneration, var current = try? sessionStore.load() else { return }
         switch reason {
+        case "ACCOUNT_REGISTRATION_REQUIRED" where current.isGuest:
+            handlers.registrationRequired?()
         case "PASSKEY_ENROLLMENT_REQUIRED" where current.hasPasskey && !current.isGuest:
             current.hasPasskey = false
             current.profile.passkeyCount = 0

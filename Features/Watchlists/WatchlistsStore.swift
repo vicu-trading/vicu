@@ -16,6 +16,7 @@ final class WatchlistsStore {
     var companyNames: [String: String] = [:]
     var isLoadingQuotes = false
     var quotesFailed = false
+    private var contextGeneration = 0
     private var loadGeneration = 0
     private var quotesRequestID = 0
     private var companyNamesRequestID = 0
@@ -30,6 +31,7 @@ final class WatchlistsStore {
     }
 
     func reset() {
+        contextGeneration += 1
         loadGeneration += 1
         quotesRequestID += 1
         companyNamesRequestID += 1
@@ -268,18 +270,21 @@ final class WatchlistsStore {
     }
 
     func create(name: String, symbols: [String], app: AppModel) async throws -> AlpacaWatchlist {
+        let context = contextGeneration
         let watchlist = try await app.createWatchlist(
             name: name,
             symbols: WatchlistSymbolParser.symbols(from: symbols)
         )
+        guard context == contextGeneration else { return watchlist }
         upsert(watchlist)
         selectedWatchlistID = watchlist.id
         return watchlist
     }
 
     func update(id: String, name: String, symbols: [String], app: AppModel) async throws -> AlpacaWatchlist {
+        let context = contextGeneration
         beginMutating(watchlistID: id)
-        defer { endMutating(watchlistID: id) }
+        defer { endMutating(watchlistID: id, context: context) }
 
         let watchlist = try await app.updateWatchlist(
             id: id,
@@ -287,15 +292,18 @@ final class WatchlistsStore {
             symbols: WatchlistSymbolParser.symbols(from: symbols),
             previousName: self.watchlist(id: id)?.name
         )
+        guard context == contextGeneration else { return watchlist }
         upsert(watchlist)
         return watchlist
     }
 
     func delete(_ watchlist: AlpacaWatchlist, app: AppModel) async throws {
+        let context = contextGeneration
         beginMutating(watchlistID: watchlist.id)
-        defer { endMutating(watchlistID: watchlist.id) }
+        defer { endMutating(watchlistID: watchlist.id, context: context) }
 
         try await app.deleteWatchlist(watchlist)
+        guard context == contextGeneration else { return }
         watchlists.removeAll { $0.id == watchlist.id }
         reconcileSelection()
     }
@@ -303,14 +311,18 @@ final class WatchlistsStore {
     func addSymbol(_ symbol: String, to watchlist: AlpacaWatchlist, app: AppModel) async throws -> AlpacaWatchlist {
         let normalizedSymbol = WatchlistSymbolParser.symbol(from: symbol)
         let mutationID = symbolMutationID(watchlistID: watchlist.id, symbol: normalizedSymbol)
+        let context = contextGeneration
         mutatingSymbolIDs.insert(mutationID)
         beginMutating(watchlistID: watchlist.id)
         defer {
-            mutatingSymbolIDs.remove(mutationID)
-            endMutating(watchlistID: watchlist.id)
+            if context == contextGeneration {
+                mutatingSymbolIDs.remove(mutationID)
+            }
+            endMutating(watchlistID: watchlist.id, context: context)
         }
 
         let updatedWatchlist = try await app.addSymbol(normalizedSymbol, to: watchlist)
+        guard context == contextGeneration else { return updatedWatchlist }
         upsert(updatedWatchlist)
         return updatedWatchlist
     }
@@ -318,14 +330,18 @@ final class WatchlistsStore {
     func removeSymbol(_ symbol: String, from watchlist: AlpacaWatchlist, app: AppModel) async throws -> AlpacaWatchlist {
         let normalizedSymbol = WatchlistSymbolParser.symbol(from: symbol)
         let mutationID = symbolMutationID(watchlistID: watchlist.id, symbol: normalizedSymbol)
+        let context = contextGeneration
         mutatingSymbolIDs.insert(mutationID)
         beginMutating(watchlistID: watchlist.id)
         defer {
-            mutatingSymbolIDs.remove(mutationID)
-            endMutating(watchlistID: watchlist.id)
+            if context == contextGeneration {
+                mutatingSymbolIDs.remove(mutationID)
+            }
+            endMutating(watchlistID: watchlist.id, context: context)
         }
 
         let updatedWatchlist = try await app.removeSymbol(normalizedSymbol, from: watchlist)
+        guard context == contextGeneration else { return updatedWatchlist }
         upsert(updatedWatchlist)
         return updatedWatchlist
     }
@@ -358,12 +374,14 @@ final class WatchlistsStore {
         return WatchlistAssetsReorder(
             originalWatchlist: currentWatchlist,
             optimisticWatchlist: optimisticWatchlist,
-            symbols: reorderedSymbols
+            symbols: reorderedSymbols,
+            contextGeneration: contextGeneration
         )
     }
 
     func persistReorderedAssets(_ reorder: WatchlistAssetsReorder, app: AppModel) async throws -> AlpacaWatchlist {
-        defer { endMutating(watchlistID: reorder.watchlistID) }
+        guard reorder.contextGeneration == contextGeneration else { throw CancellationError() }
+        defer { endMutating(watchlistID: reorder.watchlistID, context: reorder.contextGeneration) }
 
         do {
             let updatedWatchlist = try await app.updateWatchlist(
@@ -371,10 +389,13 @@ final class WatchlistsStore {
                 name: reorder.name,
                 symbols: reorder.symbols
             )
+            guard reorder.contextGeneration == contextGeneration else { return updatedWatchlist }
             upsert(updatedWatchlist)
             return updatedWatchlist
         } catch {
-            rollback(reorder)
+            if reorder.contextGeneration == contextGeneration {
+                rollback(reorder)
+            }
             throw error
         }
     }
@@ -391,8 +412,8 @@ final class WatchlistsStore {
         mutatingWatchlistCounts[watchlistID, default: 0] += 1
     }
 
-    private func endMutating(watchlistID: String) {
-        guard let count = mutatingWatchlistCounts[watchlistID] else {
+    private func endMutating(watchlistID: String, context: Int) {
+        guard context == contextGeneration, let count = mutatingWatchlistCounts[watchlistID] else {
             return
         }
         if count <= 1 {
@@ -484,6 +505,7 @@ struct WatchlistAssetsReorder {
     let originalWatchlist: AlpacaWatchlist
     let optimisticWatchlist: AlpacaWatchlist
     let symbols: [String]
+    let contextGeneration: Int
 
     var watchlistID: String {
         optimisticWatchlist.id

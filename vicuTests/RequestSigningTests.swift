@@ -1049,6 +1049,16 @@ final class StaleConnectionRetryTests: XCTestCase {
         XCTAssertFalse(keyStore.hasStoredKey)
     }
 
+    func testMarketStreamRefreshesTheSessionWhenTheServerEndsTheConnection() {
+        let needsRefresh = VicuMarketStreamClient.needsSessionRefresh
+        XCTAssertTrue(needsRefresh(101, .policyViolation))
+        XCTAssertTrue(needsRefresh(401, .invalid))
+        XCTAssertFalse(needsRefresh(101, .goingAway))
+        XCTAssertFalse(needsRefresh(101, .abnormalClosure))
+        XCTAssertFalse(needsRefresh(503, .invalid))
+        XCTAssertFalse(needsRefresh(nil, nil))
+    }
+
     func testMarketStreamStaysSuspendedAcrossResetAndReconnectsOnResume() async throws {
         let keyStore = InMemoryDeviceKeyStore()
         try keyStore.generatePendingKey().commit()
@@ -1613,5 +1623,159 @@ private final class FlakySecureEnclaveKeyStore: DeviceKeyStoring, @unchecked Sen
 
     func clear() throws {
         try inner.clear()
+    }
+}
+
+final class AccountContractTests: XCTestCase {
+    private typealias Auth = APIPaths.VicuServer.Auth
+
+    private let tokens = #""tokens":{"accessToken":"a","accessExpiresAt":"2100-01-02T03:04:05.123456789Z","refreshToken":"r","refreshExpiresAt":"2100-01-02T03:04:05Z"}"#
+    private let guest = #""user":{"id":"usr_g","status":"active","accountType":"guest","tier":"free"}"#
+    private let wholeSecond = Date(timeIntervalSince1970: 4_102_542_245)
+
+    private func client(
+        _ replies: [String: CannedReply],
+        store: InMemoryVicuSessionStore = InMemoryVicuSessionStore()
+    ) -> VicuAuthClient {
+        let transport = CannedServerTransport(replies: replies)
+        let keys = InMemoryDeviceKeyStore()
+        let signer = VicuRequestSigner(keyStore: keys)
+        let coordinator = VicuSessionCoordinator(
+            sessionStore: store, signer: signer, transport: transport, staleConnectionRetryDelays: []
+        )
+        return VicuAuthClient(
+            connect: VicuConnectTransport(
+                transport: transport, signer: signer, sessionCoordinator: coordinator, staleConnectionRetryDelays: []
+            ),
+            keyStore: keys, sessionCoordinator: coordinator
+        )
+    }
+
+    func testOmittedProtobufDefaultsDecodeAsEmptyValues() async throws {
+        let client = client([
+            Auth.getAuthProviders: CannedReply("{}"),
+            Auth.startGuestSession: CannedReply("{\(tokens),\(guest)}"),
+            Auth.listPasskeys: CannedReply("{}"),
+            Auth.startOAuthProvider: CannedReply(#"{"state":"st","nonce":"n"}"#)
+        ])
+        let providers = try await client.fetchAuthProviders()
+        XCTAssertEqual(providers, .unavailable)
+
+        let session = try await client.startGuestSession(deviceName: "iPhone")
+        XCTAssertTrue(session.isGuest)
+        XCTAssertFalse(session.hasPasskey)
+        XCTAssertEqual(session.identities, [])
+        XCTAssertEqual(session.profile, AccountProfile())
+        XCTAssertEqual(session.refreshExpiresAt, wholeSecond)
+        XCTAssertEqual(session.accessExpiresAt.timeIntervalSince(wholeSecond), 0.123, accuracy: 0.001)
+
+        let passkeys = try await client.passkeys()
+        XCTAssertTrue(passkeys.isEmpty)
+        let challenge = try await client.beginProvider(.apple, linking: false)
+        XCTAssertNil(challenge.authorizeUrl)
+    }
+
+    func testGuestUpgradeAndBrokerConnectionsKeepEveryServerField() async throws {
+        let id = "0193a5f0-0000-4000-8000-000000000000"
+        let client = client([
+            Auth.startGuestSession: CannedReply("{\(tokens),\(guest)}"),
+            Auth.requestEmailCode: CannedReply(#"{"challengeId":"\#(id)","cooldownSeconds":60}"#),
+            Auth.verifyEmailCode: CannedReply(#"""
+            {\#(tokens),"user":{"id":"usr_g","displayName":"Ann","status":"active","identities":[{"id":"i1","provider":"email","subject":"ann@example.com","label":"ann@example.com","createdAt":"2100-01-02T03:04:05.123456Z","lastLoginAt":"2100-01-02T03:04:05Z"}],"accountType":"registered","email":"ann@example.com","emailVerified":true,"hasPasskey":true,"tier":"pro","tierExpiresAt":"2100-01-02T03:04:05Z","entitlements":["strategy:options_flow"],"passkeyCount":2},"upgradedFromGuest":true}
+            """#),
+            APIPaths.VicuServer.Brokerage.listBrokerConnections: CannedReply(#"""
+            {"connections":[{"id":"c1","publicId":"brk_1","provider":"BROKER_PROVIDER_ALPACA","env":"ACCOUNT_ENV_PAPER","accountId":"PA1","createdAt":"2100-01-02T03:04:05Z"},{"id":"c2","publicId":"brk_2","provider":"BROKER_PROVIDER_LONGBRIDGE","env":"ACCOUNT_ENV_LIVE","accountId":"H1","label":"Longbridge","oauthConnected":true,"createdAt":"2100-01-02T03:04:05.123456Z","lastUsedAt":"2100-01-02T03:04:05Z"}]}
+            """#)
+        ])
+        let started = try await client.startGuestSession(deviceName: "iPhone")
+        let challenge = try await client.requestEmailCode(address: "ann@example.com", language: "en", continuing: started.userID)
+        XCTAssertEqual(challenge.id, id)
+        XCTAssertEqual(challenge.owner, "usr_g")
+
+        let upgraded = try await client.signIn(.email(challenge, code: "123456"), deviceName: "iPhone", continuing: started.userID)
+        XCTAssertEqual(upgraded.userID, "usr_g")
+        XCTAssertTrue(upgraded.ready)
+        XCTAssertEqual(upgraded.displayName, "Ann")
+        XCTAssertEqual(upgraded.tier, .pro)
+        XCTAssertEqual(upgraded.profile, AccountProfile(
+            status: .active, email: "ann@example.com", emailVerified: true, passkeyCount: 2,
+            tierExpiresAt: wholeSecond, entitlements: ["strategy:options_flow"]
+        ))
+        XCTAssertEqual(upgraded.loginIdentities.map(\.lastLoginAt), [wholeSecond])
+
+        let connected = try await client.connections()
+        XCTAssertEqual(connected.loginIdentities.map(\.id), ["i1"])
+        let alpaca = try XCTUnwrap(connected.connections.first { $0.id == "c1" })
+        XCTAssertEqual(alpaca.brokerProvider, .alpaca)
+        XCTAssertEqual(alpaca.tradeEnvironment, .paper)
+        XCTAssertEqual(alpaca.publicID, "brk_1")
+        XCTAssertFalse(alpaca.oauthConnected)
+        XCTAssertEqual(alpaca.lastLoginAt, wholeSecond)
+        let longbridge = try XCTUnwrap(connected.connections.first { $0.id == "c2" })
+        XCTAssertEqual(longbridge.brokerProvider, .longbridge)
+        XCTAssertEqual(longbridge.tradeEnvironment, .live)
+        XCTAssertTrue(longbridge.oauthConnected)
+    }
+
+    func testUnlinkingTheLastBrokerAcceptsAnEmptyList() async throws {
+        let session = VicuSession(
+            accessToken: "a", accessExpiresAt: wholeSecond, refreshToken: "r", refreshExpiresAt: wholeSecond,
+            userID: "usr_1", displayName: "", accountType: .registered, hasPasskey: true,
+            identities: [VicuLinkedIdentity(
+                id: "c1", provider: "alpaca", subject: "PA1", env: "paper", label: "",
+                createdAt: wholeSecond, lastLoginAt: wholeSecond, oauthConnected: true
+            )]
+        )
+        let store = InMemoryVicuSessionStore()
+        try store.save(session)
+        let client = client([APIPaths.VicuServer.Brokerage.unlinkBrokerConnection: CannedReply("{}")], store: store)
+        try client.keyStore.generatePendingKey().commit()
+        let updated = try await client.connections(removing: "c1")
+        XCTAssertEqual(updated.connections, [])
+        XCTAssertEqual(updated.userID, "usr_1")
+    }
+
+    func testVerificationCooldownKeepsItsReasonAndWait() async throws {
+        let client = client([
+            Auth.requestEmailCode: CannedReply(
+                #"{"code":"resource_exhausted","message":"wait before requesting another code","details":[{"type":"google.rpc.ErrorInfo","value":"ChVWRVJJRklDQVRJT05fQ09PTERPV04SDHZpY3UudHJhZGluZxoRCgtyZXRyeV9hZnRlchICNDI"}]}"#,
+                status: 429
+            )
+        ])
+        do {
+            _ = try await client.requestEmailCode(address: "ann@example.com", language: "en", continuing: nil)
+            XCTFail("the server refused the request")
+        } catch VicuServerError.connectError(let status, let code, _, let reason, let metadata) {
+            XCTAssertEqual(status, 429)
+            XCTAssertEqual(code, "resource_exhausted")
+            XCTAssertEqual(reason, "VERIFICATION_COOLDOWN")
+            XCTAssertEqual(metadata["retry_after"], "42")
+        }
+    }
+}
+
+private struct CannedReply: Sendable {
+    let json: String
+    let status: Int
+
+    init(_ json: String, status: Int = 200) {
+        self.json = json
+        self.status = status
+    }
+}
+
+private struct CannedServerTransport: APITransport {
+    let replies: [String: CannedReply]
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        guard let url = request.url,
+              let reply = replies.first(where: { url.path.hasSuffix($0.key) })?.value,
+              let response = HTTPURLResponse(
+                  url: url, statusCode: reply.status, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
+              )
+        else {
+            throw URLError(.badServerResponse)
+        }
+        return (Data(reply.json.utf8), response)
     }
 }

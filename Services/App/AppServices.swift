@@ -58,14 +58,15 @@ struct AppServices: Sendable {
         trade: (any TradeServicing)? = nil,
         appNotifier: any AppNotifying = AppNotificationCenter.shared,
         configurationStore: any AppConfigurationStoring = AppConfigurationStoreFactory.live(),
-        pageCache: any PageCacheStoring = PageCacheStoreFactory.live()
+        pageCache: any PageCacheStoring = PageCacheStoreFactory.live(),
+        connect: VicuConnectTransport? = nil
     ) {
         let resolvedSigner = signer ?? sessionCoordinator?.signer ?? VicuRequestSigner(keyStore: deviceKeyStore)
         let resolvedSessionCoordinator = sessionCoordinator ?? VicuSessionCoordinator(
             sessionStore: vicuSessionStore,
             signer: resolvedSigner
         )
-        let connectTransport = VicuConnectTransport(
+        let connectTransport = connect ?? VicuConnectTransport(
             signer: resolvedSigner,
             sessionCoordinator: resolvedSessionCoordinator
         )

@@ -35,6 +35,11 @@ extension AppModel {
             portfolio.clear()
             watchlistsStore.reset()
             accountStore.reset()
+            if previousContext != nil, resolution.context == nil {
+                Task {
+                    if activeAccountContext == nil { await liveActivities.stop() }
+                }
+            }
             if previousScope != newScope {
                 resetMarketSearchCaches()
                 resetMarketOverviewCache()
@@ -223,7 +228,15 @@ extension AppModel {
               let context = AccountContextResolver.resolve(environment: env, session: session, selectedID: identity.id).context,
               context.brokerAccountID == identity.subject else { throw APIClientError.invalidResponse }
         let generation = nextCredentialOperationGeneration()
-        let account = try await services.portfolio.fetchAccount(context: context)
+        let account: AlpacaAccount
+        do {
+            account = try await services.portfolio.fetchAccount(context: context)
+        } catch {
+            if generation == credentialOperationGeneration, credentialsStatus.isTesting, let current = activeAccountContext {
+                Task { await verifyManagedAccountContext(current, generation: generation) }
+            }
+            throw error
+        }
         guard generation == credentialOperationGeneration, vicuSession?.userID == session.userID,
               AccountContextResolver.resolve(environment: env, session: vicuSession, selectedID: identity.id).context == context else {
             throw APIClientError.cancelled
@@ -302,9 +315,6 @@ extension AppModel {
 
     func applyRefreshedSession(_ updated: VicuSession) async {
         guard vicuSession?.userID == updated.userID else { return }
-        if !updated.isGuest, updated.hasPasskey {
-            UserDefaults.standard.set(true, forKey: "vicu.passkey.usedOnDevice")
-        }
         if vicuSession?.profile.status != updated.profile.status ||
             vicuSession?.requiresPasskey != updated.requiresPasskey {
             await applyAuthenticatedSession(updated, environment: environment, previousSession: vicuSession)
@@ -351,16 +361,19 @@ extension AppModel {
         for identity in session.connections {
             purgeBrokerConnectionCaches(ownerID: session.userID, identity: identity, removeLocalWatchlists: deletingAccount)
         }
-        if deletingAccount {
+        if deletingAccount || session.isGuest {
             services.configurationStore.removeValue(for: session.selectionKey)
             services.configurationStore.removeValue(for: session.personalSymbolsKey)
             services.configurationStore.removeValue(for: AppConfigurationKeys.Search.recentSymbols(context: MarketContext(userID: session.userID, isGuest: false)))
             services.configurationStore.removeValue(for: AppConfigurationKeys.Search.recentSymbols(context: MarketContext(userID: session.userID, isGuest: true)))
-            UserDefaults.standard.removeObject(forKey: "vicu.passkey.usedOnDevice")
         }
+        if deletingAccount { rememberPasskeyLogin(for: nil) }
     }
 
     func logoutVicuSession() async {
+        guard !isSigningOut else { return }
+        isSigningOut = true
+        defer { isSigningOut = false }
         lastGuestRenewalAttemptAt = nil
         let exiting = vicuSession
         await services.vicuAuth.logout()
@@ -394,8 +407,18 @@ extension AppModel {
         )
     }
 
+    func resumeDeferredGuestRenewal() {
+        guard needsGuestRenewal else { return }
+        needsGuestRenewal = false
+        Task { await renewGuestSessionSilently() }
+    }
+
     private func renewGuestSessionSilently() async {
-        guard !isRenewingGuestSession, !isOAuthAuthorizing, isGuestSession else {
+        guard !isRenewingGuestSession, isGuestSession else {
+            return
+        }
+        guard !isOAuthAuthorizing else {
+            needsGuestRenewal = true
             return
         }
         let previousGuest = vicuSession
@@ -403,6 +426,7 @@ extension AppModel {
         if let lastAttempt = lastGuestRenewalAttemptAt,
            now.timeIntervalSince(lastAttempt) < 10.0 {
             await services.sessionCoordinator.clearSessionAndDeviceKey(notifyInvalidation: false)
+            if let previousGuest { purgeScopedCaches(for: previousGuest, deletingAccount: false) }
             await clearLocalSessionState(
                 credentialMessage: L10n.API.sessionExpired(locale: appLanguage.locale)
             )
@@ -421,6 +445,10 @@ extension AppModel {
             guard isGuestSession, (!isOAuthAuthorizing || persistedUserID == renewed.userID) else {
                 return
             }
+            let generation = credentialOperationGeneration
+            await resetActiveSessionState()
+            guard generation == credentialOperationGeneration, isGuestSession,
+                  vicuSession?.userID == previousGuest?.userID else { return }
             if let previousGuest, previousGuest.isGuest, previousGuest.userID != renewed.userID {
                 let savedFavorites = services.configurationStore.value(for: previousGuest.personalSymbolsKey)
                 if !savedFavorites.isEmpty {
@@ -436,15 +464,19 @@ extension AppModel {
                 services.configurationStore.removeValue(for: oldSearchKey)
                 services.pageCache.clear(scope: MarketContext(userID: previousGuest.userID, isGuest: true).cacheScopeID)
             }
-            await resetActiveSessionState()
             resetInvestmentThemesState()
             vicuSession = renewed
             recomputeActiveAccountContext()
         } catch where error.isRequestCancellation {
             return
         } catch {
-            if isGuestSession, !isOAuthAuthorizing {
+            if isGuestSession {
+                guard !isOAuthAuthorizing else {
+                    needsGuestRenewal = true
+                    return
+                }
                 await services.sessionCoordinator.clearSessionAndDeviceKey(notifyInvalidation: false)
+                if let previousGuest { purgeScopedCaches(for: previousGuest, deletingAccount: false) }
                 await clearLocalSessionState(
                     credentialMessage: L10n.API.sessionExpired(locale: appLanguage.locale)
                 )
@@ -465,7 +497,7 @@ extension AppModel {
         enrolling: Bool,
         retry: Bool = false
     ) async throws {
-        let allowed = enrolling ? vicuSession?.requiresPasskey == true : vicuSession == nil
+        let allowed = enrolling ? vicuSession?.requiresPasskey == true : canOfferPasskeyLogin
         guard !isOAuthAuthorizing, !isStartingGuestSession, allowed else {
             throw APIClientError.cancelled
         }
@@ -502,12 +534,12 @@ extension AppModel {
         showsBrokerManager = false
         await resetActiveSessionState()
         guard generation == credentialOperationGeneration else { return }
+        if let previousSession, previousSession.isGuest, previousSession.userID != updatedSession.userID {
+            purgeScopedCaches(for: previousSession, deletingAccount: false)
+        }
         resetInvestmentThemesState()
         environment = targetEnvironment
         vicuSession = updatedSession
-        if !updatedSession.isGuest, updatedSession.hasPasskey {
-            UserDefaults.standard.set(true, forKey: "vicu.passkey.usedOnDevice")
-        }
         if !updatedSession.ready {
             dismissOAuthReconnectSheet()
             dismissPaperAccountConnectedPrompt()

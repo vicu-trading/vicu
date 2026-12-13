@@ -166,6 +166,10 @@ final class LiveActivityCoordinator {
         return scopeID
     }
 
+    private func isCurrent(_ scopeID: String?) -> Bool {
+        isRunning && activeScopeID == scopeID
+    }
+
     private func refreshOrderCard(orders: [AlpacaOrder], preferred: AlpacaOrder?) async {
         guard let app, isRunning else {
             return
@@ -212,30 +216,31 @@ final class LiveActivityCoordinator {
         content: OrderActivityAttributes.ContentState,
         now: Date
     ) async {
+        let scopeID = activeScopeID
         if let activity = orderActivity, activity.attributes.orderID == attributes.orderID {
             if content.phase.isTerminal {
+                orderActivity = nil
+                lastOrderContent = nil
                 await activity.end(
                     ActivityContent(state: content, staleDate: nil),
                     dismissalPolicy: LiveActivityPolicy.dismissalDate(for: content.phase, now: now)
                         .map { .after($0) } ?? .default
                 )
-                orderActivity = nil
-                lastOrderContent = nil
             } else if content != lastOrderContent {
+                lastOrderContent = content
                 await activity.update(
                     ActivityContent(
                         state: content,
                         staleDate: LiveActivityPolicy.staleDate(for: content.phase, now: now)
                     )
                 )
-                lastOrderContent = content
             }
             return
         }
 
         await endOrderActivity(policy: .immediate)
 
-        guard !content.phase.isTerminal else {
+        guard isCurrent(scopeID), !content.phase.isTerminal else {
             return
         }
 
@@ -261,9 +266,9 @@ final class LiveActivityCoordinator {
             return
         }
 
-        await activity.end(nil, dismissalPolicy: policy)
         orderActivity = nil
         lastOrderContent = nil
+        await activity.end(nil, dismissalPolicy: policy)
     }
 
     private func refreshSessionCard(overview: MarketOverview?) async {
@@ -281,13 +286,14 @@ final class LiveActivityCoordinator {
             return
         }
 
+        let scopeID = activeScopeID
         var snapshot = overview ?? app.cachedMarketOverview
         if snapshot == nil, shouldRefreshMarketOverview(now: Date()) {
             lastMarketOverviewFetch = Date()
             snapshot = try? await app.fetchMarketOverview()
         }
 
-        guard let snapshot else {
+        guard isCurrent(scopeID), let snapshot else {
             return
         }
 
@@ -319,6 +325,7 @@ final class LiveActivityCoordinator {
         }
 
         let activityContent = ActivityContent(state: content, staleDate: active.end)
+        lastSessionContent = content
 
         if let activity = sessionActivity {
             await activity.update(activityContent)
@@ -329,8 +336,6 @@ final class LiveActivityCoordinator {
                 pushType: nil
             )
         }
-
-        lastSessionContent = content
     }
 
     private func shouldRefreshMarketOverview(now: Date) -> Bool {
@@ -346,9 +351,9 @@ final class LiveActivityCoordinator {
             return
         }
 
-        await activity.end(nil, dismissalPolicy: policy)
         sessionActivity = nil
         lastSessionContent = nil
+        await activity.end(nil, dismissalPolicy: policy)
     }
 
     private func refreshAll() async {

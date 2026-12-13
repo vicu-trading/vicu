@@ -36,7 +36,9 @@ struct RecentOrdersSummaryView: View {
                 }
                 .buttonStyle(.plain)
 
-                if orders.isEmpty {
+                if orders.isEmpty, !app.portfolio.hasLoadedOrders {
+                    PortfolioLoadFailureView(minHeight: 150)
+                } else if orders.isEmpty {
                     NavigationLink {
                         OrdersView()
                     } label: {
@@ -58,6 +60,31 @@ struct RecentOrdersSummaryView: View {
     private func orderList(_ orders: [AlpacaOrder]) -> some View {
         OrderSummaryListCard(orders: orders)
             .environment(\.closingCombinationIDs, app.portfolio.closingCombinationIDs)
+    }
+}
+
+struct PortfolioLoadFailureView: View {
+    @Environment(AppModel.self) private var app
+    var title: LocalizedStringKey = L10n.Orders.loadFailedTitle
+    var style: AppEmptyStateStyle = .card
+    var minHeight: CGFloat = AppEmptyStateMetrics.cardMinHeight
+
+    var body: some View {
+        AppEmptyStateView(
+            title: title,
+            systemImage: "exclamationmark.triangle",
+            style: style,
+            minHeight: minHeight
+        ) {
+            Button {
+                Task { await app.refresh() }
+            } label: {
+                AppEmptyStateActionButton(L10n.Common.retry, systemImage: "arrow.clockwise")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
     }
 }
 

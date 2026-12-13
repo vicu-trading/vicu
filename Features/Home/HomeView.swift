@@ -153,8 +153,10 @@ struct HomeView: View {
 }
 
 struct PortfolioLockedPreview: View {
+    var onBrowseMarkets: (() -> Void)?
+
     var body: some View {
-        BrokerLockedPreview(message: L10n.Guest.portfolioMessage) {
+        BrokerLockedPreview(message: L10n.Guest.portfolioMessage, onBrowseMarkets: onBrowseMarkets) {
             VStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
                 HomeHeroSkeleton()
                 HomeOverviewMetricsSkeleton()
@@ -170,6 +172,7 @@ struct BrokerLockedPreview<Preview: View>: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     let message: LocalizedStringKey
+    var onBrowseMarkets: (() -> Void)?
     @ViewBuilder let preview: Preview
 
     private var actionTitle: LocalizedStringKey {
@@ -251,6 +254,7 @@ struct BrokerLockedPreview<Preview: View>: View {
 
             Button {
                 app.selectedTab = .markets
+                onBrowseMarkets?()
             } label: {
                 Text(L10n.Guest.browseMarkets)
                     .font(AppTypography.control)

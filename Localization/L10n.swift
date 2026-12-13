@@ -485,6 +485,7 @@ enum L10n {
 
     enum Positions {
         static var title: LocalizedStringKey { "positions.title" }
+        static var loadFailedTitle: LocalizedStringKey { "positions.load_failed_title" }
         static var share: LocalizedStringKey { "positions.share" }
         static var loading: LocalizedStringKey { "positions.loading" }
         static var sectionTitle: LocalizedStringKey { "positions.section_title" }
@@ -888,7 +889,6 @@ enum L10n {
                 L10n.string("broker.name.longbridge", locale: locale)
             }
         }
-        static var connectBrokerage: LocalizedStringKey { "broker.connect_brokerage" }
         static var brokerLabel: LocalizedStringKey { "broker.label" }
         static func disclosureGrant(_ provider: BrokerProvider, locale: Locale = .current) -> String {
             switch provider {
@@ -933,7 +933,6 @@ enum L10n {
         static var browseMarkets: LocalizedStringKey { "guest.browse_markets" }
         static var portfolioMessage: LocalizedStringKey { "guest.portfolio.message" }
         static var ordersMessage: LocalizedStringKey { "guest.orders.message" }
-        static var exitGuestMode: LocalizedStringKey { "guest.account.exit" }
         static func status(locale: Locale) -> String {
             L10n.string("guest.account.status", locale: locale)
         }
@@ -964,17 +963,12 @@ enum L10n {
         static func accountIDFormat(_ accountID: String, locale: Locale) -> String {
             L10n.format("alpaca.account_id_format", locale: locale, accountID)
         }
-        static func onboardingExpiredBanner(_ accountLabel: String, locale: Locale) -> String {
-            L10n.format("alpaca.onboarding_expired_banner_format", locale: locale, accountLabel)
-        }
     }
 
     enum More {
         static var title: LocalizedStringKey { "more.title" }
         static var brokerageSection: LocalizedStringKey { "more.section.brokerage" }
         static var preferencesSection: LocalizedStringKey { "more.section.preferences" }
-        static var accountDefaultTitle: LocalizedStringKey { "more.account.default_title" }
-        static var accountHint: LocalizedStringKey { "more.account.hint" }
         static var notificationsRowTitle: LocalizedStringKey { "more.notifications.title" }
         static var settingsRowTitle: LocalizedStringKey { "more.settings.title" }
         static func notificationsOn(locale: Locale) -> String { L10n.string("more.notifications.on", locale: locale) }
@@ -1233,7 +1227,6 @@ enum L10n {
         static var title: LocalizedStringKey { "markets.title" }
         static var searchTitle: LocalizedStringKey { "markets.search_title" }
         static var segmentDiscover: LocalizedStringKey { "markets.segment.discover" }
-        static var segmentWatchlist: LocalizedStringKey { "markets.segment.watchlist" }
         static var segmentTitle: LocalizedStringKey { "markets.segment.title" }
         static var searchNoResults: LocalizedStringKey { "markets.search_no_results" }
         static var searchNoResultsDescription: LocalizedStringKey { "markets.search_no_results_description" }
@@ -1262,10 +1255,8 @@ enum L10n {
         static var noActivityData: LocalizedStringKey { "markets.no_activity_data" }
         static var volume: LocalizedStringKey { "markets.volume" }
         static var retry: LocalizedStringKey { "markets.retry" }
-        static var apiNotConnected: LocalizedStringKey { "markets.api_not_connected" }
         static var favoritesEmptyTitle: LocalizedStringKey { "markets.favorites.empty.title" }
         static var favoritesEmptyDescription: LocalizedStringKey { "markets.favorites.empty.description" }
-        static var apiNotConnectedDescription: LocalizedStringKey { "markets.api_not_connected_description" }
 
         static var pulseLeader: LocalizedStringKey { "markets.pulse.leader" }
         static var pulseLaggard: LocalizedStringKey { "markets.pulse.laggard" }
@@ -1527,6 +1518,7 @@ enum L10n {
 
     enum Orders {
         static var title: LocalizedStringKey { "orders.title" }
+        static var loadFailedTitle: LocalizedStringKey { "orders.load_failed_title" }
         static var recentTitle: LocalizedStringKey { "orders.recent.title" }
         static var recentEmptyTitle: LocalizedStringKey { "orders.recent.empty.title" }
         static var recentEmptyDescription: LocalizedStringKey { "orders.recent.empty.description" }
@@ -2168,30 +2160,18 @@ enum L10n {
     }
 
     enum VicuOAuth {
-        static var authorizingAction: LocalizedStringKey { "vicu_oauth.onboarding.authorizing" }
-        static var dashboardRetryHint: LocalizedStringKey { "vicu_oauth.onboarding.dashboard_retry_hint" }
-
         static func disclosureTitle(locale: Locale = .current) -> String {
             L10n.string("vicu_oauth.disclosure.title", locale: locale)
         }
         static var disclosureScopeRead: LocalizedStringKey { "vicu_oauth.disclosure.scope_read" }
         static var disclosureScopeTrade: LocalizedStringKey { "vicu_oauth.disclosure.scope_trade" }
-        static var disclosureDeny: LocalizedStringKey { "vicu_oauth.disclosure.deny" }
         static var disclosureAllow: LocalizedStringKey { "vicu_oauth.disclosure.allow" }
 
-        static func authorizedSuccessToast(locale: Locale = .current) -> String {
-            L10n.string("vicu_oauth.toast.authorized_success", locale: locale)
-        }
-
         static var reconnectAction: LocalizedStringKey { "vicu_oauth.settings.reconnect_action" }
-        static var sessionFooter: LocalizedStringKey { "vicu_oauth.settings.session_footer" }
-        static var switchAccountFooter: LocalizedStringKey { "vicu_oauth.settings.switch_account_footer" }
         static var logoutAction: LocalizedStringKey { "vicu_oauth.settings.logout_action" }
         static var logoutConfirmTitle: LocalizedStringKey { "vicu_oauth.settings.logout_confirm_title" }
-        static var logoutConfirmMessage: LocalizedStringKey { "vicu_oauth.settings.logout_confirm_message" }
         static var deleteCloudAccountAction: LocalizedStringKey { "vicu_oauth.settings.delete_account_action" }
         static var deleteCloudAccountConfirmTitle: LocalizedStringKey { "vicu_oauth.settings.delete_account_confirm_title" }
-        static var deleteCloudAccountConfirmMessage: LocalizedStringKey { "vicu_oauth.settings.delete_account_confirm_message" }
         static var deleteCloudAccountConfirmButton: LocalizedStringKey { "vicu_oauth.settings.delete_account_confirm_button" }
 
         static func reconnectRequiredError(environment: String, locale: Locale = .current) -> String {

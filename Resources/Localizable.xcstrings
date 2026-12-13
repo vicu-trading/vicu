@@ -583,22 +583,6 @@
         }
       }
     },
-    "acct.back": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Back"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "返回"
-          }
-        }
-      }
-    },
     "acct.benefits": {
       "localizations": {
         "en": {
@@ -957,13 +941,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign out and lose access to this guest session?"
+            "value": "You’ll lose access to this guest session’s data when you sign out."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "退出后无法再访问当前游客数据。确定退出？"
+            "value": "退出后，你将无法再访问当前游客数据。"
           }
         }
       }
@@ -1060,6 +1044,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "游客登录"
+          }
+        }
+      }
+    },
+    "acct.identityInUse": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already linked to another Vicu user"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该账号已绑定其他 Vicu 用户"
           }
         }
       }
@@ -1933,6 +1933,38 @@
         }
       }
     },
+    "acct.waitMinutes %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again in %lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 %lld 分钟后重试"
+          }
+        }
+      }
+    },
+    "acct.waitSeconds %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again in %lld s"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 %lld 秒后重试"
+          }
+        }
+      }
+    },
     "activity_notification.kind.generic": {
       "extractionState": "manual",
       "localizations": {
@@ -2559,23 +2591,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "延迟"
-          }
-        }
-      }
-    },
-    "alpaca.onboarding_expired_banner_format": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your %@ authorization has expired."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "您的 %@ 授权已过期。"
           }
         }
       }
@@ -5351,40 +5366,6 @@
         }
       }
     },
-    "broker.choose_broker": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a broker"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择券商"
-          }
-        }
-      }
-    },
-    "broker.connect_brokerage": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connect a brokerage account"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连接券商账户"
-          }
-        }
-      }
-    },
     "broker.label": {
       "extractionState": "manual",
       "localizations": {
@@ -6521,22 +6502,6 @@
         }
       }
     },
-    "guest.account.exit": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Exit guest mode"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "退出游客模式"
-          }
-        }
-      }
-    },
     "guest.account.status": {
       "localizations": {
         "en": {
@@ -6565,23 +6530,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "先看看行情"
-          }
-        }
-      }
-    },
-    "guest.browse_retry": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retry loading markets"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "行情加载失败，重试"
           }
         }
       }
@@ -8698,38 +8646,6 @@
         }
       }
     },
-    "markets.api_not_connected": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Markets API not connected"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "市场 API 尚未连接"
-          }
-        }
-      }
-    },
-    "markets.api_not_connected_description": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Live market search and quotes will appear here once market data is connected."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "市场数据连接后，实时搜索和报价会显示在这里。"
-          }
-        }
-      }
-    },
     "markets.cached_as_of_format": {
       "localizations": {
         "en": {
@@ -10553,22 +10469,6 @@
         }
       }
     },
-    "markets.segment.watchlist": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Watchlist"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自选"
-          }
-        }
-      }
-    },
     "markets.session_unavailable": {
       "localizations": {
         "en": {
@@ -11716,38 +11616,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "成交量"
-          }
-        }
-      }
-    },
-    "more.account.default_title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Brokerage Account"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "券商账户"
-          }
-        }
-      }
-    },
-    "more.account.hint": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "View account balances, buying power, and trading permissions"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "查看账户余额、购买力和交易权限"
           }
         }
       }
@@ -15598,6 +15466,22 @@
         }
       }
     },
+    "orders.load_failed_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t load orders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加载订单"
+          }
+        }
+      }
+    },
     "orders.modify.filled_hint_format": {
       "extractionState": "manual",
       "localizations": {
@@ -15922,22 +15806,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "账号安全"
-          }
-        }
-      }
-    },
-    "passkey.sign_out": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign Out"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "退出登录"
           }
         }
       }
@@ -17071,6 +16939,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂无持仓"
+          }
+        }
+      }
+    },
+    "positions.load_failed_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t load positions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加载持仓"
           }
         }
       }
@@ -20202,23 +20086,6 @@
         }
       }
     },
-    "vicu_oauth.disclosure.deny": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deny"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拒绝"
-          }
-        }
-      }
-    },
     "vicu_oauth.disclosure.disclaimer": {
       "extractionState": "manual",
       "localizations": {
@@ -20440,40 +20307,6 @@
         }
       }
     },
-    "vicu_oauth.onboarding.authorizing": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Authorizing…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在授权…"
-          }
-        }
-      }
-    },
-    "vicu_oauth.onboarding.dashboard_retry_hint": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Signed in to Alpaca Securities but landed on the dashboard? Tap below again to go straight to the authorization screen."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已完成 Alpaca Securities 登录但停留在主页？再次点击下方按钮即可直接进入授权确认页。"
-          }
-        }
-      }
-    },
     "vicu_oauth.retry": {
       "extractionState": "manual",
       "localizations": {
@@ -20598,13 +20431,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign Out on This Device?"
+            "value": "Sign Out?"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "退出当前设备？"
+            "value": "确认退出登录？"
           }
         }
       }
@@ -20622,55 +20455,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新授权券商"
-          }
-        }
-      }
-    },
-    "vicu_oauth.settings.session_footer": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deletes only your Vicu account. Your brokerage assets aren't affected."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "只删除 Vicu 账户，不影响你在券商的资产。"
-          }
-        }
-      }
-    },
-    "vicu_oauth.settings.switch_account_footer": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "To switch brokers or accounts, sign out first."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "切换券商或账户需先退出登录。"
-          }
-        }
-      }
-    },
-    "vicu_oauth.toast.authorized_success": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Brokerage authorization updated."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "券商授权已更新"
           }
         }
       }

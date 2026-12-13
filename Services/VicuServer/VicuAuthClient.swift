@@ -434,16 +434,20 @@ struct VicuAuthClient: VicuAuthServicing {
         let previousRefreshToken = try await sessionCoordinator.install(session, key: pendingKey, generation: generation)
         if let oldRefresh = VicuProtoJSON.nonEmptyString(previousRefreshToken),
            oldRefresh != session.refreshToken {
-            let connect = self.connect
-            Task {
-                let _: EmptyAPIResponse? = try? await connect.post(
-                    path: APIPaths.VicuServer.Auth.logout,
-                    body: LogoutRequest(refreshToken: oldRefresh),
-                    auth: .publicUnsigned
-                )
-            }
+            revokeInBackground(oldRefresh)
         }
         return session
+    }
+
+    private func revokeInBackground(_ refreshToken: String) {
+        let connect = self.connect
+        Task {
+            let _: EmptyAPIResponse? = try? await connect.post(
+                path: APIPaths.VicuServer.Auth.logout,
+                body: LogoutRequest(refreshToken: refreshToken),
+                auth: .publicUnsigned
+            )
+        }
     }
 
     func registerPasskey(using authenticator: any VicuPasskeyAuthenticating) async throws -> VicuSession {
@@ -556,12 +560,10 @@ struct VicuAuthClient: VicuAuthServicing {
 
     func logout() async {
         let refreshToken = await sessionCoordinator.currentSession()?.refreshToken
-        let _: EmptyAPIResponse? = try? await connect.post(
-            path: APIPaths.VicuServer.Auth.logout,
-            body: LogoutRequest(refreshToken: VicuProtoJSON.nonEmptyString(refreshToken)),
-            auth: .optionalSession
-        )
         await sessionCoordinator.clearSessionAndDeviceKey(notifyInvalidation: false)
+        if let refreshToken = VicuProtoJSON.nonEmptyString(refreshToken) {
+            revokeInBackground(refreshToken)
+        }
     }
 
     private static func protoAlpacaEnv(for environment: TradeEnvironment) -> String {

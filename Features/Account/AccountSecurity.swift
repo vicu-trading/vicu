@@ -18,12 +18,40 @@ private extension VicuLinkedIdentity {
     }
 }
 
+struct AccountSignOutConfirmation: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @Environment(\.locale) private var locale
+
+    func body(content: Content) -> some View {
+        @Bindable var app = app
+        return content
+            .disabled(app.isSigningOut)
+            .alert(L10n.VicuOAuth.logoutConfirmTitle, isPresented: $app.isConfirmingSignOut, presenting: app.vicuSession) { session in
+                Button(L10n.VicuOAuth.logoutAction, role: .destructive) {
+                    Task {
+                        guard app.vicuSession?.userID == session.userID,
+                              app.vicuSession?.accountType == session.accountType else { return }
+                        await app.logoutVicuSession()
+                    }
+                }
+                Button("acct.cancel", role: .cancel) {}
+            } message: { session in
+                if session.isGuest {
+                    Text("acct.exitGuest")
+                } else {
+                    let summary = session.accountSummary
+                    let detail = L10n.string("vicu_oauth.settings.logout_confirm_message", locale: locale)
+                    Text(verbatim: summary.isEmpty ? detail : "\(summary)\n\(detail)")
+                }
+            }
+    }
+}
+
 struct AccountProfileView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toast
     @Environment(\.locale) private var locale
-    @State private var confirm = false
-    @State private var deleting = false
+    @State private var confirmDeletion = false
     @State private var busy = false
 
     var body: some View {
@@ -46,35 +74,28 @@ struct AccountProfileView: View {
                     }
                 }
                 Section {
-                    Button(L10n.VicuOAuth.logoutAction) { deleting = false; confirm = true }
+                    Button(L10n.VicuOAuth.logoutAction) { app.isConfirmingSignOut = true }
                 }
                 Section {
-                    Button(L10n.VicuOAuth.deleteCloudAccountAction, role: .destructive) { deleting = true; confirm = true }
+                    Button(L10n.VicuOAuth.deleteCloudAccountAction, role: .destructive) { confirmDeletion = true }
                 }
             }
         }
         .disabled(busy || app.isOAuthAuthorizing)
         .navigationTitle("acct.title")
-        .alert(deleting ? L10n.VicuOAuth.deleteCloudAccountConfirmTitle : L10n.VicuOAuth.logoutConfirmTitle, isPresented: $confirm) {
-            Button(deleting ? L10n.VicuOAuth.deleteCloudAccountConfirmButton : L10n.VicuOAuth.logoutAction, role: .destructive) {
+        .alert(L10n.VicuOAuth.deleteCloudAccountConfirmTitle, isPresented: $confirmDeletion) {
+            Button(L10n.VicuOAuth.deleteCloudAccountConfirmButton, role: .destructive) {
                 busy = true
                 Task {
                     defer { busy = false }
-                    do {
-                        if deleting { try await app.deleteVicuAccount() }
-                        else { await app.logoutVicuSession() }
-                    } catch { toast.showError(error, locale: locale) }
+                    do { try await app.deleteVicuAccount() }
+                    catch { toast.showError(error, locale: locale) }
                 }
             }
             Button("acct.cancel", role: .cancel) {}
         } message: {
             let summary = app.vicuSession?.accountSummary ?? ""
-            let detail = L10n.string(
-                deleting
-                    ? "vicu_oauth.settings.delete_account_confirm_message"
-                    : "vicu_oauth.settings.logout_confirm_message",
-                locale: locale
-            )
+            let detail = L10n.string("vicu_oauth.settings.delete_account_confirm_message", locale: locale)
             Text(verbatim: summary.isEmpty ? detail : "\(summary)\n\(detail)")
         }
     }
@@ -220,12 +241,14 @@ struct AccountSecurityView: View {
                     .accessibilityLabel("acct.keys")
                 }
             }
-            if failed { Button("acct.stale") { Task { await reload() } } }
-            if loading { ProgressView() }
+            if loading && (keys.isEmpty || failed) {
+                ProgressView()
+            } else if failed {
+                Button("acct.stale") { Task { await reload() } }
+            }
             if app.authProviders.passkeyEnabled {
                 AccountAction(title: "acct.addKey", symbol: "plus") {
                     let updated = try await app.services.account.registerPasskey(using: PlatformPasskeys(controller: controller))
-                    UserDefaults.standard.set(true, forKey: "vicu.passkey.usedOnDevice")
                     await app.applyRefreshedSession(updated)
                     await reload()
                 }

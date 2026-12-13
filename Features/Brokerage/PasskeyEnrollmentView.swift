@@ -3,7 +3,6 @@ import SwiftUI
 
 struct PasskeyEnrollmentView: View {
     @Environment(AppModel.self) private var app
-    @State private var signingOut = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -34,19 +33,14 @@ struct PasskeyEnrollmentView: View {
                 .minimumScaleFactor(0.75)
 
             PasskeyActionButton(enrolling: true)
-                .disabled(signingOut)
             Button {
-                signingOut = true
-                Task {
-                    await app.logoutVicuSession()
-                    signingOut = false
-                }
+                app.isConfirmingSignOut = true
             } label: {
-                Text("passkey.sign_out")
+                Text(L10n.VicuOAuth.logoutAction)
                     .font(AppTypography.control)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .disabled(signingOut || app.isOAuthAuthorizing)
+            .disabled(app.isOAuthAuthorizing)
             .accessibilityIdentifier("passkey.signOut")
         }
         .multilineTextAlignment(.center)
@@ -108,7 +102,6 @@ struct PasskeyActionButton: View {
             try await app.authenticateWithPasskey(
                 using: PlatformPasskeys(controller: authorizationController), enrolling: enrolling, retry: retry
             )
-            UserDefaults.standard.set(true, forKey: "vicu.passkey.usedOnDevice")
         } catch let error as ASAuthorizationError where error.code == .canceled {
             return
         } catch where error.isRequestCancellation {
@@ -152,6 +145,7 @@ struct LoginActionLabel: View {
             .foregroundStyle(foreground)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(isLoading || errorMessage == nil ? title : retryTitle)
             .accessibilityValue(isLoading ? Text("common.loading") : Text(verbatim: errorMessage ?? ""))

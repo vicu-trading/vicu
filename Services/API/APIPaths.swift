@@ -34,6 +34,10 @@ enum APIPaths {
             return host
         }
 
+        static func endpointScoped(_ name: String, endpoint: String = resolvedEndpointDisplay) -> String {
+            "\(name).\(endpoint)"
+        }
+
         static func webSocketBaseURL(from httpBaseURL: URL) -> URL {
             guard var components = URLComponents(url: httpBaseURL, resolvingAgainstBaseURL: false) else {
                 return URL(string: "wss://api.vicu.trading")!

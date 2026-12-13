@@ -3,7 +3,6 @@ import SwiftUI
 struct MoreView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
-    @State private var isExitingGuest = false
 
     private var notificationsEnabledSummary: String {
         let prefs = app.notificationPreferences
@@ -96,10 +95,7 @@ struct MoreView: View {
             Label("acct.guest", systemImage: "person.crop.circle")
             Button("acct.enter") { app.accessSheet = .signIn }
                 .accessibilityIdentifier("acct.guestContinue")
-            Button("passkey.sign_out", role: .destructive) { isExitingGuest = true }
+            Button(L10n.VicuOAuth.logoutAction, role: .destructive) { app.isConfirmingSignOut = true }
         } footer: { Text("acct.keep") }
-        .confirmationDialog("acct.exitGuest", isPresented: $isExitingGuest, titleVisibility: .visible) {
-            Button("passkey.sign_out", role: .destructive) { Task { await app.logoutVicuSession() } }
-        }
     }
 }

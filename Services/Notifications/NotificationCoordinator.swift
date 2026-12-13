@@ -10,20 +10,6 @@ protocol AppNotifying: Sendable {
     func deliver(_ payload: NotificationPayload, locale: Locale) async
 }
 
-extension AppNotifying {
-    func notify(event: AlpacaActivityEvent, locale: Locale, preferences: AppNotificationPreferences) async {
-        await notify(event: event, locale: locale, preferences: preferences, identityID: nil)
-    }
-
-    func notify(orderSubmitted order: AlpacaOrder, locale: Locale, preferences: AppNotificationPreferences) async {
-        await notify(orderSubmitted: order, locale: locale, preferences: preferences, identityID: nil)
-    }
-
-    func notify(tradeEvent event: AlpacaTradeEvent, locale: Locale, preferences: AppNotificationPreferences) async {
-        await notify(tradeEvent: event, locale: locale, preferences: preferences, identityID: nil)
-    }
-}
-
 final class AppNotificationCenter: NSObject, AppNotifying, UNUserNotificationCenterDelegate, @unchecked Sendable {
     static let shared = AppNotificationCenter()
 

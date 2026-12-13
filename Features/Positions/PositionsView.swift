@@ -119,9 +119,11 @@ struct PositionsView: View {
 
     @ViewBuilder
     private func content(snapshot: PositionCategorySnapshot) -> some View {
-        if app.portfolio.isRefreshing && !hasLoaded && snapshot.isEmpty {
+        if snapshot.isEmpty, !app.portfolio.hasLoadedPositions, app.portfolio.isRefreshing || !hasLoaded {
             ProgressView(L10n.Positions.loading)
                 .frame(maxWidth: .infinity, minHeight: 280)
+        } else if snapshot.isEmpty, !app.portfolio.hasLoadedPositions {
+            PortfolioLoadFailureView(title: L10n.Positions.loadFailedTitle, style: .page)
         } else if snapshot.isEmpty {
             AppEmptyStateView(
                 title: L10n.Positions.emptyTitle,
@@ -178,7 +180,7 @@ struct PositionsView: View {
         do {
             try await app.refreshPositions()
         } catch where error.isRequestCancellation {
-            return
+            guard !Task.isCancelled else { return }
         } catch {
             toastCenter.showError(error, locale: locale)
         }

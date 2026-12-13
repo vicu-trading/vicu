@@ -1,6 +1,28 @@
 import SwiftUI
 
 @main
+enum AppEntry {
+    @MainActor
+    static func main() {
+        #if DEBUG
+        let environment = ProcessInfo.processInfo.environment
+        if environment["XCTestConfigurationFilePath"] != nil || environment["XCInjectBundleInto"] != nil {
+            UnitTestHostApp.main()
+            return
+        }
+        #endif
+        VicuApp.main()
+    }
+}
+
+#if DEBUG
+struct UnitTestHostApp: App {
+    var body: some Scene {
+        WindowGroup { Color.clear }
+    }
+}
+#endif
+
 struct VicuApp: App {
     @State private var appModel = AppModel()
     @State private var toastCenter = AppToastCenter()
@@ -12,7 +34,6 @@ struct VicuApp: App {
                 .environment(appModel.brokerRuntime)
                 .environment(toastCenter)
                 .task {
-                    guard !ProcessInfo.processInfo.environment.keys.contains("XCTestConfigurationFilePath") else { return }
                     AppImagePipeline.makeShared()
                     RetiredAPIKeyCleanup.removeStoredKeys(configurationStore: appModel.services.configurationStore)
                     await appModel.bootstrap()
@@ -49,7 +70,7 @@ private struct RootView: View {
                 ContentUnavailableView {
                     Label("acct.disabled", systemImage: "person.crop.circle.badge.exclamationmark")
                 } actions: {
-                    Button("passkey.sign_out") { Task { await app.logoutVicuSession() } }
+                    Button(L10n.VicuOAuth.logoutAction) { app.isConfirmingSignOut = true }
                 }
             case .requiresPasskey:
                 NavigationStack {
@@ -65,6 +86,7 @@ private struct RootView: View {
     private var accountPresentation: some View {
         @Bindable var app = app
         return root
+        .modifier(AccountSignOutConfirmation())
         .sheet(item: $app.accessSheet) { route in
             AccountAccess(route: route)
         }
@@ -176,7 +198,9 @@ private struct RootView: View {
                     Task { await app.refreshAuthProviders() }
                 }
                 Task { @MainActor in
-                    await app.liveActivities.sceneDidBecomeActive()
+                    if app.isCredentialBootstrapComplete {
+                        await app.liveActivities.sceneDidBecomeActive()
+                    }
                     if app.activeAccountContext != nil {
                         await app.refresh()
                     } else if app.vicuSession?.isGuest == false, app.vicuSession?.profile.status != .disabled {
