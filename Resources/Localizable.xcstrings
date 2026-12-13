@@ -1213,13 +1213,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This iPhone can’t add a passkey for Vicu right now. Try again later."
+            "value": "This device can’t add a passkey for Vicu right now. Try again later."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此 iPhone 暂时无法为 Vicu 添加通行密钥，请稍后再试。"
+            "value": "此设备暂时无法为 Vicu 添加通行密钥，请稍后再试。"
           }
         }
       }

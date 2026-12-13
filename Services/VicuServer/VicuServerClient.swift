@@ -262,12 +262,24 @@ actor VicuSessionCoordinator {
     func completePasskeyRegistration(
         tokens: VicuTokenPairDTO, user: VicuUserDTO, expectedGeneration: UInt64
     ) throws -> VicuSession {
-        guard expectedGeneration == sessionGeneration, let current = try sessionStore.load(),
-              current.userID == user.id, !current.isGuest, user.hasPasskey, user.accountType == .registered,
+        guard user.hasPasskey, user.accountType == .registered, user.profile.status != .disabled,
               !tokens.accessToken.isEmpty, !tokens.refreshToken.isEmpty else {
             throw APIClientError.invalidResponse
         }
+        guard expectedGeneration == sessionGeneration, let current = try sessionStore.load(),
+              current.userID == user.id, !current.isGuest else {
+            throw APIClientError.cancelled
+        }
         return try rotateAccountSession(tokens: tokens, user: user, expectedGeneration: expectedGeneration)
+    }
+
+    func updatePasskeyCount(_ count: Int, userID: String) -> VicuSession? {
+        guard var current = try? sessionStore.load(), current.userID == userID else {
+            return nil
+        }
+        current.applyPasskeyCount(count)
+        try? sessionStore.save(current)
+        return current
     }
 
     func updateSessionUser(_ user: VicuUserDTO, expectedGeneration: UInt64, mutation: Bool = false) throws -> VicuSession? {

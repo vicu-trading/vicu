@@ -105,9 +105,33 @@ struct VicuAuthProvidersConfig: Codable, Sendable, Equatable {
     let appleEnabled: Bool
     let googleEnabled: Bool
     let githubEnabled: Bool
+    let emailEnabled: Bool
+
+    init(
+        passkeyEnabled: Bool,
+        appleEnabled: Bool,
+        googleEnabled: Bool,
+        githubEnabled: Bool,
+        emailEnabled: Bool = true
+    ) {
+        self.passkeyEnabled = passkeyEnabled
+        self.appleEnabled = appleEnabled
+        self.googleEnabled = googleEnabled
+        self.githubEnabled = githubEnabled
+        self.emailEnabled = emailEnabled
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        passkeyEnabled = try container.decodeIfPresent(Bool.self, forKey: .passkeyEnabled) ?? false
+        appleEnabled = try container.decodeIfPresent(Bool.self, forKey: .appleEnabled) ?? false
+        googleEnabled = try container.decodeIfPresent(Bool.self, forKey: .googleEnabled) ?? false
+        githubEnabled = try container.decodeIfPresent(Bool.self, forKey: .githubEnabled) ?? false
+        emailEnabled = try container.decodeIfPresent(Bool.self, forKey: .emailEnabled) ?? true
+    }
 
     static let unavailable = VicuAuthProvidersConfig(
-        passkeyEnabled: false, appleEnabled: false, googleEnabled: false, githubEnabled: false
+        passkeyEnabled: false, appleEnabled: false, googleEnabled: false, githubEnabled: false, emailEnabled: true
     )
 }
 
@@ -149,16 +173,26 @@ struct VicuSession: Codable, Sendable, Equatable {
     }
     var connections: [VicuLinkedIdentity] { identities.filter { $0.brokerProvider != nil } }
 
-    func canUnlinkLoginIdentity(_ item: VicuLinkedIdentity, availableProviders: [SignInProvider]) -> Bool {
-        !connections.isEmpty || loginIdentities.contains { $0.id != item.id && canSignIn(with: $0, availableProviders: availableProviders) }
+    func canUnlinkLoginIdentity(_ item: VicuLinkedIdentity, availableProviders: [SignInProvider], emailEnabled: Bool = true) -> Bool {
+        !connections.isEmpty || loginIdentities.contains {
+            $0.id != item.id && canSignIn(with: $0, availableProviders: availableProviders, emailEnabled: emailEnabled)
+        }
     }
 
-    func canSignInWithoutPasskey(availableProviders: [SignInProvider]) -> Bool {
-        !connections.isEmpty || loginIdentities.contains { canSignIn(with: $0, availableProviders: availableProviders) }
+    func canSignInWithoutPasskey(availableProviders: [SignInProvider], emailEnabled: Bool = true) -> Bool {
+        !connections.isEmpty || loginIdentities.contains {
+            canSignIn(with: $0, availableProviders: availableProviders, emailEnabled: emailEnabled)
+        }
     }
 
-    private func canSignIn(with identity: VicuLinkedIdentity, availableProviders: [SignInProvider]) -> Bool {
-        if identity.provider == "email" { return profile.emailVerified }
+    mutating func applyPasskeyCount(_ count: Int) {
+        let clamped = max(0, count)
+        profile.passkeyCount = clamped
+        hasPasskey = clamped > 0
+    }
+
+    private func canSignIn(with identity: VicuLinkedIdentity, availableProviders: [SignInProvider], emailEnabled: Bool) -> Bool {
+        if identity.provider == "email" { return emailEnabled && profile.emailVerified }
         guard let provider = SignInProvider(rawValue: identity.provider) else { return false }
         return availableProviders.contains(provider)
     }

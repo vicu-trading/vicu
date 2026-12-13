@@ -272,12 +272,14 @@ struct VicuAuthClient: VicuAuthServicing {
         let appleEnabled: Bool
         let googleEnabled: Bool
         let githubEnabled: Bool
+        let emailEnabled: Bool
 
         enum CodingKeys: String, CodingKey {
             case passkeyEnabled
             case appleEnabled
             case googleEnabled
             case githubEnabled
+            case emailEnabled
         }
 
         init(from decoder: Decoder) throws {
@@ -286,6 +288,7 @@ struct VicuAuthClient: VicuAuthServicing {
             appleEnabled = try container.decodeIfPresent(Bool.self, forKey: .appleEnabled) ?? false
             googleEnabled = try container.decodeIfPresent(Bool.self, forKey: .googleEnabled) ?? false
             githubEnabled = try container.decodeIfPresent(Bool.self, forKey: .githubEnabled) ?? false
+            emailEnabled = try container.decodeIfPresent(Bool.self, forKey: .emailEnabled) ?? true
         }
     }
 
@@ -465,7 +468,7 @@ struct VicuAuthClient: VicuAuthServicing {
         let options = try await PasskeyRegistrationError.run(.options) { try begin.registrationOptions() }
         let credential = try await PasskeyRegistrationError.run(.system) { try await authenticator.register(options) }
         guard generation == (await sessionCoordinator.currentGeneration()) else {
-            throw PasskeyRegistrationError(step: .save, underlying: APIClientError.cancelled)
+            throw APIClientError.cancelled
         }
         let finish: AuthenticatedSessionResponse = try await PasskeyRegistrationError.run(.finish) {
             try await connect.post(
@@ -536,7 +539,8 @@ struct VicuAuthClient: VicuAuthServicing {
             passkeyEnabled: response.passkeyEnabled,
             appleEnabled: response.appleEnabled,
             googleEnabled: response.googleEnabled,
-            githubEnabled: response.githubEnabled
+            githubEnabled: response.githubEnabled,
+            emailEnabled: response.emailEnabled
         )
     }
 

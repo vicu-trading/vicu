@@ -151,7 +151,22 @@ struct PasskeyRegistrationError: LocalizedError {
             let text = L10n.string(key, locale: locale)
             return error.code == .matchedExcludedCredential ? text : "\(text) (\(code))"
         }
-        return APIErrorDisplayMessage.message(for: underlying, locale: locale)
+        if let serverError = underlying as? VicuServerError {
+            if serverError == .unauthenticatedSession || serverError.isRateLimited {
+                return APIErrorDisplayMessage.message(for: serverError, locale: locale)
+            }
+            return "\(L10n.string("acct.keyFailed", locale: locale)) (\(code))"
+        }
+        if let apiError = underlying as? APIClientError {
+            if case .transport = apiError {
+                return APIErrorDisplayMessage.message(for: apiError, locale: locale)
+            }
+            return "\(L10n.string("acct.keyFailed", locale: locale)) (\(code))"
+        }
+        if underlying is URLError {
+            return APIErrorDisplayMessage.message(for: underlying, locale: locale)
+        }
+        return "\(L10n.string("acct.keyFailed", locale: locale)) (\(code))"
     }
 
     static func run<Value>(
@@ -166,10 +181,14 @@ struct PasskeyRegistrationError: LocalizedError {
             return value
         } catch {
             let elapsed = ContinuousClock.now - start
+            let dismissed = (error as? ASAuthorizationError)?.code == .canceled && (Task.isCancelled || elapsed >= shortestUserCancellation)
+            if dismissed || error.isRequestCancellation {
+                logger.notice("Registration cancelled step=\(step.rawValue, privacy: .public) elapsed=\(String(describing: elapsed), privacy: .public)")
+                throw error
+            }
             let failure = PasskeyRegistrationError(step: step, underlying: error)
-            logger.error("Registration failed code=\(failure.code, privacy: .public) elapsed=\(String(describing: elapsed), privacy: .public) error=\(String(reflecting: error), privacy: .private)")
-            let dismissed = (error as? ASAuthorizationError)?.code == .canceled && elapsed >= shortestUserCancellation
-            if dismissed || error.isRequestCancellation { throw error }
+            let nsError = error as NSError
+            logger.error("Registration failed code=\(failure.code, privacy: .public) elapsed=\(String(describing: elapsed), privacy: .public) domain=\(nsError.domain, privacy: .public) errorCode=\(nsError.code, privacy: .public)")
             throw failure
         }
     }

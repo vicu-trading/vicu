@@ -4123,6 +4123,19 @@ final class BrokerPasskeyTests: XCTestCase {
         }
     }
 
+    private struct SessionRotatingAuthenticator: VicuPasskeyAuthenticating {
+        let coordinator: VicuSessionCoordinator
+
+        func register(_ options: VicuPasskeyChallenge.Registration) async throws -> Data {
+            await coordinator.clearSessionAndDeviceKey(notifyInvalidation: false)
+            return Data("{}".utf8)
+        }
+
+        func assertion(_ challenge: Data) async throws -> Data {
+            Data()
+        }
+    }
+
     private let transport = PathRoutedConnectTransport()
     private let keys = InMemoryDeviceKeyStore()
     private let store = InMemoryVicuSessionStore()
@@ -4600,6 +4613,9 @@ final class BrokerPasskeyTests: XCTestCase {
         XCTAssertFalse(linkedSession.canUnlinkLoginIdentity(emailOnly, availableProviders: [.google]))
         XCTAssertTrue(linkedSession.canUnlinkLoginIdentity(emailOnly, availableProviders: [.apple]))
         XCTAssertTrue(linkedSession.canUnlinkLoginIdentity(appleIdentity, availableProviders: []))
+        XCTAssertFalse(linkedSession.canUnlinkLoginIdentity(appleIdentity, availableProviders: [], emailEnabled: false))
+        XCTAssertTrue(linkedSession.canSignInWithoutPasskey(availableProviders: []))
+        XCTAssertFalse(linkedSession.canSignInWithoutPasskey(availableProviders: [], emailEnabled: false))
         linkedSession.hasPasskey = zeroBroker.hasPasskey
         linkedSession.identities.insert(firstBroker, at: 0)
 
@@ -4625,14 +4641,50 @@ final class BrokerPasskeyTests: XCTestCase {
         await transport.setResponse(forPathSuffix: path, statusCode: 404, json: "{}")
         await app.refreshAuthProviders()
         XCTAssertEqual(app.authProviders, .unavailable)
-        await transport.setResponse(forPathSuffix: path, statusCode: 200, json: #"{"googleEnabled":true}"#)
+        await transport.setResponse(forPathSuffix: path, statusCode: 200, json: #"{"googleEnabled":true,"emailEnabled":false}"#)
         await app.refreshAuthProviders()
         XCTAssertEqual(SignInProvider.available(for: app.authProviders), [.google])
+        XCTAssertFalse(app.authProviders.emailEnabled)
         let resumed = AppModel(services: services)
         XCTAssertEqual(resumed.authProviders, app.authProviders)
         await transport.setResponse(forPathSuffix: path, statusCode: 200, json: "{}")
         await resumed.refreshAuthProviders()
         XCTAssertEqual(AppModel(services: services).authProviders, .unavailable)
+        XCTAssertTrue(AppModel(services: services).authProviders.emailEnabled)
+    }
+
+    func testPasskeyRegistrationCancellationOnSessionRotationAndLocalizedErrors() async throws {
+        await configure()
+        let api = client()
+        let auth = APIPaths.VicuServer.Auth.self
+        await transport.setResponse(
+            forPathSuffix: auth.loginWithAlpacaOAuth,
+            statusCode: 200,
+            json: #"{"tokens":{"accessToken":"initial","refreshToken":"original"},"user":\#(user)}"#
+        )
+        _ = try await api.loginWithAlpacaOAuth(code: "c", state: "s", deviceName: "phone")
+
+        let rotatingAuthenticator = SessionRotatingAuthenticator(coordinator: api.sessionCoordinator)
+        do {
+            _ = try await api.registerPasskey(using: rotatingAuthenticator)
+            XCTFail("Expected cancellation when session rotated mid-registration")
+        } catch let error as APIClientError {
+            XCTAssertEqual(error, .cancelled)
+            XCTAssertTrue(error.isRequestCancellation)
+        }
+
+        let zhLocale = Locale(identifier: "zh-Hans")
+        let duplicate = PasskeyRegistrationError(
+            step: .finish,
+            underlying: VicuServerError.connectError(statusCode: 409, code: "already_exists", message: "passkey is already registered", reason: nil, metadata: [:])
+        )
+        XCTAssertEqual(duplicate.message(locale: zhLocale), L10n.string("acct.keyExists", locale: zhLocale))
+
+        let expired = PasskeyRegistrationError(
+            step: .finish,
+            underlying: VicuServerError.connectError(statusCode: 400, code: "failed_precondition", message: "passkey challenge expired or already used", reason: nil, metadata: [:])
+        )
+        XCTAssertEqual(expired.message(locale: zhLocale), "\(L10n.string("acct.keyFailed", locale: zhLocale)) (finish-failed_precondition)")
     }
 
     func testEmailChallengeRecoveryAndCooldownUseServerClock() async throws {

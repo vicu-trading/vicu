@@ -3,18 +3,23 @@ import SwiftUI
 
 private extension VicuLinkedIdentity {
     func maskedEmailSummary(fallback: String) -> String {
-        let candidate = [subject, label]
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { $0.contains("@") }
-            ?? [label, subject]
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .first { !$0.isEmpty }
-            ?? ""
-        let parts = candidate.split(separator: "@")
-        if parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty {
-            return "\(parts[0].prefix(1))•••@\(parts[1])"
+        let trimmedSubject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        let candidate = [trimmedSubject, trimmedLabel].first { $0.contains("@") }
+        if let candidate {
+            let parts = candidate.split(separator: "@")
+            if parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty {
+                return "\(parts[0].prefix(1))•••@\(parts[1])"
+            }
+            return candidate
         }
-        return candidate.isEmpty ? fallback : candidate
+        let providerPrefix = provider.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() + ":"
+        if !trimmedLabel.isEmpty,
+           trimmedLabel != trimmedSubject,
+           !trimmedLabel.lowercased().hasPrefix(providerPrefix) {
+            return trimmedLabel
+        }
+        return fallback
     }
 }
 
@@ -129,9 +134,11 @@ struct AccountSecurityView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.authorizationController) private var controller
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var keys: [AccountPasskey] = []
     @State private var loaded = false
     @State private var loading = false
+    @State private var reloadRequested = false
     @State private var failed = false
     @State private var revision = 0
     @State private var pending: Method?
@@ -145,7 +152,9 @@ struct AccountSecurityView: View {
     var body: some View {
         List {
             if let user = app.vicuSession {
-                passkeySection(user)
+                if app.authProviders.passkeyEnabled || failed || (loaded ? !keys.isEmpty : user.profile.passkeyCount > 0) {
+                    passkeySection(user)
+                }
                 methodSection(user)
             }
         }
@@ -162,21 +171,37 @@ struct AccountSecurityView: View {
             if loaded {
                 ForEach(keys) { key in
                     NavigationLink {
-                        PasskeyDetailView(id: key.id, keys: $keys) { revision += 1 }
+                        PasskeyDetailView(
+                            id: key.id,
+                            initialKey: key,
+                            keys: $keys,
+                            onChange: {
+                                revision += 1
+                                completed += 1
+                            }
+                        )
                     } label: {
                         PasskeyRow(key: key)
                     }
                 }
             } else if !failed {
-                ForEach(0..<user.profile.passkeyCount, id: \.self) { _ in
+                ForEach(0..<max(0, user.profile.passkeyCount), id: \.self) { _ in
                     PasskeyRow(key: .placeholder)
                         .redacted(reason: .placeholder)
                         .accessibilityLabel("common.loading")
                 }
             }
             if failed {
-                Button("acct.stale") { Task { await reload() } }
-                    .disabled(loading)
+                Button { Task { await reload() } } label: {
+                    HStack {
+                        Text("acct.stale")
+                        Spacer(minLength: 8)
+                        if loading {
+                            ProgressView().accessibilityLabel("common.loading")
+                        }
+                    }
+                }
+                .disabled(loading)
             }
             if app.authProviders.passkeyEnabled {
                 actionButton(.passkey) {
@@ -191,8 +216,11 @@ struct AccountSecurityView: View {
 
     private func methodSection(_ user: VicuSession) -> some View {
         Section("acct.methods") {
-            Button { app.showsBrokerManager = true } label: {
-                MethodRow(title: "acct.broker", value: brokerNames(user)) {
+            Button {
+                failures = [:]
+                app.showsBrokerManager = true
+            } label: {
+                MethodRow(title: Text("acct.broker"), value: brokerNames(user)) {
                     SecurityRowIcon("building.columns")
                 } accessory: {
                     if user.connections.isEmpty {
@@ -208,12 +236,20 @@ struct AccountSecurityView: View {
             .disabled(app.isOAuthAuthorizing)
 
             if let identity = user.loginIdentities.first(where: { $0.provider == "email" }) {
-                identityLink(identity, title: "acct.email", summary: identity.maskedEmailSummary(fallback: user.accountSummary)) {
+                identityLink(
+                    identity,
+                    title: Text("acct.email"),
+                    navigationTitle: String(localized: "acct.email", locale: locale),
+                    summary: identity.maskedEmailSummary(fallback: user.accountSummary)
+                ) {
                     SecurityRowIcon("envelope")
                 }
-            } else {
-                Button { app.accessSheet = .linkEmail } label: {
-                    MethodRow(title: "acct.email", value: nil) {
+            } else if app.authProviders.emailEnabled {
+                Button {
+                    failures = [:]
+                    app.accessSheet = .linkEmail
+                } label: {
+                    MethodRow(title: Text("acct.email"), value: nil) {
                         SecurityRowIcon("envelope")
                     } accessory: {
                         Text("acct.link").foregroundStyle(AppTheme.ColorToken.brandText)
@@ -224,7 +260,12 @@ struct AccountSecurityView: View {
 
             ForEach(SignInProvider.allCases) { provider in
                 if let identity = user.loginIdentities.first(where: { $0.provider == provider.rawValue }) {
-                    identityLink(identity, title: LocalizedStringKey(provider.title), summary: identity.maskedEmailSummary(fallback: "")) {
+                    identityLink(
+                        identity,
+                        title: Text(verbatim: provider.title),
+                        navigationTitle: provider.title,
+                        summary: identity.maskedEmailSummary(fallback: "")
+                    ) {
                         SecurityRowIcon(provider)
                     }
                 } else if SignInProvider.available(for: app.authProviders).contains(provider) {
@@ -236,13 +277,16 @@ struct AccountSecurityView: View {
 
     private func identityLink<Icon: View>(
         _ identity: VicuLinkedIdentity,
-        title: LocalizedStringKey,
+        title: Text,
+        navigationTitle: String,
         summary: String,
         @ViewBuilder icon: () -> Icon
     ) -> some View {
         let mark = icon()
         return NavigationLink {
-            SignInMethodDetailView(identity: identity, title: title, summary: summary)
+            SignInMethodDetailView(identity: identity, navigationTitle: navigationTitle, summary: summary) {
+                completed += 1
+            }
         } label: {
             MethodRow(title: title, value: summary.isEmpty ? nil : summary) { mark } accessory: { EmptyView() }
         }
@@ -268,31 +312,67 @@ struct AccountSecurityView: View {
         @ViewBuilder label: () -> RowLabel
     ) -> some View {
         let title = label()
+        let trailingKey = actionTrailingKey(for: method)
         return Button { perform(method, action) } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    title
-                    if let failure = failures[method] {
-                        Text(verbatim: failure)
-                            .font(AppTypography.detail)
-                            .foregroundStyle(AppTheme.ColorToken.negative)
-                            .fixedSize(horizontal: false, vertical: true)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 12) {
+                            title
+                            Spacer(minLength: 0)
+                            if pending == method {
+                                ProgressView().accessibilityLabel("common.loading")
+                            }
+                        }
+                        if let failure = failures[method] {
+                            Text(verbatim: failure)
+                                .font(AppTypography.detail)
+                                .foregroundStyle(AppTheme.ColorToken.negative)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let trailingKey {
+                            Text(trailingKey).foregroundStyle(AppTheme.ColorToken.brandText)
+                        }
                     }
-                }
-                Spacer(minLength: 0)
-                if pending == method {
-                    ProgressView().accessibilityLabel("common.loading")
-                } else if failures[method] != nil {
-                    Text("acct.shortRetry").foregroundStyle(AppTheme.ColorToken.brandText)
-                } else if case .provider = method {
-                    Text("acct.link").foregroundStyle(AppTheme.ColorToken.brandText)
+                } else {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            title
+                            if let failure = failures[method] {
+                                Text(verbatim: failure)
+                                    .font(AppTypography.detail)
+                                    .foregroundStyle(AppTheme.ColorToken.negative)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        if pending == method {
+                            ProgressView().accessibilityLabel("common.loading")
+                        } else if let trailingKey {
+                            Text(trailingKey).foregroundStyle(AppTheme.ColorToken.brandText)
+                        }
+                    }
                 }
             }
             .frame(minHeight: 28)
             .contentShape(Rectangle())
         }
+        .accessibilityElement(children: .combine)
         .disabled(app.isOAuthAuthorizing && pending != method)
         .allowsHitTesting(pending == nil)
+    }
+
+    private func actionTrailingKey(for method: Method) -> LocalizedStringKey? {
+        if pending == method {
+            return nil
+        }
+        if failures[method] != nil {
+            return "acct.shortRetry"
+        }
+        if case .provider = method {
+            return "acct.link"
+        }
+        return nil
     }
 
     private func brokerNames(_ user: VicuSession) -> String? {
@@ -321,7 +401,7 @@ struct AccountSecurityView: View {
             } catch {
                 if case VicuServerError.connectError(_, _, _, "ACCOUNT_EMAIL_CONFLICT", _) = error {
                     app.accessSheet = .conflict
-                } else if let message = app.signInMethodFailure(error) {
+                } else if let message = app.signInMethodFailure(error, operation: .link) {
                     failures[method] = message
                     AccessibilityNotification.Announcement(message).post()
                 }
@@ -330,37 +410,85 @@ struct AccountSecurityView: View {
     }
 
     private func reload() async {
-        guard !loading else { return }
+        if loading {
+            reloadRequested = true
+            return
+        }
         loading = true
         defer { loading = false }
         while !Task.isCancelled {
+            reloadRequested = false
             let started = revision
+            await app.refreshAuthProviders()
             do {
                 try await app.refreshVicuUserSession()
                 let fetched = try await app.services.account.passkeys()
-                guard started == revision else { continue }
+                if reloadRequested || started != revision { continue }
                 keys = fetched
                 loaded = true
                 failed = false
+                return
             } catch {
+                if reloadRequested || started != revision { continue }
                 if !Task.isCancelled, !error.isRequestCancellation { failed = true }
+                return
             }
-            return
         }
     }
 }
 
+private enum SecurityActionOperation {
+    case link, remove, rename
+}
+
 private extension AppModel {
-    func signInMethodFailure(_ error: Error) -> String? {
+    func signInMethodFailure(_ error: Error, operation: SecurityActionOperation) -> String? {
         if error is CancellationError || error.isRequestCancellation { return nil }
         if let failure = error as? PasskeyRegistrationError {
             return failure.message(locale: appLanguage.locale)
         }
+        let locale = appLanguage.locale
         if let failure = error as? ASAuthorizationError {
-            return failure.code == .canceled ? nil : L10n.string("acct.linkFailed", locale: appLanguage.locale)
+            return failure.code == .canceled ? nil : L10n.string("acct.linkFailed", locale: locale)
         }
-        if case VicuServerError.connectError(_, _, _, "ACCOUNT_IDENTITY_IN_USE", _) = error {
-            return L10n.string("acct.identityInUse", locale: appLanguage.locale)
+        if case let VicuServerError.connectError(statusCode, code, _, reason, _) = error {
+            if let serverError = error as? VicuServerError, serverError.isRateLimited {
+                return L10n.API.rateLimited(locale: locale)
+            }
+            if reason == "ACCOUNT_IDENTITY_IN_USE" {
+                return L10n.string("acct.identityInUse", locale: locale)
+            }
+            switch operation {
+            case .link:
+                if code == "unavailable" || statusCode >= 500 {
+                    return L10n.API.serviceUnavailable(locale: locale)
+                }
+                return L10n.string("acct.linkFailed", locale: locale)
+            case .remove:
+                switch code {
+                case "failed_precondition":
+                    return L10n.string("acct.lastLogin", locale: locale)
+                case "unavailable":
+                    return L10n.API.serviceUnavailable(locale: locale)
+                case "not_found":
+                    return L10n.API.resourceUnavailable(locale: locale)
+                default:
+                    return statusCode >= 500
+                        ? L10n.API.serviceUnavailable(locale: locale)
+                        : L10n.API.requestRejected(locale: locale)
+                }
+            case .rename:
+                switch code {
+                case "unavailable":
+                    return L10n.API.serviceUnavailable(locale: locale)
+                case "not_found":
+                    return L10n.API.resourceUnavailable(locale: locale)
+                default:
+                    return statusCode >= 500
+                        ? L10n.API.serviceUnavailable(locale: locale)
+                        : L10n.API.requestRejected(locale: locale)
+                }
+            }
         }
         return credentialErrorMessage(for: error)
     }
@@ -385,16 +513,18 @@ private struct SecurityRowIcon: View {
     init(_ symbol: String) { source = .symbol(symbol) }
     init(_ provider: SignInProvider) { source = .provider(provider) }
 
+    private var scale: CGFloat { min(unit, 1.45) }
+
     var body: some View {
         artwork
-            .frame(width: 24 * unit, height: 24 * unit)
+            .frame(width: 24 * scale, height: 24 * scale)
             .accessibilityHidden(true)
     }
 
     @ViewBuilder private var artwork: some View {
         switch source {
         case .symbol(let name):
-            Image(systemName: name).font(.system(size: 15.5 * unit)).imageScale(.large)
+            Image(systemName: name).font(.system(size: 15.5 * scale)).imageScale(.large)
         case .provider(.apple):
             mark("SignInApple", mode: .template, size: 28)
         case .provider(.google):
@@ -405,7 +535,7 @@ private struct SecurityRowIcon: View {
     }
 
     private func mark(_ name: String, mode: Image.TemplateRenderingMode, size: CGFloat) -> some View {
-        Image(name).renderingMode(mode).resizable().scaledToFit().frame(width: size * unit, height: size * unit)
+        Image(name).renderingMode(mode).resizable().scaledToFit().frame(width: size * scale, height: size * scale)
     }
 }
 
@@ -439,27 +569,49 @@ private struct PasskeyRow: View {
 }
 
 private struct MethodRow<Icon: View, Accessory: View>: View {
-    let title: LocalizedStringKey
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let title: Text
     let value: String?
     @ViewBuilder let icon: Icon
     @ViewBuilder let accessory: Accessory
 
     var body: some View {
-        HStack(spacing: 8) {
-            Label {
-                Text(title).foregroundStyle(.primary)
-            } icon: {
-                icon.foregroundStyle(.primary)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Label {
+                            title.foregroundStyle(.primary)
+                        } icon: {
+                            icon.foregroundStyle(.primary)
+                        }
+                        Spacer(minLength: 8)
+                        accessory
+                    }
+                    if let value {
+                        Text(verbatim: value)
+                            .font(AppTypography.detail)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Label {
+                        title.foregroundStyle(.primary)
+                    } icon: {
+                        icon.foregroundStyle(.primary)
+                    }
+                    .layoutPriority(1)
+                    Spacer(minLength: 8)
+                    if let value {
+                        Text(verbatim: value)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    accessory
+                }
             }
-            .layoutPriority(1)
-            Spacer(minLength: 8)
-            if let value {
-                Text(verbatim: value)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            accessory
         }
         .frame(minHeight: 28)
         .contentShape(Rectangle())
@@ -468,61 +620,96 @@ private struct MethodRow<Icon: View, Accessory: View>: View {
 }
 
 private struct PasskeyDetailView: View {
+    private enum Activity {
+        case renaming, deleting
+    }
+
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     let id: String
+    @State private var snapshot: AccountPasskey
     @Binding var keys: [AccountPasskey]
     let onChange: () -> Void
     @State private var name = ""
-    @State private var renaming = false
+    @State private var showingRename = false
     @State private var confirming = false
-    @State private var busy = false
-    @State private var failure: String?
+    @State private var activity: Activity?
+    @State private var renameFailure: String?
+    @State private var deleteFailure: String?
+
+    init(id: String, initialKey: AccountPasskey, keys: Binding<[AccountPasskey]>, onChange: @escaping () -> Void) {
+        self.id = id
+        self._snapshot = State(initialValue: initialKey)
+        self._keys = keys
+        self.onChange = onChange
+    }
+
+    private var currentKey: AccountPasskey {
+        keys.first(where: { $0.id == id }) ?? snapshot
+    }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var removable: Bool {
         keys.count > 1 || app.vicuSession?.canSignInWithoutPasskey(
-            availableProviders: SignInProvider.available(for: app.authProviders)
+            availableProviders: SignInProvider.available(for: app.authProviders),
+            emailEnabled: app.authProviders.emailEnabled
         ) == true
     }
 
     var body: some View {
+        let key = currentKey
         List {
-            if let key = keys.first(where: { $0.id == id }) {
-                Section {
-                    LabeledContent("acct.name", value: key.title)
-                    if let date = VicuProtoJSON.parseTimestamp(key.createdAt) {
-                        LabeledContent("acct.created") { Text(date, style: .date).monospacedDigit() }
-                    }
-                    if let date = VicuProtoJSON.parseTimestamp(key.lastUsedAt) {
-                        LabeledContent("acct.used") { Text(date, style: .date).monospacedDigit() }
+            Section {
+                LabeledContent("acct.name", value: key.title)
+                if let date = VicuProtoJSON.parseTimestamp(key.createdAt) {
+                    LabeledContent("acct.created") { Text(date, style: .date).monospacedDigit() }
+                }
+                if let date = VicuProtoJSON.parseTimestamp(key.lastUsedAt) {
+                    LabeledContent("acct.used") { Text(date, style: .date).monospacedDigit() }
+                }
+            }
+            Section {
+                Button {
+                    name = key.title
+                    showingRename = true
+                } label: {
+                    HStack {
+                        Text("acct.rename")
+                        Spacer()
+                        if activity == .renaming {
+                            ProgressView().accessibilityLabel("common.loading")
+                        }
                     }
                 }
-                Section {
-                    Button("acct.rename") {
-                        name = key.title
-                        renaming = true
-                    }
+            } footer: {
+                if let renameFailure {
+                    Text(verbatim: renameFailure).foregroundStyle(AppTheme.ColorToken.negative)
                 }
-                RemovalSection(title: "acct.deleteKey", removable: removable, busy: busy, failure: failure) {
-                    confirming = true
-                }
+            }
+            RemovalSection(
+                title: "acct.deleteKey",
+                removable: removable,
+                busy: activity == .deleting,
+                failure: deleteFailure
+            ) {
+                confirming = true
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("acct.key")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(busy)
-        .disabled(busy)
-        .alert("acct.rename", isPresented: $renaming) {
+        .navigationBarBackButtonHidden(activity != nil)
+        .disabled(activity != nil)
+        .alert("acct.rename", isPresented: $showingRename) {
             TextField("acct.name", text: $name)
             Button("acct.done") {
                 let value = trimmedName
-                perform {
+                perform(.renaming) {
                     try await app.services.account.renamePasskey(id, name: value)
-                    onChange()
+                    snapshot.name = value
                     if let index = keys.firstIndex(where: { $0.id == id }) { keys[index].name = value }
+                    onChange()
                 }
             }
             .disabled(trimmedName.isEmpty || trimmedName.unicodeScalars.count > 128)
@@ -530,30 +717,49 @@ private struct PasskeyDetailView: View {
         }
         .alert("acct.removePasskeyConfirm", isPresented: $confirming) {
             Button("acct.deleteKey", role: .destructive) {
-                perform {
+                perform(.deleting) {
                     try await app.services.account.deletePasskey(id)
+                    keys.removeAll { $0.id == id }
+                    await app.syncPasskeyCount(keys.count)
                     onChange()
                     dismiss()
-                    keys.removeAll { $0.id == id }
+                    Task { await app.refreshVicuUserSessionSilently() }
                 }
             }
             Button("acct.cancel", role: .cancel) {}
         } message: {
-            Text(verbatim: keys.first { $0.id == id }?.title ?? "")
+            Text(verbatim: key.title)
         }
     }
 
-    private func perform(_ action: @escaping @MainActor () async throws -> Void) {
-        guard !busy, !app.isOAuthAuthorizing else { return }
-        busy = true
-        failure = nil
+    private func perform(_ next: Activity, _ action: @escaping @MainActor () async throws -> Void) {
+        guard activity == nil, !app.isOAuthAuthorizing else { return }
+        activity = next
+        if next == .renaming {
+            renameFailure = nil
+        } else {
+            deleteFailure = nil
+        }
         app.isOAuthAuthorizing = true
         Task {
             defer {
-                busy = false
+                activity = nil
                 app.isOAuthAuthorizing = false
             }
-            do { try await action() } catch { failure = app.signInMethodFailure(error) }
+            do {
+                try await action()
+            } catch {
+                let operation: SecurityActionOperation = next == .renaming ? .rename : .remove
+                let message = app.signInMethodFailure(error, operation: operation)
+                if next == .renaming {
+                    renameFailure = message
+                } else {
+                    deleteFailure = message
+                }
+                if let message {
+                    AccessibilityNotification.Announcement(message).post()
+                }
+            }
         }
     }
 }
@@ -562,15 +768,18 @@ private struct SignInMethodDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     let identity: VicuLinkedIdentity
-    let title: LocalizedStringKey
+    let navigationTitle: String
     let summary: String
+    let onUnlinked: () -> Void
     @State private var confirming = false
     @State private var busy = false
     @State private var failure: String?
 
     private var removable: Bool {
         app.vicuSession?.canUnlinkLoginIdentity(
-            identity, availableProviders: SignInProvider.available(for: app.authProviders)
+            identity,
+            availableProviders: SignInProvider.available(for: app.authProviders),
+            emailEnabled: app.authProviders.emailEnabled
         ) == true
     }
 
@@ -588,7 +797,7 @@ private struct SignInMethodDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(title)
+        .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(busy)
         .disabled(busy)
@@ -596,7 +805,9 @@ private struct SignInMethodDetailView: View {
             Button("acct.unlink", role: .destructive, action: unlink)
             Button("acct.cancel", role: .cancel) {}
         } message: {
-            Text(verbatim: summary)
+            if !summary.isEmpty {
+                Text(verbatim: summary)
+            }
         }
     }
 
@@ -612,10 +823,15 @@ private struct SignInMethodDetailView: View {
             }
             do {
                 let updated = try await app.services.account.unlinkLogin(identity.id)
+                onUnlinked()
                 dismiss()
                 await app.applyRefreshedSession(updated)
             } catch {
-                failure = app.signInMethodFailure(error)
+                let message = app.signInMethodFailure(error, operation: .remove)
+                failure = message
+                if let message {
+                    AccessibilityNotification.Announcement(message).post()
+                }
             }
         }
     }

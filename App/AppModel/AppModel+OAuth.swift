@@ -313,6 +313,17 @@ extension AppModel {
         }
     }
 
+    func syncPasskeyCount(_ count: Int) async {
+        guard let userID = vicuSession?.userID else { return }
+        vicuSession?.applyPasskeyCount(count)
+        rememberPasskeyLogin(for: vicuSession)
+        if let persisted = await services.sessionCoordinator.updatePasskeyCount(count, userID: userID),
+           vicuSession?.userID == persisted.userID {
+            vicuSession?.applyPasskeyCount(persisted.profile.passkeyCount)
+            rememberPasskeyLogin(for: vicuSession)
+        }
+    }
+
     func applyRefreshedSession(_ updated: VicuSession) async {
         guard vicuSession?.userID == updated.userID else { return }
         if vicuSession?.profile.status != updated.profile.status ||
