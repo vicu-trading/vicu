@@ -36,7 +36,7 @@ struct OrdersView: View {
     var body: some View {
         if app.activeAccountContext == nil {
             BasicLayout(L10n.Orders.title, style: .list) {
-                BrokerLockedPreview(title: L10n.Guest.ordersTitle, message: L10n.Guest.ordersMessage) {
+                BrokerLockedPreview(message: L10n.Guest.ordersMessage) {
                     OrdersLockedSkeleton()
                 }
             }

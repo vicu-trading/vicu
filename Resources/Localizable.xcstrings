@@ -6602,22 +6602,6 @@
         }
       }
     },
-    "guest.orders.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "See your orders"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "查看你的订单"
-          }
-        }
-      }
-    },
     "guest.portfolio.message": {
       "localizations": {
         "en": {
@@ -6630,22 +6614,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接券商账户，查看持仓与收益"
-          }
-        }
-      }
-    },
-    "guest.portfolio.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "See your portfolio"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "查看你的投资组合"
           }
         }
       }

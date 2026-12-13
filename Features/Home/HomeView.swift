@@ -154,7 +154,7 @@ struct HomeView: View {
 
 struct PortfolioLockedPreview: View {
     var body: some View {
-        BrokerLockedPreview(title: L10n.Guest.portfolioTitle, message: L10n.Guest.portfolioMessage) {
+        BrokerLockedPreview(message: L10n.Guest.portfolioMessage) {
             VStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
                 HomeHeroSkeleton()
                 HomeOverviewMetricsSkeleton()
@@ -169,7 +169,6 @@ struct BrokerLockedPreview<Preview: View>: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
-    let title: LocalizedStringKey
     let message: LocalizedStringKey
     @ViewBuilder let preview: Preview
 
@@ -184,20 +183,31 @@ struct BrokerLockedPreview<Preview: View>: View {
     }
 
     var body: some View {
-        AppTheme.ColorToken.pageBackground
+        Color.clear
             .overlay(alignment: .top) {
-                if !reduceTransparency {
+                if !reduceTransparency && contrast != .increased {
                     preview
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                         .padding(.top, AppTheme.Spacing.pageTop)
-                        .blur(radius: 5)
-                        .opacity(0.78)
+                        .blur(radius: 4)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
             }
-            .clipped()
+            .mask {
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.7), location: 0),
+                        .init(color: .clear, location: 0.38),
+                        .init(color: .clear, location: 0.62),
+                        .init(color: .black.opacity(0.6), location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .background(AppTheme.ColorToken.pageBackground)
             .overlay {
                 ViewThatFits(in: .vertical) {
                     prompt(showMark: true)
@@ -217,16 +227,11 @@ struct BrokerLockedPreview<Preview: View>: View {
                     .padding(.bottom, 18)
             }
 
-            Text(app.isGuestSession ? title : "acct.noTrading")
-                .font(.title2.bold())
-                .foregroundStyle(.primary)
-                .accessibilityAddTraits(.isHeader)
             Text(detail)
-                .font(AppTypography.description)
-                .foregroundStyle(Color.primary.opacity(contrast == .increased ? 1 : 0.74))
+                .font(.headline)
+                .foregroundStyle(.primary)
                 .lineSpacing(AppTypography.secondaryLineSpacing)
-                .padding(.top, 8)
-                .padding(.horizontal, 6)
+                .accessibilityAddTraits(.isHeader)
 
             Button {
                 app.requireBrokerAccount()
@@ -259,29 +264,9 @@ struct BrokerLockedPreview<Preview: View>: View {
             .padding(.top, 4)
         }
         .multilineTextAlignment(.center)
-        .padding(.horizontal, 24)
-        .padding(.top, showMark ? 28 : 20)
-        .padding(.bottom, 12)
-        .frame(maxWidth: 352)
+        .frame(maxWidth: 304)
         .fixedSize(horizontal: false, vertical: true)
-        .modifier(BrokerPromptSurface(opaque: reduceTransparency || contrast == .increased))
         .padding(.vertical, 12)
-    }
-}
-
-private struct BrokerPromptSurface: ViewModifier {
-    let opaque: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
-        if opaque {
-            content.background(AppTheme.ColorToken.groupedSurface, in: shape)
-        } else if #available(iOS 26, *) {
-            content.glassEffect(.regular, in: shape)
-        } else {
-            content.background(.regularMaterial, in: shape)
-        }
     }
 }
 
