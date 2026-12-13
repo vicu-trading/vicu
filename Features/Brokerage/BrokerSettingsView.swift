@@ -279,7 +279,7 @@ struct BrokerConnectSheet: View {
     @State private var successTrigger = 0
 
     private var activeEnvironment: TradeEnvironment {
-        prompt?.environment ?? selectedEnvironment ?? .paper
+        prompt?.environment ?? selectedEnvironment ?? (app.vicuSession?.ready == true ? .paper : .live)
     }
 
     private var environmentBinding: Binding<TradeEnvironment> {

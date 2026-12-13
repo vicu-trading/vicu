@@ -68,10 +68,6 @@ struct HomeView: View {
                 }
                 .accessibilityLabel(L10n.Assistant.title)
             }
-
-            ToolbarItem(placement: .principal) {
-                HomeAccountButton()
-            }
         }
         .animation(.snappy(duration: 0.18), value: loadingState)
         .refreshable {
@@ -291,22 +287,6 @@ private struct HomeInitialLoadingState: Equatable {
         positions = !portfolio.hasLoadedPositions && isInitialPortfolioRefresh
         orders = !portfolio.hasLoadedOrders && isInitialPortfolioRefresh
         history = !portfolio.hasLoadedHistory && (isInitialPortfolioRefresh || portfolio.isLoadingHistory)
-    }
-}
-
-private struct HomeAccountButton: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.locale) private var locale
-
-    var body: some View {
-        Button { app.showsBrokerManager = true } label: {
-            if let active = app.activeLinkedIdentity {
-                Label(active.brokerSummary(locale), systemImage: "chevron.up.chevron.down")
-                    .labelStyle(.titleAndIcon).font(AppTypography.control)
-                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                    .frame(minHeight: 44)
-            }
-        }
     }
 }
 
