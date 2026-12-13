@@ -150,12 +150,17 @@ struct VicuSession: Codable, Sendable, Equatable {
     var connections: [VicuLinkedIdentity] { identities.filter { $0.brokerProvider != nil } }
 
     func canUnlinkLoginIdentity(_ item: VicuLinkedIdentity, availableProviders: [SignInProvider]) -> Bool {
-        loginIdentities.contains { other in
-            guard other.id != item.id else { return false }
-            if other.provider == "email" { return profile.emailVerified }
-            guard let provider = SignInProvider(rawValue: other.provider) else { return false }
-            return availableProviders.contains(provider)
-        }
+        !connections.isEmpty || loginIdentities.contains { $0.id != item.id && canSignIn(with: $0, availableProviders: availableProviders) }
+    }
+
+    func canSignInWithoutPasskey(availableProviders: [SignInProvider]) -> Bool {
+        !connections.isEmpty || loginIdentities.contains { canSignIn(with: $0, availableProviders: availableProviders) }
+    }
+
+    private func canSignIn(with identity: VicuLinkedIdentity, availableProviders: [SignInProvider]) -> Bool {
+        if identity.provider == "email" { return profile.emailVerified }
+        guard let provider = SignInProvider(rawValue: identity.provider) else { return false }
+        return availableProviders.contains(provider)
     }
 
     var personalSymbolsKey: AppConfigurationKey<[String]> {

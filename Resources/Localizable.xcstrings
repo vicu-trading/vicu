@@ -487,6 +487,22 @@
         }
       }
     },
+    "acct.account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账号"
+          }
+        }
+      }
+    },
     "acct.addBroker": {
       "localizations": {
         "en": {
@@ -595,6 +611,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已开通权益"
+          }
+        }
+      }
+    },
+    "acct.broker": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brokerage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "券商"
           }
         }
       }
@@ -743,6 +775,22 @@
         }
       }
     },
+    "acct.connect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接"
+          }
+        }
+      }
+    },
     "acct.connectBrokerDetail": {
       "extractionState": "manual",
       "localizations": {
@@ -804,6 +852,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "使用中"
+          }
+        }
+      }
+    },
+    "acct.deleteKey": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete passkey"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除通行密钥"
           }
         }
       }
@@ -1096,6 +1160,70 @@
         }
       }
     },
+    "acct.key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkey"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通行密钥"
+          }
+        }
+      }
+    },
+    "acct.keyExists": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device already has a passkey for your account."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此设备上已有该账号的通行密钥。"
+          }
+        }
+      }
+    },
+    "acct.keyFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t add the passkey. Try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能添加通行密钥，请稍后再试。"
+          }
+        }
+      }
+    },
+    "acct.keyUnavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This iPhone can’t add a passkey for Vicu right now. Try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 iPhone 暂时无法为 Vicu 添加通行密钥，请稍后再试。"
+          }
+        }
+      }
+    },
     "acct.keys": {
       "localizations": {
         "en": {
@@ -1112,22 +1240,6 @@
         }
       }
     },
-    "acct.lastKey": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep at least one passkey."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "至少保留一把通行密钥。"
-          }
-        }
-      }
-    },
     "acct.lastLogin": {
       "localizations": {
         "en": {
@@ -1140,6 +1252,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "请保留至少一种已验证的登录方式。"
+          }
+        }
+      }
+    },
+    "acct.lastSignIn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last sign-in"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近登录"
+          }
+        }
+      }
+    },
+    "acct.link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绑定"
+          }
+        }
+      }
+    },
+    "acct.linkFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t link this sign-in method. Try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能绑定此登录方式，请稍后再试。"
           }
         }
       }
@@ -1172,6 +1332,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "此链接在本机不可用"
+          }
+        }
+      }
+    },
+    "acct.linkedOn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked on"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绑定于"
           }
         }
       }
@@ -1245,13 +1421,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passkey name"
+            "value": "Name"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通行密钥名称"
+            "value": "名称"
           }
         }
       }
@@ -1352,38 +1528,6 @@
         }
       }
     },
-    "acct.rejected": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn’t complete the change. Check your sign-in methods and try again."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "操作未完成，请核对登录方式后重试。"
-          }
-        }
-      }
-    },
-    "acct.remove": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除"
-          }
-        }
-      }
-    },
     "acct.removeBrokerSymbol": {
       "localizations": {
         "en": {
@@ -1396,22 +1540,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "移出券商自选"
-          }
-        }
-      }
-    },
-    "acct.removeConfirm": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove this sign-in method?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "确认移除此登录方式？"
           }
         }
       }
@@ -1784,6 +1912,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "交易账户详情"
+          }
+        }
+      }
+    },
+    "acct.unlink": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlink"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解除绑定"
+          }
+        }
+      }
+    },
+    "acct.unlinkConfirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlink this sign-in method?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认解除绑定此登录方式？"
           }
         }
       }

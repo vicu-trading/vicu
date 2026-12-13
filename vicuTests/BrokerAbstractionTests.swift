@@ -4406,6 +4406,7 @@ final class BrokerPasskeyTests: XCTestCase {
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer initial")
         let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: String])
         XCTAssertNil(payload["devicePublicKey"])
+        XCTAssertNil(payload["passkeyName"])
         let encoded = try XCTUnwrap(Data(base64Encoded: XCTUnwrap(payload["credentialJson"])))
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         XCTAssertEqual(object["rawId"] as? String, "-_8")
@@ -4578,6 +4579,12 @@ final class BrokerPasskeyTests: XCTestCase {
         linkedSession.profile.email = "zero@example.com"
         linkedSession.profile.emailVerified = true
         linkedSession.identities = [firstBroker, emailOnly]
+        XCTAssertTrue(linkedSession.canUnlinkLoginIdentity(emailOnly, availableProviders: []))
+        XCTAssertTrue(linkedSession.canSignInWithoutPasskey(availableProviders: []))
+        linkedSession.identities = []
+        XCTAssertFalse(linkedSession.canSignInWithoutPasskey(availableProviders: [.apple]))
+        linkedSession.identities = [emailOnly]
+        linkedSession.hasPasskey = true
         XCTAssertFalse(linkedSession.canUnlinkLoginIdentity(emailOnly, availableProviders: [.apple]))
         let appleIdentity = VicuLinkedIdentity(
             id: "id_apple_1",
@@ -4593,6 +4600,8 @@ final class BrokerPasskeyTests: XCTestCase {
         XCTAssertFalse(linkedSession.canUnlinkLoginIdentity(emailOnly, availableProviders: [.google]))
         XCTAssertTrue(linkedSession.canUnlinkLoginIdentity(emailOnly, availableProviders: [.apple]))
         XCTAssertTrue(linkedSession.canUnlinkLoginIdentity(appleIdentity, availableProviders: []))
+        linkedSession.hasPasskey = zeroBroker.hasPasskey
+        linkedSession.identities.insert(firstBroker, at: 0)
 
         try store.save(linkedSession)
         await app.applyRefreshedSession(linkedSession)

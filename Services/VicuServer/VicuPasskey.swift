@@ -1,15 +1,11 @@
 import AuthenticationServices
 import Foundation
+import OSLog
 import SwiftUI
-
-struct BeginPasskeyRegistrationRequest: Encodable, Sendable {
-    let passkeyName: String
-}
 
 struct PasskeyRegistrationRequest: Encodable, Sendable {
     let challengeId: String
     let credentialJson: Data
-    let passkeyName: String
 }
 
 struct PasskeyLoginRequest: Encodable, Sendable {
@@ -115,6 +111,67 @@ struct VicuPasskeyCredential: Encodable, Sendable {
         var encoded = fields.mapValues { $0.vicuBase64URLEncodedString() }
         encoded["clientDataJSON"] = clientData.vicuBase64URLEncodedString()
         response = encoded
+    }
+}
+
+struct PasskeyRegistrationError: LocalizedError {
+    enum Step: String, Sendable {
+        case begin, options, system, finish, save
+    }
+
+    private static let logger = Logger(subsystem: "com.starriv.vicu", category: "Passkey")
+    private static let shortestUserCancellation: Duration = .milliseconds(800)
+
+    let step: Step
+    let underlying: any Error
+
+    var code: String {
+        switch underlying {
+        case VicuServerError.connectError(let status, let code, _, let reason, _):
+            "\(step.rawValue)-\(reason ?? code ?? String(status))"
+        case let error as APIClientError:
+            "\(step.rawValue)-\(String(describing: error).prefix { $0 != "(" })"
+        default:
+            "\(step.rawValue)-\((underlying as NSError).code)"
+        }
+    }
+
+    var errorDescription: String? { message() }
+
+    func message(locale: Locale = AppLocale.current) -> String {
+        if case VicuServerError.connectError(_, "already_exists", _, _, _) = underlying {
+            return L10n.string("acct.keyExists", locale: locale)
+        }
+        if let error = underlying as? ASAuthorizationError {
+            let key = switch error.code {
+            case .matchedExcludedCredential: "acct.keyExists"
+            case .failed: "acct.keyUnavailable"
+            default: "acct.keyFailed"
+            }
+            let text = L10n.string(key, locale: locale)
+            return error.code == .matchedExcludedCredential ? text : "\(text) (\(code))"
+        }
+        return APIErrorDisplayMessage.message(for: underlying, locale: locale)
+    }
+
+    static func run<Value>(
+        _ step: Step,
+        isolation: isolated (any Actor)? = #isolation,
+        _ action: () async throws -> Value
+    ) async throws -> Value {
+        let start = ContinuousClock.now
+        do {
+            let value = try await action()
+            logger.notice("Registration step=\(step.rawValue, privacy: .public) ok")
+            return value
+        } catch {
+            let elapsed = ContinuousClock.now - start
+            let failure = PasskeyRegistrationError(step: step, underlying: error)
+            logger.error("Registration failed code=\(failure.code, privacy: .public) elapsed=\(String(describing: elapsed), privacy: .public) error=\(String(reflecting: error), privacy: .private)")
+            let dismissed = (error as? ASAuthorizationError)?.code == .canceled && elapsed >= shortestUserCancellation
+            if dismissed || error.isRequestCancellation { throw error }
+            throw failure
+        }
     }
 }
 

@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(UIKit)
-import UIKit
-#endif
 
 struct VicuTokenPairDTO: Decodable, Sendable {
     let accessToken: String
@@ -454,49 +451,40 @@ struct VicuAuthClient: VicuAuthServicing {
     }
 
     func registerPasskey(using authenticator: any VicuPasskeyAuthenticating) async throws -> VicuSession {
-        try await registerPasskey(using: authenticator, passkeyName: nil)
-    }
-
-    func registerPasskey(
-        using authenticator: any VicuPasskeyAuthenticating,
-        passkeyName: String?
-    ) async throws -> VicuSession {
         let generation = await sessionCoordinator.currentGeneration()
         guard let current = await sessionCoordinator.currentSession(), !current.isGuest, current.profile.status == .active else {
             throw APIClientError.invalidResponse
         }
-        #if canImport(UIKit)
-        let deviceName = await MainActor.run { UIDevice.current.name }
-        #else
-        let deviceName = ""
-        #endif
-        let resolvedPasskeyName = String(
-            (VicuProtoJSON.nonEmptyString(passkeyName) ?? VicuProtoJSON.nonEmptyString(deviceName) ?? "").prefix(128)
-        )
-        let begin: VicuPasskeyChallenge = try await connect.post(
-            path: APIPaths.VicuServer.Auth.beginPasskeyRegistration,
-            body: BeginPasskeyRegistrationRequest(passkeyName: resolvedPasskeyName),
-            auth: .requiredAppSession
-        )
-        let credential = try await authenticator.register(begin.registrationOptions())
+        let begin: VicuPasskeyChallenge = try await PasskeyRegistrationError.run(.begin) {
+            try await connect.post(
+                path: APIPaths.VicuServer.Auth.beginPasskeyRegistration,
+                body: EmptyRequest(),
+                auth: .requiredAppSession
+            )
+        }
+        let options = try await PasskeyRegistrationError.run(.options) { try begin.registrationOptions() }
+        let credential = try await PasskeyRegistrationError.run(.system) { try await authenticator.register(options) }
         guard generation == (await sessionCoordinator.currentGeneration()) else {
-            throw APIClientError.cancelled
+            throw PasskeyRegistrationError(step: .save, underlying: APIClientError.cancelled)
         }
-        let finish: AuthenticatedSessionResponse = try await connect.post(
-            path: APIPaths.VicuServer.Auth.finishPasskeyRegistration,
-            body: PasskeyRegistrationRequest(
-                challengeId: begin.challengeId,
-                credentialJson: credential,
-                passkeyName: resolvedPasskeyName
-            ),
-            auth: .requiredAppSession
-        )
-        guard let tokens = finish.tokens, let user = finish.user, user.id == current.userID else {
-            throw APIClientError.invalidResponse
+        let finish: AuthenticatedSessionResponse = try await PasskeyRegistrationError.run(.finish) {
+            try await connect.post(
+                path: APIPaths.VicuServer.Auth.finishPasskeyRegistration,
+                body: PasskeyRegistrationRequest(
+                    challengeId: begin.challengeId,
+                    credentialJson: credential
+                ),
+                auth: .requiredAppSession
+            )
         }
-        return try await sessionCoordinator.completePasskeyRegistration(
-            tokens: tokens, user: user, expectedGeneration: generation
-        )
+        return try await PasskeyRegistrationError.run(.save) {
+            guard let tokens = finish.tokens, let user = finish.user, user.id == current.userID else {
+                throw APIClientError.invalidResponse
+            }
+            return try await sessionCoordinator.completePasskeyRegistration(
+                tokens: tokens, user: user, expectedGeneration: generation
+            )
+        }
     }
 
     func loginWithPasskey(using authenticator: any VicuPasskeyAuthenticating, deviceName: String) async throws -> VicuSession {
@@ -650,7 +638,7 @@ struct ProviderProof: Sendable {
 
 struct AccountPasskey: Decodable, Identifiable, Sendable {
     let id: String
-    let name: String?
+    var name: String?
     let createdAt: String?
     let lastUsedAt: String?
 }
