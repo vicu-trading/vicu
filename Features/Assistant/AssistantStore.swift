@@ -110,6 +110,11 @@ final class AssistantStore {
         let generation = configGeneration
         configTask?.cancel()
         unavailability = nil
+        if scope == .portfolio, account() == nil {
+            config = nil
+            isLoadingConfig = false
+            return
+        }
         configTask = Task { [weak self] in
             guard let self else { return }
             await self.loadConfig(generation: generation)
@@ -202,6 +207,10 @@ final class AssistantStore {
     @discardableResult
     private func send(_ input: AssistantAnswerRequest.Input, prompt: String) -> Bool {
         guard !isStreaming, unavailability == nil, !isOutOfRequests else { return false }
+        let resolvedAccount = scope == .portfolio ? account() : nil
+        if scope == .portfolio, resolvedAccount == nil {
+            return false
+        }
         notice = nil
         previousFollowups = followups
         followups = []
@@ -211,7 +220,7 @@ final class AssistantStore {
             scope: scope,
             input: input,
             conversationID: continuing,
-            account: account(),
+            account: resolvedAccount ?? account(),
             locale: locale()
         )
         let turn = AssistantTurn(prompt: prompt, input: input)

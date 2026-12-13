@@ -10,7 +10,7 @@ struct HomeView: View {
     @State private var activeNavigation: HomeNavigationRoute?
 
     var body: some View {
-        if app.isGuestSession {
+        if app.activeAccountContext == nil {
             guestBody
         } else {
             connectedBody
@@ -19,16 +19,7 @@ struct HomeView: View {
 
     private var guestBody: some View {
         BasicLayout(L10n.HomeAI.cockpitTitle, style: .list) {
-            BrokerLockedPreview(
-                title: L10n.Guest.portfolioTitle,
-                message: L10n.Guest.portfolioMessage
-            ) {
-                VStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
-                    HomeHeroSkeleton()
-                    HomeOverviewMetricsSkeleton()
-                    HomeOrderRowsSkeleton(rowCount: 3, isNeutral: true)
-                }
-            }
+            PortfolioLockedPreview()
         }
     }
 
@@ -78,17 +69,8 @@ struct HomeView: View {
                 .accessibilityLabel(L10n.Assistant.title)
             }
 
-            if #available(iOS 26.0, *) {
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-
-                ToolbarItem(placement: .topBarTrailing) {
-                    HomeAccountButton()
-                }
-                .sharedBackgroundVisibility(.hidden)
-            } else {
-                ToolbarItem(placement: .topBarTrailing) {
-                    HomeAccountButton()
-                }
+            ToolbarItem(placement: .principal) {
+                HomeAccountButton()
             }
         }
         .animation(.snappy(duration: 0.18), value: loadingState)
@@ -170,87 +152,136 @@ struct HomeView: View {
     }
 }
 
-struct BrokerLockedPreview<Placeholder: View>: View {
+struct PortfolioLockedPreview: View {
+    var body: some View {
+        BrokerLockedPreview(title: L10n.Guest.portfolioTitle, message: L10n.Guest.portfolioMessage) {
+            VStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
+                HomeHeroSkeleton()
+                HomeOverviewMetricsSkeleton()
+                HomeOrderRowsSkeleton(rowCount: 4, isNeutral: true)
+            }
+        }
+    }
+}
+
+struct BrokerLockedPreview<Preview: View>: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     let title: LocalizedStringKey
     let message: LocalizedStringKey
-    @ViewBuilder let placeholder: Placeholder
+    @ViewBuilder let preview: Preview
+
+    private var actionTitle: LocalizedStringKey {
+        if app.isGuestSession { return "acct.enter" }
+        return app.vicuSession?.connections.isEmpty == true ? "acct.addBroker" : "acct.brokers"
+    }
+
+    private var detail: LocalizedStringKey {
+        if app.isGuestSession { return message }
+        return app.expiredOAuthIdentity != nil ? "acct.expired" : "acct.chooseHint"
+    }
 
     var body: some View {
-        ZStack {
-            placeholder
-                .redacted(reason: .placeholder)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-                .padding(.top, AppTheme.Spacing.pageTop)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .blur(radius: reduceTransparency ? 0 : 8)
-                .opacity(reduceTransparency ? 0.14 : 1)
-                .clipped()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-
-            AppTheme.ColorToken.pageBackground
-                .opacity(reduceTransparency ? 0.94 : 0.56)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    app.requireBrokerAccount()
+        AppTheme.ColorToken.pageBackground
+            .overlay(alignment: .top) {
+                if !reduceTransparency {
+                    preview
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                        .padding(.top, AppTheme.Spacing.pageTop)
+                        .blur(radius: 5)
+                        .opacity(0.78)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
-                .accessibilityHidden(true)
-
-            GeometryReader { proxy in
-                ScrollView {
-                    VStack(spacing: 12) {
-                        Image(systemName: "lock")
-                            .font(.title2.weight(.medium))
-                            .foregroundStyle(.primary)
-                            .frame(width: 64, height: 64)
-                            .background(Color(.tertiarySystemFill), in: Circle())
-                            .accessibilityHidden(true)
-
-                        Text(title)
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .multilineTextAlignment(.center)
-                            .accessibilityAddTraits(.isHeader)
-
-                        Text(message)
-                            .font(AppTypography.detail)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        Button {
-                            app.requireBrokerAccount()
-                        } label: {
-                            Text(L10n.Broker.connectBrokerage)
-                                .font(.headline.weight(.semibold))
-                                .lineLimit(2)
-                                .minimumScaleFactor(0.82)
-                                .multilineTextAlignment(.center)
-                                .foregroundStyle(AppTheme.ColorToken.actionPrimaryForeground)
-                                .padding(.horizontal, 28)
-                                .padding(.vertical, 12)
-                                .frame(minHeight: 50)
-                                .background(AppTheme.ColorToken.actionPrimary, in: Capsule())
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(AppSheetPressButtonStyle())
-                        .padding(.top, 8)
-                        .accessibilityIdentifier("guest.connectBrokerageButton")
-                    }
-                    .frame(maxWidth: 320)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 24)
-                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .scrollIndicators(.hidden)
             }
+            .clipped()
+            .overlay {
+                ViewThatFits(in: .vertical) {
+                    prompt(showMark: true)
+                    prompt(showMark: false)
+                    ScrollView { prompt(showMark: false) }
+                        .scrollBounceBehavior(.basedOnSize)
+                }
+                .padding(.horizontal, 24)
+            }
+    }
+
+    private func prompt(showMark: Bool) -> some View {
+        VStack(spacing: 0) {
+            if showMark {
+                VicuBrandMark()
+                    .frame(width: 54, height: 54)
+                    .padding(.bottom, 18)
+            }
+
+            Text(app.isGuestSession ? title : "acct.noTrading")
+                .font(.title2.bold())
+                .foregroundStyle(.primary)
+                .accessibilityAddTraits(.isHeader)
+            Text(detail)
+                .font(AppTypography.description)
+                .foregroundStyle(Color.primary.opacity(contrast == .increased ? 1 : 0.74))
+                .lineSpacing(AppTypography.secondaryLineSpacing)
+                .padding(.top, 8)
+                .padding(.horizontal, 6)
+
+            Button {
+                app.requireBrokerAccount()
+            } label: {
+                Text(actionTitle)
+                    .font(.headline)
+                    .foregroundStyle(AppTheme.ColorToken.actionPrimaryForeground)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(AppTheme.ColorToken.actionPrimary, in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(AppSheetPressButtonStyle())
+            .accessibilityIdentifier("guest.connectBrokerageButton")
+            .padding(.top, 24)
+
+            Button {
+                app.selectedTab = .markets
+            } label: {
+                Text(L10n.Guest.browseMarkets)
+                    .font(AppTypography.control)
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("guest.browseMarketsButton")
+            .padding(.top, 4)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 24)
+        .padding(.top, showMark ? 28 : 20)
+        .padding(.bottom, 12)
+        .frame(maxWidth: 352)
+        .fixedSize(horizontal: false, vertical: true)
+        .modifier(BrokerPromptSurface(opaque: reduceTransparency || contrast == .increased))
+        .padding(.vertical, 12)
+    }
+}
+
+private struct BrokerPromptSurface: ViewModifier {
+    let opaque: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+        if opaque {
+            content.background(AppTheme.ColorToken.groupedSurface, in: shape)
+        } else if #available(iOS 26, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content.background(.regularMaterial, in: shape)
+        }
     }
 }
 
@@ -275,18 +306,18 @@ private struct HomeInitialLoadingState: Equatable {
 }
 
 private struct HomeAccountButton: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.locale) private var locale
+
     var body: some View {
-        NavigationLink {
-            AccountView()
-        } label: {
-            if #available(iOS 26.0, *) {
-                AppAccountAvatar(size: 44, iconSize: 44)
-            } else {
-                AppAccountAvatar(size: 36, iconSize: 34)
+        Button { app.showsBrokerManager = true } label: {
+            if let active = app.activeLinkedIdentity {
+                Label(active.brokerSummary(locale), systemImage: "chevron.up.chevron.down")
+                    .labelStyle(.titleAndIcon).font(AppTypography.control)
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(minHeight: 44)
             }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L10n.AccountDetail.title)
     }
 }
 

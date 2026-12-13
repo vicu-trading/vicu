@@ -1,1 +1,2 @@
 VICU_SERVER_BASE_URL = https:/$()/api.vicu.trading
+VICU_GOOGLE_CLIENT_PREFIX = 139881260597-ikhvk28a8ctb50962vdeqeaqm2b0tvpn

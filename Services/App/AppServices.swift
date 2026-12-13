@@ -6,6 +6,7 @@ struct AppServices: Sendable {
     let brokerage: any BrokerageServicing
     let brokerCore: BrokerCoreServices
     let vicuAuth: any VicuAuthServicing
+    let account: VicuAuthClient
     let vicuTrading: any VicuTradingServicing
     let vicuMarket: any VicuMarketServicing
     let vicuTheme: any VicuThemeServicing
@@ -68,9 +69,9 @@ struct AppServices: Sendable {
             signer: resolvedSigner,
             sessionCoordinator: resolvedSessionCoordinator
         )
-        let resolvedVicuAuth = vicuAuth ?? VicuAuthClient(
+        let account = (vicuAuth as? VicuAuthClient) ?? VicuAuthClient(
             connect: connectTransport,
-            keyStore: deviceKeyStore,
+            keyStore: resolvedSigner.keyStore,
             sessionCoordinator: resolvedSessionCoordinator
         )
         let resolvedVicuTrading = vicuTrading ?? VicuTradingClient(
@@ -100,7 +101,8 @@ struct AppServices: Sendable {
             rpc: VicuBrokerRPC(connect: connectTransport, sessionCoordinator: resolvedSessionCoordinator),
             trading: resolvedVicuTrading
         )
-        self.vicuAuth = resolvedVicuAuth
+        self.vicuAuth = vicuAuth ?? account
+        self.account = account
         self.vicuTrading = resolvedVicuTrading
         self.vicuMarket = resolvedVicuMarket
         self.vicuTheme = resolvedVicuTheme
@@ -109,7 +111,7 @@ struct AppServices: Sendable {
         self.vicuAssistant = vicuAssistant ?? VicuAssistantClient(connect: connectTransport)
         self.vicuMarketStream = vicuMarketStream
         self.vicuSessionStore = vicuSessionStore
-        self.deviceKeyStore = deviceKeyStore
+        self.deviceKeyStore = resolvedSigner.keyStore
         self.sessionCoordinator = resolvedSessionCoordinator
         self.oauthCoordinator = oauthCoordinator ?? MainActor.assumeIsolated { NoopAlpacaOAuthCoordinator() }
 

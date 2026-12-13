@@ -107,16 +107,24 @@ enum AppConfigurationKeys {
 
     enum Search {
 
-        static func recentSymbols(context: ActiveAccountContext) -> AppConfigurationKey<[String]> {
+        static func recentSymbols(context: MarketContext) -> AppConfigurationKey<[String]> {
             AppConfigurationKey(
                 namespace: "search",
-                name: "recent_symbols.\(context.configurationAccountKey)",
+                name: "recent_symbols.\(context.userID)",
                 defaultValue: []
             )
         }
     }
 
     enum Auth {
+        static let emailChallenge = AppConfigurationKey<EmailChallenge?>(
+            namespace: "auth", name: "email_challenge", defaultValue: nil
+        )
+
+        static let authProviders = AppConfigurationKey<VicuAuthProvidersConfig>(
+            namespace: "auth", name: "auth_providers.\(APIPaths.VicuServer.resolvedEndpointDisplay)", defaultValue: .unavailable
+        )
+
         static let didCleanupRetiredAPIKeys = AppConfigurationKey<Bool>(
             namespace: "auth",
             name: "did_cleanup_retired_api_keys",

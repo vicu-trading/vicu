@@ -170,7 +170,7 @@ struct WatchlistsService: WatchlistsServicing {
                 try await trading.addWatchlistSymbol(target: target, watchlistID: id, symbol: normalizedSymbol)
             },
             localFallback: {
-                let fetchedAsset = try? await markets.fetchInstrument(symbol: normalizedSymbol, context: context)
+                let fetchedAsset = try? await markets.fetchInstrument(symbol: normalizedSymbol, context: context.market)
                 let nowText = VicuProtoJSON.formatTimestamp(Date())
                 var updatedItem: AlpacaWatchlist?
                 mutateLocalWatchlists(context: context) { list in

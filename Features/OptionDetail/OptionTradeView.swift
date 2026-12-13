@@ -111,6 +111,12 @@ struct OptionTradeView: View {
         .onChange(of: app.appLanguage) { _, language in
             store.updateLocale(language.locale)
         }
+        .onChange(of: app.activeAccountContext?.cacheScopeID) { oldScope, newScope in
+            guard oldScope != newScope else { return }
+            focusedField = nil
+            confirmation = nil
+            dismiss()
+        }
         .onChange(of: store.errorMessage) { _, message in
             showErrorMessage(message)
         }

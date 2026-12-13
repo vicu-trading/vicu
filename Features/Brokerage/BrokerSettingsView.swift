@@ -10,7 +10,8 @@ struct BrokerOnboardingView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
 
-    @ScaledMetric(relativeTo: .title2) private var brandTitleSize: CGFloat = 22
+    @AppStorage("vicu.passkey.usedOnDevice") private var usedPasskey = false
+    @State private var guestError: String?
     @ScaledMetric(relativeTo: .largeTitle) private var headlineSize: CGFloat = 40
 
     private var onboardingLegalConsentText: AttributedString {
@@ -25,158 +26,131 @@ struct BrokerOnboardingView: View {
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            let fullHeight = proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
-            let unit = OnboardingHeroMark.unit(width: proxy.size.width, fullHeight: fullHeight)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Spacer(minLength: max(44, OnboardingHeroMark.visualBottom * unit - proxy.safeAreaInsets.top + 28))
-
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(L10n.BrokerSettings.onboardingTitle)
-                            .font(.system(size: brandTitleSize, weight: .bold))
-                            .tracking(-0.4)
-                            .foregroundStyle(.primary)
-
-                        Text(L10n.BrokerSettings.onboardingHeadline)
-                            .font(.system(size: headlineSize, weight: .bold))
-                            .tracking(-0.8)
-                            .foregroundStyle(.primary)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.7)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
-
-                    if let expired = app.expiredOAuthIdentity {
-                        VStack(alignment: .leading, spacing: 10) {
-                            AppSheetWarningBanner(
-                                message: L10n.BrokerSettings.onboardingExpiredBanner(
-                                    expired.localizedDisplayLabel(locale: locale),
-                                    locale: locale
-                                ),
-                                tint: AppTheme.ColorToken.warning
-                            )
-
-                            Button {
-                                app.presentOAuthReconnectSheet(
-                                    provider: expired.brokerProvider,
-                                    targetEnvironment: expired.tradeEnvironment
-                                )
-                            } label: {
-                                Text(L10n.VicuOAuth.reconnectAction)
-                                    .font(AppTypography.rowTitle.weight(.semibold))
-                                    .foregroundStyle(AppTheme.ColorToken.brandText)
-                                    .frame(maxWidth: .infinity, minHeight: 44)
-                                    .background(AppTheme.ColorToken.groupedSurface, in: Capsule())
-                                    .contentShape(Capsule())
-                            }
-                            .buttonStyle(AppSheetPressButtonStyle())
-                            .accessibilityIdentifier("onboarding.reconnectButton")
-                        }
-                        .padding(.top, 20)
-                    } else if let message = app.credentialMessage, !message.isEmpty {
-                        AppSheetWarningBanner(
-                            message: message,
-                            tint: AppTheme.ColorToken.warning
-                        )
-                        .padding(.top, 20)
-                    }
-
-                    Button {
-                        app.presentBrokerConnectSheet()
-                    } label: {
-                        Text(L10n.Broker.connectBrokerage)
-                            .font(.headline.weight(.semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.82)
-                            .foregroundStyle(AppTheme.ColorToken.actionPrimaryForeground)
-                            .padding(.horizontal, 16)
-                            .frame(maxWidth: .infinity, minHeight: 54)
-                            .background(AppTheme.ColorToken.actionPrimary, in: Capsule())
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(AppSheetPressButtonStyle())
-                    .disabled(app.isStartingGuestSession || app.isOAuthAuthorizing)
-                    .accessibilityIdentifier("onboarding.connectBrokerageButton")
-                    .padding(.top, 28)
-
-                    Button {
-                        Task { await app.startGuestSession() }
-                    } label: {
-                        ZStack {
-                            Text(L10n.Guest.browseMarkets)
-                                .font(.headline.weight(.semibold))
-                                .lineLimit(2)
-                                .minimumScaleFactor(0.82)
-                                .multilineTextAlignment(.center)
-                                .opacity(app.isStartingGuestSession ? 0 : 1)
-
-                            if app.isStartingGuestSession {
-                                ProgressView()
-                                    .controlSize(.regular)
-                            }
-                        }
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, minHeight: 54)
-                        .background(Color(.secondarySystemFill), in: Capsule())
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(AppSheetPressButtonStyle())
-                    .disabled(app.isStartingGuestSession || app.isOAuthAuthorizing)
-                    .accessibilityLabel(L10n.Guest.browseMarkets)
-                    .accessibilityIdentifier("onboarding.browseMarketsButton")
-                    .padding(.top, 12)
-
-                    Text(onboardingLegalConsentText)
-                        .font(AppTypography.caption)
-                        .foregroundStyle(.secondary)
-                        .tint(.secondary)
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity)
-                        .padding(.horizontal, 8)
-                        .padding(.top, 16)
-                        .padding(.bottom, 12)
-                        .accessibilityIdentifier("onboarding.legalConsent")
-                }
-                .frame(maxWidth: 420)
-                .frame(maxWidth: .infinity, minHeight: max(0, proxy.size.height))
-                .padding(.horizontal, 24)
-                .background(alignment: .topLeading) {
-                    OnboardingHeroMark(unit: unit)
-                        .offset(y: -proxy.safeAreaInsets.top)
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            GeometryReader { proxy in
+                OnboardingHeroMark(size: proxy.size)
+                    .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(.hidden)
+            .layoutPriority(-1)
+
+            ViewThatFits(in: .vertical) {
+                VStack(alignment: .leading, spacing: 10) {
+                    brandTitle
+                    Text(L10n.BrokerSettings.onboardingHeadline)
+                        .font(.system(size: min(headlineSize, 48), weight: .bold))
+                        .tracking(-0.8)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.5)
+                }
+                .accessibilityElement(children: .combine)
+                .padding(.vertical, 20)
+
+                brandTitle.padding(.vertical, 8)
+                Color.clear.frame(height: 0)
+            }
+            .padding(.horizontal, 24)
+
+            VStack(spacing: 10) {
+                actions
+
+                Text(onboardingLegalConsentText)
+                    .font(AppTypography.caption)
+                    .foregroundStyle(.secondary)
+                    .tint(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 8)
+                    .accessibilityIdentifier("onboarding.legalConsent")
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 12)
+            .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: 468)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemBackground).ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .tint(.primary)
         .inAppWebSheet()
+    }
+
+    private var brandTitle: some View {
+        Text(L10n.BrokerSettings.onboardingTitle)
+            .font(.title2.bold())
+            .tracking(-0.4)
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        if let message = app.credentialMessage, !message.isEmpty {
+            Text(verbatim: message).font(AppTypography.caption)
+                .lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary)
+        }
+        VStack(spacing: 4) {
+            LoginMethods(broker: { app.presentBrokerConnectSheet() }, email: { app.accessSheet = .email })
+            browseButton
+            if usedPasskey && app.authProviders.passkeyEnabled {
+                PasskeyActionButton(enrolling: false)
+            }
+        }
+
+        if !SignInProvider.available(for: app.authProviders).isEmpty {
+            ThirdPartyLoginRow()
+                .padding(.bottom, 10)
+        }
+    }
+
+    private var browseButton: some View {
+        Button {
+            Task {
+                do {
+                    try await app.startGuestSession()
+                } catch {
+                    guestError = error.isRequestCancellation ? nil : app.credentialErrorMessage(for: error)
+                }
+            }
+        } label: {
+            Color.clear.frame(height: 44)
+                .overlay {
+                    if app.isStartingGuestSession {
+                        ProgressView()
+                    } else {
+                        Text(guestError == nil ? "acct.guestLogin" : "acct.shortRetry")
+                            .font(AppTypography.detail)
+                            .underline()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(guestError == nil ? "acct.guestLogin" : "acct.shortRetry")
+                .accessibilityValue(app.isStartingGuestSession ? Text("common.loading") : Text(verbatim: guestError ?? ""))
+        }
+        .buttonStyle(AppSheetPressButtonStyle())
+        .disabled(app.isStartingGuestSession || app.isOAuthAuthorizing)
+        .onChange(of: app.isOAuthAuthorizing) { _, busy in
+            if busy { guestError = nil }
+        }
+        .accessibilityIdentifier("onboarding.browseMarketsButton")
     }
 }
 
 private struct OnboardingHeroMark: View {
-    static let visualBottom: CGFloat = 489
+    private static let visualBottom: CGFloat = 489
 
-    private static let designWidth: CGFloat = 390
+    private static let designWidth: CGFloat = 500
     private static let topLeft = CGPoint(x: 86, y: 120)
     private static let bottom = CGPoint(x: 250, y: 420)
     private static let topRight = CGPoint(x: 414, y: 120)
     private static let lineWidth: CGFloat = 137.5
 
-    static func unit(width: CGFloat, fullHeight: CGFloat) -> CGFloat {
-        max(0.6, min(width / designWidth, (fullHeight - 330) / 500))
-    }
+    private let unit: CGFloat
 
-    let unit: CGFloat
+    init(size: CGSize) {
+        unit = max(0, min(size.width / Self.designWidth, size.height / Self.visualBottom))
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dipProgress: CGFloat = 0
@@ -297,14 +271,16 @@ struct BrokerConnectSheet: View {
     @Environment(\.locale) private var locale
 
     @State private var longbridgeNetworkNoticeConfirmed = false
-    @State private var provider: BrokerProvider?
+    var embedded = false
+    var prompt: OAuthReconnectPrompt?
+    @State private var provider: BrokerProvider = .alpaca
     @State private var selectedEnvironment: TradeEnvironment?
     @State private var errorMessage: String?
-    @State private var showsRetryHint = false
+    @State private var mismatch = false
     @State private var successTrigger = 0
 
     private var activeEnvironment: TradeEnvironment {
-        selectedEnvironment ?? app.environment
+        prompt?.environment ?? selectedEnvironment ?? .paper
     }
 
     private var environmentBinding: Binding<TradeEnvironment> {
@@ -313,7 +289,6 @@ struct BrokerConnectSheet: View {
             set: { newEnv in
                 guard newEnv != activeEnvironment, !app.isOAuthAuthorizing else { return }
                 errorMessage = nil
-                showsRetryHint = false
                 selectedEnvironment = newEnv
             }
         )
@@ -321,116 +296,89 @@ struct BrokerConnectSheet: View {
 
     private var providerBinding: Binding<BrokerProvider> {
         Binding(
-            get: { provider ?? .alpaca },
+            get: { provider },
             set: { newProvider in
                 guard newProvider != provider else { return }
                 errorMessage = nil
-                showsRetryHint = false
                 provider = newProvider
             }
         )
     }
 
     var body: some View {
-        AppActionSheetContainer(
-            title: provider == nil
-                ? L10n.string("broker.choose_broker", locale: locale)
-                : L10n.VicuOAuth.disclosureTitle(locale: locale),
-            isSubmitting: app.isOAuthAuthorizing,
-            minHeight: 220,
-            maxHeight: 780,
-            fallbackHeight: provider == nil ? 240 : 460,
-            allowsLargeDetent: true
-        ) {
-            Group {
-                if let provider {
-                    authorizeStep(provider)
-                        .transition(.opacity)
-                } else {
-                    chooseStep
-                        .transition(.opacity)
+        let title = if prompt != nil {
+            L10n.string("acct.reconnect", locale: locale)
+        } else if app.vicuSession?.ready == true {
+            L10n.VicuOAuth.disclosureTitle(locale: locale)
+        } else {
+            L10n.string("acct.brokerLogin", locale: locale)
+        }
+        Group {
+            if embedded {
+                ScrollView {
+                    authorizationContent
+                        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .background(AppTheme.ColorToken.pageBackground)
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+            } else {
+                AppActionSheetContainer(title: title, isSubmitting: app.isOAuthAuthorizing,
+                                        minHeight: 320, maxHeight: 780, fallbackHeight: 460,
+                                        allowsLargeDetent: true) {
+                    authorizationContent
                 }
             }
-            .padding(.top, 4)
-            .padding(.bottom, 16)
         }
         .sensoryFeedback(.selection, trigger: provider)
         .sensoryFeedback(.selection, trigger: activeEnvironment)
         .sensoryFeedback(.success, trigger: successTrigger)
-        .onDisappear {
-            guard app.pendingPaperAccountPrompt != nil,
-                  app.brokerConnectPrompt == nil,
-                  app.oauthReconnectPrompt == nil
-            else {
-                return
-            }
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(350))
-                app.flushPendingPaperAccountPrompt()
-            }
+        .alert("acct.mismatch", isPresented: $mismatch) {
+            Button("acct.done") { app.dismissOAuthReconnectSheet() }
         }
     }
 
-    private var chooseStep: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(BrokerProvider.allCases.enumerated()), id: \.element) { index, broker in
-                if index > 0 {
-                    AppSheetDivider()
-                        .padding(.leading, 18 + BrokerMark.size + 12)
-                        .padding(.trailing, 18)
-                }
-                Button {
-                    withAnimation(.easeOut(duration: 0.15)) {
-                        provider = broker
-                    }
-                } label: {
-                    HStack(spacing: 12) {
-                        BrokerMark(provider: broker)
-
-                        Text(L10n.Broker.name(broker, locale: locale))
-                            .font(AppTypography.rowTitle)
-                            .foregroundStyle(.primary)
-
-                        Spacer(minLength: 12)
-
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                            .accessibilityHidden(true)
-                    }
-                    .padding(.horizontal, 18)
-                    .frame(minHeight: 60)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("onboarding.broker.\(broker.rawValue)")
+    private var authorizationContent: some View {
+        VStack(spacing: 12) {
+            if let session = app.vicuSession, session.ready {
+                Text(verbatim: session.accountSummary).font(AppTypography.caption).foregroundStyle(.secondary)
             }
+            authorizeStep(prompt?.provider ?? provider)
         }
-        .background(
-            AppTheme.ColorToken.groupedSurface,
-            in: RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous)
-        )
+        .padding(.top, 4)
+        .padding(.bottom, 16)
     }
 
     private func authorizeStep(_ provider: BrokerProvider) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(spacing: 0) {
-                pickerRow(title: L10n.Broker.brokerLabel) {
+                if let prompt {
+                    HStack {
+                        BrokerMark(provider: prompt.provider, size: 36)
+                        Text(L10n.Broker.name(prompt.provider, locale: locale))
+                        Spacer()
+                        Text(prompt.environment.titleText(locale: locale))
+                        if let label = prompt.currentAccountLabel { Text(verbatim: label).monospacedDigit() }
+                    }
+                    .font(AppTypography.control).padding(16)
+                } else {
                     Picker(L10n.Broker.brokerLabel, selection: providerBinding) {
                         ForEach(BrokerProvider.allCases) { broker in
                             Text(L10n.Broker.name(broker, locale: locale)).tag(broker)
                         }
                     }
-                }
+                    .pickerStyle(.segmented)
+                    .disabled(app.isOAuthAuthorizing)
+                    .padding(12)
 
-                if provider.authorizableEnvironments.count > 1 {
-                    AppSheetDivider()
-                        .padding(.horizontal, 18)
-
-                    pickerRow(title: L10n.BrokerSettings.accountType) {
-                        Picker(L10n.BrokerSettings.accountType, selection: environmentBinding) {
-                            ForEach(provider.authorizableEnvironments) { env in
-                                Text(env.title).tag(env)
+                    if provider.authorizableEnvironments.count > 1 {
+                        AppSheetDivider().padding(.horizontal, 16)
+                        pickerRow(title: L10n.BrokerSettings.accountType) {
+                            Picker(L10n.BrokerSettings.accountType, selection: environmentBinding) {
+                                ForEach(provider.authorizableEnvironments) { env in
+                                    Text(env.title).tag(env)
+                                }
                             }
                         }
                     }
@@ -471,17 +419,6 @@ struct BrokerConnectSheet: View {
                 )
             }
 
-            if let errorMessage {
-                AppSheetWarningBanner(message: errorMessage, tint: AppTheme.ColorToken.negative)
-            } else if showsRetryHint, app.services.brokers.isEnabled(.oauthDashboardRetryHint, for: provider) {
-                Text(L10n.VicuOAuth.dashboardRetryHint)
-                    .font(AppTypography.caption)
-                    .foregroundStyle(.secondary)
-                    .lineSpacing(AppTypography.secondaryLineSpacing)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 2)
-            }
-
             Text(disclaimer(for: provider))
                 .font(AppTypography.caption)
                 .foregroundStyle(.tertiary)
@@ -490,54 +427,24 @@ struct BrokerConnectSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 2)
 
-            HStack(spacing: 12) {
-                Button {
-                    dismiss()
-                } label: {
-                    Text(L10n.VicuOAuth.disclosureDeny)
-                        .font(.headline.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 16)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 50)
-                        .background(Color(.secondarySystemFill), in: Capsule())
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(AppSheetPressButtonStyle())
-                .disabled(app.isOAuthAuthorizing)
-                .accessibilityIdentifier("oauth.disclosure.deny")
-
+            Group {
                 Button {
                     authorize(provider)
                 } label: {
-                    ZStack {
-                        Text(L10n.VicuOAuth.disclosureAllow)
-                            .font(.headline.weight(.semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.82)
-                            .opacity(app.isOAuthAuthorizing ? 0 : 1)
-
-                        if app.isOAuthAuthorizing {
-                            ProgressView()
-                                .controlSize(.regular)
-                                .tint(AppTheme.ColorToken.actionPrimaryForeground)
-                        }
-                    }
-                    .foregroundStyle(AppTheme.ColorToken.actionPrimaryForeground)
-                    .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 50)
+                    LoginActionLabel(
+                        title: prompt == nil ? L10n.VicuOAuth.disclosureAllow : L10n.VicuOAuth.reconnectAction,
+                        isLoading: app.isOAuthAuthorizing,
+                        errorMessage: errorMessage,
+                        retryTitle: "vicu_oauth.retry",
+                        foreground: AppTheme.ColorToken.actionPrimaryForeground,
+                        height: 50
+                    )
                     .background(AppTheme.ColorToken.actionPrimary, in: Capsule())
                     .contentShape(Capsule())
                 }
                 .buttonStyle(AppSheetPressButtonStyle())
                 .disabled(app.isOAuthAuthorizing || (provider == .longbridge && !longbridgeNetworkNoticeConfirmed))
                 .opacity(provider == .longbridge && !longbridgeNetworkNoticeConfirmed ? 0.4 : 1)
-                .accessibilityLabel(
-                    app.isOAuthAuthorizing ? Text(L10n.VicuOAuth.authorizingAction) : Text(L10n.VicuOAuth.disclosureAllow)
-                )
                 .accessibilityIdentifier("oauth.disclosure.allow")
             }
             .padding(.top, 4)
@@ -574,13 +481,24 @@ struct BrokerConnectSheet: View {
     }
 
     private func authorize(_ provider: BrokerProvider) {
-        errorMessage = nil
-        showsRetryHint = false
         Task {
             let targetEnv = provider.authorizableEnvironments.contains(activeEnvironment) ? activeEnvironment : .live
             let target = BrokerOAuthTarget(provider: provider, environment: targetEnv)
-            switch await app.signInWithBrokerOAuth(target) {
+            let linking = app.vicuSession?.ready == true
+            let result: CredentialConnectResult
+            if let prompt {
+                result = await app.reconnectOAuth(prompt)
+            } else {
+                result = await app.signInWithBrokerOAuth(target)
+            }
+            switch result {
             case .success(let environment):
+                if linking {
+                    if prompt == nil && !embedded { dismiss() }
+                    if embedded { app.dismissBrokerConnectSheet() }
+                    return
+                }
+                guard app.vicuSession?.ready == true else { return }
                 successTrigger += 1
                 if !(provider == .longbridge && environment == .paper) {
                     toastCenter.show(app.connectedAccountToastMessage(for: environment, provider: provider, locale: locale))
@@ -588,8 +506,9 @@ struct BrokerConnectSheet: View {
                 dismiss()
             case .failure(let message):
                 errorMessage = message
+                if message == L10n.string("acct.mismatch", locale: locale) { mismatch = true }
             case .cancelled:
-                showsRetryHint = true
+                errorMessage = nil
             }
         }
     }
@@ -600,18 +519,8 @@ private struct BrokerAccountSettingsView: View {
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.locale) private var locale
 
-    private enum ActiveAlert: String, Identifiable {
-        case logout
-        case deleteAccount
-
-        var id: String { rawValue }
-    }
-
-    @State private var activeAlert: ActiveAlert?
-    @State private var activeSessionAction: ActiveAlert?
-
     private var isAnyAuthBusy: Bool {
-        app.credentialsStatus.isTesting || app.isOAuthAuthorizing || activeSessionAction != nil
+        app.credentialsStatus.isTesting || app.isOAuthAuthorizing
     }
 
     var body: some View {
@@ -632,8 +541,6 @@ private struct BrokerAccountSettingsView: View {
                 accountSection(context)
             }
 
-            logoutSection
-            deleteAccountSection
         }
         .tint(.primary)
         .refreshable {
@@ -648,46 +555,6 @@ private struct BrokerAccountSettingsView: View {
         }
         .task {
             await app.refreshVicuUserSessionSilently()
-        }
-        .alert(
-            activeAlert.map(alertTitle(for:)) ?? "",
-            isPresented: Binding(
-                get: { activeAlert != nil },
-                set: { if !$0 { activeAlert = nil } }
-            ),
-            presenting: activeAlert
-        ) { alert in
-            switch alert {
-            case .logout:
-                Button(L10n.VicuOAuth.logoutAction, role: .destructive) {
-                    activeAlert = nil
-                    Task { await performLogout() }
-                }
-            case .deleteAccount:
-                Button(L10n.VicuOAuth.deleteCloudAccountConfirmButton, role: .destructive) {
-                    activeAlert = nil
-                    Task { await performDeleteAccount() }
-                }
-            }
-            Button(L10n.Common.cancel, role: .cancel) {
-                activeAlert = nil
-            }
-        } message: { alert in
-            switch alert {
-            case .logout:
-                Text(L10n.VicuOAuth.logoutConfirmMessage)
-            case .deleteAccount:
-                Text(L10n.VicuOAuth.deleteCloudAccountConfirmMessage)
-            }
-        }
-    }
-
-    private func alertTitle(for alert: ActiveAlert) -> LocalizedStringKey {
-        switch alert {
-        case .logout:
-            L10n.VicuOAuth.logoutConfirmTitle
-        case .deleteAccount:
-            L10n.VicuOAuth.deleteCloudAccountConfirmTitle
         }
     }
 
@@ -751,72 +618,12 @@ private struct BrokerAccountSettingsView: View {
         .disabled(isAnyAuthBusy)
     }
 
-    private var logoutSection: some View {
-        Section {
-            Button {
-                activeAlert = .logout
-            } label: {
-                HStack {
-                    Text(L10n.VicuOAuth.logoutAction)
-                        .foregroundStyle(.primary)
-                    Spacer(minLength: 8)
-                    if activeSessionAction == .logout {
-                        ProgressView()
-                            .controlSize(.small)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .disabled(isAnyAuthBusy)
-        } footer: {
-            Text(L10n.VicuOAuth.switchAccountFooter)
-        }
-    }
-
-    private var deleteAccountSection: some View {
-        Section {
-            Button(role: .destructive) {
-                activeAlert = .deleteAccount
-            } label: {
-                HStack {
-                    Text(L10n.VicuOAuth.deleteCloudAccountAction)
-                    Spacer(minLength: 8)
-                    if activeSessionAction == .deleteAccount {
-                        ProgressView()
-                            .controlSize(.small)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .disabled(isAnyAuthBusy)
-        } footer: {
-            Text(L10n.VicuOAuth.sessionFooter)
-        }
-    }
-
     private func recheckConnection() {
         Task {
             await app.testSavedConnection()
         }
     }
 
-    private func performLogout() async {
-        activeSessionAction = .logout
-        defer { activeSessionAction = nil }
-        await app.logoutVicuSession()
-    }
-
-    private func performDeleteAccount() async {
-        activeSessionAction = .deleteAccount
-        defer { activeSessionAction = nil }
-        do {
-            try await app.deleteVicuAccount()
-        } catch where error.isRequestCancellation {
-            return
-        } catch {
-            toastCenter.showError(error, locale: locale)
-        }
-    }
 }
 
 private struct BrokerAccountHeader: View {

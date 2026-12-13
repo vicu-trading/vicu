@@ -4,16 +4,11 @@ import Foundation
 extension AppModel {
     func bootstrap() async {
         isCredentialBootstrapComplete = false
+        Task { @MainActor [weak self] in
+            await self?.refreshAuthProviders()
+        }
         let generation = nextCredentialOperationGeneration()
         await loadAccountState(for: environment, generation: generation, completesBootstrap: true)
-    }
-
-    func updateEnvironment(_ newEnvironment: TradeEnvironment) async {
-        let generation = nextCredentialOperationGeneration()
-        dismissOAuthReconnectSheet()
-        environment = newEnvironment
-        await resetActiveSessionState()
-        await loadAccountState(for: newEnvironment, generation: generation)
     }
 
     func resetActiveSessionState() async {
@@ -28,6 +23,7 @@ extension AppModel {
         connectionDiagnostics = nil
         clearCredentialMessage()
         portfolio.clear()
+        watchlistsStore.reset()
         accountStore.reset()
         resetMarketOverviewCache()
         resetFavoriteMarketSymbols()
@@ -55,14 +51,14 @@ extension AppModel {
             return
         }
         var resolvedEnvironment = environment
-        if let adopted = vicuSession?.environmentHoldingBrokerAccount(preferring: resolvedEnvironment),
+        if let adopted = vicuSession.map({ selectedEnvironment($0, fallback: resolvedEnvironment) }),
            adopted != resolvedEnvironment {
             self.environment = adopted
             resolvedEnvironment = adopted
         }
 
         recomputeActiveAccountContext()
-        if vicuSession != nil {
+        if canBrowseMarkets {
             Task { @MainActor [weak self] in
                 await self?.refreshBrokerPrecisions()
             }
@@ -76,12 +72,13 @@ extension AppModel {
             }
             await verifyManagedAccountContext(activeContext, generation: generation)
         } else {
+            await liveActivities.stop()
             connectionDiagnostics = nil
             resetMarketOverviewCache()
             credentialsStatus = .missing
             portfolio.clear()
             resetFavoriteMarketSymbols()
-            if isGuestSession {
+            if canBrowseMarkets {
                 clearCredentialMessage()
                 if completesBootstrap {
                     selectedTab = .markets
@@ -97,7 +94,7 @@ extension AppModel {
                         locale: appLanguage.locale
                     )
                 )
-            } else {
+            } else if vicuSession != nil {
                 clearCredentialMessage()
             }
             completeCredentialBootstrapIfNeeded(completesBootstrap)
@@ -139,11 +136,11 @@ extension AppModel {
         guard let current = activeAccountContext else {
             return false
         }
-        return current.environment == context.environment && current.identityID == context.identityID
+        return current.cacheScopeID == context.cacheScopeID
     }
 
     func verifyManagedAccountContext(_ context: ActiveAccountContext, generation: Int) async {
-        guard isCurrentCredentialOperation(generation, environment: context.environment) else {
+        guard isCurrentAccountContext(context), isCurrentCredentialOperation(generation, environment: context.environment) else {
             return
         }
         credentialsStatus = .testing(context.environment)
@@ -160,13 +157,13 @@ extension AppModel {
             let account = try await services.portfolio.fetchAccount(context: context)
             let refreshedSession = await refreshTask.value
 
-            guard isCurrentCredentialOperation(generation, environment: context.environment) else {
+            guard isCurrentAccountContext(context), isCurrentCredentialOperation(generation, environment: context.environment) else {
                 return
             }
             if let refreshedSession {
                 await applyRefreshedSession(refreshedSession)
             }
-            guard isCurrentCredentialOperation(generation, environment: context.environment) else {
+            guard isCurrentAccountContext(context), isCurrentCredentialOperation(generation, environment: context.environment) else {
                 return
             }
             recordConnectionDiagnostics(
@@ -184,7 +181,7 @@ extension AppModel {
             await refresh()
         } catch where error.isRequestCancellation {
             refreshTask.cancel()
-            guard isCurrentCredentialOperation(generation, environment: context.environment) else {
+            guard isCurrentAccountContext(context), isCurrentCredentialOperation(generation, environment: context.environment) else {
                 return
             }
             credentialsStatus = .untested(context.environment)
@@ -194,17 +191,19 @@ extension AppModel {
                 return
             }
             let refreshedSession = await refreshTask.value
-            guard isCurrentCredentialOperation(generation, environment: context.environment) else {
+            guard isCurrentCredentialOperation(generation, environment: context.environment),
+                  vicuSession?.userID == context.ownerID,
+                  activeAccountContext?.identityID == context.identityID || expiredOAuthIdentity?.id == context.identityID else {
                 return
             }
             if let refreshedSession {
-                let adopted = refreshedSession.environmentHoldingBrokerAccount(preferring: context.environment)
+                let adopted = selectedEnvironment(refreshedSession, fallback: context.environment)
                 await applyRefreshedSession(refreshedSession)
                 if adopted != context.environment {
                     return
                 }
             }
-            guard isCurrentCredentialOperation(generation, environment: context.environment) else {
+            guard isCurrentAccountContext(context), isCurrentCredentialOperation(generation, environment: context.environment) else {
                 return
             }
             let message = credentialErrorMessage(for: error)

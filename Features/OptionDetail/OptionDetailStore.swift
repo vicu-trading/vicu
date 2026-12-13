@@ -30,6 +30,7 @@ final class OptionDetailStore {
     @ObservationIgnored private var latestTrade: AlpacaOptionTrade?
     @ObservationIgnored private weak var app: AppModel?
     @ObservationIgnored private var isStarted = false
+    @ObservationIgnored private var isChartPipelineBound = false
     @ObservationIgnored private var snapshotDisposeBag = DisposeBag()
     @ObservationIgnored private var chartDisposeBag = DisposeBag()
     @ObservationIgnored private var tradeDisposeBag = DisposeBag()
@@ -42,6 +43,7 @@ final class OptionDetailStore {
     @ObservationIgnored private var activeTradeRequest: OptionDetailTradesRequest?
     @ObservationIgnored private var chartRenderTask: Task<Void, Never>?
     @ObservationIgnored private var tradeExecutionsLoadTask: Task<Void, Never>?
+    @ObservationIgnored private var tradeExecutionsGeneration = 0
     @ObservationIgnored private var tradeExecutions: [AssetTradeExecution] = []
     @ObservationIgnored private var hasLoadedTradeExecutions = false
     @ObservationIgnored private var chartRenderRevision = 0
@@ -94,6 +96,7 @@ final class OptionDetailStore {
         bindSnapshotPipeline(app: app)
         if app.isBrokerFeatureEnabled(.optionCharts) {
             bindChartPipeline(app: app)
+            isChartPipelineBound = true
         }
         reloadAll(forceReload: false)
     }
@@ -107,14 +110,47 @@ final class OptionDetailStore {
         chartRenderTask = nil
         tradeExecutionsLoadTask?.cancel()
         tradeExecutionsLoadTask = nil
+        tradeExecutionsGeneration += 1
         chartRenderRevision += 1
         activeChartRequest = nil
         activeTradeRequest = nil
         isStarted = false
+        isChartPipelineBound = false
         isLoadingSnapshot = false
         isLoadingChart = false
         isLoadingTrades = false
         isLoadingMoreTrades = false
+    }
+
+    func handleAccountContextChanged() {
+        tradeExecutionsLoadTask?.cancel()
+        tradeExecutionsLoadTask = nil
+        tradeExecutionsGeneration += 1
+        tradeExecutions = []
+        chartTradeMarkers = .empty
+        hasLoadedTradeExecutions = false
+        chartCache.removeAll()
+        if let app {
+            if app.isBrokerFeatureEnabled(.optionCharts) {
+                if !isChartPipelineBound {
+                    bindChartPipeline(app: app)
+                    isChartPipelineBound = true
+                }
+            } else {
+                chartDisposeBag = DisposeBag()
+                isChartPipelineBound = false
+                activeChartRequest = nil
+                chartRenderTask?.cancel()
+                chartRenderTask = nil
+                chartRenderRevision += 1
+                chartRenderModels = .empty
+                isLoadingChart = false
+                chartErrorMessage = nil
+            }
+            if app.canBrowseMarkets {
+                reloadAll(forceReload: true)
+            }
+        }
     }
 
     func reloadAll(forceReload: Bool = true) {
@@ -663,17 +699,29 @@ final class OptionDetailStore {
             return
         }
 
+        if app.activeAccountContext == nil {
+            tradeExecutionsLoadTask?.cancel()
+            tradeExecutionsLoadTask = nil
+            tradeExecutionsGeneration += 1
+            tradeExecutions = []
+            chartTradeMarkers = .empty
+            hasLoadedTradeExecutions = false
+            return
+        }
+
         if !forceRefresh, tradeExecutionsLoadTask != nil {
             return
         }
 
         tradeExecutionsLoadTask?.cancel()
+        tradeExecutionsGeneration += 1
+        let generation = tradeExecutionsGeneration
         let requestedSymbol = contractSymbol
         let afterDate = AssetTradeMarkerMapper.historyStartDate()
         let shouldYieldForInitialChart = isLoadingChart
         tradeExecutionsLoadTask = Task(priority: .utility) { @MainActor [weak self, weak app] in
             defer {
-                if let self, !Task.isCancelled {
+                if let self, !Task.isCancelled, self.tradeExecutionsGeneration == generation {
                     self.tradeExecutionsLoadTask = nil
                 }
             }
@@ -691,7 +739,8 @@ final class OptionDetailStore {
                     forceRefresh: forceRefresh
                 )
                 try Task.checkCancellation()
-                guard self.contractSymbol == requestedSymbol else {
+                guard self.tradeExecutionsGeneration == generation,
+                      self.contractSymbol == requestedSymbol else {
                     return
                 }
 
@@ -699,7 +748,8 @@ final class OptionDetailStore {
                     AssetTradeMarkerMapper.executions(from: orders, symbol: requestedSymbol)
                 }.value
                 try Task.checkCancellation()
-                guard self.contractSymbol == requestedSymbol else {
+                guard self.tradeExecutionsGeneration == generation,
+                      self.contractSymbol == requestedSymbol else {
                     return
                 }
 

@@ -132,7 +132,7 @@ struct OrdersLockedSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HomeSkeletonBlock(height: 36, fill: Color(.tertiarySystemFill), cornerRadius: 10)
-            HomeOrderRowsSkeleton(rowCount: 6, isNeutral: true)
+            HomeOrderRowsSkeleton(rowCount: 11, isNeutral: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .homeSkeletonPresentation()

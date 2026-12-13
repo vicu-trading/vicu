@@ -173,9 +173,9 @@ struct WatchlistsView: View {
         if !app.hasCredentials {
             paddedEmptyState {
                 AppEmptyStateView(
-                    title: L10n.Markets.apiNotConnected,
-                    message: L10n.Markets.apiNotConnectedDescription,
-                    systemImage: AppIcon.More.alpaca,
+                    title: "acct.noTrading",
+                    message: "acct.connectBrokerDetail",
+                    systemImage: "building.columns",
                     style: .page
                 )
             }

@@ -398,7 +398,7 @@ private struct AssetChartSection: View {
                             set: { store.selectChartMode($0) }
                         ),
                         supportsCandles: store.selectedRange != .oneDay,
-                        showsTradeMarkers: app.isGuestSession
+                        showsTradeMarkers: app.activeAccountContext == nil
                             ? nil
                             : Binding(
                                 get: { app.showsChartTradeMarkers },

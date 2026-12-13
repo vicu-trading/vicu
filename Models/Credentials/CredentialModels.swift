@@ -89,5 +89,8 @@ struct ConnectionDiagnostics: Equatable, Sendable {
 enum CredentialGateState {
     case loading
     case requiresCredentials
+    case requiresActivation
+    case disabled
+    case requiresPasskey
     case unlocked
 }

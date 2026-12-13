@@ -34,12 +34,9 @@ struct OrdersView: View {
     }
 
     var body: some View {
-        if app.isGuestSession {
+        if app.activeAccountContext == nil {
             BasicLayout(L10n.Orders.title, style: .list) {
-                BrokerLockedPreview(
-                    title: L10n.Guest.ordersTitle,
-                    message: L10n.Guest.ordersMessage
-                ) {
+                BrokerLockedPreview(title: L10n.Guest.ordersTitle, message: L10n.Guest.ordersMessage) {
                     OrdersLockedSkeleton()
                 }
             }
@@ -120,7 +117,14 @@ struct OrdersView: View {
 
     @ViewBuilder
     private var content: some View {
-        if app.portfolio.orders.isEmpty {
+        if !app.hasCredentials {
+            AppEmptyStateView(
+                title: "acct.noTrading",
+                message: "acct.connectBrokerDetail",
+                systemImage: "building.columns",
+                style: .page
+            )
+        } else if app.portfolio.orders.isEmpty {
             emptyState(systemImage: AppIcon.More.orders)
         } else {
             OrdersQuickStatusControl(

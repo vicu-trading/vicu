@@ -270,8 +270,14 @@ struct VicuAssistantTests {
     }
 
     @MainActor
-    private func makeStore(_ service: FakeService, scope: AssistantScope = .market) -> AssistantStore {
-        AssistantStore(scope: scope, service: service, account: { nil }, locale: { Locale(identifier: "zh-Hans") })
+    private func makeStore(
+        _ service: FakeService,
+        scope: AssistantScope = .market,
+        account: @escaping @MainActor () -> VicuAccountTargetDTO? = {
+            VicuAccountTargetDTO(provider: .alpaca, environment: .paper, identityID: "brk_test")
+        }
+    ) -> AssistantStore {
+        AssistantStore(scope: scope, service: service, account: account, locale: { Locale(identifier: "zh-Hans") })
     }
 
     @MainActor
@@ -643,6 +649,18 @@ struct VicuAssistantTests {
 
         let huge = Decimal(string: "123456789012345.67")!
         #expect(AppFormatter.money(huge) == "$123,456,789,012,345.67")
+    }
+
+    @Test @MainActor
+    func portfolioScopeRequiresBrokerAccountBeforeFetchingOrSending() async {
+        let service = FakeService()
+        let store = makeStore(service, scope: .portfolio, account: { nil })
+        store.start(task: "ASSISTANT_TASK_PORTFOLIO_TODAY")
+        try? await Task.sleep(for: .milliseconds(25))
+        #expect(store.isLoadingConfig == false)
+        #expect(store.config == nil)
+        store.run(AssistantTaskOption(task: "ASSISTANT_TASK_PORTFOLIO_TODAY", title: "今日盈亏来自哪里"))
+        #expect(service.requests.isEmpty)
     }
 }
 

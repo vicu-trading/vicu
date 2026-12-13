@@ -210,6 +210,7 @@ private struct AssetOptionExpirationMaterialChip: View {
 }
 
 private struct AssetOptionsContent: View {
+    @Environment(\.locale) private var locale
     let store: AssetOptionsStore
     let hasCredentials: Bool
 
@@ -217,9 +218,9 @@ private struct AssetOptionsContent: View {
     var body: some View {
         if !hasCredentials {
             ContentUnavailableView(
-                L10n.PortfolioEmpty.connectAlpaca,
-                systemImage: AppIcon.More.alpaca,
-                description: Text(L10n.PortfolioEmpty.connectDescription)
+                "acct.noTrading",
+                systemImage: "building.columns",
+                description: Text(L10n.string("acct.connectBrokerDetail", locale: locale))
             )
         } else if store.isLoading && store.rows.isEmpty {
             AssetOptionsLoadingView()

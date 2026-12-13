@@ -128,6 +128,8 @@ final class MarketSearchServerTests: XCTestCase {
                 refreshExpiresAt: now.addingTimeInterval(86_400),
                 userID: "u-1",
                 displayName: "User",
+                accountType: .registered,
+                hasPasskey: true,
                 identities: []
             )
         )

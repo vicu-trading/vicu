@@ -7,6 +7,7 @@ enum VicuAuthErrorReason: String, CaseIterable, Equatable, Sendable {
     case nonceReplayed = "NONCE_REPLAYED"
     case deviceBindingRequired = "DEVICE_BINDING_REQUIRED"
     case sessionEnded = "SESSION_ENDED"
+    case tokenRefreshRequired = "TOKEN_REFRESH_REQUIRED"
     case signatureCheckUnavailable = "SIGNATURE_CHECK_UNAVAILABLE"
 }
 
@@ -74,7 +75,7 @@ struct VicuAuthErrorInfo: Equatable, Sendable {
         switch reason {
         case .deviceBindingRequired, .sessionEnded:
             true
-        case .signatureMissing, .signatureInvalid, .clockSkew, .nonceReplayed, .signatureCheckUnavailable:
+        case .signatureMissing, .signatureInvalid, .clockSkew, .nonceReplayed, .tokenRefreshRequired, .signatureCheckUnavailable:
             false
         }
     }
@@ -83,7 +84,7 @@ struct VicuAuthErrorInfo: Equatable, Sendable {
         switch reason {
         case .clockSkew, .nonceReplayed:
             true
-        case .signatureMissing, .signatureInvalid, .deviceBindingRequired, .sessionEnded, .signatureCheckUnavailable:
+        case .signatureMissing, .signatureInvalid, .deviceBindingRequired, .sessionEnded, .tokenRefreshRequired, .signatureCheckUnavailable:
             false
         }
     }

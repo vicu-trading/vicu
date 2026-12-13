@@ -444,6 +444,8 @@ final class StaleConnectionRetryTests: XCTestCase {
             refreshExpiresAt: now.addingTimeInterval(86_400),
             userID: "u-1",
             displayName: "User",
+            accountType: .registered,
+            hasPasskey: true,
             identities: []
         )
     }
@@ -678,6 +680,8 @@ final class StaleConnectionRetryTests: XCTestCase {
             refreshExpiresAt: now.addingTimeInterval(86_400),
             userID: "u-2",
             displayName: "User B",
+            accountType: .registered,
+            hasPasskey: true,
             identities: []
         )
 
@@ -846,6 +850,8 @@ final class StaleConnectionRetryTests: XCTestCase {
             refreshExpiresAt: now.addingTimeInterval(86_400),
             userID: "u-2",
             displayName: "User Gen 2",
+            accountType: .registered,
+            hasPasskey: true,
             identities: []
         )
         try await coordinator.saveSession(newSession)
@@ -934,6 +940,8 @@ final class StaleConnectionRetryTests: XCTestCase {
             refreshExpiresAt: now.addingTimeInterval(86_400),
             userID: "u-2",
             displayName: "User Gen 2",
+            accountType: .registered,
+            hasPasskey: true,
             identities: []
         )
         try await coordinator.saveSession(replacement)
@@ -1242,6 +1250,8 @@ final class StaleConnectionRetryTests: XCTestCase {
             refreshExpiresAt: now.addingTimeInterval(86_400),
             userID: "u-1",
             displayName: "User",
+            accountType: .registered,
+            hasPasskey: true,
             identities: []
         )
         try sessionStore.save(externallyRotatedExpired)
@@ -1255,6 +1265,312 @@ final class StaleConnectionRetryTests: XCTestCase {
         let lastBody = try XCTUnwrap(requests.last?.httpBody)
         let lastJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: lastBody) as? [String: String])
         XCTAssertEqual(lastJSON["refreshToken"], "rt-external-2")
+    }
+
+    func testEmailSignInLinkNormalizesTrailingSlashAndUppercaseComponents() throws {
+        let rawUUID = "4892908D-DE9D-4ED2-B8BC-44AB8694AD6D"
+        let token = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcde_-"
+        let slashURL = try XCTUnwrap(URL(string: "HTTPS://VICU.TRADING/auth/email/#\(rawUUID).\(token)"))
+        let parsed = try XCTUnwrap(EmailSignInLink(slashURL))
+        XCTAssertEqual(parsed.challengeID, rawUUID.lowercased())
+        XCTAssertEqual(parsed.token, token)
+
+        let plainURL = try XCTUnwrap(URL(string: "https://vicu.trading/auth/email#\(rawUUID).\(token)"))
+        XCTAssertEqual(EmailSignInLink(plainURL), parsed)
+
+        let doubleSlashURL = try XCTUnwrap(URL(string: "https://vicu.trading/auth/email//#\(rawUUID).\(token)"))
+        XCTAssertNil(EmailSignInLink(doubleSlashURL))
+    }
+
+    func testFetchAuthProvidersDecodesProto3OmittedFalseBooleans() async throws {
+        let partialBody = Data(#"{"passkeyEnabled":true,"appleEnabled":true}"#.utf8)
+        let emptyBody = Data("{}".utf8)
+        let allTrueBody = Data(#"{"passkeyEnabled":true,"appleEnabled":true,"googleEnabled":true,"githubEnabled":true}"#.utf8)
+        let transport = ScriptedTransport(outcomes: [
+            .success(statusCode: 200, body: partialBody),
+            .success(statusCode: 200, body: emptyBody),
+            .success(statusCode: 200, body: allTrueBody)
+        ])
+        let (connect, coordinator, _) = try makeStack(transport: transport)
+        let authClient = VicuAuthClient(
+            connect: connect,
+            keyStore: coordinator.signer.keyStore,
+            sessionCoordinator: coordinator
+        )
+
+        let partial = try await authClient.fetchAuthProviders()
+        XCTAssertEqual(
+            partial,
+            VicuAuthProvidersConfig(
+                passkeyEnabled: true,
+                appleEnabled: true,
+                googleEnabled: false,
+                githubEnabled: false
+            )
+        )
+
+        let allFalse = try await authClient.fetchAuthProviders()
+        XCTAssertEqual(
+            allFalse,
+            VicuAuthProvidersConfig(
+                passkeyEnabled: false,
+                appleEnabled: false,
+                googleEnabled: false,
+                githubEnabled: false
+            )
+        )
+
+        let allTrue = try await authClient.fetchAuthProviders()
+        XCTAssertEqual(allTrue, VicuAuthProvidersConfig(
+            passkeyEnabled: true, appleEnabled: true, googleEnabled: true, githubEnabled: true
+        ))
+    }
+
+    func testTokenRefreshRequiredTriggersSessionRefreshAndSessionRefreshedHandler() async throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let tokenRefreshRequiredBody = Data(#"""
+        {"code":"unauthenticated","message":"token refresh required","details":[{"type":"google.rpc.ErrorInfo","debug":{"reason":"TOKEN_REFRESH_REQUIRED","domain":"vicu.trading"}}]}
+        """#.utf8)
+        let refreshOKBody = Data(#"""
+        {"tokens":{"accessToken":"at-rotated","refreshToken":"rt-rotated"}}
+        """#.utf8)
+        let hitsOKBody = Data(#"{"hits":[]}"#.utf8)
+
+        let transport = ScriptedTransport(outcomes: [
+            .success(statusCode: 401, body: tokenRefreshRequiredBody),
+            .success(statusCode: 200, body: refreshOKBody),
+            .success(statusCode: 200, body: hitsOKBody)
+        ])
+        let (connect, coordinator, sessionStore) = try makeStack(transport: transport, now: now)
+
+        let errorCoordinator = VicuSigningErrorCoordinator(signer: coordinator.signer)
+        XCTAssertEqual(
+            errorCoordinator.handleErrorResponse(statusCode: 401, body: tokenRefreshRequiredBody),
+            .refreshSession(VicuAuthErrorInfo(reason: .tokenRefreshRequired, metadata: [:]))
+        )
+
+        let refreshCallbacks = LockedCounter()
+        coordinator.setHandlers(.init(refreshed: { refreshCallbacks.increment() }))
+
+        let _: SearchCompaniesResponseDTO = try await connect.postRaw(
+            path: "vicu.app.v1.CompanyService/SearchCompanies",
+            bodyData: Data("{}".utf8),
+            auth: .requiredAppSession
+        )
+
+        XCTAssertEqual(refreshCallbacks.value, 1)
+        XCTAssertEqual(try sessionStore.load()?.accessToken, "at-rotated")
+        XCTAssertEqual(try sessionStore.load()?.refreshToken, "rt-rotated")
+        let requests = await transport.requests
+        XCTAssertEqual(requests.count, 3)
+        XCTAssertEqual(requests[2].value(forHTTPHeaderField: "Authorization"), "Bearer at-rotated")
+    }
+
+    func testReadOnlyConnectionsDoesNotCancelConcurrentRefreshOrGetMe() async throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let refreshOKBody = Data(#"""
+        {"tokens":{"accessToken":"at-fresh","refreshToken":"rt-fresh"}}
+        """#.utf8)
+        let connectionsBody = Data(#"""
+        {"connections":[{"id":"conn-1","publicId":"bc_1","provider":"BROKER_PROVIDER_ALPACA","env":"ACCOUNT_ENV_PAPER","accountId":"PA1234","label":"Paper","oauthConnected":true}]}
+        """#.utf8)
+        let getMeBody = Data(#"""
+        {"user":{"id":"u-1","displayName":"Updated User","status":"active","accountType":"registered","tier":"pro","hasPasskey":true,"passkeyCount":1,"email":"u@example.com","emailVerified":true}}
+        """#.utf8)
+
+        let gatedRefreshTransport = ScriptedTransport(
+            outcomes: [
+                .success(statusCode: 200, body: refreshOKBody)
+            ],
+            gateFirstRequest: true
+        )
+        let (_, coordinator, sessionStore) = try makeStack(transport: gatedRefreshTransport, now: now)
+
+        let separateTransport = ScriptedTransport(outcomes: [
+            .success(statusCode: 200, body: connectionsBody),
+            .success(statusCode: 200, body: getMeBody)
+        ])
+        let authConnect = VicuConnectTransport(
+            transport: separateTransport,
+            signer: coordinator.signer,
+            sessionCoordinator: coordinator,
+            staleConnectionRetryDelays: []
+        )
+        let authClient = VicuAuthClient(
+            connect: authConnect,
+            keyStore: coordinator.signer.keyStore,
+            sessionCoordinator: coordinator
+        )
+
+        let initialGen = await coordinator.currentGeneration()
+        let refreshTask = Task {
+            try await coordinator.refreshSessionSingleFlight()
+        }
+        await gatedRefreshTransport.waitForFirstRequest()
+
+        let afterConnections = try await authClient.connections(removing: nil)
+        XCTAssertEqual(afterConnections.connections.count, 1)
+        let genAfterRead = await coordinator.currentGeneration()
+        XCTAssertEqual(genAfterRead, initialGen)
+
+        await gatedRefreshTransport.releaseFirstRequest()
+        let refreshed = try await refreshTask.value
+        XCTAssertEqual(refreshed.accessToken, "at-fresh")
+
+        let fetchedMe = try await authClient.fetchCurrentUser()
+        XCTAssertEqual(fetchedMe.tier, .pro)
+        XCTAssertEqual(try sessionStore.load()?.tier, .pro)
+    }
+
+    func testExpiredEmailChallengeThrowsVerificationExpiredAndPasskeyExcludesCredentials() async throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let transport = ScriptedTransport(outcomes: [
+            .success(
+                statusCode: 200,
+                body: Data(#"{"challengeId":"4892908D-DE9D-4ED2-B8BC-44AB8694AD6D"}"#.utf8)
+            )
+        ])
+        let (_, coordinator, _) = try makeStack(transport: transport, now: now)
+        let emptyStore = InMemoryVicuSessionStore(initialSession: nil)
+        let anonCoordinator = VicuSessionCoordinator(
+            sessionStore: emptyStore,
+            signer: coordinator.signer,
+            transport: transport,
+            staleConnectionRetryDelays: []
+        )
+        let anonConnect = VicuConnectTransport(
+            transport: transport,
+            signer: coordinator.signer,
+            sessionCoordinator: anonCoordinator,
+            staleConnectionRetryDelays: []
+        )
+        let authClient = VicuAuthClient(
+            connect: anonConnect,
+            keyStore: coordinator.signer.keyStore,
+            sessionCoordinator: anonCoordinator
+        )
+
+        let challenge = try await authClient.requestEmailCode(address: "u@example.com", language: "en", continuing: nil)
+        XCTAssertEqual(challenge.id, "4892908d-de9d-4ed2-b8bc-44ab8694ad6d")
+        XCTAssertEqual(challenge.resendAfter, now)
+        XCTAssertEqual(challenge.expiresAt, now.addingTimeInterval(600))
+
+        let expiredChallenge = EmailChallenge(
+            id: challenge.id,
+            address: challenge.address,
+            owner: nil,
+            resendAfter: now,
+            expiresAt: now
+        )
+        do {
+            _ = try await authClient.signIn(.email(expiredChallenge, code: "123456"), deviceName: "iPhone", continuing: nil)
+            XCTFail("expected VERIFICATION_EXPIRED")
+        } catch let VicuServerError.connectError(statusCode, _, _, reason, _) {
+            XCTAssertEqual(statusCode, 400)
+            XCTAssertEqual(reason, "VERIFICATION_EXPIRED")
+        }
+
+        let proof = ProviderProof(provider: .apple, state: "st-1", credential: "jwt", displayName: "Alice Wang")
+        XCTAssertEqual(proof.fields["displayName"], "Alice Wang")
+
+        let challengeBytes = Data(repeating: 7, count: 32).vicuBase64URLEncodedString()
+        let userBytes = Data(repeating: 9, count: 16).vicuBase64URLEncodedString()
+        let excludedID = Data([1, 2, 3, 4, 5])
+        let optionsJSON = Data(#"""
+        {"publicKey":{"challenge":"\#(challengeBytes)","rp":{"id":"vicu.trading"},"user":{"id":"\#(userBytes)","name":"u@example.com"},"excludeCredentials":[{"type":"public-key","id":"\#(excludedID.vicuBase64URLEncodedString())"}]}}
+        """#.utf8)
+        let passkeyChallenge = VicuPasskeyChallenge(challengeId: "ch-1", optionsJson: optionsJSON)
+        let regOptions = try passkeyChallenge.registrationOptions()
+        XCTAssertEqual(regOptions.excludedCredentialIDs, [excludedID])
+    }
+
+    func testAccountDisabledRequirementIsIdempotentAndFinishBrokerLinkPreservesDegradedProfile() async throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        var initial = makeSession(now: now)
+        initial.profile.email = "owner@example.com"
+        initial.profile.emailVerified = true
+        initial.profile.passkeyCount = 1
+        initial.identities = [
+            VicuLinkedIdentity(
+                id: "login-google",
+                provider: "google",
+                subject: "g-sub",
+                env: "",
+                label: "owner@example.com",
+                createdAt: now,
+                lastLoginAt: now,
+                oauthConnected: false
+            )
+        ]
+        let degradedLinkBody = Data(#"""
+        {"user":{"id":"u-1","status":"active","accountType":"registered","tier":"free","hasPasskey":true,"identities":[{"id":"conn-alp","provider":"alpaca","subject":"PA999","env":"paper","label":"Alpaca Paper","oauthConnected":true}]}}
+        """#.utf8)
+        let transport = ScriptedTransport(outcomes: [
+            .success(statusCode: 200, body: degradedLinkBody)
+        ])
+        let (connect, coordinator, _) = try makeStack(transport: transport, now: now, session: initial)
+        let authClient = VicuAuthClient(
+            connect: connect,
+            keyStore: coordinator.signer.keyStore,
+            sessionCoordinator: coordinator
+        )
+
+        let linked = try await authClient.finishBrokerLink(.alpaca(.paper), code: "code-1", state: "st-1")
+        XCTAssertEqual(linked.profile.email, "owner@example.com")
+        XCTAssertTrue(linked.hasPasskey)
+        XCTAssertEqual(linked.loginIdentities.map(\.id), ["login-google"])
+        XCTAssertEqual(linked.connections.map(\.id), ["conn-alp"])
+
+        let restrictionCalls = LockedCounter()
+        coordinator.setHandlers(.init(restriction: { _, _ in restrictionCalls.increment() }))
+        let genBeforeDisable = await coordinator.currentGeneration()
+        let disabledError = VicuServerError.connectError(
+            statusCode: 403,
+            code: "permission_denied",
+            message: "disabled",
+            reason: "ACCOUNT_DISABLED",
+            metadata: [:]
+        )
+        await coordinator.handleAccountRequirement(disabledError, generation: genBeforeDisable)
+        let genAfterFirstDisable = await coordinator.currentGeneration()
+        XCTAssertEqual(genAfterFirstDisable, genBeforeDisable + 1)
+        XCTAssertEqual(restrictionCalls.value, 1)
+
+        await coordinator.handleAccountRequirement(disabledError, generation: genAfterFirstDisable)
+        let genAfterSecondDisable = await coordinator.currentGeneration()
+        XCTAssertEqual(genAfterSecondDisable, genAfterFirstDisable)
+        XCTAssertEqual(restrictionCalls.value, 1)
+
+        let sampleOrder = try JSONDecoder().decode(
+            AlpacaOrder.self,
+            from: Data(#"{"id":"ord-99","symbol":"AAPL","side":"buy","type":"limit","qty":"10","filled_qty":"0","limit_price":"180.00","status":"new"}"#.utf8)
+        )
+        let payload = NotificationPresentation.orderSubmitted(
+            order: sampleOrder,
+            locale: Locale(identifier: "en"),
+            identityID: "conn-alp"
+        )
+        XCTAssertEqual(payload.userInfo["identity_id"], "conn-alp")
+        XCTAssertEqual(
+            AppNotificationRoute.route(
+                categoryIdentifier: payload.categoryIdentifier,
+                userInfo: payload.userInfo
+            ),
+            .orderDetail(orderID: "ord-99", symbol: "AAPL", identityID: "conn-alp")
+        )
+    }
+}
+
+private final class LockedCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var value: Int {
+        lock.withLock { count }
+    }
+
+    func increment() {
+        lock.withLock { count += 1 }
     }
 }
 

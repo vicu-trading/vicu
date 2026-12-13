@@ -795,6 +795,8 @@ struct InvestmentThemesTests {
             refreshExpiresAt: now.addingTimeInterval(3600),
             userID: "user-1",
             displayName: "Trader",
+            accountType: .registered,
+            hasPasskey: true,
             identities: []
         )
 
@@ -837,6 +839,8 @@ struct InvestmentThemesTests {
             refreshExpiresAt: now.addingTimeInterval(3600),
             userID: "user-1",
             displayName: "Trader",
+            accountType: .registered,
+            hasPasskey: true,
             identities: []
         )
 
@@ -1350,7 +1354,7 @@ struct InvestmentThemesTests {
         )
         pageCache.setValue(
             legacyDetail,
-            for: AppPageCacheKeys.marketThemeDetail(slug: "quantum", context: context),
+            for: AppPageCacheKeys.marketThemeDetail(slug: "quantum", context: context.market),
             policy: .marketThemeDetail
         )
 

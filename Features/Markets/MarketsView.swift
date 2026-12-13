@@ -1,3 +1,5 @@
+import Observation
+import RxSwift
 import SwiftUI
 
 enum MarketsRoute: Hashable {
@@ -8,6 +10,7 @@ enum MarketsRoute: Hashable {
 
 enum MarketsSegment: String, CaseIterable, Identifiable {
     case discover
+    case personal
     case watchlist
 
     var id: String { rawValue }
@@ -16,8 +19,10 @@ enum MarketsSegment: String, CaseIterable, Identifiable {
         switch self {
         case .discover:
             L10n.Markets.segmentDiscover
+        case .personal:
+            "acct.personal"
         case .watchlist:
-            L10n.Markets.segmentWatchlist
+            "acct.brokerList"
         }
     }
 }
@@ -28,10 +33,12 @@ struct MarketsView: View {
     @State private var isEditingWatchlist = false
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isLoading = false
     @State private var hasLoadError = false
     @State private var themeShelfSort: ThemeShelfSort = .gainers
     @State private var searchStore = MarketSearchStore()
+    @State private var personalQuoteStore = PersonalWatchlistQuoteStore()
     @State private var isThemesDirectoryPresented = false
     @State private var assistantLaunch: AssistantLaunch?
     @State private var isDynamicsDetailPresented = false
@@ -113,7 +120,9 @@ struct MarketsView: View {
 
     var body: some View {
         Group {
-            if showsWatchlist {
+            if segment == .personal {
+                personalList
+            } else if showsWatchlist {
                 WatchlistsView(
                     store: app.watchlistsStore,
                     isEditingBinding: $isEditingWatchlist,
@@ -148,7 +157,7 @@ struct MarketsView: View {
         .navigationDestination(isPresented: $isDynamicsDetailPresented) {
             MarketDynamicsDetailView(
                 onAskCopilot: {
-                    guard app.requireBrokerAccount() else { return }
+                    guard app.requireRegisteredAccount() else { return }
                     assistantLaunch = AssistantLaunch(scope: .market, task: AssistantLaunch.marketRotationTask)
                 }
             )
@@ -163,17 +172,17 @@ struct MarketsView: View {
             }
         }
         .toolbar {
-            if app.hasCredentials, !(showsWatchlist && isEditingWatchlist) {
+            if !(showsWatchlist && isEditingWatchlist) {
                 ToolbarItem(placement: .principal) {
-                    Picker(selection: $segment) {
-                        ForEach(MarketsSegment.allCases) { segment in
+                    Picker(selection: Binding(get: { !app.hasCredentials && segment == .watchlist ? .discover : segment }, set: { segment = $0 })) {
+                        ForEach(MarketsSegment.allCases.filter { app.hasCredentials || $0 != .watchlist }) { segment in
                             Text(segment.title).tag(segment)
                         }
                     } label: {
                         Text(L10n.Markets.segmentTitle)
                     }
                     .pickerStyle(.segmented)
-                    .frame(width: 200)
+                    .frame(maxWidth: 240)
                     .sensoryFeedback(.selection, trigger: segment)
                 }
             }
@@ -181,7 +190,7 @@ struct MarketsView: View {
             if !showsWatchlist {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        guard app.requireBrokerAccount() else { return }
+                        guard app.requireRegisteredAccount() else { return }
                         assistantLaunch = AssistantLaunch(scope: .market)
                     } label: {
                         Image(systemName: AppIcon.Intelligence.copilot)
@@ -208,6 +217,12 @@ struct MarketsView: View {
         .task(id: themesPollingID) {
             await pollInvestmentThemesWhileVisible()
         }
+        .task(id: personalQuotesTaskID) {
+            await syncPersonalQuotesWhileActive()
+        }
+        .onDisappear {
+            personalQuoteStore.stopRealtime()
+        }
         .onChange(of: app.favoriteMarketSymbolsError) { _, message in
             showErrorMessage(message)
         }
@@ -223,13 +238,51 @@ struct MarketsView: View {
         }
     }
 
+    private var isPersonalActive: Bool {
+        segment == .personal && navigationPath.isEmpty && scenePhase == .active && app.canBrowseMarkets
+    }
+
+    private var personalQuotesTaskID: String {
+        "\(marketContextID)-\(segment == .personal)-\(isPersonalActive)-\(app.appLanguage.rawValue)-\(app.personalSymbols.joined(separator: ","))"
+    }
+
+    private var personalList: some View {
+        let held = Set(app.portfolio.positions.map { app.normalizedMarketSymbol($0.symbol) })
+        return List {
+            Section {
+                Button { navigationPath.append(.search) } label: { Label("acct.search", systemImage: "magnifyingglass") }
+                ForEach(app.personalSymbols, id: \.self) { symbol in
+                    let normalized = app.normalizedMarketSymbol(symbol)
+                    let quote = personalQuoteStore.quote(for: normalized, app: app)
+                    let companyName = personalQuoteStore.companyName(for: normalized, quote: quote, app: app)
+                    NavigationLink(value: MarketsRoute.asset(symbol: normalized)) {
+                        PersonalWatchlistRow(
+                            symbol: normalized,
+                            companyName: companyName,
+                            quote: quote,
+                            isHeld: held.contains(normalized),
+                            isLoadingQuotes: personalQuoteStore.isLoadingQuotes
+                        )
+                    }
+                    .swipeActions {
+                        Button("acct.unstar", role: .destructive) { app.togglePersonalSymbol(symbol) }
+                    }
+                }
+            } footer: { Text("acct.local") }
+        }
+        .listStyle(.insetGrouped)
+        .refreshable {
+            await personalQuoteStore.refresh(symbols: app.personalSymbols, force: true, app: app)
+        }
+    }
+
     private var discoverLayout: some View {
         BasicLayout(L10n.Markets.title, titleDisplayMode: .inline, style: .scroll(spacing: 16)) {
             if !app.canBrowseMarkets {
                 AppEmptyStateView(
-                    title: L10n.PortfolioEmpty.connectAlpaca,
-                    message: L10n.PortfolioEmpty.connectDescription,
-                    systemImage: AppIcon.More.alpaca,
+                    title: "acct.noTrading",
+                    message: "acct.connectBrokerDetail",
+                    systemImage: "building.columns",
                     style: .page
                 )
             } else {
@@ -265,7 +318,7 @@ struct MarketsView: View {
                     openTheme(slug: slug)
                 },
                 onAskCopilot: {
-                    guard app.requireBrokerAccount() else { return }
+                    guard app.requireRegisteredAccount() else { return }
                     assistantLaunch = AssistantLaunch(scope: .market, task: AssistantLaunch.marketRotationTask)
                 },
                 onOpenDetail: {
@@ -365,7 +418,12 @@ struct MarketsView: View {
             isUserInitiated: isUserInitiated
         )
         async let searchRefreshTask: Void = refreshSearchIfNeeded(forceRefresh: forceRefresh)
-        _ = await (overviewTask, themesTask, pulseTask, temperatureTask, favoritesTask, searchRefreshTask)
+        async let personalTask: Void = personalQuoteStore.refresh(
+            symbols: app.personalSymbols,
+            force: forceRefresh,
+            app: app
+        )
+        _ = await (overviewTask, themesTask, pulseTask, temperatureTask, favoritesTask, searchRefreshTask, personalTask)
     }
 
     private func loadInvestmentThemes(forceRefresh: Bool) async {
@@ -439,6 +497,36 @@ struct MarketsView: View {
             async let pulseTask: Void = app.fetchCloudMarketPulse()
             async let temperatureTask: Void = app.fetchCloudMarketTemperature()
             _ = await (themesTask, pulseTask, temperatureTask)
+        }
+    }
+
+    private func syncPersonalQuotesWhileActive() async {
+        let symbols = app.personalSymbols
+        personalQuoteStore.subscribeRealtime(
+            symbols: symbols,
+            isActive: isPersonalActive,
+            overview: overview,
+            app: app
+        )
+        guard segment == .personal, app.canBrowseMarkets, !symbols.isEmpty else {
+            return
+        }
+        await personalQuoteStore.refresh(symbols: symbols, force: false, app: app)
+        guard isPersonalActive else {
+            return
+        }
+        while !Task.isCancelled {
+            let session = overview.map { MarketSessionSnapshot.current(for: $0).session }
+            let isClosed = session == nil || session == .closed || session == .unknown
+            do {
+                try await Task.sleep(for: isClosed ? .seconds(60) : .seconds(15))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else {
+                return
+            }
+            await personalQuoteStore.refresh(symbols: symbols, force: true, app: app)
         }
     }
 
@@ -901,6 +989,317 @@ private enum MarketDateFormatter {
         }
 
         return date.formatted(date: .abbreviated, time: .shortened)
+    }
+}
+
+private struct PersonalWatchlistRow: View {
+    let symbol: String
+    let companyName: String?
+    let quote: MarketActiveSymbol?
+    let isHeld: Bool
+    let isLoadingQuotes: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            SymbolLogoView(
+                symbol: symbol,
+                size: 36,
+                assetClass: "us_equity",
+                assetName: companyName,
+                usesGlass: false
+            )
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(verbatim: symbol)
+                        .font(AppTypography.rowTitle.weight(.semibold))
+                        .monospaced()
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+
+                    if isHeld {
+                        Text(L10n.Markets.themeHeldBadge)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(AppTheme.ColorToken.brandText)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(AppTheme.ColorToken.brand.opacity(0.12), in: Capsule())
+                    }
+                }
+
+                if let companyName, !companyName.isEmpty {
+                    Text(verbatim: companyName)
+                        .font(AppTypography.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            trailing
+        }
+        .frame(minHeight: 48)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var trailing: some View {
+        if let quote, let price = quote.price {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(AppFormatter.price(price, category: .stock))
+                    .font(AppTypography.rowValue.monospacedDigit())
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+
+                Text(AppFormatter.signedPercent(quote.percentChange))
+                    .font(AppTypography.caption.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(changeTint(for: quote))
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+            }
+        } else if isLoadingQuotes {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(verbatim: "000.00")
+                    .font(AppTypography.rowValue.monospacedDigit())
+                Text(verbatim: "+0.00%")
+                    .font(AppTypography.caption.monospacedDigit())
+            }
+            .foregroundStyle(.secondary)
+            .redacted(reason: .placeholder)
+            .accessibilityHidden(true)
+        } else {
+            Text(verbatim: AppFormatter.placeholder)
+                .font(AppTypography.rowValue.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func changeTint(for quote: MarketActiveSymbol) -> Color {
+        let delta = quote.change ?? quote.percentChange ?? 0
+        if delta > 0 { return AppTheme.ColorToken.positive }
+        if delta < 0 { return AppTheme.ColorToken.negative }
+        return .secondary
+    }
+}
+
+@MainActor
+@Observable
+private final class PersonalWatchlistQuoteStore {
+    private static let realtimeVisualRefreshInterval = RxTimeInterval.milliseconds(1_000)
+    private static let realtimeVisualRefreshMaxBatchSize = 256
+
+    private(set) var quotesBySymbol: [String: MarketActiveSymbol] = [:]
+    private(set) var companyNamesBySymbol: [String: String] = [:]
+    private(set) var isLoadingQuotes = false
+
+    @ObservationIgnored private var realtimeDisposeBag = DisposeBag()
+    @ObservationIgnored private var activeStreamSignature = ""
+
+    func quote(for symbol: String, app: AppModel) -> MarketActiveSymbol? {
+        quotesBySymbol[symbol] ?? app.cachedSearchQuote(forSymbol: symbol)
+    }
+
+    func companyName(for symbol: String, quote: MarketActiveSymbol?, app: AppModel) -> String? {
+        let candidates = [
+            companyNamesBySymbol[symbol],
+            quote?.companyName,
+            app.cachedCompanyName(for: symbol)
+        ]
+        for candidate in candidates {
+            if let trimmed = candidate?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !trimmed.isEmpty,
+               trimmed != AppFormatter.placeholder,
+               trimmed.caseInsensitiveCompare(symbol) != .orderedSame {
+                return trimmed
+            }
+        }
+        return nil
+    }
+
+    func refresh(symbols: [String], force: Bool, app: AppModel) async {
+        guard let activeContext = app.marketContext else {
+            isLoadingQuotes = false
+            return
+        }
+        let normalized = AppModel.normalizedMarketSymbols(symbols)
+        guard !normalized.isEmpty else {
+            isLoadingQuotes = false
+            return
+        }
+
+        let needsInitialPlaceholder = normalized.contains { quote(for: $0, app: app)?.price == nil }
+        if needsInitialPlaceholder {
+            isLoadingQuotes = true
+        }
+        defer { isLoadingQuotes = false }
+
+        let missingNames = normalized.filter { companyName(for: $0, quote: quote(for: $0, app: app), app: app) == nil }
+
+        async let fetchedQuotesTask: [String: MarketActiveSymbol] = fetchQuotes(
+            symbols: normalized,
+            force: force,
+            context: activeContext,
+            app: app
+        )
+        async let fetchedNamesTask: [String: String] = missingNames.isEmpty
+            ? [:]
+            : app.fetchWatchlistCompanyNames(symbols: missingNames)
+
+        let (fetchedQuotes, fetchedNames) = await (fetchedQuotesTask, fetchedNamesTask)
+        guard app.isCurrentMarketContext(activeContext) else { return }
+
+        if !fetchedQuotes.isEmpty {
+            var updated = quotesBySymbol
+            for (key, value) in fetchedQuotes where value.price != nil {
+                updated[key] = value
+            }
+            quotesBySymbol = updated
+        }
+        if !fetchedNames.isEmpty {
+            var updatedNames = companyNamesBySymbol
+            for (key, value) in fetchedNames {
+                updatedNames[key] = value
+            }
+            companyNamesBySymbol = updatedNames
+        }
+    }
+
+    private func fetchQuotes(
+        symbols: [String],
+        force: Bool,
+        context: MarketContext,
+        app: AppModel
+    ) async -> [String: MarketActiveSymbol] {
+        if !force {
+            return await app.fetchSearchQuotes(forSymbols: symbols)
+        }
+        var result: [String: MarketActiveSymbol] = [:]
+        let batchSize = 100
+        for start in stride(from: 0, to: symbols.count, by: batchSize) {
+            let batch = Array(symbols[start..<min(start + batchSize, symbols.count)])
+            let fetched = (try? await app.services.markets.fetchMarketSymbols(symbols: batch, context: context)) ?? []
+            for item in fetched where item.price != nil {
+                result[app.normalizedMarketSymbol(item.symbol)] = item
+            }
+        }
+        return result
+    }
+
+    func subscribeRealtime(
+        symbols: [String],
+        isActive: Bool,
+        overview: MarketOverview?,
+        app: AppModel
+    ) {
+        let normalized = AppModel.normalizedMarketSymbols(symbols)
+        guard isActive, app.canBrowseMarkets, !normalized.isEmpty else {
+            stopRealtime()
+            return
+        }
+        let feed: AlpacaMarketDataFeed = overview.map {
+            MarketSessionSnapshot.current(for: $0).session == .overnight ? .overnight : .iex
+        } ?? .iex
+        let signature = "\(app.pageCacheScopeID ?? "none")|\(feed.rawValue)|\(normalized.joined(separator: ","))"
+        guard signature != activeStreamSignature else { return }
+
+        do {
+            let source = try app.streamAssetMarketData(
+                symbols: normalized,
+                feed: feed,
+                channels: AlpacaRealtimeChannel.tradeQuote
+            )
+            let bag = DisposeBag()
+            source
+                .buffer(
+                    timeSpan: Self.realtimeVisualRefreshInterval,
+                    count: Self.realtimeVisualRefreshMaxBatchSize,
+                    scheduler: MainScheduler.instance
+                )
+                .compactMap(Self.extractLatestPrices)
+                .observe(on: MainScheduler.instance)
+                .subscribe(
+                    onNext: { [weak self, weak app] updates in
+                        Task { @MainActor [weak self, weak app] in
+                            guard let self, let app else { return }
+                            self.applyRealtimePrices(updates, app: app)
+                        }
+                    },
+                    onError: { _ in }
+                )
+                .disposed(by: bag)
+            realtimeDisposeBag = bag
+            activeStreamSignature = signature
+        } catch {
+            stopRealtime()
+        }
+    }
+
+    func stopRealtime() {
+        realtimeDisposeBag = DisposeBag()
+        activeStreamSignature = ""
+    }
+
+    private static func extractLatestPrices(from events: [AssetRealtimeEvent]) -> [String: Double]? {
+        var latest: [String: Double] = [:]
+        for event in events {
+            switch event {
+            case .trade(let trade):
+                if let price = trade.price, price.isFinite, price > 0 {
+                    latest[trade.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()] = price
+                }
+            case .quote(let quote):
+                let candidates = [quote.bidPrice, quote.askPrice].compactMap { val -> Double? in
+                    guard let val, val.isFinite, val > 0 else { return nil }
+                    return val
+                }
+                if !candidates.isEmpty {
+                    let mid = candidates.reduce(0, +) / Double(candidates.count)
+                    latest[quote.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()] = mid
+                }
+            case .minuteBar(let bar), .updatedBar(let bar), .dailyBar(let bar):
+                if let close = bar.close, close.isFinite, close > 0 {
+                    latest[bar.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()] = close
+                }
+            case .connection, .status:
+                break
+            }
+        }
+        return latest.isEmpty ? nil : latest
+    }
+
+    private func applyRealtimePrices(_ updates: [String: Double], app: AppModel) {
+        var next = quotesBySymbol
+        var changed = false
+        for (symbol, newPrice) in updates {
+            let baseline = next[symbol] ?? app.cachedSearchQuote(forSymbol: symbol)
+            if baseline?.price == newPrice { continue }
+            let previousClose: Double? = if let oldPrice = baseline?.price, let oldChange = baseline?.change {
+                oldPrice - oldChange
+            } else {
+                nil
+            }
+            let newChange = previousClose.map { newPrice - $0 } ?? baseline?.change
+            let newPercentChange: Double? = if let previousClose, previousClose > 0 {
+                (newPrice - previousClose) / previousClose
+            } else {
+                baseline?.percentChange
+            }
+            next[symbol] = MarketActiveSymbol(
+                symbol: symbol,
+                companyName: baseline?.companyName,
+                price: newPrice,
+                change: newChange,
+                percentChange: newPercentChange,
+                volume: baseline?.volume,
+                tradeCount: baseline?.tradeCount
+            )
+            changed = true
+        }
+        if changed {
+            quotesBySymbol = next
+        }
     }
 }
 

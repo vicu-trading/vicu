@@ -7,6 +7,7 @@ enum AssistantDestination: Hashable, Sendable {
 
 struct VicuAssistantSheet: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     let launch: AssistantLaunch
@@ -14,23 +15,13 @@ struct VicuAssistantSheet: View {
 
     @State private var store: AssistantStore?
     @State private var draft = ""
-    @State private var lockedAsGuest: Bool?
     @FocusState private var isInputFocused: Bool
 
     var body: some View {
-        let showsGuestConnect = lockedAsGuest ?? app.isGuestSession
-        Group {
-            if showsGuestConnect {
-                BrokerConnectSheet()
-                    .inAppWebSheet()
-            } else {
-                assistantBody
-            }
-        }
-        .onAppear {
-            if lockedAsGuest == nil {
-                lockedAsGuest = app.isGuestSession
-            }
+        if app.vicuSession?.ready != true {
+            AccountAccess(route: .signIn)
+        } else {
+            assistantBody
         }
     }
 
@@ -66,6 +57,19 @@ struct VicuAssistantSheet: View {
             store = created
             created.start(task: launch.task)
         }
+        .onChange(of: app.showsBrokerManager) { _, showing in
+            if showing { dismiss() }
+        }
+        .onChange(of: app.selectedTab) { _, _ in
+            dismiss()
+        }
+        .onChange(of: app.activeAccountContext?.cacheScopeID) { oldScope, newScope in
+            guard oldScope != newScope, let store else { return }
+            if store.scope == .portfolio {
+                store.resetToTasks()
+                store.reloadConfig()
+            }
+        }
         .onDisappear {
             store?.close()
         }
@@ -80,7 +84,16 @@ struct VicuAssistantSheet: View {
 
     @ViewBuilder
     private func content(_ store: AssistantStore) -> some View {
-        if let reason = store.unavailability {
+        if store.scope == .portfolio && app.activeAccountContext == nil {
+            VStack(spacing: 0) {
+                scopePicker(store)
+                    .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                    .padding(.top, 16)
+                PortfolioLockedPreview()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .sensoryFeedback(.selection, trigger: store.scope)
+        } else if let reason = store.unavailability {
             unavailableView(reason, store: store)
         } else {
             VStack(spacing: 0) {
@@ -162,34 +175,38 @@ struct VicuAssistantSheet: View {
         }
     }
 
-    private func launchView(_ store: AssistantStore) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(scopeOptions, id: \.self) { option in
-                        let isSelected = option.isSameSubject(as: store.scope)
-                        Button {
-                            store.select(scope: option)
-                        } label: {
-                            Text(scopeName(option))
-                                .font(AppTypography.control)
-                                .lineLimit(1)
-                                .foregroundStyle(isSelected ? AppTheme.ColorToken.actionPrimaryForeground : Color.primary)
-                                .padding(.horizontal, 16)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .background(
-                                    isSelected ? AppTheme.ColorToken.actionPrimary : AppTheme.ColorToken.groupedSurface,
-                                    in: Capsule()
-                                )
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    private func scopePicker(_ store: AssistantStore) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(scopeOptions, id: \.self) { option in
+                    let isSelected = option.isSameSubject(as: store.scope)
+                    Button {
+                        store.select(scope: option)
+                    } label: {
+                        Text(scopeName(option))
+                            .font(AppTypography.control)
+                            .lineLimit(1)
+                            .foregroundStyle(isSelected ? AppTheme.ColorToken.actionPrimaryForeground : Color.primary)
+                            .padding(.horizontal, 16)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .background(
+                                isSelected ? AppTheme.ColorToken.actionPrimary : AppTheme.ColorToken.groupedSurface,
+                                in: Capsule()
+                            )
+                            .contentShape(Capsule())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
-            .scrollClipDisabled()
-            .accessibilityLabel(L10n.Assistant.scopePickerLabel)
+        }
+        .scrollClipDisabled()
+        .accessibilityLabel(L10n.Assistant.scopePickerLabel)
+    }
+
+    private func launchView(_ store: AssistantStore) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            scopePicker(store)
 
             if let config = store.config {
                 if !config.tasks.isEmpty {

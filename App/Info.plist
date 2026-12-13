@@ -12,9 +12,12 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>vicu</string>
+				<string>com.googleusercontent.apps.$(VICU_GOOGLE_CLIENT_PREFIX:default=unconfigured)</string>
 			</array>
 		</dict>
 	</array>
+	<key>VicuGoogleClientPrefix</key>
+	<string>$(VICU_GOOGLE_CLIENT_PREFIX)</string>
 	<key>VicuServerBaseURL</key>
 	<string>$(VICU_SERVER_BASE_URL)</string>
 </dict>

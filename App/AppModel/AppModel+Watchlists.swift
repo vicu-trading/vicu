@@ -161,7 +161,7 @@ extension AppModel {
             }
         }
 
-        if let index = try? await ensureSearchIndex(context: activeContext, allowStaleReturn: true),
+        if let index = try? await ensureSearchIndex(context: activeContext.market, allowStaleReturn: true),
            !index.isEmpty {
             let records = await Task.detached(priority: .userInitiated) {
                 index.search(query: normalizedQuery, scope: .all, limit: limit)
@@ -223,7 +223,7 @@ extension AppModel {
         let batchSize = 100
         for start in stride(from: 0, to: equitySymbols.count, by: batchSize) {
             let batch = Array(equitySymbols[start..<min(start + batchSize, equitySymbols.count)])
-            let fetched = try await services.markets.fetchMarketSymbols(symbols: batch, context: activeContext)
+            let fetched = try await services.markets.fetchMarketSymbols(symbols: batch, context: activeContext.market)
             for quote in fetched where quote.price != nil {
                 quotes[Self.normalizedWatchlistSymbol(quote.symbol)] = quote
             }

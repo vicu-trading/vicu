@@ -191,13 +191,6 @@ struct VicuRequestSigner: Sendable {
         return try sign(request, using: key)
     }
 
-    func signIfKeyAvailable(_ request: URLRequest) throws -> URLRequest {
-        guard let key = try keyStore.loadSigningKey() else {
-            return request
-        }
-        return try sign(request, using: key)
-    }
-
     func sign(_ request: URLRequest, using key: any DeviceSigningKey) throws -> URLRequest {
         if request.httpBodyStream != nil && request.httpBody == nil {
             throw VicuRequestSigningError.unsupportedBodyStream

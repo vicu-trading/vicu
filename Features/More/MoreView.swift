@@ -56,130 +56,50 @@ struct MoreView: View {
 
     @ViewBuilder
     private var accountSections: some View {
-        Section {
-            NavigationLink {
-                AccountView()
-            } label: {
-                MoreAccountProfileRow(
-                    accountNumber: app.portfolio.account?.accountNumber,
-                    brokerName: app.activeBrokerDisplayName(locale: locale),
-                    fallbackLabel: app.activeBrokerAccountLabel(locale: locale)
-                )
+        if let user = app.vicuSession {
+            Section {
+                NavigationLink {
+                    AccountProfileView()
+                } label: {
+                    HStack(spacing: 14) {
+                        let trimmedName = user.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        AppAccountAvatar(size: 48, iconSize: 44)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: trimmedName.isEmpty || trimmedName.contains("@") ? "Vicu" : trimmedName)
+                                .font(AppTypography.rowTitle)
+                            Text(verbatim: user.accountSummary).foregroundStyle(.secondary).font(AppTypography.caption)
+                        }.lineLimit(1)
+                        Spacer()
+                        Text(verbatim: user.tier.displayTitle(locale: locale)).font(AppTypography.control)
+                    }.padding(.vertical, 6).accessibilityElement(children: .combine)
+                }
             }
-            .accessibilityHint(L10n.More.accountHint)
-        }
-
-        Section {
-            NavigationLink {
-                BrokerSettingsView()
-            } label: {
-                AppSettingsRow(
-                    title: app.activeBrokerDisplayName(locale: locale).map { LocalizedStringKey($0) } ?? L10n.Broker.brokerLabel,
-                    detail: app.activeBrokerAccountLabel(locale: locale),
-                    systemImage: AppIcon.More.alpaca,
-                    badgeColor: .teal
-                )
-            }
-        } header: {
-            Text(L10n.More.brokerageSection)
+            Section {
+                Button { app.showsBrokerManager = true } label: {
+                    Label(user.connections.isEmpty ? "acct.addBroker" : "acct.brokers", systemImage: "building.columns")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                if let active = app.activeLinkedIdentity {
+                    NavigationLink { AccountView() } label: {
+                        VStack(alignment: .leading) {
+                            Text("acct.trading")
+                            Text(verbatim: active.brokerSummary(locale)).font(AppTypography.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } header: { Text(L10n.More.brokerageSection) }
         }
     }
 
     private var guestSection: some View {
         Section {
-            Button {
-                app.requireBrokerAccount()
-            } label: {
-                AppSettingsRow(
-                    title: L10n.Broker.connectBrokerage,
-                    detail: L10n.Guest.status(locale: locale),
-                    systemImage: AppIcon.More.alpaca,
-                    badgeColor: .teal
-                )
-            }
-            .foregroundStyle(.primary)
-            .accessibilityIdentifier("more.guest.connectBrokerage")
-
-            Button(role: .destructive) {
-                guard !isExitingGuest else { return }
-                isExitingGuest = true
-                Task {
-                    await app.logoutVicuSession()
-                    isExitingGuest = false
-                }
-            } label: {
-                Text(L10n.Guest.exitGuestMode)
-            }
-            .disabled(isExitingGuest)
-            .accessibilityIdentifier("more.guest.exit")
-        } header: {
-            Text(L10n.More.brokerageSection)
+            Label("acct.guest", systemImage: "person.crop.circle")
+            Button("acct.enter") { app.accessSheet = .signIn }
+                .accessibilityIdentifier("acct.guestContinue")
+            Button("passkey.sign_out", role: .destructive) { isExitingGuest = true }
+        } footer: { Text("acct.keep") }
+        .confirmationDialog("acct.exitGuest", isPresented: $isExitingGuest, titleVisibility: .visible) {
+            Button("passkey.sign_out", role: .destructive) { Task { await app.logoutVicuSession() } }
         }
-    }
-}
-
-private struct MoreAccountProfileRow: View {
-    let accountNumber: String?
-    let brokerName: String?
-    let fallbackLabel: String?
-
-    private var cleanAccountNumber: String? {
-        guard let accountNumber else { return nil }
-        let trimmed = accountNumber.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    var body: some View {
-        HStack(spacing: 14) {
-            AppAccountAvatar(size: 54, iconSize: 52)
-                .modifier(MoreAvatarRingModifier())
-
-            VStack(alignment: .leading, spacing: 3) {
-                if let primaryTitle = cleanAccountNumber ?? fallbackLabel {
-                    Text(primaryTitle)
-                        .font(.headline.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                } else {
-                    Text(L10n.More.accountDefaultTitle)
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-
-                if let brokerName {
-                    Text(brokerName)
-                        .font(AppTypography.detail)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct MoreAvatarRingModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .overlay {
-                Circle()
-                    .strokeBorder(Color(.separator).opacity(0.22), lineWidth: 0.75)
-            }
-    }
-}
-
-#Preview {
-    let app = AppModel()
-    NavigationStack {
-        MoreView()
-            .environment(app)
-            .environment(app.brokerRuntime)
-            .environment(AppToastCenter())
     }
 }

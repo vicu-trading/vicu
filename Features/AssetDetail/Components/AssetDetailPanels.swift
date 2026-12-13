@@ -169,11 +169,16 @@ private struct AssetDenseMetric: View {
 
 private struct AssetAboutPanel: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.locale) private var locale
     let store: AssetDetailStore
     let showOptions: () -> Void
 
     private var showsTradingSupport: Bool {
         app.activeAccountContext != nil && store.asset != nil
+    }
+
+    private var showsStandaloneOptionsEntry: Bool {
+        !showsTradingSupport && store.supportsOptions
     }
 
     var body: some View {
@@ -184,21 +189,40 @@ private struct AssetAboutPanel: View {
                 AssetInfoRow(
                     title: L10n.AssetDetail.aboutType,
                     value: AssetDetailText.assetClass(store.asset?.assetClass),
-                    showsDivider: showsInactiveStatus || showsTradingSupport
+                    showsDivider: showsInactiveStatus || showsTradingSupport || showsStandaloneOptionsEntry
                 )
                 if showsInactiveStatus {
                     AssetInfoRow(
                         title: L10n.AssetDetail.aboutStatus,
                         value: Text(L10n.AssetDetail.aboutStatusInactive),
                         isWarning: true,
-                        showsDivider: showsTradingSupport
+                        showsDivider: showsTradingSupport || showsStandaloneOptionsEntry
                     )
                 }
                 if showsTradingSupport {
                     AssetTradingSupportDisclosure(
-                        items: AssetCapabilityItem.items(for: store.asset),
+                        items: AssetCapabilityItem.items(for: store.asset, supportsOptionsFallback: store.supportsOptions),
                         showOptions: showOptions
                     )
+                } else if showsStandaloneOptionsEntry {
+                    Button(action: showOptions) {
+                        HStack(spacing: 12) {
+                            Text(L10n.PositionCategory.title(.option, locale: locale))
+                                .font(AppTypography.detail)
+                                .foregroundStyle(.secondary)
+
+                            Spacer(minLength: 12)
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Color(.tertiaryLabel))
+                                .accessibilityHidden(true)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(L10n.AssetDetail.capabilitiesOpensOptionsHint)
                 }
             }
             .padding(.horizontal, 14)
@@ -218,8 +242,8 @@ struct AssetCapabilityItem: Identifiable, Equatable {
     let isEnabled: Bool
     var opensOptions = false
 
-    static func items(for asset: AlpacaAsset?) -> [AssetCapabilityItem] {
-        let hasOptions = asset?.hasAttribute("has_options") == true
+    static func items(for asset: AlpacaAsset?, supportsOptionsFallback: Bool = false) -> [AssetCapabilityItem] {
+        let hasOptions = asset?.attributes.map { $0.contains("has_options") } ?? supportsOptionsFallback
         return [
             AssetCapabilityItem(id: "tradable", titleKey: "asset_detail.capabilities.tradable", isEnabled: asset?.tradable == true),
             AssetCapabilityItem(id: "fractional", titleKey: "asset_detail.capabilities.fractional", isEnabled: asset?.fractionable == true),

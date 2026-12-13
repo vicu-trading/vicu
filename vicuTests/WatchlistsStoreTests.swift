@@ -315,6 +315,8 @@ final class WatchlistsStoreTests: XCTestCase {
             refreshExpiresAt: Date().addingTimeInterval(3600),
             userID: "u-1",
             displayName: "User",
+            accountType: .registered,
+            hasPasskey: true,
             identities: []
         )
 
@@ -451,7 +453,7 @@ private actor RecordingMarketsService: MarketsServicing {
         self.gatedSymbol = symbol
     }
 
-    func fetchMarketSymbols(symbols: [String], context: ActiveAccountContext) async throws -> [MarketActiveSymbol] {
+    func fetchMarketSymbols(symbols: [String], context: MarketContext) async throws -> [MarketActiveSymbol] {
         recordedBatches.append(symbols)
         if let gatedSymbol, symbols.contains(gatedSymbol), let gate {
             await gate.enterAndWait()
@@ -464,22 +466,22 @@ private actor RecordingMarketsService: MarketsServicing {
         }
     }
 
-    func fetchMarketOverview(context: ActiveAccountContext) async throws -> MarketOverview { throw APIClientError.emptyResponse }
-    func fetchMarketIndexQuotes(feed: AlpacaMarketDataFeed, context: ActiveAccountContext) async throws -> [MarketIndexQuote] { [] }
-    func fetchAssets(assetClass: String?, context: ActiveAccountContext) async throws -> [AlpacaAsset] { [] }
-    func fetchAsset(symbolOrAssetID: String, context: ActiveAccountContext) async throws -> AlpacaAsset { throw APIClientError.emptyResponse }
-    func fetchAssetDetail(symbol: String, range: AssetChartRange, feed: AlpacaMarketDataFeed, context: ActiveAccountContext) async throws -> AssetDetailSnapshot { throw APIClientError.emptyResponse }
-    func fetchStockSnapshot(symbol: String, feed: AlpacaMarketDataFeed, context: ActiveAccountContext) async throws -> AlpacaStockSnapshot? { nil }
-    func fetchCurrentStockSnapshot(symbol: String, feed: AlpacaMarketDataFeed, context: ActiveAccountContext) async throws -> AlpacaResolvedStockSnapshot { throw APIClientError.emptyResponse }
-    func fetchLatestStockBar(symbol: String, feed: AlpacaMarketDataFeed, context: ActiveAccountContext) async throws -> AlpacaMarketBar? { nil }
-    func fetchOptionChain(symbol: String, feed: AlpacaOptionFeed, type: AlpacaOptionContractType?, expirationDate: String?, limit: Int, pageToken: String?, context: ActiveAccountContext) async throws -> AlpacaOptionChainPage { AlpacaOptionChainPage(snapshots: [], nextPageToken: nil) }
-    func fetchOptionSnapshots(symbols: [String], feed: AlpacaOptionFeed, limit: Int, pageToken: String?, context: ActiveAccountContext) async throws -> AlpacaOptionSnapshotsPage { AlpacaOptionSnapshotsPage(snapshots: [], nextPageToken: nil) }
-    func fetchOptionBars(symbol: String, range: AssetChartRange, feed: AlpacaOptionFeed, limit: Int, pageToken: String?, sort: AlpacaSortDirection, context: ActiveAccountContext) async throws -> AlpacaOptionBarsPage { AlpacaOptionBarsPage(bars: [], nextPageToken: nil) }
-    func fetchOptionTrades(symbol: String, range: AssetChartRange, feed: AlpacaOptionFeed, limit: Int, pageToken: String?, sort: AlpacaSortDirection, context: ActiveAccountContext) async throws -> AlpacaOptionTradesPage { AlpacaOptionTradesPage(trades: [], nextPageToken: nil) }
-    func fetchLatestOptionTrades(symbols: [String], feed: AlpacaOptionFeed, context: ActiveAccountContext) async throws -> [String: AlpacaOptionTrade] { [:] }
-    func fetchOptionContracts(symbol: String, expirationDateGTE: String?, expirationDateLTE: String?, limit: Int, pageToken: String?, context: ActiveAccountContext) async throws -> AlpacaOptionContractsPage { AlpacaOptionContractsPage(contracts: [], nextPageToken: nil) }
-    func fetchNews(symbols: [String], start: Date?, end: Date?, limit: Int, pageToken: String?, context: ActiveAccountContext) async throws -> AlpacaNewsPage { AlpacaNewsPage(articles: [], nextPageToken: nil) }
-    func fetchMostActiveMarketSymbols(top: Int, sort: MarketMostActiveSort, context: ActiveAccountContext) async throws -> [MarketActiveSymbol] { [] }
+    func fetchMarketOverview(context: MarketContext) async throws -> MarketOverview { throw APIClientError.emptyResponse }
+    func fetchMarketIndexQuotes(feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> [MarketIndexQuote] { [] }
+    func fetchAssets(assetClass: String?, context: MarketContext) async throws -> [AlpacaAsset] { [] }
+    func fetchAsset(symbolOrAssetID: String, context: MarketContext) async throws -> AlpacaAsset { throw APIClientError.emptyResponse }
+    func fetchAssetDetail(symbol: String, range: AssetChartRange, feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> AssetDetailSnapshot { throw APIClientError.emptyResponse }
+    func fetchStockSnapshot(symbol: String, feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> AlpacaStockSnapshot? { nil }
+    func fetchCurrentStockSnapshot(symbol: String, feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> AlpacaResolvedStockSnapshot { throw APIClientError.emptyResponse }
+    func fetchLatestStockBar(symbol: String, feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> AlpacaMarketBar? { nil }
+    func fetchOptionChain(symbol: String, feed: AlpacaOptionFeed, type: AlpacaOptionContractType?, expirationDate: String?, limit: Int, pageToken: String?, context: MarketContext) async throws -> AlpacaOptionChainPage { AlpacaOptionChainPage(snapshots: [], nextPageToken: nil) }
+    func fetchOptionSnapshots(symbols: [String], feed: AlpacaOptionFeed, limit: Int, pageToken: String?, context: MarketContext) async throws -> AlpacaOptionSnapshotsPage { AlpacaOptionSnapshotsPage(snapshots: [], nextPageToken: nil) }
+    func fetchOptionBars(symbol: String, range: AssetChartRange, feed: AlpacaOptionFeed, limit: Int, pageToken: String?, sort: AlpacaSortDirection, context: MarketContext) async throws -> AlpacaOptionBarsPage { AlpacaOptionBarsPage(bars: [], nextPageToken: nil) }
+    func fetchOptionTrades(symbol: String, range: AssetChartRange, feed: AlpacaOptionFeed, limit: Int, pageToken: String?, sort: AlpacaSortDirection, context: MarketContext) async throws -> AlpacaOptionTradesPage { AlpacaOptionTradesPage(trades: [], nextPageToken: nil) }
+    func fetchLatestOptionTrades(symbols: [String], feed: AlpacaOptionFeed, context: MarketContext) async throws -> [String: AlpacaOptionTrade] { [:] }
+    func fetchOptionContracts(symbol: String, expirationDateGTE: String?, expirationDateLTE: String?, limit: Int, pageToken: String?, context: MarketContext) async throws -> AlpacaOptionContractsPage { AlpacaOptionContractsPage(contracts: [], nextPageToken: nil) }
+    func fetchNews(symbols: [String], start: Date?, end: Date?, limit: Int, pageToken: String?, context: MarketContext) async throws -> AlpacaNewsPage { AlpacaNewsPage(articles: [], nextPageToken: nil) }
+    func fetchMostActiveMarketSymbols(top: Int, sort: MarketMostActiveSort, context: MarketContext) async throws -> [MarketActiveSymbol] { [] }
 }
 
 private actor StubWatchlistsService: WatchlistsServicing {

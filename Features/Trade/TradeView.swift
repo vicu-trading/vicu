@@ -83,6 +83,12 @@ struct TradeView: View {
             store.setSupportsExtendedHoursTrading(app.isBrokerFeatureEnabled(.extendedHoursTrading))
             store.setActiveAccountID(nextContext?.identityID)
         }
+        .onChange(of: app.activeAccountContext?.cacheScopeID) { oldScope, newScope in
+            guard oldScope != newScope else { return }
+            confirmation = nil
+            store.stopPolling()
+            dismiss()
+        }
         .onChange(of: app.brokerPrecisions) { _, _ in
             store.setPrecision(app.activeBrokerPrecision)
         }

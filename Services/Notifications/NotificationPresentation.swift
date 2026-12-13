@@ -14,10 +14,23 @@ struct NotificationPayload: Equatable, Sendable {
 enum NotificationPresentation {
     static func orderSubmitted(
         order: AlpacaOrder,
-        locale: Locale
+        locale: Locale,
+        identityID: String? = nil
     ) -> NotificationPayload {
         let symbol = order.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let status = L10n.LiveActivity.orderStatus(.submitted, locale: locale)
+
+        var userInfo: [String: String] = [
+            "order_id": order.id,
+            "client_order_id": order.clientOrderID ?? "",
+            "symbol": symbol,
+            "side": order.side ?? "",
+            "order_type": order.type ?? order.orderType ?? "",
+            "status": order.status ?? ""
+        ]
+        if let resolvedIdentityID = nonEmpty(identityID) {
+            userInfo["identity_id"] = resolvedIdentityID
+        }
 
         return NotificationPayload(
             requestIdentifier: "vicu-order-submitted-\(order.id)",
@@ -27,24 +40,31 @@ enum NotificationPresentation {
             categoryIdentifier: NotificationPolicy.Category.orderSubmitted,
             threadIdentifier: NotificationPolicy.orderThreadIdentifier(symbol: symbol),
             priority: .normal,
-            userInfo: [
-                "order_id": order.id,
-                "client_order_id": order.clientOrderID ?? "",
-                "symbol": symbol,
-                "side": order.side ?? "",
-                "order_type": order.type ?? order.orderType ?? "",
-                "status": order.status ?? ""
-            ]
+            userInfo: userInfo
         )
     }
 
     static func tradeEvent(
         _ event: AlpacaTradeEvent,
-        locale: Locale
+        locale: Locale,
+        identityID: String? = nil
     ) -> NotificationPayload {
         let order = event.order
         let symbol = order.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let status = tradeEventStatusTitle(for: event, locale: locale)
+
+        var userInfo: [String: String] = [
+            "event_id": event.cursorID ?? "",
+            "event": event.event,
+            "order_id": order.id,
+            "symbol": symbol,
+            "side": order.side ?? "",
+            "order_type": order.type ?? order.orderType ?? "",
+            "status": order.status ?? ""
+        ]
+        if let resolvedIdentityID = nonEmpty(identityID) {
+            userInfo["identity_id"] = resolvedIdentityID
+        }
 
         return NotificationPayload(
             requestIdentifier: "vicu-trade-event-\(event.id)",
@@ -54,21 +74,14 @@ enum NotificationPresentation {
             categoryIdentifier: NotificationPolicy.Category.orderStatus,
             threadIdentifier: NotificationPolicy.orderThreadIdentifier(symbol: symbol),
             priority: NotificationPolicy.priority(forTradeEvent: event),
-            userInfo: [
-                "event_id": event.cursorID ?? "",
-                "event": event.event,
-                "order_id": order.id,
-                "symbol": symbol,
-                "side": order.side ?? "",
-                "order_type": order.type ?? order.orderType ?? "",
-                "status": order.status ?? ""
-            ]
+            userInfo: userInfo
         )
     }
 
     static func accountActivity(
         _ event: AlpacaActivityEvent,
-        locale: Locale
+        locale: Locale,
+        identityID: String? = nil
     ) -> NotificationPayload {
         let kind = activityKindTitle(for: event, locale: locale)
         let symbol = event.symbol?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -98,6 +111,9 @@ enum NotificationPresentation {
         }
         if let nonEmptySymbol {
             userInfo["symbol"] = nonEmptySymbol
+        }
+        if let resolvedIdentityID = nonEmpty(identityID) {
+            userInfo["identity_id"] = resolvedIdentityID
         }
 
         return NotificationPayload(

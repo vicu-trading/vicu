@@ -816,6 +816,6 @@ final class MarketSearchStore {
     }
 
     private func favoriteSymbolSet(app: AppModel) -> Set<String> {
-        Set(app.favoriteMarketSymbols.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() })
+        Set(app.personalSymbols.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() })
     }
 }

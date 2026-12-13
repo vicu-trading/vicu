@@ -255,6 +255,12 @@
 		0BA000000000000000000102 /* Services/Credentials/KeychainVicuSessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA000000000000000000202 /* Services/Credentials/KeychainVicuSessionStore.swift */; };
 		0BA000000000000000000103 /* Services/VicuServer/VicuServerClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA000000000000000000203 /* Services/VicuServer/VicuServerClient.swift */; };
 		0BA000000000000000000104 /* Services/VicuServer/VicuAuthClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA000000000000000000204 /* Services/VicuServer/VicuAuthClient.swift */; };
+		C0D300000000000000000102 = {isa = PBXBuildFile; fileRef = C0D300000000000000000202; };
+		C0D300000000000000000106 = {isa = PBXBuildFile; fileRef = C0D300000000000000000206; };
+		C0D300000000000000000105 = {isa = PBXBuildFile; fileRef = C0D300000000000000000205; };
+		C0D300000000000000000104 = {isa = PBXBuildFile; fileRef = C0D300000000000000000204; };
+		C0D300000000000000000103 = {isa = PBXBuildFile; fileRef = C0D300000000000000000203; };
+		C0D300000000000000000101 = {isa = PBXBuildFile; fileRef = C0D300000000000000000201; };
 		0BA000000000000000000105 /* Services/VicuServer/VicuTradingClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA000000000000000000205 /* Services/VicuServer/VicuTradingClient.swift */; };
 		0BA000000000000000000106 /* Services/VicuServer/VicuMarketClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA000000000000000000206 /* Services/VicuServer/VicuMarketClient.swift */; };
 		0BA000000000000000000107 /* Services/VicuServer/VicuMarketStreamClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA000000000000000000207 /* Services/VicuServer/VicuMarketStreamClient.swift */; };
@@ -559,6 +565,12 @@
 		0BA000000000000000000202 /* Services/Credentials/KeychainVicuSessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Credentials/KeychainVicuSessionStore.swift; sourceTree = "<group>"; };
 		0BA000000000000000000203 /* Services/VicuServer/VicuServerClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuServerClient.swift; sourceTree = "<group>"; };
 		0BA000000000000000000204 /* Services/VicuServer/VicuAuthClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuAuthClient.swift; sourceTree = "<group>"; };
+		C0D300000000000000000202 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Brokerage/PasskeyEnrollmentView.swift; sourceTree = "<group>"; };
+		C0D300000000000000000206 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Account/AccountSecurity.swift; sourceTree = "<group>"; };
+		C0D300000000000000000205 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Account/BrokerManager.swift; sourceTree = "<group>"; };
+		C0D300000000000000000204 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Account/AccountAccess.swift; sourceTree = "<group>"; };
+		C0D300000000000000000203 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Account/AccountProvider.swift; sourceTree = "<group>"; };
+		C0D300000000000000000201 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuPasskey.swift; sourceTree = "<group>"; };
 		0BA000000000000000000205 /* Services/VicuServer/VicuTradingClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuTradingClient.swift; sourceTree = "<group>"; };
 		0BA000000000000000000206 /* Services/VicuServer/VicuMarketClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuMarketClient.swift; sourceTree = "<group>"; };
 		0BA000000000000000000207 /* Services/VicuServer/VicuMarketStreamClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuMarketStreamClient.swift; sourceTree = "<group>"; };
@@ -855,6 +867,12 @@
 				0BA000000000000000000202 /* Services/Credentials/KeychainVicuSessionStore.swift */,
 				0BA000000000000000000203 /* Services/VicuServer/VicuServerClient.swift */,
 				0BA000000000000000000204 /* Services/VicuServer/VicuAuthClient.swift */,
+				C0D300000000000000000202,
+				C0D300000000000000000206,
+				C0D300000000000000000205,
+				C0D300000000000000000204,
+				C0D300000000000000000203,
+				C0D300000000000000000201,
 				0BA000000000000000000205 /* Services/VicuServer/VicuTradingClient.swift */,
 				0BA000000000000000000206 /* Services/VicuServer/VicuMarketClient.swift */,
 				0BA000000000000000000207 /* Services/VicuServer/VicuMarketStreamClient.swift */,
@@ -1306,6 +1324,12 @@
 				0BA000000000000000000102 /* Services/Credentials/KeychainVicuSessionStore.swift in Sources */,
 				0BA000000000000000000103 /* Services/VicuServer/VicuServerClient.swift in Sources */,
 				0BA000000000000000000104 /* Services/VicuServer/VicuAuthClient.swift in Sources */,
+				C0D300000000000000000102,
+				C0D300000000000000000106,
+				C0D300000000000000000105,
+				C0D300000000000000000104,
+				C0D300000000000000000103,
+				C0D300000000000000000101,
 				0BA000000000000000000105 /* Services/VicuServer/VicuTradingClient.swift in Sources */,
 				0BA000000000000000000106 /* Services/VicuServer/VicuMarketClient.swift in Sources */,
 				0BA000000000000000000107 /* Services/VicuServer/VicuMarketStreamClient.swift in Sources */,
@@ -1631,6 +1655,8 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = NM7W76U4M4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 1.0;
@@ -1648,6 +1674,8 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = NM7W76U4M4;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 1.0;

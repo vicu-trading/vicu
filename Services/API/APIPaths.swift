@@ -51,6 +51,20 @@ enum APIPaths {
         }
 
         enum Auth {
+            static let requestEmailCode = "vicu.auth.v1.AuthService/RequestEmailCode"
+            static let verifyEmailCode = "vicu.auth.v1.AuthService/VerifyEmailCode"
+            static let listPasskeys = "vicu.auth.v1.AuthService/ListPasskeys"
+            static let renamePasskey = "vicu.auth.v1.AuthService/RenamePasskey"
+            static let deletePasskey = "vicu.auth.v1.AuthService/DeletePasskey"
+            static let startOAuthProvider = "vicu.auth.v1.AuthService/StartOAuthProvider"
+            static let loginWithOAuthProvider = "vicu.auth.v1.AuthService/LoginWithOAuthProvider"
+            static let startLinkAuthProvider = "vicu.auth.v1.AuthService/StartLinkAuthProvider"
+            static let linkAuthProvider = "vicu.auth.v1.AuthService/LinkAuthProvider"
+            static let unlinkAuthIdentity = "vicu.auth.v1.AuthService/UnlinkAuthIdentity"
+            static let startLinkAlpacaOAuth = "vicu.auth.v1.AuthService/StartLinkAlpacaOAuth"
+            static let linkAlpacaOAuth = "vicu.auth.v1.AuthService/LinkAlpacaOAuth"
+            static let startLinkBrokerOAuth = "vicu.auth.v1.AuthService/StartLinkBrokerOAuth"
+            static let linkBrokerOAuth = "vicu.auth.v1.AuthService/LinkBrokerOAuth"
             static let startAlpacaOAuth = "vicu.auth.v1.AuthService/StartAlpacaOAuth"
             static let loginWithAlpacaOAuth = "vicu.auth.v1.AuthService/LoginWithAlpacaOAuth"
             static let startBrokerOAuth = "vicu.auth.v1.AuthService/StartBrokerOAuth"
@@ -59,10 +73,17 @@ enum APIPaths {
             static let refresh = "vicu.auth.v1.AuthService/Refresh"
             static let logout = "vicu.auth.v1.AuthService/Logout"
             static let getMe = "vicu.auth.v1.AuthService/GetMe"
+            static let getAuthProviders = "vicu.auth.v1.AuthService/GetAuthProviders"
+            static let beginPasskeyRegistration = "vicu.auth.v1.AuthService/BeginPasskeyRegistration"
+            static let finishPasskeyRegistration = "vicu.auth.v1.AuthService/FinishPasskeyRegistration"
+            static let beginPasskeyLogin = "vicu.auth.v1.AuthService/BeginPasskeyLogin"
+            static let finishPasskeyLogin = "vicu.auth.v1.AuthService/FinishPasskeyLogin"
             static let startGuestSession = "vicu.auth.v1.AuthService/StartGuestSession"
         }
 
         enum Brokerage {
+            static let listBrokerConnections = "vicu.app.v1.BrokerageService/ListBrokerConnections"
+            static let unlinkBrokerConnection = "vicu.app.v1.BrokerageService/UnlinkBrokerConnection"
             static let getPortfolio = "vicu.app.v1.BrokerageService/GetPortfolio"
             static let getInstrument = "vicu.app.v1.BrokerageService/GetInstrument"
             static let getTradingCalendar = "vicu.app.v1.BrokerageService/GetTradingCalendar"

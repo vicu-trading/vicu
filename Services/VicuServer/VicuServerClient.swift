@@ -135,8 +135,20 @@ actor VicuSessionCoordinator {
     private let isForegroundActive: @Sendable () async -> Bool
     private var inFlightRefreshTask: Task<VicuSession, Error>?
     private var sessionGeneration: UInt64 = 0
-    private var sessionInvalidationHandler: (@Sendable () -> Void)?
-    private var oauthReconnectHandler: (@Sendable (TradeEnvironment, String?) -> Void)?
+    struct Handlers: Sendable {
+        var invalidated: (@Sendable () -> Void)?
+        var passkeyRequired: (@Sendable (VicuSession) -> Void)?
+        var restriction: (@Sendable (VicuSession, String?) -> Void)?
+        var refreshed: (@Sendable () -> Void)?
+        var oauthReconnect: (@Sendable (TradeEnvironment, String?) -> Void)?
+    }
+
+    private nonisolated let handlerStorage = OSAllocatedUnfairLock(initialState: Handlers())
+    private var handlers: Handlers { handlerStorage.withLock { $0 } }
+
+    nonisolated func setHandlers(_ handlers: Handlers) {
+        handlerStorage.withLock { $0 = handlers }
+    }
 
     init(
         sessionStore: any VicuSessionStoring,
@@ -181,20 +193,25 @@ actor VicuSessionCoordinator {
         return escalates
     }
 
-    func setSessionInvalidationHandler(_ handler: (@Sendable () -> Void)?) {
-        self.sessionInvalidationHandler = handler
-    }
-
-    func setOAuthReconnectHandler(_ handler: (@Sendable (TradeEnvironment, String?) -> Void)?) {
-        self.oauthReconnectHandler = handler
-    }
-
     func currentGeneration() -> UInt64 {
         sessionGeneration
     }
 
     func currentSession() -> VicuSession? {
         try? sessionStore.load()
+    }
+
+    func install(_ session: VicuSession, key: PendingDeviceKey, generation: UInt64) throws -> String? {
+        guard generation == sessionGeneration else { throw APIClientError.cancelled }
+        let previous = currentSession()?.refreshToken
+        try key.commit()
+        do {
+            try saveSession(session)
+        } catch {
+            clearSessionAndDeviceKey(notifyInvalidation: true)
+            throw error
+        }
+        return previous
     }
 
     func saveSession(_ session: VicuSession) throws {
@@ -205,14 +222,77 @@ actor VicuSessionCoordinator {
         signingKeyFailures.reset()
     }
 
-    func updateSessionUser(_ user: VicuUserDTO) throws -> VicuSession? {
-        guard var current = try sessionStore.load() else {
+    func handleAccountRequirement(_ error: VicuServerError, generation: UInt64?) {
+        guard case let .connectError(_, _, _, reason, metadata) = error,
+              generation == sessionGeneration, var current = try? sessionStore.load() else { return }
+        switch reason {
+        case "PASSKEY_ENROLLMENT_REQUIRED" where current.hasPasskey && !current.isGuest:
+            current.hasPasskey = false
+            current.profile.passkeyCount = 0
+            try? saveSession(current)
+            handlers.passkeyRequired?(current)
+        case "ACCOUNT_DISABLED", "ACCOUNT_ACTIVATION_REQUIRED":
+            let targetStatus: VicuAccountStatus = reason == "ACCOUNT_DISABLED" ? .disabled : .pendingActivation
+            guard current.profile.status != targetStatus else { return }
+            current.profile.status = targetStatus
+            try? saveSession(current)
+            handlers.restriction?(current, nil)
+        case "TIER_UPGRADE_REQUIRED":
+            handlers.restriction?(current, metadata["required_tier"] ?? metadata["required_feature"] ?? "")
+        default: return
+        }
+    }
+
+    func rotateAccountSession(
+        tokens: VicuTokenPairDTO, user: VicuUserDTO, expectedGeneration: UInt64
+    ) throws -> VicuSession {
+        guard expectedGeneration == sessionGeneration, var current = try sessionStore.load(),
+              current.userID == user.id, user.accountType == .registered, user.profile.status != .disabled,
+              !tokens.accessToken.isEmpty, !tokens.refreshToken.isEmpty else {
+            throw APIClientError.invalidResponse
+        }
+        current.accountType = user.accountType
+        current.accessToken = tokens.accessToken
+        current.refreshToken = tokens.refreshToken
+        let now = signer.clock.serverNow()
+        current.accessExpiresAt = tokens.resolvedAccessExpiresAt(fallbackNow: now)
+        current.refreshExpiresAt = tokens.resolvedRefreshExpiresAt(fallbackNow: now)
+        current.update(from: user)
+        try saveSession(current)
+        return current
+    }
+
+    func completePasskeyRegistration(
+        tokens: VicuTokenPairDTO, user: VicuUserDTO, expectedGeneration: UInt64
+    ) throws -> VicuSession {
+        guard expectedGeneration == sessionGeneration, let current = try sessionStore.load(),
+              current.userID == user.id, !current.isGuest, user.hasPasskey, user.accountType == .registered,
+              !tokens.accessToken.isEmpty, !tokens.refreshToken.isEmpty else {
+            throw APIClientError.invalidResponse
+        }
+        return try rotateAccountSession(tokens: tokens, user: user, expectedGeneration: expectedGeneration)
+    }
+
+    func updateSessionUser(_ user: VicuUserDTO, expectedGeneration: UInt64, mutation: Bool = false) throws -> VicuSession? {
+        guard expectedGeneration == sessionGeneration, var current = try sessionStore.load(), user.id == current.userID else {
             return nil
         }
-        current.userID = user.id
-        current.displayName = user.displayName
-        current.identities = user.toLinkedIdentities()
-        try sessionStore.save(current)
+        current.update(from: user)
+        if mutation { try saveSession(current) }
+        else { try sessionStore.save(current) }
+        return current
+    }
+
+    func replaceConnections(_ connections: [VicuLinkedIdentity], generation: UInt64, mutation: Bool = true) throws -> VicuSession {
+        guard generation == sessionGeneration, var current = try sessionStore.load(), current.ready else {
+            throw APIClientError.cancelled
+        }
+        current.identities = current.loginIdentities + connections
+        if mutation {
+            try saveSession(current)
+        } else {
+            try sessionStore.save(current)
+        }
         return current
     }
 
@@ -220,10 +300,8 @@ actor VicuSessionCoordinator {
         guard var current = try? sessionStore.load() else {
             return nil
         }
-        if current.isGuest {
-            oauthReconnectHandler?(environment, nil)
-            return current
-        }
+        guard current.ready else { return current }
+        if identityID?.isEmpty != false, current.brokerIdentities(for: environment).count != 1 { return current }
         var matchedAny = false
         var changed = false
         for index in current.identities.indices {
@@ -244,7 +322,7 @@ actor VicuSessionCoordinator {
         if changed {
             try? sessionStore.save(current)
         }
-        oauthReconnectHandler?(environment, identityID)
+        handlers.oauthReconnect?(environment, identityID)
         return current
     }
 
@@ -259,15 +337,8 @@ actor VicuSessionCoordinator {
         try? signer.keyStore.clear()
         signingKeyFailures.reset()
         if notifyInvalidation {
-            sessionInvalidationHandler?()
+            handlers.invalidated?()
         }
-    }
-
-    func notifyGuestBrokerRequired() {
-        guard let current = try? sessionStore.load(), current.isGuest else {
-            return
-        }
-        oauthReconnectHandler?(.live, nil)
     }
 
     func validAccessToken(forceRefresh: Bool = false) async throws -> String {
@@ -419,6 +490,7 @@ actor VicuSessionCoordinator {
                 }
                 updated.refreshExpiresAt = tokens.resolvedRefreshExpiresAt(fallbackNow: signer.clock.serverNow())
                 try sessionStore.save(updated)
+                handlers.refreshed?()
                 return updated
             }
 
@@ -455,7 +527,7 @@ actor VicuSessionCoordinator {
                 }
                 clearSessionAndDeviceKey(expectedGeneration: expectedGeneration, notifyInvalidation: true)
                 throw VicuServerError.unauthenticatedSession
-            case .retryWithFreshSignature, .retryLater, .fail:
+            case .retryWithFreshSignature, .refreshSession, .retryLater, .fail:
                 throw VicuConnectTransport.makeConnectError(
                     statusCode: httpResponse.statusCode,
                     data: data,
@@ -684,10 +756,20 @@ struct VicuConnectTransport: Sendable {
                 }
             }
 
+            let serverError = Self.makeConnectError(
+                statusCode: httpResponse.statusCode,
+                data: data,
+                retryAfterHeader: httpResponse.value(forHTTPHeaderField: "Retry-After")
+            )
             let recovery = errorCoordinator.handleErrorResponse(statusCode: httpResponse.statusCode, body: data)
             switch recovery {
             case .retryWithFreshSignature where signatureRecoveryAttempts < 2:
                 signatureRecoveryAttempts += 1
+                continue
+
+            case .refreshSession where requestGeneration != nil && !didAttemptTokenRefreshAfter401:
+                didAttemptTokenRefreshAfter401 = true
+                _ = try await sessionCoordinator.refreshSessionSingleFlight()
                 continue
 
             case .reauthenticate where requestGeneration != nil:
@@ -709,15 +791,7 @@ struct VicuConnectTransport: Sendable {
                 continue
             }
 
-            let serverError = Self.makeConnectError(
-                statusCode: httpResponse.statusCode,
-                data: data,
-                retryAfterHeader: httpResponse.value(forHTTPHeaderField: "Retry-After")
-            )
-            if auth == .requiredAppSession,
-               serverError.tradingReason == .brokerOAuthRequired {
-                await sessionCoordinator.notifyGuestBrokerRequired()
-            }
+            await sessionCoordinator.handleAccountRequirement(serverError, generation: requestGeneration)
             throw serverError
         }
     }
@@ -841,6 +915,10 @@ struct VicuConnectTransport: Sendable {
                 case .retryWithFreshSignature where signatureRecoveryAttempts < 2:
                     signatureRecoveryAttempts += 1
                     continue
+                case .refreshSession where !didAttemptTokenRefresh:
+                    didAttemptTokenRefresh = true
+                    _ = try await sessionCoordinator.refreshSessionSingleFlight()
+                    continue
                 case .reauthenticate:
                     await sessionCoordinator.clearSessionAndDeviceKey(
                         expectedGeneration: requestGeneration,
@@ -864,9 +942,7 @@ struct VicuConnectTransport: Sendable {
                 data: failure.body,
                 retryAfterHeader: retryAfter
             )
-            if serverError.tradingReason == .brokerOAuthRequired {
-                await sessionCoordinator.notifyGuestBrokerRequired()
-            }
+            await sessionCoordinator.handleAccountRequirement(serverError, generation: requestGeneration)
             throw serverError
         }
     }

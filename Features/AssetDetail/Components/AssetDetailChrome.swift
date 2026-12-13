@@ -243,16 +243,19 @@ struct AssetDetailFavoriteToolbarButton: View {
         let watchlists = app.watchlistsStore.watchlists
 
         Menu {
-            if watchlists.isEmpty {
+            Button { app.togglePersonalSymbol(symbol) } label: {
+                Label(isFavorite ? "acct.unstar" : "acct.star", systemImage: isFavorite ? "heart.slash" : "heart")
+            }
+            if app.hasCredentials && watchlists.isEmpty {
                 Button {
                     Task { await app.toggleFavoriteMarketSymbol(symbol) }
                 } label: {
                     Label(
-                        isFavorite ? L10n.Watchlists.removeSymbolAction : L10n.Markets.favorites,
-                        systemImage: isFavorite ? "heart.slash" : "heart"
+                        app.favoriteMarketSymbols.contains(normalizedSymbol) ? "acct.removeBrokerSymbol" : "acct.brokerSymbol",
+                        systemImage: "building.columns"
                     )
                 }
-            } else {
+            } else if !watchlists.isEmpty {
                 Section(L10n.Watchlists.addToListsTitle(symbol: normalizedSymbol, locale: locale)) {
                     ForEach(watchlists) { watchlist in
                         let contains = watchlist.symbols.contains { WatchlistSymbolParser.symbol(from: $0) == normalizedSymbol }
@@ -277,7 +280,7 @@ struct AssetDetailFavoriteToolbarButton: View {
             Image(systemName: isFavorite ? "heart.fill" : "heart")
                 .foregroundStyle(isFavorite ? AppTheme.ColorToken.brandText : .primary)
         } primaryAction: {
-            Task { await app.toggleFavoriteMarketSymbol(symbol) }
+            app.togglePersonalSymbol(symbol)
         }
         .sensoryFeedback(.selection, trigger: isFavorite)
         .accessibilityLabel(L10n.Markets.favorites)
@@ -423,20 +426,20 @@ private struct AssetDetailTradeBar: View {
 
     @ViewBuilder
     private func content(usesGlass: Bool) -> some View {
-        if requiresBrokerAccount {
-            AssetConnectBrokerButton(usesGlass: usesGlass, connectBroker: connectBroker)
-                .frame(maxWidth: .infinity)
-        } else {
-            HStack(spacing: 12) {
-                AssetTradeMoreButton(
-                    supportsNews: supportsNews,
-                    supportsOptions: supportsOptions,
-                    usesGlass: usesGlass,
-                    showOrders: showOrders,
-                    showNews: showNews,
-                    showOptions: showOptions
-                )
+        HStack(spacing: 12) {
+            AssetTradeMoreButton(
+                supportsNews: requiresBrokerAccount || supportsNews,
+                supportsOptions: supportsOptions,
+                usesGlass: usesGlass,
+                showOrders: showOrders,
+                showNews: showNews,
+                showOptions: showOptions
+            )
 
+            if requiresBrokerAccount {
+                AssetConnectBrokerButton(usesGlass: usesGlass, connectBroker: connectBroker)
+                    .frame(maxWidth: .infinity)
+            } else {
                 AssetTradePrimaryGroup(symbol: symbol, usesGlass: usesGlass, openTrade: openTrade)
                     .frame(maxWidth: .infinity)
             }
@@ -469,6 +472,7 @@ private struct AssetTradePrimaryGroup: View {
 }
 
 struct AssetConnectBrokerButton: View {
+    @Environment(AppModel.self) private var app
     let usesGlass: Bool
     var height: CGFloat = 54
     var accessibilityID: String = "assetDetail.connectBrokerageButton"
@@ -476,7 +480,7 @@ struct AssetConnectBrokerButton: View {
 
     var body: some View {
         Button(action: connectBroker) {
-            Text(L10n.Broker.connectBrokerage)
+            Text(app.isGuestSession ? "acct.enter" : app.vicuSession?.connections.isEmpty == true ? "acct.addBroker" : "acct.brokers")
                 .font(.subheadline.weight(.bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)

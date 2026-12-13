@@ -21,10 +21,28 @@ final class AppModel: AssetDetailServicing {
     var activeAccountContext: ActiveAccountContext?
     var expiredOAuthIdentity: VicuLinkedIdentity?
     var oauthReconnectPrompt: OAuthReconnectPrompt?
+    var accessSheet: AccountRoute?
+    var showsBrokerManager = false
+    var accountNotice: String?
+    var pendingEmailLink: EmailSignInLink?
+    var pendingEmailLinkNonce = UUID()
+    var showInvalidEmailLink = false
+    var authProviders: VicuAuthProvidersConfig = .unavailable
+    @ObservationIgnored private var refreshingAuthProviders = false
+    var emailChallenge: EmailChallenge? {
+        didSet {
+            pendingEmailLink = nil
+            let key = AppConfigurationKeys.Auth.emailChallenge
+            if let emailChallenge {
+                services.configurationStore.setValue(emailChallenge, for: key)
+            } else {
+                services.configurationStore.removeValue(for: key)
+            }
+        }
+    }
     var brokerConnectPrompt: BrokerConnectPrompt?
     var paperAccountConnectedPrompt: PaperAccountConnectedPrompt?
     @ObservationIgnored var pendingPaperAccountPrompt: PaperAccountConnectedPrompt?
-    @ObservationIgnored var lastServerBrokerPromptDismissedAt: Date?
     @ObservationIgnored var isRenewingGuestSession = false
     @ObservationIgnored var lastGuestRenewalAttemptAt: Date?
     var isStartingGuestSession = false
@@ -84,6 +102,7 @@ final class AppModel: AssetDetailServicing {
         }
     }
     var brokerPrecisions: [BrokerProvider: BrokerPrecision] = BrokerPrecision.defaultMap
+    var personalSymbols: [String] = []
     var favoriteMarketSymbols: [String] = []
     var favoriteMarketAssetBySymbol: [String: AlpacaAsset] = [:]
     var favoriteMarketQuotesBySymbol: [String: MarketActiveSymbol] = [:]
@@ -165,7 +184,18 @@ final class AppModel: AssetDetailServicing {
         self.brokerPrecisions = Self.loadBrokerPrecisions(from: configurationStore)
         self.notificationPreferences = AppNotificationPreferences.load(from: configurationStore)
         self.liveActivitySettings = LiveActivitySettings.load(from: configurationStore)
+        self.authProviders = configurationStore.value(for: AppConfigurationKeys.Auth.authProviders)
         self.vicuSession = try? services.vicuSessionStore.load()
+        if let session = self.vicuSession, !session.isGuest, session.hasPasskey {
+            UserDefaults.standard.set(true, forKey: "vicu.passkey.usedOnDevice")
+        }
+        if let challenge = configurationStore.value(for: AppConfigurationKeys.Auth.emailChallenge) {
+            if challenge.isValid(for: vicuSession?.userID, at: services.sessionCoordinator.signer.clock.serverNow()) {
+                self.emailChallenge = challenge
+            } else {
+                configurationStore.removeValue(for: AppConfigurationKeys.Auth.emailChallenge)
+            }
+        }
         let initialResolution = AccountContextResolver.resolve(
             environment: self.environment,
             session: self.vicuSession
@@ -186,19 +216,45 @@ final class AppModel: AssetDetailServicing {
             }
         }
 
-        let coordinator = services.sessionCoordinator
-        Task { [weak self] in
-            await coordinator.setSessionInvalidationHandler { [weak self] in
+        services.sessionCoordinator.setHandlers(.init(
+            invalidated: { [weak self] in
                 Task { @MainActor [weak self] in
                     await self?.handleServerSessionInvalidated()
                 }
-            }
-            await coordinator.setOAuthReconnectHandler { [weak self] env, identityID in
+            },
+            passkeyRequired: { [weak self] session in
+                Task { @MainActor [weak self] in
+                    await self?.requirePasskey(for: session)
+                }
+            },
+            restriction: { [weak self] session, requirement in
+                Task { @MainActor [weak self] in
+                    guard let self, self.vicuSession?.userID == session.userID else { return }
+                    if let requirement {
+                        let trimmed = requirement.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let locale = self.appLanguage.locale
+                        if let tier = VicuMembershipTier(rawValue: trimmed.lowercased()) {
+                            self.accountNotice = L10n.string("acct.required", locale: locale) + " " + tier.displayTitle(locale: locale)
+                        } else {
+                            self.accountNotice = L10n.string("acct.upgradeRequired", locale: locale)
+                        }
+                    } else if let current = await self.services.sessionCoordinator.currentSession(), current.userID == session.userID,
+                              current.profile.status == session.profile.status {
+                        await self.applyRefreshedSession(current)
+                    }
+                }
+            },
+            refreshed: { [weak self] in
+                Task { @MainActor [weak self] in
+                    await self?.refreshVicuUserSessionSilently()
+                }
+            },
+            oauthReconnect: { [weak self] env, identityID in
                 Task { @MainActor [weak self] in
                     self?.handleServerOAuthReconnectRequired(environment: env, identityID: identityID)
                 }
             }
-        }
+        ))
     }
 
     var canUseAlpacaAPI: Bool {
@@ -218,10 +274,12 @@ final class AppModel: AssetDetailServicing {
             return .loading
         }
 
-        guard hasCredentials || isGuestSession else {
-            return .requiresCredentials
+        guard let session = vicuSession else { return .requiresCredentials }
+        if session.profile.status == .disabled { return .disabled }
+        if session.requiresActivation { return .requiresActivation }
+        if session.requiresPasskey {
+            return .requiresPasskey
         }
-
         return .unlocked
     }
 
@@ -232,6 +290,9 @@ final class AppModel: AssetDetailServicing {
     func reloadPersistedSessionPreservingInMemory() {
         do {
             vicuSession = try services.vicuSessionStore.load()
+        } catch KeychainError.invalidData {
+            vicuSession = nil
+            setCredentialMessage(L10n.API.sessionExpired(locale: appLanguage.locale))
         } catch {
             return
         }
@@ -290,12 +351,29 @@ final class AppModel: AssetDetailServicing {
     }
 
     func refreshBrokerPrecisions() async {
-        guard vicuSession != nil else {
+        guard canBrowseMarkets else {
             return
         }
         if let fetched = try? await services.brokerage.getBrokerPrecisions(), !fetched.isEmpty {
             applyBrokerPrecisions(fetched)
         }
+    }
+
+    var currentEmailChallenge: EmailChallenge? {
+        guard let emailChallenge, emailChallenge.isValid(
+            for: vicuSession?.userID, at: services.sessionCoordinator.signer.clock.serverNow()
+        ) else { return nil }
+        return emailChallenge
+    }
+
+    func refreshAuthProviders() async {
+        guard !refreshingAuthProviders else { return }
+        refreshingAuthProviders = true
+        defer { refreshingAuthProviders = false }
+        guard let fetched = try? await services.vicuAuth.fetchAuthProviders(),
+              fetched != authProviders else { return }
+        authProviders = fetched
+        services.configurationStore.setValue(fetched, for: AppConfigurationKeys.Auth.authProviders)
     }
 
     private static func loadBrokerPrecisions(from store: any AppConfigurationStoring) -> [BrokerProvider: BrokerPrecision] {

@@ -3,6 +3,8 @@ import Foundation
 enum VicuSigningRecoveryAction: Equatable, Sendable {
     case retryWithFreshSignature(VicuAuthErrorInfo)
 
+    case refreshSession(VicuAuthErrorInfo)
+
     case reauthenticate(VicuAuthErrorInfo)
 
     case retryLater(VicuAuthErrorInfo)
@@ -38,6 +40,9 @@ struct VicuSigningErrorCoordinator: Sendable {
 
         case .nonceReplayed:
             return .retryWithFreshSignature(info)
+
+        case .tokenRefreshRequired:
+            return .refreshSession(info)
 
         case .deviceBindingRequired, .sessionEnded:
             return .reauthenticate(info)

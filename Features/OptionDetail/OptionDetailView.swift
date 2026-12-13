@@ -3,11 +3,11 @@ import SwiftUI
 struct OptionDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
+    @Environment(\.locale) private var locale
     @State private var store: OptionDetailStore
     @State private var chartSelection: AssetChartSelection?
     @State private var isChartScrubbing = false
     @State private var tradeIntent: OrderPositionIntent?
-    @State private var showsBrokerConnectSheet = false
 
     init(contractSymbol: String, initialSnapshot: AlpacaOptionSnapshot? = nil) {
         _store = State(initialValue: OptionDetailStore(contractSymbol: contractSymbol, initialSnapshot: initialSnapshot))
@@ -23,9 +23,9 @@ struct OptionDetailView: View {
         ) {
             if !app.canBrowseMarkets {
                 ContentUnavailableView(
-                    L10n.PortfolioEmpty.connectAlpaca,
-                    systemImage: AppIcon.More.alpaca,
-                    description: Text(L10n.PortfolioEmpty.connectDescription)
+                    "acct.noTrading",
+                    systemImage: "building.columns",
+                    description: Text(L10n.string("acct.connectBrokerDetail", locale: locale))
                 )
                 .frame(maxWidth: .infinity, minHeight: 420)
             } else if !store.hasInitialContent && store.isLoadingSnapshot {
@@ -43,13 +43,7 @@ struct OptionDetailView: View {
             if app.canBrowseMarkets && store.hasInitialContent {
                 OptionDetailTradeBar(
                     requiresBrokerAccount: app.activeAccountContext == nil,
-                    connectBroker: {
-                        if app.expiredOAuthIdentity != nil {
-                            _ = app.requireBrokerAccount()
-                        } else {
-                            showsBrokerConnectSheet = true
-                        }
-                    },
+                    connectBroker: { app.requireBrokerAccount() },
                     openTrade: { intent in
                         guard app.requireBrokerAccount() else {
                             return
@@ -59,15 +53,6 @@ struct OptionDetailView: View {
                 )
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-        }
-        .sheet(
-            isPresented: $showsBrokerConnectSheet,
-            onDismiss: {
-                app.flushPendingPaperAccountPrompt()
-            }
-        ) {
-            BrokerConnectSheet()
-                .inAppWebSheet()
         }
         .navigationDestination(item: $tradeIntent) { intent in
             OptionTradeView(
@@ -86,8 +71,10 @@ struct OptionDetailView: View {
             store.setShowsTradeMarkers(isEnabled)
         }
         .onChange(of: app.pageCacheScopeID) { oldScope, newScope in
-            if oldScope != newScope, app.canBrowseMarkets {
-                store.reloadAll(forceReload: true)
+            if oldScope != newScope {
+                chartSelection = nil
+                isChartScrubbing = false
+                store.handleAccountContextChanged()
             }
         }
         .refreshable {
@@ -272,7 +259,7 @@ private struct OptionChartSection: View {
                             set: { store.selectChartMode($0) }
                         ),
                         supportsCandles: store.selectedRange != .oneDay,
-                        showsTradeMarkers: app.isGuestSession
+                        showsTradeMarkers: app.activeAccountContext == nil
                             ? nil
                             : Binding(
                                 get: { app.showsChartTradeMarkers },

@@ -692,6 +692,8 @@ enum PageCacheStoreFactory {
 
 enum AppPageCacheKeys {
 
+    static func scope(context: MarketContext) -> String { context.cacheScopeID }
+
     static func scope(context: ActiveAccountContext) -> String {
         context.cacheScopeID
     }
@@ -700,7 +702,7 @@ enum AppPageCacheKeys {
         PageCacheKey(scope: scope(context: context), namespace: .homePortfolio, key: "summary")
     }
 
-    static func marketOverview(context: ActiveAccountContext) -> PageCacheKey {
+    static func marketOverview(context: MarketContext) -> PageCacheKey {
         PageCacheKey(scope: scope(context: context), namespace: .marketOverview, key: "overview")
     }
 
@@ -708,15 +710,15 @@ enum AppPageCacheKeys {
         PageCacheKey(scope: scope(context: context), namespace: .marketFavorites, key: "favorites")
     }
 
-    static func marketAssets(context: ActiveAccountContext) -> PageCacheKey {
+    static func marketAssets(context: MarketContext) -> PageCacheKey {
         PageCacheKey(scope: scope(context: context), namespace: .marketAssets, key: "us_equity_catalog")
     }
 
-    static func marketThemes(context: ActiveAccountContext) -> PageCacheKey {
+    static func marketThemes(context: MarketContext) -> PageCacheKey {
         PageCacheKey(scope: scope(context: context), namespace: .marketThemes, key: "published")
     }
 
-    static func marketThemeDetail(slug: String, context: ActiveAccountContext) -> PageCacheKey {
+    static func marketThemeDetail(slug: String, context: MarketContext) -> PageCacheKey {
         let normalized = slug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return PageCacheKey(scope: scope(context: context), namespace: .marketThemeDetail, key: normalized)
     }

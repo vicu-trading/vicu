@@ -62,8 +62,48 @@ extension AppModel {
         pendingOrderDetailRequest = nil
     }
 
+    private func isRecognizedEmailAuthURL(_ url: URL) -> Bool {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.scheme?.lowercased() == "https",
+              parts.host?.lowercased() == "vicu.trading" else {
+            return false
+        }
+        let path = parts.percentEncodedPath
+        return path == "/auth/email" || path == "/auth/email/" || path.hasPrefix("/auth/email/")
+    }
+
+    private func dismissNonAuthModalSheets() {
+        showsBrokerManager = false
+        dismissBrokerConnectSheet()
+        dismissOAuthReconnectSheet()
+        dismissPaperAccountConnectedPrompt()
+    }
+
     @discardableResult
     func handleDeepLink(_ url: URL) -> Bool {
+        if let link = EmailSignInLink(url) {
+            guard !isOAuthAuthorizing, !isStartingGuestSession else { return true }
+            dismissNonAuthModalSheets()
+            guard currentEmailChallenge?.id == link.challengeID else {
+                pendingEmailLink = nil
+                showInvalidEmailLink = true
+                return true
+            }
+            showInvalidEmailLink = false
+            pendingEmailLinkNonce = UUID()
+            pendingEmailLink = link
+            if accessSheet == nil && vicuSession?.requiresActivation != true {
+                accessSheet = vicuSession?.ready == true ? .linkEmail : .email
+            }
+            return true
+        }
+        if isRecognizedEmailAuthURL(url) {
+            guard !isOAuthAuthorizing, !isStartingGuestSession else { return true }
+            dismissNonAuthModalSheets()
+            pendingEmailLink = nil
+            showInvalidEmailLink = true
+            return true
+        }
         guard let destination = VicuDeepLink.destination(for: url) else {
             return false
         }
@@ -86,13 +126,32 @@ extension AppModel {
 
     func handleNotificationRoute(_ route: AppNotificationRoute) {
         switch route {
-        case .orderDetail(let orderID, let symbol):
+        case .orderDetail(let orderID, let symbol, let identityID):
+            if let identityID, !identityID.isEmpty {
+                guard let session = vicuSession,
+                      session.connections.contains(where: { $0.id == identityID }) else {
+                    return
+                }
+                if activeAccountContext?.identityID != identityID {
+                    showsBrokerManager = true
+                    return
+                }
+            }
             openOrderDetail(orderID: orderID, symbol: symbol)
         }
     }
 
     func isFavoriteMarketSymbol(_ symbol: String) -> Bool {
-        favoriteMarketSymbols.contains(normalizedMarketSymbol(symbol))
+        personalSymbols.contains(normalizedMarketSymbol(symbol))
+    }
+
+    func togglePersonalSymbol(_ symbol: String) {
+        guard let session = vicuSession, canBrowseMarkets else { return }
+        let value = normalizedMarketSymbol(symbol)
+        guard !value.isEmpty else { return }
+        if personalSymbols.contains(value) { personalSymbols.removeAll { $0 == value } }
+        else { personalSymbols.append(value) }
+        services.configurationStore.setValue(personalSymbols, for: session.personalSymbolsKey)
     }
 
     func favoriteMarketAsset(for symbol: String) -> AlpacaAsset? {

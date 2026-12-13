@@ -69,7 +69,9 @@ final class AssetDetailStore {
     @ObservationIgnored private var latestBarRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var immediateLatestBarTask: Task<Void, Never>?
     @ObservationIgnored private var positionLoadTask: Task<Void, Never>?
+    @ObservationIgnored private var positionGeneration = 0
     @ObservationIgnored private var tradeExecutionsLoadTask: Task<Void, Never>?
+    @ObservationIgnored private var tradeExecutionsGeneration = 0
     @ObservationIgnored private var tradeExecutions: [AssetTradeExecution] = []
     @ObservationIgnored private var hasLoadedTradeExecutions = false
     @ObservationIgnored private var chartRenderTask: Task<Void, Never>?
@@ -420,8 +422,10 @@ final class AssetDetailStore {
         immediateLatestBarTask = nil
         positionLoadTask?.cancel()
         positionLoadTask = nil
+        positionGeneration += 1
         tradeExecutionsLoadTask?.cancel()
         tradeExecutionsLoadTask = nil
+        tradeExecutionsGeneration += 1
         chartRenderTask?.cancel()
         chartRenderTask = nil
         chartRenderRevision += 1
@@ -482,8 +486,17 @@ final class AssetDetailStore {
 
     func handleAccountContextChanged(service: any AssetDetailServicing) {
         self.service = service
-        rateLimitedUntil = nil
+        positionLoadTask?.cancel()
+        positionLoadTask = nil
+        positionGeneration += 1
+        position = nil
+        tradeExecutionsLoadTask?.cancel()
+        tradeExecutionsLoadTask = nil
+        tradeExecutionsGeneration += 1
+        tradeExecutions = []
+        chartTradeMarkers = .empty
         hasLoadedTradeExecutions = false
+        rateLimitedUntil = nil
         bindStream(service: service)
         startSnapshotLoad(
             service: service,
@@ -580,16 +593,28 @@ final class AssetDetailStore {
             return
         }
 
+        if let appModel = service as? AppModel, appModel.activeAccountContext == nil {
+            tradeExecutionsLoadTask?.cancel()
+            tradeExecutionsLoadTask = nil
+            tradeExecutionsGeneration += 1
+            tradeExecutions = []
+            chartTradeMarkers = .empty
+            hasLoadedTradeExecutions = false
+            return
+        }
+
         if !forceRefresh, tradeExecutionsLoadTask != nil {
             return
         }
 
         tradeExecutionsLoadTask?.cancel()
+        tradeExecutionsGeneration += 1
+        let generation = tradeExecutionsGeneration
         let requestedSymbol = symbol
         let afterDate = AssetTradeMarkerMapper.historyStartDate()
         tradeExecutionsLoadTask = Task(priority: .userInitiated) { @MainActor [weak self, weak service] in
             defer {
-                if let self, !Task.isCancelled {
+                if let self, !Task.isCancelled, self.tradeExecutionsGeneration == generation {
                     self.tradeExecutionsLoadTask = nil
                 }
             }
@@ -604,7 +629,8 @@ final class AssetDetailStore {
                     forceRefresh: forceRefresh
                 )
                 try Task.checkCancellation()
-                guard self.symbol == requestedSymbol else {
+                guard self.tradeExecutionsGeneration == generation,
+                      self.symbol == requestedSymbol else {
                     return
                 }
 
@@ -612,7 +638,8 @@ final class AssetDetailStore {
                     AssetTradeMarkerMapper.executions(from: orders, symbol: requestedSymbol)
                 }.value
                 try Task.checkCancellation()
-                guard self.symbol == requestedSymbol else {
+                guard self.tradeExecutionsGeneration == generation,
+                      self.symbol == requestedSymbol else {
                     return
                 }
                 self.tradeExecutions = parsed
@@ -755,7 +782,11 @@ final class AssetDetailStore {
         assetClassText = asset?.assetClass?
             .replacingOccurrences(of: "_", with: " ")
             .uppercased() ?? AppFormatter.placeholder
-        supportsOptions = asset?.attributes?.contains("has_options") == true
+        if let attributes = asset?.attributes {
+            supportsOptions = attributes.contains("has_options")
+        } else {
+            supportsOptions = asset?.assetClass == "us_equity" && isTradable && !symbol.isNonUSMarketSymbol
+        }
     }
 
     private func updateCachedSessionMetadata() {
@@ -864,6 +895,12 @@ final class AssetDetailStore {
 
     private func loadOpenPosition(service: any AssetDetailServicing) {
         positionLoadTask?.cancel()
+        positionGeneration += 1
+        if let appModel = service as? AppModel, appModel.activeAccountContext == nil {
+            position = nil
+            return
+        }
+        let generation = positionGeneration
         let requestedSymbol = symbol
         positionLoadTask = Task { @MainActor [weak self, weak service] in
             guard let self, let service else {
@@ -872,7 +909,9 @@ final class AssetDetailStore {
 
             do {
                 let loadedPosition = try await service.fetchOpenPosition(symbol: requestedSymbol)
-                guard !Task.isCancelled, self.symbol == requestedSymbol else {
+                guard !Task.isCancelled,
+                      self.positionGeneration == generation,
+                      self.symbol == requestedSymbol else {
                     return
                 }
 
@@ -880,6 +919,17 @@ final class AssetDetailStore {
             } catch where error.isRequestCancellation {
                 return
             } catch {
+                guard !Task.isCancelled,
+                      self.positionGeneration == generation,
+                      self.symbol == requestedSymbol else {
+                    return
+                }
+                let accountRequiredMessage = L10n.Credentials.accountRequired(locale: service.preferredLocale)
+                if let appModel = service as? AppModel, appModel.activeAccountContext == nil {
+                    self.position = nil
+                } else if case APIClientError.underlying(let message) = error, message == accountRequiredMessage {
+                    self.position = nil
+                }
                 return
             }
         }

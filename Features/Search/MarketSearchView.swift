@@ -16,7 +16,7 @@ struct MarketSearchView: View {
     }
 
     private var favoriteSymbolSet: Set<String> {
-        Set(app.favoriteMarketSymbols.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() })
+        Set(app.personalSymbols.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() })
     }
 
     private var ownedSymbolSet: Set<String> {
@@ -136,9 +136,7 @@ struct MarketSearchView: View {
     }
 
     private func toggleFavorite(_ symbol: String) {
-        Task {
-            await app.toggleFavoriteMarketSymbol(symbol)
-        }
+        app.togglePersonalSymbol(symbol)
     }
 }
 

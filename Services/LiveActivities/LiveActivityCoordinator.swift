@@ -4,6 +4,11 @@ import Foundation
 @MainActor
 final class LiveActivityCoordinator {
     private static let sessionMarketName = "NYSE"
+    private static let scopeStorageKey = AppConfigurationKey<String>(
+        namespace: "liveActivities",
+        name: "activeScopeID",
+        defaultValue: ""
+    )
 
     private weak var app: AppModel?
 
@@ -12,6 +17,7 @@ final class LiveActivityCoordinator {
     private var lastOrderContent: OrderActivityAttributes.ContentState?
     private var lastSessionContent: SessionActivityAttributes.ContentState?
     private var lastMarketOverviewFetch: Date?
+    private var activeScopeID: String?
     private var isRunning = false
 
     init(app: AppModel) {
@@ -19,22 +25,38 @@ final class LiveActivityCoordinator {
     }
 
     func start() async {
-        guard let app, !isRunning, app.canUseAlpacaAPI else {
+        guard let app, app.canUseAlpacaAPI, let scopeID = app.activeAccountContext?.cacheScopeID else {
+            await stop()
+            return
+        }
+
+        if isRunning {
+            guard await ensureActiveScope() != nil else {
+                return
+            }
+            await refreshAll()
             return
         }
 
         isRunning = true
-        await adoptExistingActivities()
+        await adoptExistingActivities(for: scopeID)
         await refreshAll()
     }
 
     func stop() async {
         isRunning = false
+        activeScopeID = nil
+        lastMarketOverviewFetch = nil
+        app?.services.configurationStore.removeValue(for: Self.scopeStorageKey)
         await endAllActivities(policy: .immediate)
     }
 
     func settingsDidChange() async {
         guard let app, isRunning else {
+            return
+        }
+
+        guard await ensureActiveScope() != nil else {
             return
         }
 
@@ -59,11 +81,19 @@ final class LiveActivityCoordinator {
             return
         }
 
+        guard await ensureActiveScope() != nil else {
+            return
+        }
+
         await refreshAll()
     }
 
     func orderDidChange(_ order: AlpacaOrder) async {
         guard isRunning, let app else {
+            return
+        }
+
+        guard await ensureActiveScope() != nil else {
             return
         }
 
@@ -78,6 +108,10 @@ final class LiveActivityCoordinator {
             return
         }
 
+        guard await ensureActiveScope() != nil else {
+            return
+        }
+
         await refreshOrderCard(
             orders: app.portfolio.orders,
             preferred: event.order
@@ -89,15 +123,47 @@ final class LiveActivityCoordinator {
             return
         }
 
+        guard await ensureActiveScope() != nil else {
+            return
+        }
+
         await refreshSessionCard(overview: overview)
     }
 
     func sceneDidBecomeActive() async {
+        guard let app, app.canUseAlpacaAPI, app.activeAccountContext != nil else {
+            await stop()
+            return
+        }
+
         guard isRunning else {
             return
         }
 
+        guard await ensureActiveScope() != nil else {
+            return
+        }
+
         await refreshAll()
+    }
+
+    private func ensureActiveScope() async -> String? {
+        guard let app, app.canUseAlpacaAPI, let scopeID = app.activeAccountContext?.cacheScopeID else {
+            await stop()
+            return nil
+        }
+
+        if let activeScopeID, activeScopeID != scopeID {
+            lastMarketOverviewFetch = nil
+            await endAllActivities(policy: .immediate)
+        }
+
+        if activeScopeID != scopeID {
+            activeScopeID = scopeID
+            app.services.configurationStore.setValue(scopeID, for: Self.scopeStorageKey)
+        }
+
+        return scopeID
     }
 
     private func refreshOrderCard(orders: [AlpacaOrder], preferred: AlpacaOrder?) async {
@@ -294,7 +360,18 @@ final class LiveActivityCoordinator {
         await refreshSessionCard(overview: app.cachedMarketOverview)
     }
 
-    private func adoptExistingActivities() async {
+    private func adoptExistingActivities(for scopeID: String) async {
+        let storedScope = app?.services.configurationStore.value(for: Self.scopeStorageKey) ?? ""
+        let matchesScope = !storedScope.isEmpty && storedScope == scopeID
+
+        activeScopeID = scopeID
+        app?.services.configurationStore.setValue(scopeID, for: Self.scopeStorageKey)
+
+        guard matchesScope else {
+            await endAllActivities(policy: .immediate)
+            return
+        }
+
         let orderActivities = Activity<OrderActivityAttributes>.activities
         if let first = orderActivities.first {
             orderActivity = first

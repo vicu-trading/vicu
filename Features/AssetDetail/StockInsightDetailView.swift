@@ -79,7 +79,7 @@ struct StockInsightDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    guard app.requireBrokerAccount() else { return }
+                    guard app.requireRegisteredAccount() else { return }
                     assistantLaunch = AssistantLaunch(scope: .stock(symbol: normalizedSymbol))
                 } label: {
                     Image(systemName: AppIcon.Intelligence.copilot)

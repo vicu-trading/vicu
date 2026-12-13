@@ -7,16 +7,14 @@ extension AppModel {
         }
 
         let overviewKey = AppPageCacheKeys.marketOverview(context: activeContext)
-        let favoritesKey = AppPageCacheKeys.marketFavorites(context: activeContext)
+        let favoritesKey = activeContext.trading.map { AppPageCacheKeys.marketFavorites(context: $0) }
 
         let pageCache = services.pageCache
         let revision = favoriteCacheRevision
         let (cachedOverview, cachedFavorites) = await withCheckedContinuation { continuation in
             marketCacheQueue.async {
                 let overview = pageCache.value(MarketOverview.self, for: overviewKey, allowStale: true)
-                let favorites = activeContext.isGuest
-                    ? nil
-                    : pageCache.value(MarketFavoritesCacheSnapshot.self, for: favoritesKey, allowStale: true)
+                let favorites = favoritesKey.flatMap { pageCache.value(MarketFavoritesCacheSnapshot.self, for: $0, allowStale: true) }
                 continuation.resume(returning: (overview, favorites))
             }
         }
@@ -86,7 +84,7 @@ extension AppModel {
         }
     }
 
-    func hydrateSearchIndexFromDisk(context: ActiveAccountContext? = nil) async {
+    func hydrateSearchIndexFromDisk(context: MarketContext? = nil) async {
         guard let activeContext = context ?? marketContext else {
             return
         }
@@ -200,7 +198,7 @@ extension AppModel {
             )
         }
 
-        for symbol in favoriteMarketSymbols {
+        for symbol in personalSymbols + favoriteMarketSymbols {
             let normalized = normalizedMarketSymbol(symbol)
             if let asset = favoriteMarketAssetBySymbol[normalized] {
                 appendRecord(SearchableAssetRecord(asset: asset))
@@ -419,7 +417,7 @@ extension AppModel {
     }
 
     func ensureSearchIndex(
-        context: ActiveAccountContext? = nil,
+        context: MarketContext? = nil,
         allowStaleReturn: Bool = true
     ) async throws -> MarketSearchIndex {
         guard let activeContext = context ?? marketContext else {
@@ -449,7 +447,7 @@ extension AppModel {
         return try await refreshSearchIndexFromNetwork(context: activeContext)
     }
 
-    private func refreshSearchIndexFromNetwork(context activeContext: ActiveAccountContext) async throws -> MarketSearchIndex {
+    private func refreshSearchIndexFromNetwork(context activeContext: MarketContext) async throws -> MarketSearchIndex {
         if let existingTask = assetCache.inFlightSearchIndexTask {
             return try await existingTask.value
         }
@@ -601,7 +599,19 @@ extension AppModel {
         }
 
         do {
-            let watchlist = try await ensureFavoritesWatchlist(context: activeContext, reload: true)
+            guard let watchlist = try await loadExistingFavoritesWatchlist(context: activeContext, revision: revision) else {
+                try Task.checkCancellation()
+                guard revision == favoriteCacheRevision, isCurrentAccountContext(activeContext) else { return }
+                guard mutationGeneration == favoriteMutationGeneration else { return }
+                favoritesWatchlist = nil
+                favoriteMarketSymbols = []
+                favoriteMarketAssetBySymbol = [:]
+                favoriteMarketQuotesBySymbol = [:]
+                favoriteMarketSymbolsUpdatedAt = Date()
+                hasLoadedFavoriteMarketSymbols = true
+                favoriteMarketSymbolsError = nil
+                return
+            }
             try Task.checkCancellation()
             guard revision == favoriteCacheRevision, isCurrentAccountContext(activeContext) else { return }
             guard mutationGeneration == favoriteMutationGeneration else { return }
@@ -1235,7 +1245,7 @@ extension AppModel {
             symbolOrAssetID: normalizedSymbol,
             context: activeContext
         )
-        async let assetRequest = services.markets.fetchAsset(symbolOrAssetID: normalizedSymbol, context: activeContext)
+        async let assetRequest = services.markets.fetchAsset(symbolOrAssetID: normalizedSymbol, context: activeContext.market)
 
         let (account, position, asset) = try await (
             accountRequest,
@@ -1266,7 +1276,7 @@ extension AppModel {
         return try await services.markets.fetchCurrentStockSnapshot(
             symbol: normalizedSymbol,
             feed: feed,
-            context: activeContext
+            context: activeContext.market
         )
     }
 
@@ -1392,16 +1402,24 @@ extension AppModel {
         return try await task.value
     }
 
-    private func loadOrCreateFavoritesWatchlist(context: ActiveAccountContext, revision: Int) async throws -> AlpacaWatchlist {
+    private func loadExistingFavoritesWatchlist(context: ActiveAccountContext, revision: Int) async throws -> AlpacaWatchlist? {
         let watchlists = try await services.watchlists.fetchWatchlists(context: context)
         try Task.checkCancellation()
         guard revision == favoriteCacheRevision, isCurrentAccountContext(context) else { throw CancellationError() }
-        if let existing = watchlists.first(where: { $0.name.caseInsensitiveCompare(Self.favoritesWatchlistName) == .orderedSame }) {
-            let watchlist = try await services.watchlists.fetchWatchlist(id: existing.id, context: context)
-            try Task.checkCancellation()
-            guard revision == favoriteCacheRevision, isCurrentAccountContext(context),
-                  watchlist.name.caseInsensitiveCompare(Self.favoritesWatchlistName) == .orderedSame else { throw CancellationError() }
-            return watchlist
+        guard let existing = watchlists.first(where: { $0.name.caseInsensitiveCompare(Self.favoritesWatchlistName) == .orderedSame }) else {
+            return nil
+        }
+        let watchlist = try await services.watchlists.fetchWatchlist(id: existing.id, context: context)
+        try Task.checkCancellation()
+        guard revision == favoriteCacheRevision, isCurrentAccountContext(context),
+              watchlist.name.caseInsensitiveCompare(Self.favoritesWatchlistName) == .orderedSame else { throw CancellationError() }
+        favoritesWatchlist = watchlist
+        return watchlist
+    }
+
+    private func loadOrCreateFavoritesWatchlist(context: ActiveAccountContext, revision: Int) async throws -> AlpacaWatchlist {
+        if let existing = try await loadExistingFavoritesWatchlist(context: context, revision: revision) {
+            return existing
         }
 
         return try await services.watchlists.createWatchlist(
@@ -1463,6 +1481,7 @@ extension AppModel {
         optionCache.barsPageCache = [:]
         optionCache.tradesPageCache = [:]
         symbolOrdersCache = [:]
+        resolvedCompanyNameCache = [:]
     }
 
     private static let optionExpirationPageSize = 10_000
@@ -1524,7 +1543,7 @@ extension AppModel {
             func enqueueNext() {
                 guard let symbol = pendingSymbols.popFirst() else { return }
                 group.addTask {
-                    try? await marketsService.fetchInstrument(symbol: symbol, context: context)
+                    try? await marketsService.fetchInstrument(symbol: symbol, context: context.market)
                 }
             }
 
@@ -1567,7 +1586,7 @@ extension AppModel {
         do {
             let quotes = try await services.markets.fetchMarketSymbols(
                 symbols: favoriteMarketSymbols,
-                context: context
+                context: context.market
             )
             guard !Task.isCancelled, revision == favoriteCacheRevision, isCurrentAccountContext(context) else { return }
             favoriteMarketQuotesBySymbol = quotes.reduce(into: [:]) { quotesBySymbol, quote in
@@ -1581,7 +1600,7 @@ extension AppModel {
         }
     }
 
-    private nonisolated static func normalizedMarketSymbols(_ symbols: [String]) -> [String] {
+    nonisolated static func normalizedMarketSymbols(_ symbols: [String]) -> [String] {
         var seenSymbols = Set<String>()
         return symbols.compactMap { symbol in
             let normalizedSymbol = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()

@@ -1,31 +1,31 @@
 import Foundation
 
 protocol MarketsServicing: Sendable {
-    func fetchMarketOverview(context: ActiveAccountContext) async throws -> MarketOverview
-    func fetchMarketIndexQuotes(feed: AlpacaMarketDataFeed, context: ActiveAccountContext) async throws -> [MarketIndexQuote]
-    func fetchAssets(assetClass: String?, context: ActiveAccountContext) async throws -> [AlpacaAsset]
-    func fetchAsset(symbolOrAssetID: String, context: ActiveAccountContext) async throws -> AlpacaAsset
-    func fetchInstrument(symbol: String, context: ActiveAccountContext) async throws -> AlpacaAsset
+    func fetchMarketOverview(context: MarketContext) async throws -> MarketOverview
+    func fetchMarketIndexQuotes(feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> [MarketIndexQuote]
+    func fetchAssets(assetClass: String?, context: MarketContext) async throws -> [AlpacaAsset]
+    func fetchAsset(symbolOrAssetID: String, context: MarketContext) async throws -> AlpacaAsset
+    func fetchInstrument(symbol: String, context: MarketContext) async throws -> AlpacaAsset
     func fetchAssetDetail(
         symbol: String,
         range: AssetChartRange,
         feed: AlpacaMarketDataFeed,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AssetDetailSnapshot
     func fetchStockSnapshot(
         symbol: String,
         feed: AlpacaMarketDataFeed,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaStockSnapshot?
     func fetchCurrentStockSnapshot(
         symbol: String,
         feed: AlpacaMarketDataFeed,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaResolvedStockSnapshot
     func fetchLatestStockBar(
         symbol: String,
         feed: AlpacaMarketDataFeed,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaMarketBar?
     func fetchOptionChain(
         symbol: String,
@@ -34,14 +34,14 @@ protocol MarketsServicing: Sendable {
         expirationDate: String?,
         limit: Int,
         pageToken: String?,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaOptionChainPage
     func fetchOptionSnapshots(
         symbols: [String],
         feed: AlpacaOptionFeed,
         limit: Int,
         pageToken: String?,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaOptionSnapshotsPage
     func fetchOptionBars(
         symbol: String,
@@ -50,7 +50,7 @@ protocol MarketsServicing: Sendable {
         limit: Int,
         pageToken: String?,
         sort: AlpacaSortDirection,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaOptionBarsPage
     func fetchOptionTrades(
         symbol: String,
@@ -59,12 +59,12 @@ protocol MarketsServicing: Sendable {
         limit: Int,
         pageToken: String?,
         sort: AlpacaSortDirection,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaOptionTradesPage
     func fetchLatestOptionTrades(
         symbols: [String],
         feed: AlpacaOptionFeed,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> [String: AlpacaOptionTrade]
     func fetchOptionContracts(
         symbol: String,
@@ -72,7 +72,7 @@ protocol MarketsServicing: Sendable {
         expirationDateLTE: String?,
         limit: Int,
         pageToken: String?,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaOptionContractsPage
     func fetchNews(
         symbols: [String],
@@ -80,22 +80,22 @@ protocol MarketsServicing: Sendable {
         end: Date?,
         limit: Int,
         pageToken: String?,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaNewsPage
-    func fetchMarketSymbols(symbols: [String], context: ActiveAccountContext) async throws -> [MarketActiveSymbol]
+    func fetchMarketSymbols(symbols: [String], context: MarketContext) async throws -> [MarketActiveSymbol]
     func fetchMostActiveMarketSymbols(
         top: Int,
         sort: MarketMostActiveSort,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> [MarketActiveSymbol]
 }
 
 extension MarketsServicing {
-    func fetchMarketAssets(context: ActiveAccountContext) async throws -> [AlpacaAsset] {
+    func fetchMarketAssets(context: MarketContext) async throws -> [AlpacaAsset] {
         try await fetchAssets(assetClass: "us_equity", context: context)
     }
 
-    func fetchInstrument(symbol: String, context: ActiveAccountContext) async throws -> AlpacaAsset {
+    func fetchInstrument(symbol: String, context: MarketContext) async throws -> AlpacaAsset {
         try await fetchAsset(symbolOrAssetID: symbol, context: context)
     }
 }
@@ -112,7 +112,7 @@ struct MarketsService: MarketsServicing {
         self.broker = broker
     }
 
-    func fetchMarketOverview(context: ActiveAccountContext) async throws -> MarketOverview {
+    func fetchMarketOverview(context: MarketContext) async throws -> MarketOverview {
         async let dataTask = vicuMarket.fetchMarketOverviewData()
         async let scheduleTask = marketSchedule(startDate: nil, endDate: nil, context: context)
         let (data, schedule) = try await (dataTask, scheduleTask)
@@ -127,22 +127,22 @@ struct MarketsService: MarketsServicing {
         )
     }
 
-    func fetchMarketIndexQuotes(feed: AlpacaMarketDataFeed, context: ActiveAccountContext) async throws -> [MarketIndexQuote] {
+    func fetchMarketIndexQuotes(feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> [MarketIndexQuote] {
         try await vicuMarket.fetchMarketIndexQuotes()
     }
 
-    func fetchAssets(assetClass: String?, context: ActiveAccountContext) async throws -> [AlpacaAsset] {
+    func fetchAssets(assetClass: String?, context: MarketContext) async throws -> [AlpacaAsset] {
         try await vicuMarket.fetchAssets(assetClass: assetClass)
     }
 
-    func fetchAsset(symbolOrAssetID: String, context: ActiveAccountContext) async throws -> AlpacaAsset {
-        if context.isGuest {
+    func fetchAsset(symbolOrAssetID: String, context: MarketContext) async throws -> AlpacaAsset {
+        guard let context = context.trading else {
             return try await broker.fetchInstrument(symbol: symbolOrAssetID)
         }
         return try await broker.fetchAsset(symbolOrAssetID: symbolOrAssetID, context: context)
     }
 
-    func fetchInstrument(symbol: String, context: ActiveAccountContext) async throws -> AlpacaAsset {
+    func fetchInstrument(symbol: String, context: MarketContext) async throws -> AlpacaAsset {
         try await broker.fetchInstrument(symbol: symbol)
     }
 
@@ -150,7 +150,7 @@ struct MarketsService: MarketsServicing {
         symbol: String,
         range: AssetChartRange,
         feed: AlpacaMarketDataFeed,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AssetDetailSnapshot {
         let now = Date()
         let startDate = Self.easternCalendarDateString(daysAfter: -14, from: now)
@@ -194,7 +194,7 @@ struct MarketsService: MarketsServicing {
     func fetchStockSnapshot(
         symbol: String,
         feed: AlpacaMarketDataFeed,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaStockSnapshot? {
         try await vicuMarket.fetchStockSnapshot(symbol: symbol)
     }
@@ -202,7 +202,7 @@ struct MarketsService: MarketsServicing {
     func fetchCurrentStockSnapshot(
         symbol: String,
         feed: AlpacaMarketDataFeed,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaResolvedStockSnapshot {
         async let snapshotTask: AlpacaStockSnapshot? = try? await vicuMarket.fetchStockSnapshot(symbol: symbol)
         async let scheduleTask = firstResult(within: .seconds(1)) {
@@ -222,7 +222,7 @@ struct MarketsService: MarketsServicing {
     func fetchLatestStockBar(
         symbol: String,
         feed: AlpacaMarketDataFeed,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaMarketBar? {
         try await vicuMarket.fetchLatestStockBar(symbol: symbol)
     }
@@ -234,7 +234,7 @@ struct MarketsService: MarketsServicing {
         expirationDate: String?,
         limit: Int,
         pageToken: String?,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaOptionChainPage {
         try await vicuMarket.fetchOptionChain(
             symbol: symbol,
@@ -250,7 +250,7 @@ struct MarketsService: MarketsServicing {
         feed: AlpacaOptionFeed,
         limit: Int,
         pageToken: String?,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaOptionSnapshotsPage {
         try await vicuMarket.fetchOptionSnapshots(symbols: symbols)
     }
@@ -262,7 +262,7 @@ struct MarketsService: MarketsServicing {
         limit: Int,
         pageToken: String?,
         sort: AlpacaSortDirection,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaOptionBarsPage {
         throw BrokerError.unsupportedCapability(
             L10n.VicuOAuth.featureUnsupportedInManaged(locale: AppLocale.current)
@@ -276,7 +276,7 @@ struct MarketsService: MarketsServicing {
         limit: Int,
         pageToken: String?,
         sort: AlpacaSortDirection,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaOptionTradesPage {
         throw BrokerError.unsupportedCapability(
             L10n.VicuOAuth.featureUnsupportedInManaged(locale: AppLocale.current)
@@ -286,7 +286,7 @@ struct MarketsService: MarketsServicing {
     func fetchLatestOptionTrades(
         symbols: [String],
         feed: AlpacaOptionFeed,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> [String: AlpacaOptionTrade] {
         try await vicuMarket.fetchLatestOptionTrades(symbols: symbols)
     }
@@ -297,7 +297,7 @@ struct MarketsService: MarketsServicing {
         expirationDateLTE: String?,
         limit: Int,
         pageToken: String?,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaOptionContractsPage {
         let expiries = try await vicuMarket.fetchOptionExpirations(symbol: symbol)
         let filtered = expiries.filter { date in
@@ -328,19 +328,19 @@ struct MarketsService: MarketsServicing {
         end: Date?,
         limit: Int,
         pageToken: String?,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> AlpacaNewsPage {
         AlpacaNewsPage(articles: [], nextPageToken: nil)
     }
 
-    func fetchMarketSymbols(symbols: [String], context: ActiveAccountContext) async throws -> [MarketActiveSymbol] {
+    func fetchMarketSymbols(symbols: [String], context: MarketContext) async throws -> [MarketActiveSymbol] {
         try await vicuMarket.fetchMarketSymbols(symbols: symbols)
     }
 
     func fetchMostActiveMarketSymbols(
         top: Int,
         sort: MarketMostActiveSort,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> [MarketActiveSymbol] {
         try await vicuMarket.fetchMostActiveMarketSymbols(top: top, sort: sort)
     }
@@ -348,9 +348,9 @@ struct MarketsService: MarketsServicing {
     private func marketSchedule(
         startDate: String?,
         endDate: String?,
-        context: ActiveAccountContext
+        context: MarketContext
     ) async throws -> BrokerMarketSchedule {
-        if context.isGuest {
+        guard let context = context.trading else {
             return try await broker.fetchTradingCalendar(startDate: startDate, endDate: endDate)
         }
         return try await broker.fetchMarketSchedule(startDate: startDate, endDate: endDate, context: context)

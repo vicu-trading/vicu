@@ -7,7 +7,7 @@ enum AppNotificationKind: Sendable {
 }
 
 enum AppNotificationRoute: Equatable, Sendable {
-    case orderDetail(orderID: String, symbol: String?)
+    case orderDetail(orderID: String, symbol: String?, identityID: String? = nil)
 
     static func route(
         categoryIdentifier: String,
@@ -18,16 +18,17 @@ enum AppNotificationRoute: Equatable, Sendable {
         }
 
         let symbol = stringValue(for: "symbol", in: userInfo)
+        let identityID = stringValue(for: "identity_id", in: userInfo)
 
         switch categoryIdentifier {
         case NotificationPolicy.Category.orderSubmitted,
              NotificationPolicy.Category.orderStatus:
-            return .orderDetail(orderID: orderID, symbol: symbol)
+            return .orderDetail(orderID: orderID, symbol: symbol, identityID: identityID)
         case NotificationPolicy.Category.accountActivity:
             guard stringValue(for: "activity_type", in: userInfo)?.uppercased() == "TRD" else {
                 return nil
             }
-            return .orderDetail(orderID: orderID, symbol: symbol)
+            return .orderDetail(orderID: orderID, symbol: symbol, identityID: identityID)
         default:
             return nil
         }

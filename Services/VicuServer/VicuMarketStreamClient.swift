@@ -527,7 +527,12 @@ final class VicuMarketStreamClient: VicuMarketStreaming, @unchecked Sendable {
                 let resolvedResponse = failedTask?.response as? HTTPURLResponse
                 failedTask?.cancel(with: .normalClosure, reason: nil)
                 Self.logger.debug("Vicu market WS disconnected: \(error.localizedDescription, privacy: .public)")
-                if resolvedResponse?.statusCode == 401 {
+                if resolvedResponse?.statusCode == 403 {
+                    if isCurrentConnection(generation: generation) {
+                        broadcast(.connection(.disconnected))
+                    }
+                    return
+                } else if resolvedResponse?.statusCode == 401 {
                     var didRefresh = false
                     do {
                         _ = try await connect.sessionCoordinator.refreshSessionSingleFlight()
@@ -793,6 +798,8 @@ final class VicuMarketStreamClient: VicuMarketStreaming, @unchecked Sendable {
                         emitDepthQuoteIfChanged(symbol: symbol, quote: stockQuote, generation: generation)
                     }
                 } catch VicuServerError.unauthenticatedSession {
+                    return
+                } catch let serverError as VicuServerError where serverError.statusCode == 403 {
                     return
                 } catch where error.isRequestCancellation {
                     return

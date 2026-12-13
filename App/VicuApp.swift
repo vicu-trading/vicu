@@ -12,9 +12,15 @@ struct VicuApp: App {
                 .environment(appModel.brokerRuntime)
                 .environment(toastCenter)
                 .task {
+                    guard !ProcessInfo.processInfo.environment.keys.contains("XCTestConfigurationFilePath") else { return }
                     AppImagePipeline.makeShared()
                     RetiredAPIKeyCleanup.removeStoredKeys(configurationStore: appModel.services.configurationStore)
                     await appModel.bootstrap()
+                    if appModel.activeAccountContext == nil,
+                       appModel.vicuSession?.isGuest == false,
+                       appModel.vicuSession?.profile.status != .disabled {
+                        await appModel.refreshVicuUserSessionSilently()
+                    }
                 }
         }
     }
@@ -28,27 +34,67 @@ private struct RootView: View {
     @State private var ordersNavigationPath: [OrdersRoute] = []
     @State private var marketsNavigationPath: [MarketsRoute] = []
 
-    var body: some View {
+    private var root: some View {
         @Bindable var app = app
 
-        Group {
+        return Group {
             switch app.credentialGateState {
             case .loading:
                 CredentialBootstrapView()
             case .requiresCredentials:
+                BrokerOnboardingView()
+            case .requiresActivation:
+                AccountAccess(route: .activation, mandatory: true)
+            case .disabled:
+                ContentUnavailableView {
+                    Label("acct.disabled", systemImage: "person.crop.circle.badge.exclamationmark")
+                } actions: {
+                    Button("passkey.sign_out") { Task { await app.logoutVicuSession() } }
+                }
+            case .requiresPasskey:
                 NavigationStack {
-                    BrokerOnboardingView()
+                    PasskeyEnrollmentView()
                 }
             case .unlocked:
                 appTabs(selection: $app.selectedTab)
+                    .id(app.pageCacheScopeID)
             }
+        }
+    }
+
+    private var accountPresentation: some View {
+        @Bindable var app = app
+        return root
+        .sheet(item: $app.accessSheet) { route in
+            AccountAccess(route: route)
+        }
+        .sheet(isPresented: $app.showsBrokerManager, onDismiss: {
+            app.flushPendingPaperAccountPrompt()
+        }) {
+            NavigationStack {
+                BrokerManager()
+                    .toolbar { ToolbarItem(placement: .topBarLeading) { AppSheetCloseButton(isDisabled: app.isOAuthAuthorizing) } }
+            }
+            .interactiveDismissDisabled(app.isOAuthAuthorizing)
+            .inAppWebSheet()
+        }
+        .alert("acct.membership", isPresented: Binding(get: { app.accountNotice != nil }, set: { if !$0 { app.accountNotice = nil } })) {
+            Button("acct.refresh") { Task { await app.refreshVicuUserSessionSilently() } }
+            Button("acct.cancel", role: .cancel) {}
+        } message: { Text(verbatim: app.accountNotice ?? "") }
+    }
+
+    private var brokerPresentation: some View {
+        accountPresentation
+        .sensoryFeedback(.success, trigger: app.vicuSession?.hasPasskey) { old, new in
+            old == false && new == true
         }
         .overlay {
             AppToastOverlay()
         }
         .sheet(
-            item: Binding(
-                get: { app.oauthReconnectPrompt },
+            item: Binding<OAuthReconnectPrompt?>(
+                get: { app.showsBrokerManager ? nil : app.oauthReconnectPrompt },
                 set: { nextValue in
                     if nextValue == nil {
                         app.dismissOAuthReconnectSheet()
@@ -61,12 +107,12 @@ private struct RootView: View {
                 app.flushPendingPaperAccountPrompt()
             }
         ) { prompt in
-            OAuthReconnectSheet(prompt: prompt)
+            BrokerConnectSheet(prompt: prompt)
                 .inAppWebSheet()
         }
         .sheet(
-            item: Binding(
-                get: { app.brokerConnectPrompt },
+            item: Binding<BrokerConnectPrompt?>(
+                get: { app.showsBrokerManager ? nil : app.brokerConnectPrompt },
                 set: { nextValue in
                     if nextValue == nil {
                         app.dismissBrokerConnectSheet()
@@ -83,7 +129,7 @@ private struct RootView: View {
                 .inAppWebSheet()
         }
         .sheet(
-            item: Binding(
+            item: Binding<PaperAccountConnectedPrompt?>(
                 get: { app.paperAccountConnectedPrompt },
                 set: { nextValue in
                     if nextValue == nil {
@@ -97,6 +143,26 @@ private struct RootView: View {
             PaperAccountConnectedSheet(prompt: prompt)
                 .inAppWebSheet()
         }
+    }
+
+    var body: some View {
+        brokerPresentation
+        .onChange(of: NavigationResetKey(owner: app.vicuSession?.userID, scope: app.pageCacheScopeID)) { old, new in
+            ordersNavigationPath = []
+            if old.owner == new.owner, new.owner != nil, case .asset(let symbol) = marketsNavigationPath.last {
+                marketsNavigationPath = [.asset(symbol: symbol)]
+            } else {
+                marketsNavigationPath = []
+            }
+        }
+        .alert("acct.linkUnavailable", isPresented: Binding(
+            get: { app.accessSheet == nil && app.showInvalidEmailLink },
+            set: { app.showInvalidEmailLink = $0 }
+        )) {
+            Button("acct.done", role: .cancel) {}
+        } message: {
+            Text("acct.useLatestMail")
+        }
         .onOpenURL { url in
             app.handleDeepLink(url)
         }
@@ -106,10 +172,15 @@ private struct RootView: View {
                 app.services.vicuMarketStream.setSuspended(true)
             case .active:
                 app.services.vicuMarketStream.setSuspended(false)
+                if app.isCredentialBootstrapComplete && !app.isOAuthAuthorizing {
+                    Task { await app.refreshAuthProviders() }
+                }
                 Task { @MainActor in
                     await app.liveActivities.sceneDidBecomeActive()
                     if app.activeAccountContext != nil {
                         await app.refresh()
+                    } else if app.vicuSession?.isGuest == false, app.vicuSession?.profile.status != .disabled {
+                        await app.refreshVicuUserSessionSilently()
                     }
                 }
             case .inactive:
@@ -198,13 +269,6 @@ private struct RootView: View {
         .onChange(of: app.pendingOrderDetailRequest) { _, request in
             openPendingOrderDetail(request)
         }
-        .onChange(of: NavigationResetKey(environment: app.environment, scopeID: app.pageCacheScopeID)) { oldKey, newKey in
-            ordersNavigationPath = []
-            let preservesMarketsFromGuest = oldKey.isGuest && newKey.scopeID != nil
-            if !preservesMarketsFromGuest {
-                marketsNavigationPath = []
-            }
-        }
     }
 
     private static let tabIconSwapDelay: Duration = .milliseconds(260)
@@ -227,12 +291,8 @@ private struct RootView: View {
 }
 
 private struct NavigationResetKey: Equatable {
-    let environment: TradeEnvironment
-    let scopeID: String?
-
-    var isGuest: Bool {
-        scopeID?.hasPrefix("guest.") == true
-    }
+    let owner: String?
+    let scope: String?
 }
 
 private enum OrdersRoute: Hashable {

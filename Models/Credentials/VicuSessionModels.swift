@@ -30,6 +30,7 @@ struct VicuLinkedIdentity: Codable, Sendable, Equatable, Identifiable {
     let createdAt: Date
     let lastLoginAt: Date
     var oauthConnected: Bool
+    var publicID: String?
 
     var tradeEnvironment: TradeEnvironment? {
         TradeEnvironment(rawValue: env.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
@@ -84,6 +85,47 @@ struct VicuLinkedIdentity: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+enum VicuAccountType: String, Codable, Sendable {
+    case guest
+    case registered
+}
+
+enum VicuMembershipTier: String, Codable, Sendable {
+    case free
+    case pro
+    case elite
+
+    func displayTitle(locale: Locale) -> String {
+        L10n.string("acct.tier.\(rawValue)", locale: locale)
+    }
+}
+
+struct VicuAuthProvidersConfig: Codable, Sendable, Equatable {
+    let passkeyEnabled: Bool
+    let appleEnabled: Bool
+    let googleEnabled: Bool
+    let githubEnabled: Bool
+
+    static let unavailable = VicuAuthProvidersConfig(
+        passkeyEnabled: false, appleEnabled: false, googleEnabled: false, githubEnabled: false
+    )
+}
+
+enum VicuAccountStatus: String, Codable, Sendable {
+    case pendingActivation = "pending_activation"
+    case active
+    case disabled
+}
+
+struct AccountProfile: Codable, Sendable, Equatable {
+    var status: VicuAccountStatus = .active
+    var email = ""
+    var emailVerified = false
+    var passkeyCount = 0
+    var tierExpiresAt: Date?
+    var entitlements: [String] = []
+}
+
 struct VicuSession: Codable, Sendable, Equatable {
     var accessToken: String
     var accessExpiresAt: Date
@@ -91,10 +133,36 @@ struct VicuSession: Codable, Sendable, Equatable {
     var refreshExpiresAt: Date
     var userID: String
     var displayName: String
+    var accountType: VicuAccountType
+    var hasPasskey: Bool
+    var tier: VicuMembershipTier = .free
     var identities: [VicuLinkedIdentity]
 
-    var isGuest: Bool {
-        identities.contains(where: \.isGuest) && !identities.contains { $0.brokerProvider != nil }
+    var isGuest: Bool { accountType == .guest }
+    var profile = AccountProfile()
+    var requiresActivation: Bool { profile.status == .pendingActivation }
+    var requiresPasskey: Bool { accountType == .registered && profile.status == .active && !hasPasskey }
+    var ready: Bool { profile.status == .active && accountType == .registered && hasPasskey }
+    var loginIdentities: [VicuLinkedIdentity] {
+        identities.filter { !$0.isGuest && $0.brokerProvider == nil }
+    }
+    var connections: [VicuLinkedIdentity] { identities.filter { $0.brokerProvider != nil } }
+
+    func canUnlinkLoginIdentity(_ item: VicuLinkedIdentity, availableProviders: [SignInProvider]) -> Bool {
+        loginIdentities.contains { other in
+            guard other.id != item.id else { return false }
+            if other.provider == "email" { return profile.emailVerified }
+            guard let provider = SignInProvider(rawValue: other.provider) else { return false }
+            return availableProviders.contains(provider)
+        }
+    }
+
+    var personalSymbolsKey: AppConfigurationKey<[String]> {
+        AppConfigurationKey(namespace: "account", name: "personalSymbols.\(userID)", defaultValue: [])
+    }
+
+    var selectionKey: AppConfigurationKey<String> {
+        AppConfigurationKey(namespace: "account", name: "selectedConnection.\(userID)", defaultValue: "")
     }
 
     func brokerIdentities(for environment: TradeEnvironment) -> [VicuLinkedIdentity] {
@@ -117,8 +185,8 @@ struct VicuSession: Codable, Sendable, Equatable {
     }
 
     func environmentHoldingBrokerAccount(preferring environment: TradeEnvironment) -> TradeEnvironment {
-        guard brokerIdentities(for: environment).isEmpty else { return environment }
-        return latestBrokerIdentity(where: { _ in true })?.tradeEnvironment ?? environment
+        guard connections.count == 1 else { return environment }
+        return connections.first?.tradeEnvironment ?? environment
     }
 
     func authorizedEnvironment(for target: BrokerOAuthTarget) -> TradeEnvironment {
@@ -150,34 +218,29 @@ struct ActiveAccountContext: Sendable, Equatable {
     let identityID: String
     let brokerAccountID: String
     let displayLabel: String
-    var isGuest = false
+    var ownerID = ""
 
-    static func guestMarket(userID: String) -> ActiveAccountContext {
-        ActiveAccountContext(
-            environment: .live,
-            brokerProvider: .alpaca,
-            identityID: "guest.\(userID)",
-            brokerAccountID: "",
-            displayLabel: "",
-            isGuest: true
-        )
-    }
+    var market: MarketContext { MarketContext(userID: ownerID, isGuest: false, trading: self) }
 
     var cacheScopeID: String {
-        let rawValue = isGuest
-            ? "guest:\(identityID)"
-            : "\(environment.rawValue):\(brokerProvider.rawValue):oauth:\(accountKey)"
-        let digest = SHA256.hash(data: Data(rawValue.utf8))
-        let fingerprint = digest.map { String(format: "%02x", $0) }.joined()
-        return isGuest ? "guest.\(fingerprint)" : "\(environment.rawValue).\(fingerprint)"
-    }
-
-    var configurationAccountKey: String {
-        "\(environment.rawValue).\(brokerProvider.rawValue).\(accountKey)"
+        let raw = "\(ownerID):\(identityID):\(brokerProvider.rawValue):\(accountKey)"
+        return environment.rawValue + "." + SHA256.hash(data: Data(raw.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     private var accountKey: String {
         brokerAccountID.isEmpty ? identityID : brokerAccountID
+    }
+}
+
+struct MarketContext: Sendable, Equatable {
+    let userID: String
+    let isGuest: Bool
+    var trading: ActiveAccountContext?
+
+    var cacheScopeID: String {
+        if let trading { return trading.cacheScopeID }
+        let hash = SHA256.hash(data: Data(userID.utf8)).map { String(format: "%02x", $0) }.joined()
+        return (isGuest ? "guest." : "market.") + hash
     }
 }
 
@@ -189,10 +252,15 @@ struct AccountContextResolution: Sendable, Equatable {
 enum AccountContextResolver {
     static func resolve(
         environment: TradeEnvironment,
-        session: VicuSession?
+        session: VicuSession?,
+        selectedID: String? = nil
     ) -> AccountContextResolution {
-        let identities = session?.brokerIdentities(for: environment) ?? []
-        guard let latest = identities.first, let provider = latest.brokerProvider else {
+        guard let session, session.ready else {
+            return AccountContextResolution(context: nil, expiredIdentity: nil)
+        }
+        let identities = session.brokerIdentities(for: environment)
+        let chosen = selectedID.map { id in identities.first { $0.id == id } } ?? (session.connections.count == 1 ? identities.first : nil)
+        guard let latest = chosen, let provider = latest.brokerProvider else {
             return AccountContextResolution(context: nil, expiredIdentity: nil)
         }
 
@@ -203,7 +271,8 @@ enum AccountContextResolver {
                     brokerProvider: provider,
                     identityID: latest.id,
                     brokerAccountID: latest.subject,
-                    displayLabel: latest.accountIDLabel
+                    displayLabel: latest.accountIDLabel,
+                    ownerID: session.userID
                 ),
                 expiredIdentity: nil
             )
@@ -221,6 +290,7 @@ struct OAuthReconnectPrompt: Identifiable, Equatable, Sendable {
     let provider: BrokerProvider
     let environment: TradeEnvironment
     let currentAccountLabel: String?
+    var connectionID: String?
 
     init(
         id: UUID = UUID(),
