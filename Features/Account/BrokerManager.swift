@@ -10,7 +10,7 @@ extension VicuLinkedIdentity {
 extension VicuSession {
     var accountSummary: String {
         let parts = profile.email.split(separator: "@")
-        guard parts.count == 2 else { return userID }
+        guard parts.count == 2 else { return accountTitle }
         return "\(parts[0].prefix(1))•••@\(parts[1])"
     }
 }

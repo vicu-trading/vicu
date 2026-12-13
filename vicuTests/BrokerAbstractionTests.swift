@@ -4471,6 +4471,37 @@ final class BrokerPasskeyTests: XCTestCase {
         }
     }
 
+    func testUsernameReplacesBrokerLabelAndSurvivesPartialRefresh() async throws {
+        let api = client()
+        let auth = APIPaths.VicuServer.Auth.self
+        let named = user.replacingOccurrences(of: #""tier""#, with: #""displayName":"Alpaca live ••8806","username":"V-00123456","tier""#)
+        await transport.setResponse(forPathSuffix: auth.loginWithAlpacaOAuth, statusCode: 200,
+            json: #"{"tokens":{"accessToken":"initial","refreshToken":"original"},"user":\#(named)}"#)
+        let session = try await api.loginWithAlpacaOAuth(code: "c", state: "s", deviceName: "phone")
+        XCTAssertEqual(session.userID, "usr_broker")
+        XCTAssertEqual(session.accountTitle, "V-00123456")
+        XCTAssertEqual(session.accountSummary, session.accountTitle)
+        await transport.setResponse(forPathSuffix: auth.getMe, statusCode: 200, json: #"{"user":\#(user)}"#)
+        let refreshed = try await api.fetchCurrentUser()
+        XCTAssertEqual(refreshed.accountTitle, session.accountTitle)
+        XCTAssertEqual(try store.load()?.profile.username, session.accountTitle)
+    }
+
+    func testLegacySessionGetsUsernameFromProfileRefresh() async throws {
+        let api = client()
+        await configure()
+        let session = try await api.loginWithAlpacaOAuth(code: "c", state: "s", deviceName: "phone")
+        let saved = try JSONEncoder().encode(session)
+        let restored = try JSONDecoder().decode(VicuSession.self, from: saved)
+        XCTAssertEqual(restored.accountTitle, "Vicu")
+        XCTAssertEqual(restored.accountSummary, "Vicu")
+        let named = user.replacingOccurrences(of: #""tier""#, with: #""username":"V-98765432","tier""#)
+        await transport.setResponse(forPathSuffix: APIPaths.VicuServer.Auth.getMe, statusCode: 200, json: #"{"user":\#(named)}"#)
+        let refreshed = try await api.fetchCurrentUser()
+        XCTAssertEqual(refreshed.accountTitle, "V-98765432")
+        XCTAssertEqual(refreshed.userID, restored.userID)
+    }
+
     func testLegacyFlagAloneDoesNotUnlockBroker() throws {
         let legacy = user.replacingOccurrences(of: "\"tier\"", with: "\"hasPasskey\":true,\"tier\"")
         let decoded = try JSONDecoder().decode(VicuUserDTO.self, from: Data(legacy.utf8))

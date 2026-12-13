@@ -57,11 +57,8 @@ struct AccountProfileView: View {
     var body: some View {
         List {
             if let user = app.vicuSession {
-                let trimmedName = user.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
                 Section {
-                    if !trimmedName.isEmpty {
-                        Text(verbatim: trimmedName)
-                    }
+                    Text(verbatim: user.accountTitle).font(AppTypography.rowTitle).monospacedDigit().textSelection(.enabled)
                     Text(verbatim: user.userID).font(AppTypography.caption).monospacedDigit().textSelection(.enabled)
                     if !user.profile.email.isEmpty {
                         Text(verbatim: user.accountSummary)

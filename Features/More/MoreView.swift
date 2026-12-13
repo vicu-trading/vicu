@@ -51,6 +51,11 @@ struct MoreView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(L10n.More.title)
         .navigationBarTitleDisplayMode(.large)
+        .task(id: app.vicuSession?.userID) {
+            if let user = app.vicuSession, user.profile.username == nil {
+                await app.refreshVicuUserSessionSilently()
+            }
+        }
     }
 
     @ViewBuilder
@@ -61,13 +66,12 @@ struct MoreView: View {
                     AccountProfileView()
                 } label: {
                     HStack(spacing: 14) {
-                        let trimmedName = user.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
                         AppAccountAvatar(size: 48, iconSize: 44)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(verbatim: trimmedName.isEmpty || trimmedName.contains("@") ? "Vicu" : trimmedName)
-                                .font(AppTypography.rowTitle)
-                            Text(verbatim: user.accountSummary).foregroundStyle(.secondary).font(AppTypography.caption)
-                        }.lineLimit(1)
+                        Text(verbatim: user.accountTitle)
+                            .font(AppTypography.rowTitle)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Spacer()
                         Text(verbatim: user.tier.displayTitle(locale: locale)).font(AppTypography.control)
                     }.padding(.vertical, 6).accessibilityElement(children: .combine)
@@ -92,7 +96,13 @@ struct MoreView: View {
 
     private var guestSection: some View {
         Section {
-            Label("acct.guest", systemImage: "person.crop.circle")
+            LabeledContent {
+                if let username = app.vicuSession?.profile.username {
+                    Text(verbatim: username).monospacedDigit()
+                }
+            } label: {
+                Label("acct.guest", systemImage: "person.crop.circle")
+            }
             Button("acct.enter") { app.accessSheet = .signIn }
                 .accessibilityIdentifier("acct.guestContinue")
             Button(L10n.VicuOAuth.logoutAction, role: .destructive) { app.isConfirmingSignOut = true }

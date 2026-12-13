@@ -118,6 +118,7 @@ enum VicuAccountStatus: String, Codable, Sendable {
 }
 
 struct AccountProfile: Codable, Sendable, Equatable {
+    var username: String?
     var status: VicuAccountStatus = .active
     var email = ""
     var emailVerified = false
@@ -140,6 +141,7 @@ struct VicuSession: Codable, Sendable, Equatable {
 
     var isGuest: Bool { accountType == .guest }
     var profile = AccountProfile()
+    var accountTitle: String { profile.username ?? "Vicu" }
     var requiresActivation: Bool { profile.status == .pendingActivation }
     var requiresPasskey: Bool { accountType == .registered && profile.status == .active && !hasPasskey }
     var ready: Bool { profile.status == .active && accountType == .registered && hasPasskey }

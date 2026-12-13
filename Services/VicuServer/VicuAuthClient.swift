@@ -93,7 +93,7 @@ struct VicuUserDTO: Decodable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id
-        case displayName
+        case displayName, username
         case status, email, emailVerified, tierExpiresAt, entitlements
         case accountType
         case hasPasskey
@@ -113,6 +113,7 @@ struct VicuUserDTO: Decodable, Sendable {
         let bound = try container.decodeIfPresent(Bool.self, forKey: .hasPasskey) ?? false
         hasPasskey = bound && count > 0
         profile = AccountProfile(
+            username: VicuProtoJSON.nonEmptyString(try container.decodeIfPresent(String.self, forKey: .username)),
             status: status,
             email: try container.decodeIfPresent(String.self, forKey: .email) ?? "",
             emailVerified: try container.decodeIfPresent(Bool.self, forKey: .emailVerified) ?? false,
@@ -133,7 +134,9 @@ struct VicuUserDTO: Decodable, Sendable {
 
 extension VicuSession {
     mutating func update(from user: VicuUserDTO) {
+        let username = user.profile.username ?? profile.username
         profile = user.profile
+        profile.username = username
         accountType = user.accountType
         hasPasskey = user.hasPasskey
         tier = user.tier
