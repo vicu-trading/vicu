@@ -9,6 +9,7 @@ enum VicuMarketTopicEvent: Sendable {
 
 protocol VicuMarketStreaming: Sendable {
     func stream(symbol: String, includeDepth: Bool) -> Observable<AssetRealtimeEvent>
+    func stream(symbols: [String]) -> Observable<AssetRealtimeEvent>
     func topic(_ name: String) -> Observable<VicuMarketTopicEvent>
     func setSuspended(_ suspended: Bool)
     func reset()
@@ -17,6 +18,10 @@ protocol VicuMarketStreaming: Sendable {
 extension VicuMarketStreaming {
     func stream(symbol: String) -> Observable<AssetRealtimeEvent> {
         stream(symbol: symbol, includeDepth: false)
+    }
+
+    func stream(symbols: [String]) -> Observable<AssetRealtimeEvent> {
+        Observable.merge(symbols.map { stream(symbol: $0, includeDepth: false) })
     }
 
     func setSuspended(_ suspended: Bool) {}
@@ -146,10 +151,35 @@ final class VicuMarketStreamClient: VicuMarketStreaming, @unchecked Sendable {
 
             let id = UUID()
             observer.onNext(.connection(.connecting))
-            self.addSubscriber(id: id, symbol: normalized, includeDepth: includeDepth, observer: observer)
+            self.addSubscribers([(id: id, symbol: normalized, includeDepth: includeDepth, observer: observer)])
 
             return Disposables.create { [weak self] in
-                self?.removeSubscriber(id: id)
+                self?.removeSubscribers(ids: [id])
+            }
+        }
+    }
+
+    func stream(symbols: [String]) -> Observable<AssetRealtimeEvent> {
+        var seen = Set<String>()
+        let normalized = symbols
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+        guard !normalized.isEmpty else {
+            return Observable.empty()
+        }
+
+        return Observable.create { [weak self] observer in
+            guard let self else {
+                observer.onCompleted()
+                return Disposables.create()
+            }
+
+            let ids = normalized.map { _ in UUID() }
+            observer.onNext(.connection(.connecting))
+            self.addSubscribers(zip(ids, normalized).map { (id: $0, symbol: $1, includeDepth: false, observer: observer) })
+
+            return Disposables.create { [weak self] in
+                self?.removeSubscribers(ids: ids)
             }
         }
     }
@@ -251,32 +281,33 @@ final class VicuMarketStreamClient: VicuMarketStreaming, @unchecked Sendable {
         }
     }
 
-    private func addSubscriber(
-        id: UUID,
-        symbol: String,
-        includeDepth: Bool,
-        observer: AnyObserver<AssetRealtimeEvent>
-    ) {
+    private func addSubscribers(_ registrations: [(id: UUID, symbol: String, includeDepth: Bool, observer: AnyObserver<AssetRealtimeEvent>)]) {
+        guard !registrations.isEmpty else {
+            return
+        }
+
         var shouldStartSocket = false
         var immediateTask: URLSessionWebSocketTask?
-        var shouldSendSubscribe = false
+        var symbolsToSubscribe: [String] = []
         var shouldStartDepthPoll = false
-        var cachedDepthQuote: AlpacaRealtimeQuote?
+        var cachedDepthEvents: [(AnyObserver<AssetRealtimeEvent>, AlpacaRealtimeQuote)] = []
 
         lock.lock()
-        subscribers[id] = SubscriberEntry(
-            id: id,
-            symbol: symbol,
-            includeDepth: includeDepth,
-            observer: observer
-        )
-        if isSuspended {
-            if includeDepth {
-                cachedDepthQuote = lastDepthBySymbol[symbol]?.quote
+        for entry in registrations {
+            subscribers[entry.id] = SubscriberEntry(
+                id: entry.id,
+                symbol: entry.symbol,
+                includeDepth: entry.includeDepth,
+                observer: entry.observer
+            )
+            if entry.includeDepth, let cached = lastDepthBySymbol[entry.symbol]?.quote {
+                cachedDepthEvents.append((entry.observer, cached))
             }
+        }
+        if isSuspended {
             lock.unlock()
-            if let cachedDepthQuote {
-                observer.onNext(.quote(cachedDepthQuote))
+            for (observer, quote) in cachedDepthEvents {
+                observer.onNext(.quote(quote))
             }
             return
         }
@@ -284,29 +315,26 @@ final class VicuMarketStreamClient: VicuMarketStreaming, @unchecked Sendable {
             shouldStartSocket = true
         } else if let task = activeTask {
             immediateTask = task
-            if subscribedSymbols.insert(symbol).inserted {
-                shouldSendSubscribe = true
+            for entry in registrations where subscribedSymbols.insert(entry.symbol).inserted {
+                symbolsToSubscribe.append(entry.symbol)
             }
         }
-        if includeDepth {
-            cachedDepthQuote = lastDepthBySymbol[symbol]?.quote
-            if depthPollTask == nil {
-                shouldStartDepthPoll = true
-            }
+        if registrations.contains(where: \.includeDepth), depthPollTask == nil {
+            shouldStartDepthPoll = true
         }
         lock.unlock()
 
-        if let cachedDepthQuote {
-            observer.onNext(.quote(cachedDepthQuote))
+        for (observer, quote) in cachedDepthEvents {
+            observer.onNext(.quote(quote))
         }
 
         if shouldStartSocket {
             startSocketIfNeeded()
         } else if let immediateTask {
-            observer.onNext(.connection(.live))
-            if shouldSendSubscribe {
+            registrations.first?.observer.onNext(.connection(.live))
+            if !symbolsToSubscribe.isEmpty {
                 Task {
-                    await self.sendFrame(OutboundFrame(action: "subscribe", symbols: [symbol]), on: immediateTask)
+                    await self.sendFrame(OutboundFrame(action: "subscribe", symbols: symbolsToSubscribe), on: immediateTask)
                 }
             }
         }
@@ -316,21 +344,29 @@ final class VicuMarketStreamClient: VicuMarketStreaming, @unchecked Sendable {
         }
     }
 
-    private func removeSubscriber(id: UUID) {
-        var symbolToUnsubscribe: String?
+    private func removeSubscribers(ids: [UUID]) {
+        guard !ids.isEmpty else {
+            return
+        }
+
+        var symbolsToUnsubscribe: [String] = []
         var shouldCloseAll = false
         var activeSocket: URLSessionWebSocketTask?
         var depthTaskToCancel: Task<Void, Never>?
 
         lock.lock()
-        if let removed = subscribers.removeValue(forKey: id) {
-            let stillWanted = subscribers.values.contains { $0.symbol == removed.symbol }
-            if !stillWanted && subscribedSymbols.remove(removed.symbol) != nil {
-                symbolToUnsubscribe = removed.symbol
+        var candidateSymbols = Set<String>()
+        for id in ids {
+            if let removed = subscribers.removeValue(forKey: id) {
+                candidateSymbols.insert(removed.symbol)
             }
-            let stillWantedDepth = subscribers.values.contains { $0.symbol == removed.symbol && $0.includeDepth }
-            if !stillWantedDepth {
-                lastDepthBySymbol.removeValue(forKey: removed.symbol)
+        }
+        for symbol in candidateSymbols {
+            if !subscribers.values.contains(where: { $0.symbol == symbol }) && subscribedSymbols.remove(symbol) != nil {
+                symbolsToUnsubscribe.append(symbol)
+            }
+            if !subscribers.values.contains(where: { $0.symbol == symbol && $0.includeDepth }) {
+                lastDepthBySymbol.removeValue(forKey: symbol)
             }
         }
         if !subscribers.values.contains(where: \.includeDepth) {
@@ -346,9 +382,9 @@ final class VicuMarketStreamClient: VicuMarketStreaming, @unchecked Sendable {
 
         if shouldCloseAll {
             reset()
-        } else if let symbolToUnsubscribe, let activeSocket {
+        } else if !symbolsToUnsubscribe.isEmpty, let activeSocket {
             Task {
-                await self.sendFrame(OutboundFrame(action: "unsubscribe", symbols: [symbolToUnsubscribe]), on: activeSocket)
+                await self.sendFrame(OutboundFrame(action: "unsubscribe", symbols: symbolsToUnsubscribe), on: activeSocket)
             }
         }
     }

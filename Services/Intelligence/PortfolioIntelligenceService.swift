@@ -50,7 +50,8 @@ struct LocalPortfolioIntelligenceService: PortfolioIntelligenceServicing {
         let buyingPower = NumberParser.double(from: account?.buyingPower) ?? 0
 
         let parsedPositions: [ParsedPosition] = positions.map { position in
-            let mv = NumberParser.double(from: position.marketValue) ?? 0
+            let parsedMarketValue = NumberParser.double(from: position.marketValue)
+            let mv = parsedMarketValue ?? 0
             let absMV = abs(mv)
             let pl = NumberParser.double(from: position.unrealizedPL) ?? 0
             let plpc = NumberParser.double(from: position.unrealizedPLPC)
@@ -61,6 +62,7 @@ struct LocalPortfolioIntelligenceService: PortfolioIntelligenceServicing {
                 position: position,
                 symbol: position.symbol.uppercased(),
                 category: position.assetCategory,
+                isPriced: parsedMarketValue != nil,
                 marketValue: mv,
                 absMarketValue: absMV,
                 unrealizedPL: pl,
@@ -72,6 +74,7 @@ struct LocalPortfolioIntelligenceService: PortfolioIntelligenceServicing {
         }
 
         let totalPositionsGross = parsedPositions.reduce(0.0) { $0 + $1.absMarketValue }
+        let pricedPositions = parsedPositions.filter(\.isPriced)
         let normalizedHistory = PortfolioEquitySeriesNormalizer.normalize(
             history: history,
             account: account,
@@ -84,7 +87,7 @@ struct LocalPortfolioIntelligenceService: PortfolioIntelligenceServicing {
             ?? (longMV - shortMV + cash)
 
         let weightDenominator = max(totalPositionsGross, 1e-9)
-        let sortedByWeight = parsedPositions.sorted { $0.absMarketValue > $1.absMarketValue }
+        let sortedByWeight = pricedPositions.sorted { $0.absMarketValue > $1.absMarketValue }
         var weightsBySymbol: [String: Double] = [:]
         for item in parsedPositions {
             let weight = totalPositionsGross > 0 ? item.absMarketValue / weightDenominator : 0
@@ -99,8 +102,9 @@ struct LocalPortfolioIntelligenceService: PortfolioIntelligenceServicing {
         let maxDrawdown = computeMaxDrawdown(history: normalizedHistory)
         let rangeReturn = normalizedHistory.last?.profitLossPercent
 
-        let winnersCount = parsedPositions.filter { $0.unrealizedPL > 0 }.count
-        let winRate: Double? = parsedPositions.isEmpty ? nil : Double(winnersCount) / Double(parsedPositions.count)
+        let plPositions = parsedPositions.filter { NumberParser.double(from: $0.position.unrealizedPL) != nil }
+        let winnersCount = plPositions.filter { $0.unrealizedPL > 0 }.count
+        let winRate: Double? = plPositions.isEmpty ? nil : Double(winnersCount) / Double(plPositions.count)
 
         let openOrders = orders.filter { order in
             guard let status = order.status?.lowercased() else { return false }
@@ -230,14 +234,18 @@ struct LocalPortfolioIntelligenceService: PortfolioIntelligenceServicing {
             )
         }
 
+        let pricedPositions = parsedPositions.filter(\.isPriced)
         let diversificationScore: Int
-        if parsedPositions.isEmpty {
+        if pricedPositions.isEmpty {
             diversificationScore = cash > 0 ? 60 : 50
         } else {
-            let hhi = weightsBySymbol.values.reduce(0.0) { $0 + ($1 * $1) }
-            let uniqueCategories = Set(parsedPositions.map(\.category)).count
+            let hhi = pricedPositions.reduce(0.0) { partial, item in
+                let weight = weightsBySymbol[item.symbol] ?? 0
+                return partial + (weight * weight)
+            }
+            let uniqueCategories = Set(pricedPositions.map(\.category)).count
             var score: Double
-            switch parsedPositions.count {
+            switch pricedPositions.count {
             case 1:
                 score = 28
             case 2:
@@ -295,7 +303,8 @@ struct LocalPortfolioIntelligenceService: PortfolioIntelligenceServicing {
                 momentum -= 7
             }
         }
-        if let winRate, parsedPositions.count >= 2 {
+        let plPositionsCount = parsedPositions.count { NumberParser.double(from: $0.position.unrealizedPL) != nil }
+        if let winRate, plPositionsCount >= 2 {
             if winRate >= 0.65 {
                 momentum += 9
             } else if winRate <= 0.35 {
@@ -346,24 +355,25 @@ struct LocalPortfolioIntelligenceService: PortfolioIntelligenceServicing {
         leverageRatio: Double,
         currencyCode: String
     ) -> PortfolioAllocationBreakdown {
-        var totalsByCategory: [PortfolioAllocationCategory: (value: Double, count: Int, pl: Double)] = [:]
+        var totalsByCategory: [PortfolioAllocationCategory: (value: Double, count: Int, pl: Double, unpriced: Int)] = [:]
         for item in parsedPositions {
             let category = PortfolioAllocationCategory(positionCategory: item.category)
-            let current = totalsByCategory[category] ?? (0, 0, 0)
+            let current = totalsByCategory[category] ?? (0, 0, 0, 0)
             totalsByCategory[category] = (
                 current.value + item.absMarketValue,
                 current.count + 1,
-                current.pl + item.unrealizedPL
+                current.pl + item.unrealizedPL,
+                current.unpriced + (item.isPriced ? 0 : 1)
             )
         }
 
         if cash > 0 {
-            totalsByCategory[.cash] = (cash, 0, 0)
+            totalsByCategory[.cash] = (cash, 0, 0, 0)
         }
 
         let grossTotal = totalsByCategory.values.reduce(0.0) { $0 + $1.value }
         let segments: [PortfolioAllocationSegment] = PortfolioAllocationCategory.allCases.compactMap { category in
-            guard let entry = totalsByCategory[category], entry.value > 0 else {
+            guard let entry = totalsByCategory[category], entry.value > 0 || entry.unpriced > 0 else {
                 return nil
             }
             let weight = grossTotal > 0 ? entry.value / grossTotal : 0
@@ -372,7 +382,8 @@ struct LocalPortfolioIntelligenceService: PortfolioIntelligenceServicing {
                 value: entry.value,
                 weight: weight,
                 count: entry.count,
-                unrealizedPL: entry.pl
+                unrealizedPL: entry.pl,
+                unpricedCount: entry.unpriced
             )
         }
         .sorted { $0.value > $1.value }
@@ -484,7 +495,8 @@ struct LocalPortfolioIntelligenceService: PortfolioIntelligenceServicing {
             )
         }
 
-        if let topHolding, (topConcentration >= 0.30 && parsedPositions.count >= 2) || parsedPositions.count == 1 {
+        let pricedPositions = parsedPositions.filter(\.isPriced)
+        if let topHolding, (topConcentration >= 0.30 && pricedPositions.count >= 2) || (pricedPositions.count == 1 && topConcentration > 0) {
             let pctText = AppFormatter.percent(topConcentration, fractionLength: 1)
             let detail = rebalanceDetail(position: topHolding.position, weight: topConcentration, currencyCode: currencyCode, locale: locale)
             let severity: PortfolioActionSeverity = topConcentration >= 0.45 ? .critical : .attention
@@ -800,6 +812,7 @@ private struct ParsedPosition {
     let position: Holding
     let symbol: String
     let category: PositionAssetCategory
+    let isPriced: Bool
     let marketValue: Double
     let absMarketValue: Double
     let unrealizedPL: Double

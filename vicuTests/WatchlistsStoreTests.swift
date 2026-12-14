@@ -380,6 +380,10 @@ final class WatchlistsStoreTests: XCTestCase {
         XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "eth-usdt"))
         XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "SOL-USDC"))
         XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "ABCDEFGHIJKLMNOPQ"))
+        XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "F270115C12000"))
+        XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "F270115C12000.US"))
+        XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "SPY1261218C500000"))
+        XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "BRK.B260618P400000"))
     }
 
     func testNormalizedNameTruncatesByUnicodeScalarsAndCollapsesWhitespace() {
@@ -543,6 +547,156 @@ final class WatchlistsStoreTests: XCTestCase {
         XCTAssertTrue(secondApp.services.configurationStore.value(for: migratedRegistered.personalSymbolsKey).isEmpty)
     }
 
+    func testUploadPreservesSkippedLocalSymbolsAndLegacyLists() async throws {
+        let service = StubWatchlistsService()
+        await service.setMergeOverride(
+            watchlists: [
+                UserWatchlist(id: "wl-1", name: "", isDefault: true, symbols: ["AAPL"]),
+                UserWatchlist(id: "wl-2", name: "Tech", isDefault: false, symbols: ["NVDA"])
+            ],
+            skippedSymbols: 2
+        )
+        let app = makeManagedApp(watchlists: service)
+        let session = makeSession(identities: [alpacaIdentity])
+        app.vicuSession = session
+        let configuration = app.services.configurationStore
+        let context = try XCTUnwrap(alpacaIdentity.accountContexts(ownerID: session.userID).last)
+        let legacyKey = AppConfigurationKeys.Watchlists.localWatchlists(scope: context.cacheScopeID)
+        configuration.setValue(["AAPL", "TSLA"], for: session.personalSymbolsKey)
+        configuration.setValue([try legacyWatchlist(name: "Tech", symbols: ["NVDA", "AMD"])], for: legacyKey)
+
+        let store = WatchlistsStore()
+        await store.load(app: app)
+
+        XCTAssertEqual(configuration.value(for: session.personalSymbolsKey), ["TSLA"])
+        XCTAssertEqual(configuration.value(for: legacyKey).map(\.symbols), [["AMD"]])
+        XCTAssertEqual(store.consumeImportNotice()?.localSkippedSymbols, 2)
+
+        await store.load(app: app)
+        let mergeCalls = await service.calls.filter { $0 == "merge" }.count
+        XCTAssertEqual(mergeCalls, 1)
+    }
+
+    func testSlowBrokerImportDoesNotBlockUserEdits() async throws {
+        let service = StubWatchlistsService(
+            initial: [makeWatchlist(symbols: ["AAPL"])],
+            pendingImports: [alpacaIdentity.id]
+        )
+        let importGate = WatchlistsTestGate()
+        await service.setImportGate(importGate)
+        let app = makeManagedApp(watchlists: service)
+        app.vicuSession = makeSession(identities: [alpacaIdentity])
+        let store = WatchlistsStore()
+
+        let loadTask = Task { await store.load(app: app) }
+        await importGate.waitUntilEntered()
+
+        try await store.toggleFavorite("MSFT", app: app)
+        XCTAssertTrue(store.isFavorite("MSFT"))
+
+        await importGate.release()
+        await loadTask.value
+
+        XCTAssertTrue(store.isFavorite("MSFT"))
+        XCTAssertTrue(store.isFavorite("TSLA"))
+    }
+
+    func testDisabledWatchlistImportFeatureSkipsAutomaticImport() async {
+        let catalog = BrokerCatalog(
+            modules: [AlpacaModule(), LongbridgeModule()],
+            flags: LocalFeatureFlags(off: [.watchlistImport])
+        )
+        let service = StubWatchlistsService(
+            initial: [makeWatchlist(symbols: ["AAPL"])],
+            pendingImports: ["id-lb"]
+        )
+        let services = AppServices.testing(
+            brokers: catalog,
+            watchlists: service
+        )
+        let app = AppModel(services: services)
+        let lbIdentity = VicuLinkedIdentity(
+            id: "id-lb",
+            provider: "longbridge",
+            subject: "LB1234",
+            env: "live",
+            label: "Longbridge",
+            createdAt: .distantPast,
+            lastLoginAt: .distantPast,
+            oauthConnected: true
+        )
+        app.vicuSession = makeSession(identities: [lbIdentity])
+        let store = WatchlistsStore()
+
+        await store.load(app: app)
+
+        let calls = await service.calls
+        XCTAssertFalse(calls.contains("import"))
+    }
+
+    func testPermissionRequiredPromptsReauthAndClearsAttemptedImportOnReauth() async {
+        let service = StubWatchlistsService(initial: [makeWatchlist(symbols: ["AAPL"])])
+        await service.setFailure(WatchlistServiceError.permissionRequired(provider: "longbridge"), forCall: "import")
+        let app = makeManagedApp(watchlists: service)
+        let lbIdentity = VicuLinkedIdentity(
+            id: "id-lb",
+            provider: "longbridge",
+            subject: "LB1234",
+            env: "live",
+            label: "Longbridge",
+            createdAt: .distantPast,
+            lastLoginAt: .distantPast,
+            oauthConnected: true
+        )
+        app.vicuSession = makeSession(identities: [lbIdentity])
+        let store = WatchlistsStore()
+        await store.load(app: app)
+
+        do {
+            _ = try await store.importFromBroker(lbIdentity, app: app)
+            XCTFail("Expected permissionRequired error")
+        } catch let error as WatchlistServiceError {
+            XCTAssertEqual(store.reconnectPromptConnection?.id, lbIdentity.id)
+            if case .permissionRequired = error {} else {
+                XCTFail("Unexpected WatchlistServiceError: \(error)")
+            }
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        await service.setFailure(nil, forCall: "import")
+        await service.setPendingImports([lbIdentity.id])
+        store.noteBrokerReauthorized(identityID: lbIdentity.id)
+        await store.load(app: app, forceReload: true)
+
+        XCTAssertTrue(store.isFavorite("TSLA"))
+    }
+
+    func testUpdateUsesSingleAtomicRPC() async throws {
+        let service = StubWatchlistsService(initial: [
+            UserWatchlist(id: "wl-1", name: "", isDefault: true, symbols: ["AAPL"]),
+            UserWatchlist(id: "wl-2", name: "Tech", isDefault: false, symbols: ["MSFT", "NVDA"])
+        ])
+        let app = makeManagedApp(watchlists: service)
+        app.vicuSession = makeSession()
+        let store = WatchlistsStore()
+        await store.load(app: app)
+
+        let opened = try XCTUnwrap(store.watchlist(id: "wl-2"))
+        try await store.addSymbols(["TSLA"], to: "wl-2", app: app)
+        await service.resetCalls()
+        try await store.update(opened, name: "Semis", symbols: ["NVDA", "AMD"], app: app)
+
+        let calls = await service.calls
+        XCTAssertEqual(calls.filter { $0 == "update" }.count, 1)
+        XCTAssertFalse(calls.contains("rename"))
+        XCTAssertFalse(calls.contains("remove"))
+        XCTAssertFalse(calls.contains("add"))
+        let updated = try XCTUnwrap(store.watchlist(id: "wl-2"))
+        XCTAssertEqual(updated.name, "Semis")
+        XCTAssertEqual(updated.symbols, ["NVDA", "AMD", "TSLA"])
+    }
+
     private let alpacaIdentity = VicuLinkedIdentity(
         id: "id-1",
         provider: "alpaca",
@@ -687,8 +841,10 @@ actor StubWatchlistsService: WatchlistsServicing {
     private var mutationGate: WatchlistsTestGate?
     private var listGate: WatchlistsTestGate?
     private var mergeGate: WatchlistsTestGate?
+    private var importGate: WatchlistsTestGate?
     private var failure: Error?
     private var callFailures: [String: Error] = [:]
+    private var mergeOverride: (watchlists: [UserWatchlist], skipped: Int)?
     private(set) var calls: [String] = []
     private(set) var mergedGroups: [WatchlistGroup] = []
 
@@ -712,6 +868,18 @@ actor StubWatchlistsService: WatchlistsServicing {
 
     func setMergeGate(_ gate: WatchlistsTestGate?) {
         mergeGate = gate
+    }
+
+    func setImportGate(_ gate: WatchlistsTestGate?) {
+        importGate = gate
+    }
+
+    func setPendingImports(_ ids: [String]) {
+        pendingImports = ids
+    }
+
+    func setMergeOverride(watchlists: [UserWatchlist], skippedSymbols: Int) {
+        mergeOverride = (watchlists, skippedSymbols)
     }
 
     func setFailure(_ error: Error?) {
@@ -739,6 +907,20 @@ actor StubWatchlistsService: WatchlistsServicing {
         try await edit("rename", id) { $0.name = name }
     }
 
+    func updateWatchlist(id: String, name: String?, baseSymbols: [String], symbols: [String]) async throws -> UserWatchlist {
+        try await edit("update", id) { list in
+            if let name {
+                list.name = name
+            }
+            let unseen = list.symbols.filter { !baseSymbols.contains($0) && !symbols.contains($0) }
+            list.symbols = symbols + unseen
+        }
+    }
+
+    func resetCalls() {
+        calls = []
+    }
+
     func deleteWatchlist(id: String) async throws {
         try record("delete")
         lists.removeAll { $0.id == id }
@@ -764,6 +946,15 @@ actor StubWatchlistsService: WatchlistsServicing {
         await mergeGate?.enterAndWait()
         try record("merge")
         mergedGroups += groups
+        if let mergeOverride {
+            lists = mergeOverride.watchlists
+            return WatchlistsMergeResult(
+                watchlists: lists,
+                createdWatchlists: 0,
+                addedSymbols: 0,
+                skippedSymbols: mergeOverride.skipped
+            )
+        }
         for group in groups {
             if group.name.isEmpty {
                 for symbol in group.symbols where !lists[0].symbols.contains(symbol) {
@@ -783,6 +974,7 @@ actor StubWatchlistsService: WatchlistsServicing {
     }
 
     func importBrokerWatchlists(identityID: String, automatic: Bool) async throws -> WatchlistsMergeResult {
+        await importGate?.enterAndWait()
         try record("import")
         if !lists[0].symbols.contains("TSLA") {
             lists[0].symbols.append("TSLA")

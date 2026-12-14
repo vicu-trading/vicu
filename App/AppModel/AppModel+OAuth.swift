@@ -218,6 +218,11 @@ extension AppModel {
         if id == nil, session.connections.isEmpty, target.provider == .longbridge {
             recordLongbridgePaperPromptIfNeeded(authorizedEnvironment: env)
         }
+        watchlistsStore.noteBrokerReauthorized(identityID: id)
+        Task { [weak self] in
+            guard let self else { return }
+            await watchlistsStore.load(app: self, forceReload: true)
+        }
         return .success(env)
     }
 

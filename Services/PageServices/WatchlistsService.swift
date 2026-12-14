@@ -39,6 +39,7 @@ protocol WatchlistsServicing: Sendable {
     func listWatchlists() async throws -> WatchlistsSnapshot
     func createWatchlist(name: String, symbols: [String]) async throws -> UserWatchlist
     func renameWatchlist(id: String, name: String) async throws -> UserWatchlist
+    func updateWatchlist(id: String, name: String?, baseSymbols: [String], symbols: [String]) async throws -> UserWatchlist
     func deleteWatchlist(id: String) async throws
     func addSymbols(_ symbols: [String], toWatchlist id: String) async throws -> UserWatchlist
     func removeSymbols(_ symbols: [String], fromWatchlist id: String) async throws -> UserWatchlist
@@ -50,6 +51,7 @@ protocol WatchlistsServicing: Sendable {
 enum WatchlistServiceError: LocalizedError, Equatable, Sendable {
     case nameTaken
     case limitReached
+    case permissionRequired(provider: String)
 
     func errorDescription(locale: Locale) -> String {
         switch self {
@@ -57,6 +59,8 @@ enum WatchlistServiceError: LocalizedError, Equatable, Sendable {
             L10n.Watchlists.nameTaken(locale: locale)
         case .limitReached:
             L10n.Watchlists.limitReached(locale: locale)
+        case .permissionRequired(let provider):
+            L10n.Watchlists.permissionRequired(provider: provider, locale: locale)
         }
     }
 
@@ -94,6 +98,13 @@ struct WatchlistsService: WatchlistsServicing {
             APIPaths.VicuServer.Watchlists.rename,
             RenameRequestDTO(watchlistId: id, name: name),
             retryPolicy: .onStaleConnection
+        )
+    }
+
+    func updateWatchlist(id: String, name: String?, baseSymbols: [String], symbols: [String]) async throws -> UserWatchlist {
+        try await sendForWatchlist(
+            APIPaths.VicuServer.Watchlists.update,
+            UpdateRequestDTO(watchlistId: id, name: name, baseSymbols: baseSymbols, symbols: symbols)
         )
     }
 
@@ -173,6 +184,12 @@ struct WatchlistsService: WatchlistsServicing {
             throw WatchlistServiceError.nameTaken
         } catch VicuServerError.connectError(_, _, _, Self.limitReachedReason, _) {
             throw WatchlistServiceError.limitReached
+        } catch let error as VicuServerError {
+            if case .connectError(_, _, _, "BROKER_REJECTED", let metadata) = error,
+               metadata["missing_scope"] == "watchlist" {
+                throw WatchlistServiceError.permissionRequired(provider: metadata["provider"] ?? "")
+            }
+            throw error
         }
     }
 }
@@ -189,6 +206,13 @@ private struct CreateRequestDTO: Encodable, Sendable {
 private struct RenameRequestDTO: Encodable, Sendable {
     let watchlistId: String
     let name: String
+}
+
+private struct UpdateRequestDTO: Encodable, Sendable {
+    let watchlistId: String
+    let name: String?
+    let baseSymbols: [String]
+    let symbols: [String]
 }
 
 private struct DeleteRequestDTO: Encodable, Sendable {

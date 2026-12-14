@@ -46,6 +46,23 @@ final class PortfolioIntelligenceTests: XCTestCase {
         XCTAssertEqual(snapshot.actions.first?.severity, .critical)
     }
 
+    func testUnpricedPositionsStayInTheAllocationWithoutWeight() async throws {
+        var state = PortfolioState()
+        state.account = makeAccount(equity: "1000", cash: "0", buyingPower: "0", longMV: "1000", shortMV: "0")
+        state.positions = [
+            makePosition(symbol: "AAPL", marketValue: "1000", unrealizedPL: "10", unrealizedPLPC: "0.01"),
+            makePosition(
+                symbol: "AAPL261218P00330000", marketValue: nil, unrealizedPL: nil, unrealizedPLPC: nil, assetClass: "us_option"
+            )
+        ]
+
+        let segments = await service.analyze(portfolio: state, environment: .live, locale: enLocale).allocation.segments
+
+        XCTAssertEqual(segments.map(\.category), [.stock, .option])
+        XCTAssertEqual(segments.map(\.weight), [1, 0])
+        XCTAssertEqual(segments.map(\.unpricedCount), [0, 1])
+    }
+
     func testBalancedPortfolioProducesHighHealthScoreAndAllocationSegments() async {
         var state = PortfolioState()
         state.account = makeAccount(
@@ -567,9 +584,9 @@ final class PortfolioIntelligenceTests: XCTestCase {
 
     private func makePosition(
         symbol: String,
-        marketValue: String,
-        unrealizedPL: String,
-        unrealizedPLPC: String,
+        marketValue: String?,
+        unrealizedPL: String?,
+        unrealizedPLPC: String?,
         assetClass: String = "us_equity",
         side: String = "long"
     ) -> Holding {
@@ -642,5 +659,28 @@ final class PortfolioIntelligenceTests: XCTestCase {
         )
         XCTAssertLessThan(solution.domain.upperBound - solution.domain.lowerBound, 0.15)
         XCTAssertEqual(solution.baselinePlacement, .inPlot(value: 0))
+    }
+
+    func testUnpricedOptionsDoNotFabricateConcentrationOrDepressWinRate() async {
+        let service = LocalPortfolioIntelligenceService()
+
+        var singleUnpriced = PortfolioState()
+        singleUnpriced.positions = [
+            makePosition(symbol: "AAPL270115C00210000", marketValue: nil, unrealizedPL: nil, unrealizedPLPC: nil, assetClass: "us_option")
+        ]
+        let onlyUnpriced = await service.analyze(portfolio: singleUnpriced, environment: .live, locale: enLocale)
+        XCTAssertFalse(onlyUnpriced.actions.contains { $0.kind == .concentrationRisk })
+        XCTAssertNil(onlyUnpriced.health.winRate)
+        XCTAssertNil(onlyUnpriced.health.topHoldingSymbol)
+
+        var mixed = PortfolioState()
+        mixed.positions = [
+            makePosition(symbol: "NVDA", marketValue: "1000", unrealizedPL: "25", unrealizedPLPC: "0.025"),
+            makePosition(symbol: "AAPL270115C00210000", marketValue: nil, unrealizedPL: nil, unrealizedPLPC: nil, assetClass: "us_option"),
+            makePosition(symbol: "TSLA270115P00200000", marketValue: nil, unrealizedPL: nil, unrealizedPLPC: nil, assetClass: "us_option")
+        ]
+        let mixedSnapshot = await service.analyze(portfolio: mixed, environment: .live, locale: enLocale)
+        XCTAssertEqual(mixedSnapshot.health.winRate ?? -1, 1.0, accuracy: 1e-9)
+        XCTAssertEqual(mixedSnapshot.health.topHoldingSymbol, "NVDA")
     }
 }

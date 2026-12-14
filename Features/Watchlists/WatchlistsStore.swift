@@ -8,6 +8,7 @@ final class WatchlistsStore {
     private static let freshTimeToLive: TimeInterval = 60
     private static let realtimeRefreshInterval = RxTimeInterval.milliseconds(1_000)
     private static let realtimeMaxBatchSize = 256
+    private static let realtimeSymbolLimit = 50
 
     private struct Owner: Equatable {
         let userID: String
@@ -27,6 +28,7 @@ final class WatchlistsStore {
     private(set) var loadError: String?
     private(set) var loadErrorNoticeID = 0
     private(set) var importNotice: WatchlistImportNotice?
+    var reconnectPromptConnection: VicuLinkedIdentity?
     private(set) var isLoadingQuotes = false
     private(set) var quotesFailed = false
     var quotes: [String: MarketActiveSymbol] = [:]
@@ -40,6 +42,7 @@ final class WatchlistsStore {
     @ObservationIgnored private var loadingConnections: Set<String>?
     @ObservationIgnored private var loadedConnections: Set<String>?
     @ObservationIgnored private var loadedAt: Date?
+    @ObservationIgnored private var lastSkippedUploadSignature: String?
     @ObservationIgnored private var attemptedImports = Set<String>()
     @ObservationIgnored private var contextGeneration = 0
     @ObservationIgnored private var quotesRequestID = 0
@@ -74,6 +77,7 @@ final class WatchlistsStore {
         loadingConnections = nil
         loadedConnections = nil
         loadedAt = nil
+        lastSkippedUploadSignature = nil
         attemptedImports = []
         watchlists = []
         selectedWatchlistID = nil
@@ -82,6 +86,7 @@ final class WatchlistsStore {
         isStoredOnServer = false
         loadError = nil
         importNotice = nil
+        reconnectPromptConnection = nil
         companyNamesRequestID += 1
         companyNames = [:]
         companyNamesLanguage = nil
@@ -182,12 +187,14 @@ final class WatchlistsStore {
         }
 
         do {
-            try await uploadLocalWatchlists(session: session, app: app)
+            try await uploadLocalWatchlists(session: session, isUserInitiated: isUserInitiated, app: app)
+            let signatureBeforeList = localUploadSignature(session: session, app: app)
             let service = app.services.watchlists
             let snapshot = try await serialized { try await service.listWatchlists() }
             confirm(snapshot.watchlists, app: app)
-            if hasPendingLocalUpload(session: session, app: app) {
-                try await uploadLocalWatchlists(session: session, app: app)
+            if localUploadSignature(session: session, app: app) != signatureBeforeList,
+               hasPendingLocalUpload(session: session, app: app) {
+                try await uploadLocalWatchlists(session: session, isUserInitiated: isUserInitiated, app: app)
             }
             finishLoad(connections: connections)
             await importPendingWatchlists(snapshot.pendingImportIdentityIDs, session: session, app: app)
@@ -256,22 +263,50 @@ final class WatchlistsStore {
         return !WatchlistGroup.uploadGroups(favorites: savedSymbols, legacy: legacyWatchlists).isEmpty
     }
 
-    private func uploadLocalWatchlists(session: VicuSession, app: AppModel) async throws {
+    private func localUploadSignature(session: VicuSession, app: AppModel) -> String {
+        let configuration = app.services.configurationStore
+        let favorites = WatchlistSymbolParser.quotableEquitySymbols(
+            from: configuration.value(for: session.personalSymbolsKey)
+        )
+        let legacy = legacyUploadKeys(for: session).flatMap { configuration.value(for: $0) }.map { list in
+            "\(WatchlistSymbolParser.normalizedName(list.name)):\(WatchlistSymbolParser.quotableEquitySymbols(from: list.symbols).joined(separator: ","))"
+        }
+        return ([favorites.joined(separator: ",")] + legacy).joined(separator: "|")
+    }
+
+    private func uploadLocalWatchlists(session: VicuSession, isUserInitiated: Bool, app: AppModel) async throws {
         let configuration = app.services.configurationStore
         let savedSymbols = WatchlistSymbolParser.quotableEquitySymbols(
             from: configuration.value(for: session.personalSymbolsKey)
         )
         let legacyKeys = legacyUploadKeys(for: session)
-        let legacyWatchlists = legacyKeys.flatMap { configuration.value(for: $0) }
+        let legacyByKey = legacyKeys.map { key in (key: key, lists: configuration.value(for: key)) }
+        let legacyWatchlists = legacyByKey.flatMap(\.lists)
 
         let groups = WatchlistGroup.uploadGroups(favorites: savedSymbols, legacy: legacyWatchlists)
         guard !groups.isEmpty else {
             return
         }
 
+        let savedSignature = localUploadSignature(session: session, app: app)
+        let currentSignature = "\(savedSignature)|\(confirmed.count)|\(confirmed.reduce(0) { $0 + $1.symbols.count })"
+        if !isUserInitiated, isStoredOnServer, lastSkippedUploadSignature == currentSignature {
+            return
+        }
+
         let generation = contextGeneration
         let service = app.services.watchlists
         let merged = try await serialized { try await service.mergeWatchlists(groups) }
+        guard generation == contextGeneration else {
+            throw CancellationError()
+        }
+
+        let serverDefaultSymbols = Set(merged.watchlists.first(where: \.isDefault)?.symbols ?? [])
+        var serverNamedSymbols: [String: Set<String>] = [:]
+        for watchlist in merged.watchlists where !watchlist.name.isEmpty {
+            let key = WatchlistSymbolParser.normalizedName(watchlist.name).lowercased()
+            serverNamedSymbols[key, default: []].formUnion(watchlist.symbols)
+        }
 
         let currentSymbols = WatchlistSymbolParser.quotableEquitySymbols(
             from: configuration.value(for: session.personalSymbolsKey)
@@ -280,11 +315,56 @@ final class WatchlistsStore {
         let added = currentSymbols.filter { !savedSymbols.contains($0) }
 
         confirm(merged.watchlists, app: app)
-        legacyKeys.forEach { configuration.removeValue(for: $0) }
-        if added.isEmpty {
+
+        let unmergedFavorites = savedSymbols.filter { !serverDefaultSymbols.contains($0) }
+        var survivingFavorites = unmergedFavorites.filter { !removed.contains($0) }
+        for symbol in added where !survivingFavorites.contains(symbol) {
+            survivingFavorites.append(symbol)
+        }
+        if survivingFavorites.isEmpty {
             configuration.removeValue(for: session.personalSymbolsKey)
         } else {
-            configuration.setValue(added, for: session.personalSymbolsKey)
+            configuration.setValue(survivingFavorites, for: session.personalSymbolsKey)
+        }
+
+        var sentLegacyCount = savedSymbols.isEmpty ? 0 : 1
+        for entry in legacyByKey {
+            var remainingLists: [AlpacaWatchlist] = []
+            for list in entry.lists {
+                let wasSent = sentLegacyCount < WatchlistGroup.maximumGroupsLimit
+                sentLegacyCount += 1
+                let normalizedName = WatchlistSymbolParser.normalizedName(list.name)
+                let equities = WatchlistSymbolParser.quotableEquitySymbols(from: list.symbols)
+                let targetSet: Set<String>? = if normalizedName.isEmpty || normalizedName.caseInsensitiveCompare("favorites") == .orderedSame {
+                    serverDefaultSymbols
+                } else {
+                    serverNamedSymbols[normalizedName.lowercased()]
+                }
+
+                if let targetSet {
+                    let missing = equities.filter { !targetSet.contains($0) }
+                    if !missing.isEmpty {
+                        remainingLists.append(Self.filteringLegacyWatchlist(list, keeping: Set(missing)))
+                    }
+                } else if !equities.isEmpty || !wasSent {
+                    remainingLists.append(Self.filteringLegacyWatchlist(list, keeping: Set(equities)))
+                }
+            }
+            if remainingLists.isEmpty {
+                configuration.removeValue(for: entry.key)
+            } else {
+                configuration.setValue(remainingLists, for: entry.key)
+            }
+        }
+
+        if merged.skippedSymbols > 0 {
+            let remainingSignature = localUploadSignature(session: session, app: app)
+            lastSkippedUploadSignature = "\(remainingSignature)|\(merged.watchlists.count)|\(merged.watchlists.reduce(0) { $0 + $1.symbols.count })"
+            if importNotice == nil, isUserInitiated || remainingSignature != savedSignature {
+                importNotice = WatchlistImportNotice(localSkippedSymbols: merged.skippedSymbols)
+            }
+        } else {
+            lastSkippedUploadSignature = nil
         }
 
         guard let defaultID = defaultWatchlist?.id else {
@@ -296,14 +376,44 @@ final class WatchlistsStore {
         if !added.isEmpty {
             try await addSymbols(added, to: defaultID, app: app)
             if generation == contextGeneration {
-                configuration.removeValue(for: session.personalSymbolsKey)
+                if unmergedFavorites.isEmpty {
+                    configuration.removeValue(for: session.personalSymbolsKey)
+                } else {
+                    let afterAdd = unmergedFavorites.filter { !removed.contains($0) }
+                    if afterAdd.isEmpty {
+                        configuration.removeValue(for: session.personalSymbolsKey)
+                    } else {
+                        configuration.setValue(afterAdd, for: session.personalSymbolsKey)
+                    }
+                }
             }
         }
     }
 
+    private static func filteringLegacyWatchlist(_ list: AlpacaWatchlist, keeping allowed: Set<String>) -> AlpacaWatchlist {
+        var seen = Set<String>()
+        let keptAssets = (list.assets ?? []).filter { asset in
+            guard let canonical = WatchlistSymbolParser.canonicalEquitySymbol(from: asset.symbol),
+                  allowed.contains(canonical),
+                  seen.insert(canonical).inserted else {
+                return false
+            }
+            return true
+        }
+        return AlpacaWatchlist(
+            id: list.id,
+            accountID: list.accountID,
+            name: list.name,
+            assets: keptAssets,
+            createdAt: list.createdAt,
+            updatedAt: list.updatedAt
+        )
+    }
+
     private func importPendingWatchlists(_ identityIDs: [String], session: VicuSession, app: AppModel) async {
+        let allowedIDs = Set(app.watchlistImportConnections.map(\.id))
         var notice = WatchlistImportNotice()
-        for identityID in identityIDs where attemptedImports.insert(identityID).inserted {
+        for identityID in identityIDs where allowedIDs.contains(identityID) && attemptedImports.insert(identityID).inserted {
             do {
                 let result = try await importWatchlists(identityID: identityID, automatic: true, app: app)
                 notice.add(result)
@@ -322,10 +432,24 @@ final class WatchlistsStore {
     }
 
     func importFromBroker(_ identity: VicuLinkedIdentity, app: AppModel) async throws -> WatchlistImportNotice {
-        let result = try await importWatchlists(identityID: identity.id, automatic: false, app: app)
-        var notice = WatchlistImportNotice(provider: identity.brokerProvider)
-        notice.add(result)
-        return notice
+        do {
+            let result = try await importWatchlists(identityID: identity.id, automatic: false, app: app)
+            var notice = WatchlistImportNotice(provider: identity.brokerProvider)
+            notice.add(result)
+            return notice
+        } catch WatchlistServiceError.permissionRequired {
+            reconnectPromptConnection = identity
+            throw WatchlistServiceError.permissionRequired(provider: identity.brokerName(app.appLanguage.locale))
+        }
+    }
+
+    func noteBrokerReauthorized(identityID: String?) {
+        if let identityID {
+            attemptedImports.remove(identityID)
+        } else {
+            attemptedImports.removeAll()
+        }
+        loadedAt = nil
     }
 
     func consumeImportNotice() -> WatchlistImportNotice? {
@@ -334,11 +458,21 @@ final class WatchlistsStore {
     }
 
     private func importWatchlists(identityID: String, automatic: Bool, app: AppModel) async throws -> WatchlistsMergeResult {
+        let generation = contextGeneration
         let service = app.services.watchlists
-        let result = try await serialized {
-            try await service.importBrokerWatchlists(identityID: identityID, automatic: automatic)
+        let result = try await service.importBrokerWatchlists(identityID: identityID, automatic: automatic)
+        guard generation == contextGeneration else {
+            throw CancellationError()
         }
-        confirm(result.watchlists, app: app)
+        do {
+            let latest = try await serialized { try await service.listWatchlists() }
+            confirm(latest.watchlists, app: app)
+        } catch {
+            guard generation == contextGeneration else {
+                throw CancellationError()
+            }
+            loadedAt = nil
+        }
         return result
     }
 
@@ -382,25 +516,41 @@ final class WatchlistsStore {
         return created
     }
 
-    func update(id: String, name: String, symbols: [String], app: AppModel) async throws {
-        guard let current = watchlist(id: id) else {
+    func update(_ original: UserWatchlist, name: String, symbols: [String], app: AppModel) async throws {
+        guard let current = watchlist(id: original.id) else {
             return
         }
 
-        let name = try Self.validatedName(name, app: app)
-        if isStoredOnServer, name != current.displayName(locale: app.appLanguage.locale) {
-            let service = app.services.watchlists
-            _ = try await perform(app: app) {
-                try await service.renameWatchlist(id: current.id, name: name)
-            }
+        let validated = try Self.validatedName(name, app: app)
+        let next = WatchlistSymbolParser.quotableEquitySymbols(from: symbols)
+        guard isStoredOnServer else {
+            saveLocally({ $0 = next }, app: app)
+            return
         }
 
-        let next = WatchlistSymbolParser.quotableEquitySymbols(from: symbols)
-        let removed = Set(current.symbols).subtracting(next)
-        if !removed.isEmpty {
-            try await removeSymbols(removed, from: current.id, app: app)
+        let newName = validated == original.displayName(locale: app.appLanguage.locale) ? nil : validated
+        let service = app.services.watchlists
+        do {
+            _ = try await perform(app: app) {
+                try await service.updateWatchlist(
+                    id: current.id,
+                    name: newName,
+                    baseSymbols: original.symbols,
+                    symbols: next
+                )
+            }
+        } catch let error as VicuServerError where error.isUnimplemented {
+            if let newName {
+                _ = try await perform(app: app) {
+                    try await service.renameWatchlist(id: current.id, name: newName)
+                }
+            }
+            let removed = Set(original.symbols).subtracting(next)
+            if !removed.isEmpty {
+                try await removeSymbols(removed, from: current.id, app: app)
+            }
+            try await addSymbols(next.filter { !original.symbols.contains($0) }, to: current.id, app: app)
         }
-        try await addSymbols(next.filter { !current.symbols.contains($0) }, to: current.id, app: app)
     }
 
     func delete(_ watchlist: UserWatchlist, app: AppModel) async throws {
@@ -725,7 +875,7 @@ final class WatchlistsStore {
     }
 
     func subscribeRealtime(symbols: [String], isActive: Bool, app: AppModel) {
-        let equitySymbols = WatchlistSymbolParser.quotableEquitySymbols(from: symbols)
+        let equitySymbols = Array(WatchlistSymbolParser.quotableEquitySymbols(from: symbols).prefix(Self.realtimeSymbolLimit))
         guard isActive, app.canBrowseMarkets, !equitySymbols.isEmpty else {
             stopRealtime()
             return
@@ -853,9 +1003,11 @@ struct WatchlistImportNotice: Equatable {
     var provider: BrokerProvider?
     private(set) var addedSymbols = 0
     private(set) var skippedSymbols = 0
+    var localSkippedSymbols = 0
 
-    init(provider: BrokerProvider? = nil) {
+    init(provider: BrokerProvider? = nil, localSkippedSymbols: Int = 0) {
         self.provider = provider
+        self.localSkippedSymbols = localSkippedSymbols
     }
 
     var hasChanges: Bool {
@@ -868,6 +1020,9 @@ struct WatchlistImportNotice: Equatable {
     }
 
     func message(locale: Locale) -> String {
+        if localSkippedSymbols > 0, provider == nil, !hasChanges {
+            return L10n.Watchlists.localMergeSkipped(symbolCount: localSkippedSymbols, locale: locale)
+        }
         let broker = provider.map { L10n.Broker.name($0, locale: locale) } ?? L10n.string("broker.label", locale: locale)
         guard hasChanges else {
             let base = L10n.Watchlists.importNothingNew(locale: locale)
@@ -884,7 +1039,8 @@ struct WatchlistImportNotice: Equatable {
 }
 
 extension WatchlistGroup {
-    private static let maximumGroups = 100
+    static let maximumGroupsLimit = 100
+    private static let maximumGroups = maximumGroupsLimit
     private static let maximumSymbols = 1_000
 
     static func uploadGroups(favorites: [String], legacy: [AlpacaWatchlist]) -> [WatchlistGroup] {
@@ -921,7 +1077,30 @@ enum WatchlistChangeDisplay: String {
 }
 
 enum WatchlistSymbolParser {
-    private static let occOptionRegex = try? NSRegularExpression(pattern: "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}$")
+    private static let occOptionRegex = try? NSRegularExpression(pattern: "^([A-Z][A-Z0-9]*(?:\\.[A-Z0-9]+)?)([0-9]{6})([CP])([0-9]{1,8})$")
+
+    private static func isOptionSymbol(_ candidate: String) -> Bool {
+        guard let occOptionRegex else {
+            return false
+        }
+        let range = NSRange(candidate.startIndex..<candidate.endIndex, in: candidate)
+        guard let match = occOptionRegex.firstMatch(in: candidate, range: range),
+              let rootRange = Range(match.range(at: 1), in: candidate),
+              let dateRange = Range(match.range(at: 2), in: candidate),
+              let strikeRange = Range(match.range(at: 4), in: candidate) else {
+            return false
+        }
+        guard candidate[rootRange].count <= 6,
+              candidate[strikeRange].contains(where: { $0 != "0" }) else {
+            return false
+        }
+        let yymmdd = candidate[dateRange]
+        let monthIndex = yymmdd.index(yymmdd.startIndex, offsetBy: 2)
+        let dayIndex = yymmdd.index(monthIndex, offsetBy: 2)
+        let month = yymmdd[monthIndex..<dayIndex]
+        let day = yymmdd[dayIndex..<yymmdd.endIndex]
+        return month >= "01" && month <= "12" && day >= "01" && day <= "31"
+    }
 
     static func symbol(from text: String) -> String {
         text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -976,11 +1155,8 @@ enum WatchlistSymbolParser {
             return nil
         }
 
-        if let occOptionRegex {
-            let range = NSRange(dotNormalized.startIndex..<dotNormalized.endIndex, in: dotNormalized)
-            if occOptionRegex.firstMatch(in: dotNormalized, range: range) != nil {
-                return nil
-            }
+        if Self.isOptionSymbol(dotNormalized) {
+            return nil
         }
 
         return dotNormalized

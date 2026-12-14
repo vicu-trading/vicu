@@ -43,7 +43,10 @@ struct HomeHoldingsSegment: Identifiable, Equatable {
     let value: Double
     let weight: Double
     let unrealizedPL: Double?
+    var unpricedCount = 0
     var displayWeight: Double = 0
+
+    var isUnpriced: Bool { unpricedCount > 0 && weight == 0 }
 }
 
 enum HomeHoldingsSegments {
@@ -111,19 +114,19 @@ enum HomeHoldingsSegments {
             let symbol: String
             let value: Decimal
             let unrealizedPL: Decimal?
+            let unpricedCount: Int
+            let isValued: Bool
         }
 
         let byUnderlying = Dictionary(grouping: positions, by: underlyingSymbol(for:))
 
-        let parsed = byUnderlying
+        let items = byUnderlying
             .compactMap { symbol, members -> ParsedItem? in
-                let isFullyPriced = members.allSatisfy { signedMarketValue(of: $0) != nil }
+                let unpricedCount = members.count { signedMarketValue(of: $0) == nil }
+                let isFullyPriced = unpricedCount == 0
                 let counted = isFullyPriced
                     ? members
                     : members.filter { $0.assetCategory != .option && signedMarketValue(of: $0) != nil }
-                guard !counted.isEmpty else {
-                    return nil
-                }
                 let values = counted.compactMap(signedMarketValue(of:))
 
                 let profitLosses = members.compactMap { NumberParser.decimal(from: $0.unrealizedPL) }
@@ -132,7 +135,9 @@ enum HomeHoldingsSegments {
                     : nil
                 let hasNonZeroValue = values.contains(where: { $0 != 0 })
                 let hasNonZeroPL = (completePL ?? 0) != 0
-                guard hasNonZeroValue || hasNonZeroPL else {
+                let netValue = abs(values.reduce(Decimal.zero, +))
+                let isValued = isFullyPriced ? (hasNonZeroValue || hasNonZeroPL) : netValue > 0
+                guard isValued || unpricedCount > 0 else {
                     return nil
                 }
 
@@ -165,7 +170,9 @@ enum HomeHoldingsSegments {
                     id: id,
                     symbol: symbol,
                     value: abs(values.reduce(Decimal.zero, +)),
-                    unrealizedPL: completePL
+                    unrealizedPL: completePL,
+                    unpricedCount: unpricedCount,
+                    isValued: isValued
                 )
             }
             .sorted {
@@ -175,11 +182,23 @@ enum HomeHoldingsSegments {
                 return $0.symbol < $1.symbol
             }
 
+        let parsed = items.filter(\.isValued)
+        let unpriced = items.filter { !$0.isValued }.map { item in
+            HomeHoldingsSegment(
+                id: item.id,
+                kind: item.kind,
+                value: 0,
+                weight: 0,
+                unrealizedPL: nil,
+                unpricedCount: item.unpricedCount
+            )
+        }
+
         let cash: Decimal = (cashBalance.isFinite && cashBalance > 0)
             ? (Decimal(string: String(cashBalance)) ?? Decimal(cashBalance))
             : 0
         let total = parsed.reduce(Decimal.zero) { $0 + $1.value } + cash
-        guard total > 0 else { return [] }
+        guard total > 0 else { return unpriced }
 
         let individualCount = parsed.count > maximumPositionSegments ? maximumPositionSegments - 1 : parsed.count
         var segments = parsed.prefix(individualCount).map { item in
@@ -189,7 +208,8 @@ enum HomeHoldingsSegments {
                 kind: item.kind,
                 value: NSDecimalNumber(decimal: item.value).doubleValue,
                 weight: weight,
-                unrealizedPL: item.unrealizedPL.map { NSDecimalNumber(decimal: $0).doubleValue }
+                unrealizedPL: item.unrealizedPL.map { NSDecimalNumber(decimal: $0).doubleValue },
+                unpricedCount: item.unpricedCount
             )
         }
 
@@ -197,7 +217,8 @@ enum HomeHoldingsSegments {
         if !remainder.isEmpty {
             let value = remainder.reduce(Decimal.zero) { $0 + $1.value }
             let remainderPLs = remainder.compactMap(\.unrealizedPL)
-            let unrealizedPL: Double? = remainderPLs.isEmpty
+            let unpricedCount = remainder.reduce(0) { $0 + $1.unpricedCount }
+            let unrealizedPL: Double? = remainderPLs.isEmpty || unpricedCount > 0
                 ? nil
                 : NSDecimalNumber(decimal: remainderPLs.reduce(Decimal.zero, +)).doubleValue
             segments.append(
@@ -206,7 +227,8 @@ enum HomeHoldingsSegments {
                     kind: .others(count: remainder.count),
                     value: NSDecimalNumber(decimal: value).doubleValue,
                     weight: NSDecimalNumber(decimal: value / total).doubleValue,
-                    unrealizedPL: unrealizedPL
+                    unrealizedPL: unrealizedPL,
+                    unpricedCount: unpricedCount
                 )
             )
         }
@@ -222,13 +244,23 @@ enum HomeHoldingsSegments {
                 )
             )
         }
-        return applyingDisplayWeights(segments)
+        return applyingDisplayWeights(segments) + unpriced
     }
 
     static func byCategory(allocation: PortfolioAllocationBreakdown) -> [HomeHoldingsSegment] {
         let visible = allocation.segments.filter { $0.weight.isFinite && $0.weight > 0 && $0.value.isFinite }
+        let unpriced = allocation.segments.filter { $0.unpricedCount > 0 && $0.value == 0 }.map { segment in
+            HomeHoldingsSegment(
+                id: "category-\(segment.category.id)",
+                kind: .category(segment.category),
+                value: 0,
+                weight: 0,
+                unrealizedPL: nil,
+                unpricedCount: segment.unpricedCount
+            )
+        }
         let total = visible.reduce(0) { $0 + $1.weight }
-        guard total > 0 else { return [] }
+        guard total > 0 else { return unpriced }
 
         return applyingDisplayWeights(visible.map { segment in
             HomeHoldingsSegment(
@@ -236,9 +268,10 @@ enum HomeHoldingsSegments {
                 kind: segment.category == .cash ? .cash : .category(segment.category),
                 value: segment.value,
                 weight: segment.weight / total,
-                unrealizedPL: segment.category == .cash ? nil : segment.unrealizedPL
+                unrealizedPL: segment.category == .cash || segment.unpricedCount > 0 ? nil : segment.unrealizedPL,
+                unpricedCount: segment.unpricedCount
             )
-        })
+        }) + unpriced
     }
 
     static func index(atFraction fraction: Double, in segments: [HomeHoldingsSegment]) -> Int? {
@@ -298,8 +331,10 @@ struct HomeHoldingsRingCard: View {
         } else {
             let positions = app.portfolio.positions
             let segments = segments(for: positions)
-            let colors = colors(for: segments)
-            let selectedIndex = segments.firstIndex { $0.id == selectedID } ?? 0
+            let ringSegments = segments.filter { !$0.isUnpriced }
+            let colors = colors(for: ringSegments)
+            let colorByID = Dictionary(uniqueKeysWithValues: zip(ringSegments.map(\.id), colors))
+            let selectedIndex = ringSegments.firstIndex { $0.id == selectedID } ?? 0
 
             VStack(alignment: .leading, spacing: AppTheme.Spacing.group) {
                 header(positionCount: Set(positions.map(HomeHoldingsSegments.underlyingSymbol(for:))).count)
@@ -322,11 +357,13 @@ struct HomeHoldingsRingCard: View {
                     .sensoryFeedback(.selection, trigger: grouping)
 
                     VStack(spacing: 12) {
-                        ring(segments: segments, colors: colors, selectedIndex: selectedIndex)
-                            .padding(.top, 20)
-                            .padding(.bottom, 4)
+                        if !ringSegments.isEmpty {
+                            ring(segments: ringSegments, colors: colors, selectedIndex: selectedIndex)
+                                .padding(.top, 20)
+                                .padding(.bottom, 4)
+                        }
 
-                        rows(segments: segments, colors: colors)
+                        rows(segments: segments, colorByID: colorByID)
                     }
                     .background(
                         AppTheme.ColorToken.groupedSurface,
@@ -425,7 +462,11 @@ struct HomeHoldingsRingCard: View {
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 
-            Text(segment.unrealizedPL.map { AppFormatter.signedCompactMoney($0, currencyCode: allocation.currencyCode) } ?? " ")
+            Text(
+                segment.unrealizedPL.map { AppFormatter.signedCompactMoney($0, currencyCode: allocation.currencyCode) }
+                    ?? unpricedText(for: segment)
+                    ?? " "
+            )
                 .font(AppTypography.detail.monospacedDigit())
                 .foregroundStyle(profitLossColor(segment.unrealizedPL))
                 .lineLimit(1)
@@ -433,13 +474,13 @@ struct HomeHoldingsRingCard: View {
         .minimumScaleFactor(0.8)
     }
 
-    private func rows(segments: [HomeHoldingsSegment], colors: [Color]) -> some View {
+    private func rows(segments: [HomeHoldingsSegment], colorByID: [String: Color]) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(zip(segments.indices, segments)), id: \.1.id) { index, segment in
                 NavigationLink {
                     destination(for: segment)
                 } label: {
-                    row(segment, color: colors[index])
+                    row(segment, color: segment.isUnpriced ? Color(.systemGray3) : (colorByID[segment.id] ?? Color(.systemGray3)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(rowAccessibilityLabel(for: segment))
@@ -455,12 +496,14 @@ struct HomeHoldingsRingCard: View {
     private func zeroValuePositionsList(_ positions: [Holding]) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(positions.enumerated()), id: \.element.id) { index, position in
+                let isPriced = NumberParser.decimal(from: position.marketValue) != nil
                 let segment = HomeHoldingsSegment(
                     id: "position-\(position.id)",
                     kind: .position(position),
                     value: 0,
                     weight: 0,
-                    unrealizedPL: NumberParser.double(from: position.unrealizedPL)
+                    unrealizedPL: isPriced ? NumberParser.double(from: position.unrealizedPL) : nil,
+                    unpricedCount: isPriced ? 0 : 1
                 )
                 NavigationLink {
                     PositionDetailView(position: position)
@@ -524,7 +567,7 @@ struct HomeHoldingsRingCard: View {
             Spacer(minLength: 12)
 
             VStack(alignment: .trailing, spacing: 3) {
-                Text(AppFormatter.percent(segment.weight, fractionLength: 1))
+                Text(segment.isUnpriced ? AppFormatter.placeholder : AppFormatter.percent(segment.weight, fractionLength: 1))
                     .font(AppTypography.rowValue)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
@@ -533,6 +576,11 @@ struct HomeHoldingsRingCard: View {
                     Text(AppFormatter.signedCompactMoney(unrealizedPL, currencyCode: currencyCode(for: segment)))
                         .font(AppTypography.caption.monospacedDigit())
                         .foregroundStyle(profitLossColor(unrealizedPL))
+                        .lineLimit(1)
+                } else if let unpricedText = unpricedText(for: segment) {
+                    Text(unpricedText)
+                        .font(AppTypography.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }
@@ -564,8 +612,13 @@ struct HomeHoldingsRingCard: View {
                 parts.append(subtitleText)
             }
         }
-        parts.append(AppFormatter.compactMoney(segment.value, currencyCode: segmentCurrency))
-        parts.append(AppFormatter.percent(segment.weight, fractionLength: 1))
+        if !segment.isUnpriced {
+            parts.append(AppFormatter.compactMoney(segment.value, currencyCode: segmentCurrency))
+            parts.append(AppFormatter.percent(segment.weight, fractionLength: 1))
+        }
+        if let unpricedText = unpricedText(for: segment) {
+            parts.append(unpricedText)
+        }
         if let unrealizedPL = segment.unrealizedPL {
             let prefix = L10n.string("positions.profit_loss_prefix", locale: locale)
             let money = AppFormatter.signedCompactMoney(unrealizedPL, currencyCode: segmentCurrency)
@@ -692,6 +745,10 @@ struct HomeHoldingsRingCard: View {
         case .category, .others, .cash:
             return nil
         }
+    }
+
+    private func unpricedText(for segment: HomeHoldingsSegment) -> String? {
+        segment.unpricedCount > 0 ? L10n.HomeAI.holdingsUnpriced(count: segment.unpricedCount, locale: locale) : nil
     }
 
     private func quantityText(for position: Holding) -> String {

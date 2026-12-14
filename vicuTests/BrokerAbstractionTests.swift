@@ -1435,7 +1435,7 @@ final class BrokerAbstractionTests: XCTestCase {
     func testBrokerFeatureNeedsModuleSupportAndFlag() {
         let allOn = BrokerCatalog.app
         XCTAssertTrue(allOn.isEnabled(.watchlistImport, for: .alpaca))
-        XCTAssertFalse(allOn.isEnabled(.watchlistImport, for: .longbridge))
+        XCTAssertTrue(allOn.isEnabled(.watchlistImport, for: .longbridge))
         XCTAssertFalse(allOn.isEnabled(.bracketOrders, for: .alpaca))
 
         let flagged = BrokerCatalog(
@@ -2150,6 +2150,7 @@ private struct OfflineVicuCompanyClient: VicuCompanyServicing {
 extension AppServices {
     static func testing(
         broker: (any BrokerGateway)? = nil,
+        brokers: BrokerCatalog = .app,
         vicuAuth: (any VicuAuthServicing)? = nil,
         vicuTrading: (any VicuTradingServicing)? = nil,
         vicuMarket: (any VicuMarketServicing)? = nil,
@@ -2185,6 +2186,7 @@ extension AppServices {
         )
         return AppServices(
             broker: broker,
+            brokers: brokers,
             brokerage: brokerage ?? FixedBrokerageService(),
             vicuAuth: vicuAuth ?? OfflineVicuAuthClient(),
             vicuTrading: vicuTrading ?? RecordingWatchlistTradingSpy(),

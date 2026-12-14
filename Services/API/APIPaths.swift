@@ -111,6 +111,7 @@ enum APIPaths {
             static let list = "vicu.app.v1.WatchlistService/ListUserWatchlists"
             static let create = "vicu.app.v1.WatchlistService/CreateUserWatchlist"
             static let rename = "vicu.app.v1.WatchlistService/RenameUserWatchlist"
+            static let update = "vicu.app.v1.WatchlistService/UpdateUserWatchlist"
             static let delete = "vicu.app.v1.WatchlistService/DeleteUserWatchlist"
             static let addSymbols = "vicu.app.v1.WatchlistService/AddUserWatchlistSymbols"
             static let removeSymbols = "vicu.app.v1.WatchlistService/RemoveUserWatchlistSymbols"

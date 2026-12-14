@@ -95,7 +95,15 @@ struct WatchlistsView: View {
                     return
                 }
 
-                toastCenter.show(notice.message(locale: locale), systemImage: "tray.and.arrow.down.fill")
+                if notice.localSkippedSymbols > 0 {
+                    toastCenter.show(
+                        notice.message(locale: locale),
+                        systemImage: "exclamationmark.triangle.fill",
+                        tone: .warning
+                    )
+                } else {
+                    toastCenter.show(notice.message(locale: locale), systemImage: "tray.and.arrow.down.fill")
+                }
             }
             .onDisappear(perform: store.stopRealtime)
             .onChange(of: editMode) { _, newValue in
@@ -127,6 +135,28 @@ struct WatchlistsView: View {
                 NavigationStack {
                     TradeView(symbol: trade.symbol, side: trade.side, showsCloseButton: true)
                 }
+            }
+            .alert(
+                L10n.Watchlists.reauthorizeTitle,
+                isPresented: Binding(
+                    get: { store.reconnectPromptConnection != nil },
+                    set: { if !$0 { store.reconnectPromptConnection = nil } }
+                ),
+                presenting: store.reconnectPromptConnection
+            ) { connection in
+                Button("acct.reconnect") {
+                    store.reconnectPromptConnection = nil
+                    app.presentOAuthReconnectSheet(
+                        provider: connection.brokerProvider,
+                        targetEnvironment: connection.tradeEnvironment,
+                        connection: connection
+                    )
+                }
+                Button("acct.cancel", role: .cancel) {
+                    store.reconnectPromptConnection = nil
+                }
+            } message: { connection in
+                Text(verbatim: L10n.Watchlists.permissionRequired(provider: connection.brokerName(locale), locale: locale))
             }
     }
 
@@ -716,6 +746,8 @@ struct WatchlistsView: View {
                 }
                 toastCenter.show(notice.message(locale: locale), systemImage: "tray.and.arrow.down.fill")
             } catch where error.isRequestCancellation {
+                return
+            } catch WatchlistServiceError.permissionRequired {
                 return
             } catch {
                 toastCenter.showError(error, locale: locale)
@@ -1372,7 +1404,7 @@ private struct WatchlistEditorSheet: View {
                 toastCenter.show(L10n.Watchlists.createdToast(name: watchlist.displayName(locale: locale), locale: locale))
             case .edit(let watchlist):
                 try await store.update(
-                    id: watchlist.id,
+                    watchlist,
                     name: name,
                     symbols: selectedSymbols,
                     app: app

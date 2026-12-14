@@ -34,11 +34,7 @@ extension AppModel {
             return Observable.empty()
         }
 
-        let streams = normalizedSymbols.map { symbol in
-            services.vicuMarketStream.stream(symbol: symbol)
-        }
-
-        return Observable.merge(streams)
+        return services.vicuMarketStream.stream(symbols: normalizedSymbols)
     }
 
     func streamTradeQuoteEvents(symbol: String, feed: AlpacaMarketDataFeed = .iex) throws -> Observable<AssetRealtimeEvent> {

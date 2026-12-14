@@ -128,6 +128,7 @@ struct PortfolioAllocationSegment: Identifiable, Sendable, Equatable {
     let weight: Double
     let count: Int
     let unrealizedPL: Double
+    var unpricedCount = 0
 
     var id: String { category.id }
 }

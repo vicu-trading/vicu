@@ -359,7 +359,7 @@ final class HomeHoldingsSegmentsTests: XCTestCase {
         XCTAssertEqual(HomeHoldingsSegments.index(atFraction: 0.97, in: segments), 0)
     }
 
-    func testPartiallyUnpricedSpreadIsNotShownWithPartialValueOrPL() {
+    func testPartiallyUnpricedSpreadIsListedWithoutValueOrWeight() {
         let unpricedShort = Holding(
             assetID: nil, symbol: "MSFT261211C00475000", exchange: nil, assetClass: "us_option",
             assetMarginable: nil, quantity: "-10", quantityAvailable: "-10", averageEntryPrice: "1",
@@ -376,7 +376,34 @@ final class HomeHoldingsSegmentsTests: XCTestCase {
             cashBalance: 0
         )
 
-        XCTAssertEqual(titles(segments), ["BOXX"])
+        XCTAssertEqual(titles(segments), ["BOXX", "underlying-MSFT"])
+        XCTAssertEqual(segments[0].weight, 1, accuracy: 1e-9)
+        XCTAssertEqual(segments[0].displayWeight, 1, accuracy: 1e-9)
+        XCTAssertFalse(segments[0].isUnpriced)
+        XCTAssertTrue(segments[1].isUnpriced)
+        XCTAssertEqual(segments[1].unpricedCount, 1)
+        XCTAssertEqual(segments[1].displayWeight, 0)
+        XCTAssertNil(segments[1].unrealizedPL)
+    }
+
+    func testCategoriesWithoutAPriceAreListedOffTheRing() {
+        let allocation = PortfolioAllocationBreakdown(
+            segments: [
+                PortfolioAllocationSegment(category: .stock, value: 600, weight: 0.75, count: 2, unrealizedPL: 50, unpricedCount: 1),
+                PortfolioAllocationSegment(category: .cash, value: 200, weight: 0.25, count: 0, unrealizedPL: 0),
+                PortfolioAllocationSegment(category: .option, value: 0, weight: 0, count: 2, unrealizedPL: 0, unpricedCount: 2)
+            ],
+            totalGrossValue: 800, netEquity: 800, cashBalance: 200, buyingPower: 200,
+            longMarketValue: 600, shortMarketValue: 0, leverageRatio: 1, currencyCode: "USD"
+        )
+        let segments = HomeHoldingsSegments.byCategory(allocation: allocation)
+
+        XCTAssertEqual(segments.map(\.kind), [.category(.stock), .cash, .category(.option)])
+        XCTAssertEqual(segments.map(\.isUnpriced), [false, false, true])
+        XCTAssertEqual(segments[0].unpricedCount, 1)
+        XCTAssertNil(segments[0].unrealizedPL)
+        XCTAssertEqual(segments[2].unpricedCount, 2)
+        XCTAssertEqual(segments[2].displayWeight, 0)
     }
 
     func testSharesKeepAHoldingOnTheRingWhenAnOptionLegIsUnpriced() {
@@ -399,6 +426,8 @@ final class HomeHoldingsSegmentsTests: XCTestCase {
         XCTAssertEqual(titles(segments), ["underlying-AAPL", "BOXX"])
         XCTAssertEqual(segments[0].value, 20000, accuracy: 1e-9)
         XCTAssertNil(segments[0].unrealizedPL)
+        XCTAssertEqual(segments[0].unpricedCount, 1)
+        XCTAssertFalse(segments[0].isUnpriced)
     }
 
     func testUnsignedShortOptionIsTreatedAsLiability() {
@@ -463,5 +492,58 @@ final class HomeHoldingsSegmentsTests: XCTestCase {
     func testUnderlyingSymbolHandlesPaddedOCCSymbols() {
         let padded = option("AAPL  260619C00200000", quantity: "1", marketValue: "500", unrealizedPL: "0")
         XCTAssertEqual(HomeHoldingsSegments.underlyingSymbol(for: padded), "AAPL")
+    }
+
+    func testAllUnpricedHoldingsWithZeroCashStayVisibleWithoutPartialPL() {
+        let unpricedCall = Holding(
+            assetID: nil, symbol: "AAPL270115C00210000", exchange: nil, assetClass: "us_option",
+            assetMarginable: nil, quantity: "1", quantityAvailable: "1", averageEntryPrice: "2",
+            side: "long", marketValue: nil, costBasis: nil, unrealizedPL: nil, unrealizedPLPC: nil,
+            unrealizedIntradayPL: nil, unrealizedIntradayPLPC: nil, currentPrice: nil,
+            lastDayPrice: nil, changeToday: nil
+        )
+        let byHolding = HomeHoldingsSegments.byHolding(positions: [unpricedCall], cashBalance: 0)
+        XCTAssertEqual(titles(byHolding), ["underlying-AAPL"])
+        XCTAssertTrue(byHolding[0].isUnpriced)
+        XCTAssertNil(byHolding[0].unrealizedPL)
+        XCTAssertEqual(byHolding[0].unpricedCount, 1)
+
+        let partialSpread = HomeHoldingsSegments.byHolding(
+            positions: [
+                option("MSFT261211C00470000", quantity: "1", marketValue: "120", unrealizedPL: "50"),
+                Holding(
+                    assetID: nil, symbol: "MSFT261211C00475000", exchange: nil, assetClass: "us_option",
+                    assetMarginable: nil, quantity: "-1", quantityAvailable: "-1", averageEntryPrice: "1",
+                    side: "short", marketValue: nil, costBasis: nil, unrealizedPL: nil, unrealizedPLPC: nil,
+                    unrealizedIntradayPL: nil, unrealizedIntradayPLPC: nil, currentPrice: nil,
+                    lastDayPrice: nil, changeToday: nil
+                )
+            ],
+            cashBalance: 0
+        )
+        XCTAssertEqual(titles(partialSpread), ["underlying-MSFT"])
+        XCTAssertTrue(partialSpread[0].isUnpriced)
+        XCTAssertNil(partialSpread[0].unrealizedPL)
+        XCTAssertEqual(partialSpread[0].unpricedCount, 1)
+
+        let shortOffsetStock = Holding(
+            assetID: nil, symbol: "AAPL", exchange: nil, assetClass: "us_equity",
+            assetMarginable: true, quantity: "-1", quantityAvailable: "-1", averageEntryPrice: "100",
+            side: "short", marketValue: "100", costBasis: nil, unrealizedPL: "0", unrealizedPLPC: nil,
+            unrealizedIntradayPL: nil, unrealizedIntradayPLPC: nil, currentPrice: "100",
+            lastDayPrice: nil, changeToday: nil
+        )
+        let offsettingWithCash = HomeHoldingsSegments.byHolding(
+            positions: [
+                position("AAPL", marketValue: "100", unrealizedPL: "10"),
+                shortOffsetStock,
+                unpricedCall
+            ],
+            cashBalance: 500
+        )
+        XCTAssertEqual(titles(offsettingWithCash), ["cash", "underlying-AAPL"])
+        XCTAssertEqual(offsettingWithCash[0].weight, 1, accuracy: 1e-9)
+        XCTAssertTrue(offsettingWithCash[1].isUnpriced)
+        XCTAssertNil(offsettingWithCash[1].unrealizedPL)
     }
 }

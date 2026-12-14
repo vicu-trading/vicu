@@ -217,6 +217,10 @@ enum L10n {
             L10n.format("home_ai.holdings.others_format", locale: locale, count)
         }
 
+        static func holdingsUnpriced(count: Int, locale: Locale = .current) -> String {
+            L10n.format("home_ai.holdings.unpriced_format", locale: locale, count)
+        }
+
         static func holdingsStrategies(count: Int, locale: Locale = .current) -> String {
             L10n.format("home_ai.holdings.strategies_format", locale: locale, count)
         }
@@ -1530,6 +1534,20 @@ enum L10n {
 
         static func importNothingNew(locale: Locale) -> String {
             L10n.string("watchlists.import.nothing_new", locale: locale)
+        }
+
+        static var reauthorizeTitle: LocalizedStringKey { "watchlists.reauthorize.title" }
+
+        static func permissionRequired(provider: String, locale: Locale) -> String {
+            let trimmed = provider.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                return L10n.string("watchlists.error.permission_required", locale: locale)
+            }
+            return L10n.format("watchlists.error.permission_required_provider_format", locale: locale, trimmed)
+        }
+
+        static func localMergeSkipped(symbolCount: Int, locale: Locale) -> String {
+            L10n.format("watchlists.notice.local_skipped_format", locale: locale, symbolCount)
         }
     }
 

@@ -285,9 +285,10 @@ private struct BrokerConnectionDetailView: View {
                 }
             }
             Section {
-                if !identity.oauthConnected {
+                if !identity.oauthConnected || identity.brokerProvider == .longbridge {
                     Button("acct.reconnect") { app.reconnectBroker(identity) }
-                } else if !isCurrent {
+                }
+                if identity.oauthConnected && !isCurrent {
                     Button("acct.available") { action = .use(identity) }
                 }
                 if isCurrent {

@@ -7734,6 +7734,22 @@
         }
       }
     },
+    "home_ai.holdings.unpriced_format": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld unpriced"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 项未估值"
+          }
+        }
+      }
+    },
     "home_ai.metric.unrealized_pl": {
       "localizations": {
         "en": {
@@ -20958,6 +20974,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有可导入的新标的"
+          }
+        }
+      }
+    },
+    "watchlists.error.permission_required": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watchlist permission is required. Reconnect the account and allow watchlist access."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要自选列表权限，请重新授权并勾选自选权限。"
+          }
+        }
+      }
+    },
+    "watchlists.error.permission_required_provider_format": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watchlist permission is required. Reconnect %@ and allow watchlist access."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要自选列表权限，请重新授权 %@ 并勾选自选权限。"
+          }
+        }
+      }
+    },
+    "watchlists.reauthorize.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watchlist Permission Required"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要自选列表权限"
+          }
+        }
+      }
+    },
+    "watchlists.notice.local_skipped_format": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld local symbols exceeded watchlist limits and were kept on this device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个本地标的超出自选上限，已保留在本机。"
           }
         }
       }
