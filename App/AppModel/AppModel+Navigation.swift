@@ -162,25 +162,4 @@ extension AppModel {
             openOrderDetail(orderID: orderID, symbol: symbol)
         }
     }
-
-    func isFavoriteMarketSymbol(_ symbol: String) -> Bool {
-        personalSymbols.contains(normalizedMarketSymbol(symbol))
-    }
-
-    func togglePersonalSymbol(_ symbol: String) {
-        guard let session = vicuSession, canBrowseMarkets else { return }
-        let value = normalizedMarketSymbol(symbol)
-        guard !value.isEmpty else { return }
-        if personalSymbols.contains(value) { personalSymbols.removeAll { $0 == value } }
-        else { personalSymbols.append(value) }
-        services.configurationStore.setValue(personalSymbols, for: session.personalSymbolsKey)
-    }
-
-    func favoriteMarketAsset(for symbol: String) -> AlpacaAsset? {
-        favoriteMarketAssetBySymbol[normalizedMarketSymbol(symbol)]
-    }
-
-    func favoriteMarketQuote(for symbol: String) -> MarketActiveSymbol? {
-        favoriteMarketQuotesBySymbol[normalizedMarketSymbol(symbol)]
-    }
 }

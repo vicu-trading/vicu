@@ -53,7 +53,7 @@ struct OptionTradesPageCacheKey: Hashable {
 enum PageCacheNamespace: String, CaseIterable, Identifiable, Codable, Sendable {
     case homePortfolio = "home.portfolio"
     case marketOverview = "markets.overview"
-    case marketFavorites = "markets.favorites"
+    case watchlists = "markets.watchlists"
     case marketAssets = "markets.assets"
     case marketThemes = "markets.themes"
     case marketThemeDetail = "markets.theme_detail"
@@ -86,7 +86,7 @@ struct PageCachePolicy: Sendable {
 
     static let homePortfolio = PageCachePolicy(freshTimeToLive: 30, maximumAge: 24 * 60 * 60, schemaVersion: 2)
     static let marketOverview = PageCachePolicy(freshTimeToLive: 60, maximumAge: 24 * 60 * 60)
-    static let marketFavorites = PageCachePolicy(freshTimeToLive: 45, maximumAge: 24 * 60 * 60)
+    static let watchlists = PageCachePolicy(freshTimeToLive: 60, maximumAge: 30 * 24 * 60 * 60)
     static let marketAssets = PageCachePolicy(freshTimeToLive: 6 * 60 * 60, maximumAge: 7 * 24 * 60 * 60)
     static let marketThemes = PageCachePolicy(freshTimeToLive: 60, maximumAge: 24 * 60 * 60)
     static let marketThemeDetail = PageCachePolicy(freshTimeToLive: 30, maximumAge: 24 * 60 * 60)
@@ -97,7 +97,7 @@ struct PageCachePolicy: Sendable {
         switch namespace {
         case .homePortfolio: return homePortfolio.schemaVersion
         case .marketOverview: return marketOverview.schemaVersion
-        case .marketFavorites: return marketFavorites.schemaVersion
+        case .watchlists: return watchlists.schemaVersion
         case .marketAssets: return marketAssets.schemaVersion
         case .marketThemes: return marketThemes.schemaVersion
         case .marketThemeDetail: return marketThemeDetail.schemaVersion
@@ -706,8 +706,12 @@ enum AppPageCacheKeys {
         PageCacheKey(scope: scope(context: context), namespace: .marketOverview, key: "overview")
     }
 
-    static func marketFavorites(context: ActiveAccountContext) -> PageCacheKey {
-        PageCacheKey(scope: scope(context: context), namespace: .marketFavorites, key: "favorites")
+    static func watchlists(userID: String) -> PageCacheKey {
+        PageCacheKey(
+            scope: scope(context: MarketContext(userID: userID, isGuest: false)),
+            namespace: .watchlists,
+            key: "lists"
+        )
     }
 
     static func marketAssets(context: MarketContext) -> PageCacheKey {
@@ -798,12 +802,6 @@ struct HomePortfolioCacheSnapshot: Codable, Sendable {
             history: history?.isUsable(now: now, maximumAge: policy.maximumAge) == true ? history : nil
         )
     }
-}
-
-struct MarketFavoritesCacheSnapshot: Codable, Sendable {
-    let symbols: [String]
-    let assetsBySymbol: [String: AlpacaAsset]
-    let quotesBySymbol: [String: MarketActiveSymbol]
 }
 
 struct AssetPositionCacheSnapshot: Codable, Sendable {

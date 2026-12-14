@@ -49,7 +49,7 @@ final class MarketSearchServerTests: XCTestCase {
     @MainActor
     private func makeApp(company: any VicuCompanyServicing) -> AppModel {
         let services = AppServices.testing(
-            vicuTrading: StubWatchlistTradingService(remoteLists: []),
+            vicuTrading: StubWatchlistTradingService(),
             vicuMarket: StubVicuMarket(),
             vicuCompany: company
         )

@@ -1227,6 +1227,7 @@ enum L10n {
         static var title: LocalizedStringKey { "markets.title" }
         static var searchTitle: LocalizedStringKey { "markets.search_title" }
         static var segmentDiscover: LocalizedStringKey { "markets.segment.discover" }
+        static var segmentWatchlist: LocalizedStringKey { "markets.segment.watchlist" }
         static var segmentTitle: LocalizedStringKey { "markets.segment.title" }
         static var searchNoResults: LocalizedStringKey { "markets.search_no_results" }
         static var searchNoResultsDescription: LocalizedStringKey { "markets.search_no_results_description" }
@@ -1255,8 +1256,6 @@ enum L10n {
         static var noActivityData: LocalizedStringKey { "markets.no_activity_data" }
         static var volume: LocalizedStringKey { "markets.volume" }
         static var retry: LocalizedStringKey { "markets.retry" }
-        static var favoritesEmptyTitle: LocalizedStringKey { "markets.favorites.empty.title" }
-        static var favoritesEmptyDescription: LocalizedStringKey { "markets.favorites.empty.description" }
 
         static var pulseLeader: LocalizedStringKey { "markets.pulse.leader" }
         static var pulseLaggard: LocalizedStringKey { "markets.pulse.laggard" }
@@ -1409,8 +1408,6 @@ enum L10n {
         static var createAction: LocalizedStringKey { "watchlists.create.action" }
         static var saveAction: LocalizedStringKey { "watchlists.save.action" }
         static var deleteAction: LocalizedStringKey { "watchlists.delete.action" }
-        static var reorderAction: LocalizedStringKey { "watchlists.reorder.action" }
-        static var reorderDoneAction: LocalizedStringKey { "watchlists.reorder.done_action" }
         static var deleteConfirmTitle: LocalizedStringKey { "watchlists.delete.confirm.title" }
         static var nameTitle: LocalizedStringKey { "watchlists.name.title" }
         static var namePlaceholder: LocalizedStringKey { "watchlists.name.placeholder" }
@@ -1419,8 +1416,6 @@ enum L10n {
         static var assetSearchPrompt: LocalizedStringKey { "watchlists.asset_search.prompt" }
         static var addSymbolTitle: LocalizedStringKey { "watchlists.add_symbol.title" }
         static var removeSymbolAction: LocalizedStringKey { "watchlists.remove_symbol.action" }
-        static var emptyTitle: LocalizedStringKey { "watchlists.empty.title" }
-        static var emptyDescription: LocalizedStringKey { "watchlists.empty.description" }
         static var noAssetsTitle: LocalizedStringKey { "watchlists.no_assets.title" }
         static var noAssetsDescription: LocalizedStringKey { "watchlists.no_assets.description" }
         static var sortTitle: LocalizedStringKey { "watchlists.sort.title" }
@@ -1492,10 +1487,6 @@ enum L10n {
             L10n.format("watchlists.toast.symbol_removed_format", locale: locale, symbol)
         }
 
-        static func deleteConfirmMessage(name: String, locale: Locale) -> String {
-            L10n.format("watchlists.delete.confirm.message_format", locale: locale, name)
-        }
-
         static func deleteConfirmDetail(symbolCount: Int, locale: Locale) -> String {
             guard symbolCount > 0 else {
                 return L10n.string("watchlists.delete.confirm.detail_empty", locale: locale)
@@ -1513,6 +1504,32 @@ enum L10n {
 
         static func nameRequired(locale: Locale) -> String {
             L10n.string("watchlists.name.required", locale: locale)
+        }
+
+        static func nameTaken(locale: Locale) -> String {
+            L10n.string("watchlists.name.taken", locale: locale)
+        }
+
+        static func limitReached(locale: Locale) -> String {
+            L10n.string("watchlists.limit_reached", locale: locale)
+        }
+
+        static func defaultName(locale: Locale) -> String {
+            L10n.string("watchlists.default_name", locale: locale)
+        }
+
+        static var importAction: LocalizedStringKey { "watchlists.import.action" }
+
+        static func imported(symbolCount: Int, broker: String, locale: Locale) -> String {
+            L10n.format("watchlists.import.added_format", locale: locale, symbolCount, broker)
+        }
+
+        static func importSkipped(symbolCount: Int, locale: Locale) -> String {
+            L10n.format("watchlists.import.skipped_format", locale: locale, symbolCount)
+        }
+
+        static func importNothingNew(locale: Locale) -> String {
+            L10n.string("watchlists.import.nothing_new", locale: locale)
         }
     }
 

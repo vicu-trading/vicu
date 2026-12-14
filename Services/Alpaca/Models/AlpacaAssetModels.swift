@@ -59,12 +59,3 @@ struct AlpacaWatchlist: Codable, Identifiable, Sendable {
         case updatedAt = "updated_at"
     }
 }
-
-struct AlpacaWatchlistRequest: Encodable, Sendable {
-    let name: String
-    let symbols: [String]?
-}
-
-struct AlpacaWatchlistAssetRequest: Encodable, Sendable {
-    let symbol: String
-}

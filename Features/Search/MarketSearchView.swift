@@ -5,6 +5,7 @@ struct MarketSearchView: View {
     @Binding var navigationPath: [MarketsRoute]
 
     @Environment(AppModel.self) private var app
+    @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var searchText = ""
@@ -16,7 +17,7 @@ struct MarketSearchView: View {
     }
 
     private var favoriteSymbolSet: Set<String> {
-        Set(app.personalSymbols.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() })
+        Set(app.watchlistsStore.defaultWatchlist?.symbols ?? [])
     }
 
     private var ownedSymbolSet: Set<String> {
@@ -136,7 +137,15 @@ struct MarketSearchView: View {
     }
 
     private func toggleFavorite(_ symbol: String) {
-        app.togglePersonalSymbol(symbol)
+        Task {
+            do {
+                try await app.toggleFavoriteMarketSymbol(symbol)
+            } catch where error.isRequestCancellation {
+                return
+            } catch {
+                toastCenter.showError(error, locale: app.appLanguage.locale)
+            }
+        }
     }
 }
 

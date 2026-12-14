@@ -8,8 +8,4 @@ final class MarketAssetCache {
     var searchIndexDate: Date?
     var isSearchIndexStale = false
     var inFlightSearchIndexTask: Task<MarketSearchIndex, Error>?
-
-    var watchlistAssets: [AlpacaAsset]?
-    var watchlistAssetsDate: Date?
-    let watchlistAssetsTTL: TimeInterval = 60 * 60
 }

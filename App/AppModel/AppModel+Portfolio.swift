@@ -140,7 +140,7 @@ extension AppModel {
         } else if didReceiveValue {
             credentialsStatus = .connected(activeContext.environment)
             lastError = nil
-            await refreshFavoriteMarketSymbols()
+            Task { await watchlistsStore.load(app: self) }
         } else if let firstFailure {
             applyPortfolioRefreshFailure(firstFailure, context: activeContext)
         }

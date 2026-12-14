@@ -24,10 +24,8 @@ extension AppModel {
         connectionDiagnostics = nil
         clearCredentialMessage()
         portfolio.clear()
-        watchlistsStore.reset()
         accountStore.reset()
         resetMarketOverviewCache()
-        resetFavoriteMarketSymbols()
         resetMarketSearchCaches()
     }
 
@@ -78,7 +76,6 @@ extension AppModel {
             resetMarketOverviewCache()
             credentialsStatus = .missing
             portfolio.clear()
-            resetFavoriteMarketSymbols()
             if canBrowseMarkets {
                 clearCredentialMessage()
                 if completesBootstrap {

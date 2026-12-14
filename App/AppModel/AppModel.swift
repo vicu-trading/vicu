@@ -125,10 +125,6 @@ final class AppModel: AssetDetailServicing {
         }
     }
     var brokerPrecisions: [BrokerProvider: BrokerPrecision] = BrokerPrecision.defaultMap
-    var personalSymbols: [String] = []
-    var favoriteMarketSymbols: [String] = []
-    var favoriteMarketAssetBySymbol: [String: AlpacaAsset] = [:]
-    var favoriteMarketQuotesBySymbol: [String: MarketActiveSymbol] = [:]
     var cachedMarketOverview: MarketOverview?
     var isMarketOverviewFromStaleCache = false
     var themeCatalog: [InvestmentTheme] = []
@@ -148,23 +144,16 @@ final class AppModel: AssetDetailServicing {
     @ObservationIgnored var stockInsightFetchedAtBySymbol: [String: Date] = [:]
     @ObservationIgnored var stockInsightRefreshingSymbols: Set<String> = []
     var pageCacheScopeID: String?
-    var isLoadingFavoriteMarketSymbols = false
-    var hasLoadedFavoriteMarketSymbols = false
-    var favoriteMarketSymbolsError: String?
     var portfolio = PortfolioState()
     let watchlistsStore = WatchlistsStore()
     let accountStore = AccountStore()
     var lastError: String?
     var credentialMessage: String?
 
-    @ObservationIgnored static let favoritesWatchlistName = "favorites"
     @ObservationIgnored let services: AppServices
     @ObservationIgnored let brokerRuntime: BrokerRuntime
-    @ObservationIgnored var favoritesWatchlist: AlpacaWatchlist?
     @ObservationIgnored let marketCacheQueue = DispatchQueue(label: "vicu.market-page-cache", qos: .utility)
-    @ObservationIgnored var favoriteCacheRevision = 0
     var cachedMarketOverviewAt: Date?
-    @ObservationIgnored var favoriteMarketSymbolsUpdatedAt: Date?
     @ObservationIgnored var inFlightMarketOverviewTask: Task<MarketOverview, Error>?
     @ObservationIgnored var inFlightThemesTask: Task<InvestmentThemeList, Error>?
     var liveTopics: Set<String> = []
@@ -178,9 +167,6 @@ final class AppModel: AssetDetailServicing {
     @ObservationIgnored var inFlightMarketPulseTask: Task<CloudMarketPulse?, Error>?
     @ObservationIgnored var inFlightMarketTemperatureTask: Task<CloudMarketTemperature?, Error>?
     @ObservationIgnored var marketIntelGeneration = 0
-    @ObservationIgnored var inFlightFavoriteSymbolsTask: Task<Void, Never>?
-    @ObservationIgnored var inFlightFavoritesWatchlistTask: Task<AlpacaWatchlist, Error>?
-    @ObservationIgnored var favoriteMutationGeneration = 0
     @ObservationIgnored var portfolioHistoryTask: Task<Void, Never>?
     @ObservationIgnored let assetCache = MarketAssetCache()
     @ObservationIgnored let searchCache = SearchDataCache()

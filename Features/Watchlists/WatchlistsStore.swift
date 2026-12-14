@@ -1,51 +1,617 @@
 import Foundation
 import Observation
+import RxSwift
 
 @MainActor
 @Observable
 final class WatchlistsStore {
-    var watchlists: [AlpacaWatchlist] = []
-    var selectedWatchlistID: String?
-    var isLoading = false
-    var hasLoadedOnce = false
-    var loadError: String?
-    var loadErrorNoticeID = 0
-    private var mutatingWatchlistCounts: [String: Int] = [:]
-    var mutatingSymbolIDs = Set<String>()
+    private static let freshTimeToLive: TimeInterval = 60
+    private static let realtimeRefreshInterval = RxTimeInterval.milliseconds(1_000)
+    private static let realtimeMaxBatchSize = 256
+
+    private struct Owner: Equatable {
+        let userID: String
+        let isRegistered: Bool
+    }
+
+    private struct PendingEdit {
+        let id: UUID
+        let apply: (inout [UserWatchlist]) -> Void
+    }
+
+    private(set) var watchlists: [UserWatchlist] = []
+    private(set) var selectedWatchlistID: String?
+    private(set) var isLoading = false
+    private(set) var hasLoadedOnce = false
+    private(set) var isStoredOnServer = false
+    private(set) var loadError: String?
+    private(set) var loadErrorNoticeID = 0
+    private(set) var importNotice: WatchlistImportNotice?
+    private(set) var isLoadingQuotes = false
+    private(set) var quotesFailed = false
     var quotes: [String: MarketActiveSymbol] = [:]
-    var companyNames: [String: String] = [:]
-    var isLoadingQuotes = false
-    var quotesFailed = false
-    private var contextGeneration = 0
-    private var loadGeneration = 0
-    private var quotesRequestID = 0
-    private var companyNamesRequestID = 0
+    private(set) var companyNames: [String: String] = [:]
 
-    var selectedWatchlist: AlpacaWatchlist? {
-        guard let selectedWatchlistID,
-              let selectedWatchlist = watchlist(id: selectedWatchlistID) else {
-            return watchlists.first
-        }
+    @ObservationIgnored private var owner: Owner?
+    @ObservationIgnored private var confirmed: [UserWatchlist] = []
+    @ObservationIgnored private var pendingEdits: [PendingEdit] = []
+    @ObservationIgnored private var operationTail: Task<Void, Never>?
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var loadingConnections: Set<String>?
+    @ObservationIgnored private var loadedConnections: Set<String>?
+    @ObservationIgnored private var loadedAt: Date?
+    @ObservationIgnored private var attemptedImports = Set<String>()
+    @ObservationIgnored private var contextGeneration = 0
+    @ObservationIgnored private var quotesRequestID = 0
+    @ObservationIgnored private var companyNamesRequestID = 0
+    @ObservationIgnored private var companyNamesLanguage: AppLanguage?
+    @ObservationIgnored private var realtimeDisposeBag = DisposeBag()
+    @ObservationIgnored private var realtimeSignature = ""
 
-        return selectedWatchlist
+    var selectedWatchlist: UserWatchlist? {
+        selectedWatchlistID.flatMap(watchlist(id:)) ?? watchlists.first
+    }
+
+    var defaultWatchlist: UserWatchlist? {
+        watchlists.first(where: \.isDefault)
+    }
+
+    var allSymbols: Set<String> {
+        Set(watchlists.flatMap(\.symbols))
+    }
+
+    var needsInitialLoad: Bool {
+        !hasLoadedOnce && !isStoredOnServer && watchlists.allSatisfy(\.symbols.isEmpty)
     }
 
     func reset() {
         contextGeneration += 1
-        loadGeneration += 1
-        quotesRequestID += 1
-        companyNamesRequestID += 1
+        owner = nil
+        confirmed = []
+        pendingEdits = []
+        operationTail = nil
+        loadTask = nil
+        loadingConnections = nil
+        loadedConnections = nil
+        loadedAt = nil
+        attemptedImports = []
         watchlists = []
         selectedWatchlistID = nil
         isLoading = false
         hasLoadedOnce = false
+        isStoredOnServer = false
         loadError = nil
-        mutatingWatchlistCounts = [:]
-        mutatingSymbolIDs = []
-        quotes = [:]
+        importNotice = nil
+        companyNamesRequestID += 1
         companyNames = [:]
-        isLoadingQuotes = false
-        quotesFailed = false
+        companyNamesLanguage = nil
+        resetQuotes()
+        stopRealtime()
+    }
+
+    func activate(session: VicuSession?, services: AppServices) {
+        let next = session.flatMap { session in
+            session.profile.status == .active && (session.ready || session.isGuest)
+                ? Owner(userID: session.userID, isRegistered: session.ready)
+                : nil
+        }
+        guard next != owner else {
+            return
+        }
+
+        reset()
+        owner = next
+        guard let next, let session else {
+            return
+        }
+
+        if next.isRegistered,
+           let cached = services.pageCache.value(
+               [UserWatchlist].self,
+               for: AppPageCacheKeys.watchlists(userID: next.userID),
+               allowStale: true
+           ), !cached.value.isEmpty {
+            confirmed = cached.value
+            isStoredOnServer = true
+        } else {
+            let saved = services.configurationStore.value(for: session.personalSymbolsKey)
+            confirmed = [Self.localWatchlist(symbols: saved)]
+            hasLoadedOnce = !next.isRegistered
+        }
+        rebuild()
+    }
+
+    func load(app: AppModel, forceReload: Bool = false, isUserInitiated: Bool = false) async {
+        activate(session: app.vicuSession, services: app.services)
+        guard let session = app.vicuSession, owner?.isRegistered == true else {
+            return
+        }
+
+        let connections = Set(session.connections.filter(\.oauthConnected).map(\.id))
+        if !forceReload {
+            if let loadTask, loadingConnections == connections {
+                await loadTask.value
+                return
+            }
+            if loadedConnections == connections, let loadedAt,
+               Date().timeIntervalSince(loadedAt) < Self.freshTimeToLive {
+                return
+            }
+        }
+
+        let previous = loadTask
+        let generation = contextGeneration
+        let task = Task { @MainActor in
+            await previous?.value
+            await performLoad(
+                session: session,
+                connections: connections,
+                generation: generation,
+                isUserInitiated: isUserInitiated,
+                app: app
+            )
+        }
+        loadTask = task
+        loadingConnections = connections
+        await task.value
+        if loadTask == task {
+            loadTask = nil
+            loadingConnections = nil
+        }
+    }
+
+    private func performLoad(
+        session: VicuSession,
+        connections: Set<String>,
+        generation: Int,
+        isUserInitiated: Bool,
+        app: AppModel
+    ) async {
+        guard generation == contextGeneration else {
+            return
+        }
+
+        isLoading = true
+        defer {
+            if generation == contextGeneration {
+                isLoading = false
+            }
+        }
+        if isUserInitiated || connections != loadedConnections {
+            attemptedImports = []
+        }
+
+        do {
+            try await uploadLocalWatchlists(session: session, app: app)
+            let service = app.services.watchlists
+            let snapshot = try await serialized { try await service.listWatchlists() }
+            confirm(snapshot.watchlists, app: app)
+            if hasPendingLocalUpload(session: session, app: app) {
+                try await uploadLocalWatchlists(session: session, app: app)
+            }
+            finishLoad(connections: connections)
+            await importPendingWatchlists(snapshot.pendingImportIdentityIDs, session: session, app: app)
+        } catch where error.isRequestCancellation || error is CancellationError {
+            return
+        } catch let error as VicuServerError where error.isUnimplemented {
+            guard generation == contextGeneration else {
+                return
+            }
+            finishLoad(connections: connections)
+        } catch {
+            guard generation == contextGeneration else {
+                return
+            }
+            if needsInitialLoad || isUserInitiated {
+                loadError = APIErrorDisplayMessage.message(for: error, locale: app.appLanguage.locale)
+            }
+            if isUserInitiated, !needsInitialLoad {
+                loadErrorNoticeID &+= 1
+            }
+        }
+    }
+
+    private func finishLoad(connections: Set<String>) {
+        hasLoadedOnce = true
+        loadError = nil
+        loadedAt = Date()
+        loadedConnections = connections
+    }
+
+    static func hasUnsyncedBrokerWatchlists(identity: VicuLinkedIdentity, ownerID: String, services: AppServices) -> Bool {
+        identity.accountContexts(ownerID: ownerID).contains { context in
+            !services.configurationStore.value(
+                for: AppConfigurationKeys.Watchlists.localWatchlists(scope: context.cacheScopeID)
+            ).isEmpty
+        }
+    }
+
+    static func preserveUnsyncedBrokerWatchlists(identity: VicuLinkedIdentity, ownerID: String, services: AppServices) {
+        let unsynced = identity.accountContexts(ownerID: ownerID).flatMap { context in
+            services.configurationStore.value(
+                for: AppConfigurationKeys.Watchlists.localWatchlists(scope: context.cacheScopeID)
+            )
+        }
+        guard !unsynced.isEmpty else {
+            return
+        }
+        let pendingKey = AppConfigurationKeys.Watchlists.pendingLegacyWatchlists(userID: ownerID)
+        let existing = services.configurationStore.value(for: pendingKey)
+        services.configurationStore.setValue(existing + unsynced, for: pendingKey)
+    }
+
+    private func legacyUploadKeys(for session: VicuSession) -> [AppConfigurationKey<[AlpacaWatchlist]>] {
+        session.connections
+            .flatMap { $0.accountContexts(ownerID: session.userID) }
+            .map { AppConfigurationKeys.Watchlists.localWatchlists(scope: $0.cacheScopeID) }
+            + [AppConfigurationKeys.Watchlists.pendingLegacyWatchlists(userID: session.userID)]
+    }
+
+    private func hasPendingLocalUpload(session: VicuSession, app: AppModel) -> Bool {
+        let configuration = app.services.configurationStore
+        let savedSymbols = WatchlistSymbolParser.quotableEquitySymbols(
+            from: configuration.value(for: session.personalSymbolsKey)
+        )
+        let legacyWatchlists = legacyUploadKeys(for: session).flatMap { configuration.value(for: $0) }
+        return !WatchlistGroup.uploadGroups(favorites: savedSymbols, legacy: legacyWatchlists).isEmpty
+    }
+
+    private func uploadLocalWatchlists(session: VicuSession, app: AppModel) async throws {
+        let configuration = app.services.configurationStore
+        let savedSymbols = WatchlistSymbolParser.quotableEquitySymbols(
+            from: configuration.value(for: session.personalSymbolsKey)
+        )
+        let legacyKeys = legacyUploadKeys(for: session)
+        let legacyWatchlists = legacyKeys.flatMap { configuration.value(for: $0) }
+
+        let groups = WatchlistGroup.uploadGroups(favorites: savedSymbols, legacy: legacyWatchlists)
+        guard !groups.isEmpty else {
+            return
+        }
+
+        let generation = contextGeneration
+        let service = app.services.watchlists
+        let merged = try await serialized { try await service.mergeWatchlists(groups) }
+
+        let currentSymbols = WatchlistSymbolParser.quotableEquitySymbols(
+            from: configuration.value(for: session.personalSymbolsKey)
+        )
+        let removed = savedSymbols.filter { !currentSymbols.contains($0) }
+        let added = currentSymbols.filter { !savedSymbols.contains($0) }
+
+        confirm(merged.watchlists, app: app)
+        legacyKeys.forEach { configuration.removeValue(for: $0) }
+        if added.isEmpty {
+            configuration.removeValue(for: session.personalSymbolsKey)
+        } else {
+            configuration.setValue(added, for: session.personalSymbolsKey)
+        }
+
+        guard let defaultID = defaultWatchlist?.id else {
+            return
+        }
+        if !removed.isEmpty {
+            try await removeSymbols(Set(removed), from: defaultID, app: app)
+        }
+        if !added.isEmpty {
+            try await addSymbols(added, to: defaultID, app: app)
+            if generation == contextGeneration {
+                configuration.removeValue(for: session.personalSymbolsKey)
+            }
+        }
+    }
+
+    private func importPendingWatchlists(_ identityIDs: [String], session: VicuSession, app: AppModel) async {
+        var notice = WatchlistImportNotice()
+        for identityID in identityIDs where attemptedImports.insert(identityID).inserted {
+            do {
+                let result = try await importWatchlists(identityID: identityID, automatic: true, app: app)
+                notice.add(result)
+                if notice.provider == nil {
+                    notice.provider = session.connections.first { $0.id == identityID }?.brokerProvider
+                }
+            } catch where error.isRequestCancellation {
+                return
+            } catch {
+                continue
+            }
+        }
+        if notice.hasChanges {
+            importNotice = notice
+        }
+    }
+
+    func importFromBroker(_ identity: VicuLinkedIdentity, app: AppModel) async throws -> WatchlistImportNotice {
+        let result = try await importWatchlists(identityID: identity.id, automatic: false, app: app)
+        var notice = WatchlistImportNotice(provider: identity.brokerProvider)
+        notice.add(result)
+        return notice
+    }
+
+    func consumeImportNotice() -> WatchlistImportNotice? {
+        defer { importNotice = nil }
+        return importNotice
+    }
+
+    private func importWatchlists(identityID: String, automatic: Bool, app: AppModel) async throws -> WatchlistsMergeResult {
+        let service = app.services.watchlists
+        let result = try await serialized {
+            try await service.importBrokerWatchlists(identityID: identityID, automatic: automatic)
+        }
+        confirm(result.watchlists, app: app)
+        return result
+    }
+
+    func watchlist(id: String) -> UserWatchlist? {
+        if id == UserWatchlist.localID {
+            return defaultWatchlist
+        }
+        return watchlists.first { $0.id == id }
+    }
+
+    func select(_ watchlistID: String) {
+        guard watchlists.contains(where: { $0.id == watchlistID }) else {
+            return
+        }
+        selectedWatchlistID = watchlistID
+    }
+
+    func isFavorite(_ symbol: String) -> Bool {
+        defaultWatchlist?.contains(symbol) == true
+    }
+
+    func toggleFavorite(_ symbol: String, app: AppModel) async throws {
+        guard let defaultWatchlist else {
+            return
+        }
+        if defaultWatchlist.contains(symbol) {
+            try await removeSymbols([symbol], from: defaultWatchlist.id, app: app)
+        } else {
+            try await addSymbols([symbol], to: defaultWatchlist.id, app: app)
+        }
+    }
+
+    func create(name: String, symbols: [String], app: AppModel) async throws -> UserWatchlist {
+        let name = try Self.validatedName(name, app: app)
+        let symbols = WatchlistSymbolParser.quotableEquitySymbols(from: symbols)
+        let service = app.services.watchlists
+        let created = try await perform(app: app) {
+            try await service.createWatchlist(name: name, symbols: symbols)
+        }
+        select(created.id)
+        return created
+    }
+
+    func update(id: String, name: String, symbols: [String], app: AppModel) async throws {
+        guard let current = watchlist(id: id) else {
+            return
+        }
+
+        let name = try Self.validatedName(name, app: app)
+        if isStoredOnServer, name != current.displayName(locale: app.appLanguage.locale) {
+            let service = app.services.watchlists
+            _ = try await perform(app: app) {
+                try await service.renameWatchlist(id: current.id, name: name)
+            }
+        }
+
+        let next = WatchlistSymbolParser.quotableEquitySymbols(from: symbols)
+        let removed = Set(current.symbols).subtracting(next)
+        if !removed.isEmpty {
+            try await removeSymbols(removed, from: current.id, app: app)
+        }
+        try await addSymbols(next.filter { !current.symbols.contains($0) }, to: current.id, app: app)
+    }
+
+    func delete(_ watchlist: UserWatchlist, app: AppModel) async throws {
+        let service = app.services.watchlists
+        try await serialized { try await service.deleteWatchlist(id: watchlist.id) }
+        confirm(confirmed.filter { $0.id != watchlist.id }, app: app)
+    }
+
+    @discardableResult
+    func addSymbols(_ symbols: [String], to watchlistID: String, app: AppModel) async throws -> Bool {
+        guard !symbols.isEmpty, let current = watchlist(id: watchlistID) else {
+            return false
+        }
+        let valid = WatchlistSymbolParser.quotableEquitySymbols(from: symbols)
+        guard !valid.isEmpty else {
+            throw APIClientError.underlying(L10n.Watchlists.invalidSymbol(locale: app.appLanguage.locale))
+        }
+        let additions = valid.filter { !current.symbols.contains($0) }
+        guard !additions.isEmpty else {
+            return false
+        }
+
+        let edit: (inout [String]) -> Void = { symbols in
+            symbols.append(contentsOf: additions.filter { !symbols.contains($0) })
+        }
+        guard isStoredOnServer else {
+            saveLocally(edit, app: app)
+            return true
+        }
+        let service = app.services.watchlists
+        _ = try await perform(editing: current.id, edit, app: app) {
+            try await service.addSymbols(additions, toWatchlist: current.id)
+        }
+        return true
+    }
+
+    func removeSymbols(_ symbols: Set<String>, from watchlistID: String, app: AppModel) async throws {
+        guard let current = watchlist(id: watchlistID) else {
+            return
+        }
+        let keys = Set(symbols.map(WatchlistSymbolParser.listSymbol(from:)))
+        let removals = current.symbols.filter(keys.contains)
+        guard !removals.isEmpty else {
+            return
+        }
+
+        let edit: (inout [String]) -> Void = { symbols in
+            symbols.removeAll(where: keys.contains)
+        }
+        guard isStoredOnServer else {
+            saveLocally(edit, app: app)
+            return
+        }
+        let service = app.services.watchlists
+        _ = try await perform(editing: current.id, edit, app: app) {
+            try await service.removeSymbols(removals, fromWatchlist: current.id)
+        }
+    }
+
+    func moveSymbols(
+        in watchlistID: String,
+        from source: IndexSet,
+        to destination: Int,
+        app: AppModel
+    ) async throws {
+        guard let current = watchlist(id: watchlistID) else {
+            return
+        }
+        let order = Self.reordered(current.symbols, from: source, to: destination)
+        guard order != current.symbols else {
+            return
+        }
+
+        let edit: (inout [String]) -> Void = { symbols in
+            let present = Set(symbols)
+            let named = Set(order)
+            symbols = order.filter(present.contains) + symbols.filter { !named.contains($0) }
+        }
+        guard isStoredOnServer else {
+            saveLocally(edit, app: app)
+            return
+        }
+        let service = app.services.watchlists
+        _ = try await perform(editing: current.id, edit, app: app) {
+            try await service.reorderSymbols(order, inWatchlist: current.id)
+        }
+    }
+
+    func moveSymbolToTop(_ symbol: String, in watchlistID: String, app: AppModel) async throws {
+        let key = WatchlistSymbolParser.listSymbol(from: symbol)
+        guard let index = watchlist(id: watchlistID)?.symbols.firstIndex(of: key) else {
+            return
+        }
+        try await moveSymbols(in: watchlistID, from: IndexSet(integer: index), to: 0, app: app)
+    }
+
+    private func saveLocally(_ edit: (inout [String]) -> Void, app: AppModel) {
+        guard let session = app.vicuSession, let index = confirmed.firstIndex(where: \.isDefault) else {
+            return
+        }
+        edit(&confirmed[index].symbols)
+        app.services.configurationStore.setValue(confirmed[index].symbols, for: session.personalSymbolsKey)
+        rebuild()
+    }
+
+    private func perform(
+        editing watchlistID: String? = nil,
+        _ edit: ((inout [String]) -> Void)? = nil,
+        app: AppModel,
+        operation: @escaping @MainActor () async throws -> UserWatchlist
+    ) async throws -> UserWatchlist {
+        let pending = edit.map { edit in
+            PendingEdit(id: UUID()) { lists in
+                guard let index = lists.firstIndex(where: { $0.id == watchlistID }) else {
+                    return
+                }
+                edit(&lists[index].symbols)
+            }
+        }
+        if let pending {
+            pendingEdits.append(pending)
+            rebuild()
+        }
+
+        do {
+            let updated = try await serialized(operation)
+            pendingEdits.removeAll { $0.id == pending?.id }
+            var next = confirmed
+            if let index = next.firstIndex(where: { $0.id == updated.id }) {
+                next[index] = updated
+            } else {
+                next.append(updated)
+            }
+            confirm(next, app: app)
+            return updated
+        } catch {
+            if let pending, pendingEdits.contains(where: { $0.id == pending.id }) {
+                pendingEdits.removeAll { $0.id == pending.id }
+                rebuild()
+            }
+            throw error
+        }
+    }
+
+    private func serialized<Value: Sendable>(
+        _ operation: @escaping @MainActor () async throws -> Value
+    ) async throws -> Value {
+        let generation = contextGeneration
+        let previous = operationTail
+        let task = Task { @MainActor in
+            await previous?.value
+            guard generation == contextGeneration else {
+                throw CancellationError()
+            }
+            return try await operation()
+        }
+        operationTail = Task { _ = await task.result }
+        let value = try await task.value
+        guard generation == contextGeneration else {
+            throw CancellationError()
+        }
+        return value
+    }
+
+    private func confirm(_ lists: [UserWatchlist], app: AppModel) {
+        confirmed = lists
+        isStoredOnServer = true
+        if let owner {
+            app.services.pageCache.setValue(
+                lists,
+                for: AppPageCacheKeys.watchlists(userID: owner.userID),
+                policy: .watchlists
+            )
+        }
+        rebuild()
+    }
+
+    private func rebuild() {
+        var next = confirmed
+        pendingEdits.forEach { $0.apply(&next) }
+        if next != watchlists {
+            watchlists = next
+        }
+        if !next.contains(where: { $0.id == selectedWatchlistID }), selectedWatchlistID != next.first?.id {
+            selectedWatchlistID = next.first?.id
+        }
+    }
+
+    private static func localWatchlist(symbols: [String]) -> UserWatchlist {
+        UserWatchlist(
+            id: UserWatchlist.localID,
+            name: "",
+            isDefault: true,
+            symbols: WatchlistSymbolParser.quotableEquitySymbols(from: symbols)
+        )
+    }
+
+    private static func validatedName(_ name: String, app: AppModel) throws -> String {
+        let normalized = WatchlistSymbolParser.normalizedName(name)
+        guard !normalized.isEmpty else {
+            throw APIClientError.underlying(L10n.Watchlists.nameRequired(locale: app.appLanguage.locale))
+        }
+        return normalized
+    }
+
+    private static func reordered(_ symbols: [String], from source: IndexSet, to destination: Int) -> [String] {
+        let moving = source.filter(symbols.indices.contains).map { symbols[$0] }
+        var remaining = symbols.enumerated().filter { !source.contains($0.offset) }.map(\.element)
+        let insertion = min(max(destination - source.filter { $0 < destination }.count, 0), remaining.count)
+        remaining.insert(contentsOf: moving, at: insertion)
+        return remaining
     }
 
     func resetQuotes() {
@@ -53,51 +619,6 @@ final class WatchlistsStore {
         quotes = [:]
         isLoadingQuotes = false
         quotesFailed = false
-    }
-
-    func load(app: AppModel, forceReload: Bool = false, isUserInitiated: Bool = false) async {
-        guard forceReload || !isLoading else {
-            return
-        }
-
-        guard app.hasCredentials else {
-            reset()
-            return
-        }
-
-        loadGeneration += 1
-        let generation = loadGeneration
-        let scope = app.pageCacheScopeID
-        isLoading = true
-        defer {
-            if generation == loadGeneration {
-                isLoading = false
-            }
-        }
-
-        do {
-            let fetched = try await app.fetchWatchlists()
-            guard generation == loadGeneration, scope == app.pageCacheScopeID else {
-                return
-            }
-            watchlists = fetched
-            hasLoadedOnce = true
-            reconcileSelection()
-            loadError = nil
-        } catch where error.isRequestCancellation || error is CancellationError {
-            return
-        } catch {
-            guard generation == loadGeneration, scope == app.pageCacheScopeID else {
-                return
-            }
-            let message = APIErrorDisplayMessage.message(for: error, locale: app.appLanguage.locale)
-            if watchlists.isEmpty {
-                loadError = message
-            } else if isUserInitiated {
-                loadError = message
-                loadErrorNoticeID &+= 1
-            }
-        }
     }
 
     func loadQuotes(for symbols: [String], app: AppModel) async {
@@ -140,9 +661,19 @@ final class WatchlistsStore {
             return
         }
 
+        if companyNamesLanguage != app.appLanguage {
+            companyNames = [:]
+            companyNamesLanguage = app.appLanguage
+        }
+
+        let missing = equitySymbols.filter { companyNames[$0] == nil }
+        guard !missing.isEmpty else {
+            return
+        }
+
         companyNamesRequestID += 1
         let requestID = companyNamesRequestID
-        let fetched = await app.fetchWatchlistCompanyNames(symbols: equitySymbols)
+        let fetched = await app.fetchWatchlistCompanyNames(symbols: missing)
         guard requestID == companyNamesRequestID, !fetched.isEmpty else {
             return
         }
@@ -151,29 +682,12 @@ final class WatchlistsStore {
     }
 
     func quote(for symbol: String) -> MarketActiveSymbol? {
-        let normalized = WatchlistSymbolParser.symbol(from: symbol)
-        if let exact = quotes[normalized] {
-            return exact
-        }
-        if let canonical = WatchlistSymbolParser.canonicalEquitySymbol(from: normalized) {
-            return quotes[canonical]
-        }
-        return nil
+        quotes[WatchlistSymbolParser.listSymbol(from: symbol)]
     }
 
-    func companyName(for symbol: String, assetName: String?, app: AppModel) -> String? {
-        let normalized = WatchlistSymbolParser.symbol(from: symbol)
-        if let localized = cleanName(companyNames[normalized]) {
-            return localized
-        }
-        if let canonical = WatchlistSymbolParser.canonicalEquitySymbol(from: normalized),
-           let localized = cleanName(companyNames[canonical]) {
-            return localized
-        }
-        if let cached = cleanName(app.cachedCompanyName(for: normalized)) {
-            return cached
-        }
-        return cleanName(assetName)
+    func companyName(for symbol: String, app: AppModel) -> String? {
+        let key = WatchlistSymbolParser.listSymbol(from: symbol)
+        return cleanName(companyNames[key]) ?? cleanName(app.cachedCompanyName(for: key))
     }
 
     private func cleanName(_ candidate: String?) -> String? {
@@ -185,14 +699,14 @@ final class WatchlistsStore {
         return trimmed
     }
 
-    func sortedAssets(_ assets: [AlpacaAsset], by order: WatchlistSortOrder) -> [AlpacaAsset] {
+    func sortedSymbols(_ symbols: [String], by order: WatchlistSortOrder) -> [String] {
         switch order {
         case .custom:
-            return assets
+            return symbols
         case .symbol:
-            return assets.sorted { $0.symbol.localizedStandardCompare($1.symbol) == .orderedAscending }
+            return symbols.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         case .gainers, .losers:
-            let indexed = assets.enumerated().map { ($0.offset, $0.element, quote(for: $0.element.symbol)?.percentChange) }
+            let indexed = symbols.enumerated().map { ($0.offset, $0.element, quote(for: $0.element)?.percentChange) }
             return indexed.sorted { lhs, rhs in
                 switch (lhs.2, rhs.2) {
                 case let (left?, right?):
@@ -210,276 +724,181 @@ final class WatchlistsStore {
         }
     }
 
-    func moveSymbolToTop(_ symbol: String, in watchlist: AlpacaWatchlist, app: AppModel) async throws {
-        let current = self.watchlist(id: watchlist.id) ?? watchlist
-        let normalizedSymbol = WatchlistSymbolParser.symbol(from: symbol)
-        guard let index = (current.assets ?? []).firstIndex(where: {
-            WatchlistSymbolParser.symbol(from: $0.symbol) == normalizedSymbol
-        }), index > 0 else {
+    func subscribeRealtime(symbols: [String], isActive: Bool, app: AppModel) {
+        let equitySymbols = WatchlistSymbolParser.quotableEquitySymbols(from: symbols)
+        guard isActive, app.canBrowseMarkets, !equitySymbols.isEmpty else {
+            stopRealtime()
             return
         }
-
-        guard let reorder = reorderAssetsLocally(in: current, from: IndexSet(integer: index), to: 0) else {
+        let feed: AlpacaMarketDataFeed = app.cachedMarketOverview.map {
+            MarketSessionSnapshot.current(for: $0).session == .overnight ? .overnight : .iex
+        } ?? .iex
+        let signature = "\(app.pageCacheScopeID ?? "none")|\(feed.rawValue)|\(equitySymbols.sorted().joined(separator: ","))"
+        guard signature != realtimeSignature else {
             return
         }
-
-        _ = try await persistReorderedAssets(reorder, app: app)
-    }
-
-    func removeSymbols(_ symbols: Set<String>, from watchlist: AlpacaWatchlist, app: AppModel) async throws {
-        let current = self.watchlist(id: watchlist.id) ?? watchlist
-        let removing = Set(symbols.map(WatchlistSymbolParser.symbol(from:)))
-        let remaining = current.symbols.filter { !removing.contains(WatchlistSymbolParser.symbol(from: $0)) }
-        _ = try await update(id: current.id, name: current.name, symbols: remaining, app: app)
-    }
-
-    @discardableResult
-    func addSymbols(_ symbols: [String], to watchlist: AlpacaWatchlist, app: AppModel) async throws -> Bool {
-        let current = self.watchlist(id: watchlist.id) ?? watchlist
-        let existingSet = Set(current.symbols.map(WatchlistSymbolParser.symbol(from:)))
-        let additions = WatchlistSymbolParser.symbols(from: symbols).filter { !existingSet.contains($0) }
-        guard !additions.isEmpty else {
-            return false
-        }
-
-        if additions.count == 1, let single = additions.first {
-            _ = try await addSymbol(single, to: current, app: app)
-            return true
-        }
-
-        let merged = WatchlistSymbolParser.symbols(from: current.symbols + additions)
-        _ = try await update(id: current.id, name: current.name, symbols: merged, app: app)
-        return true
-    }
-
-    func applyExternalUpsert(_ watchlist: AlpacaWatchlist) {
-        upsert(watchlist)
-        hasLoadedOnce = true
-    }
-
-    func watchlist(id: String) -> AlpacaWatchlist? {
-        watchlists.first { $0.id == id }
-    }
-
-    func select(_ watchlistID: String) {
-        guard watchlists.contains(where: { $0.id == watchlistID }) else {
-            return
-        }
-
-        selectedWatchlistID = watchlistID
-    }
-
-    func create(name: String, symbols: [String], app: AppModel) async throws -> AlpacaWatchlist {
-        let context = contextGeneration
-        let watchlist = try await app.createWatchlist(
-            name: name,
-            symbols: WatchlistSymbolParser.symbols(from: symbols)
-        )
-        guard context == contextGeneration else { return watchlist }
-        upsert(watchlist)
-        selectedWatchlistID = watchlist.id
-        return watchlist
-    }
-
-    func update(id: String, name: String, symbols: [String], app: AppModel) async throws -> AlpacaWatchlist {
-        let context = contextGeneration
-        beginMutating(watchlistID: id)
-        defer { endMutating(watchlistID: id, context: context) }
-
-        let watchlist = try await app.updateWatchlist(
-            id: id,
-            name: name,
-            symbols: WatchlistSymbolParser.symbols(from: symbols),
-            previousName: self.watchlist(id: id)?.name
-        )
-        guard context == contextGeneration else { return watchlist }
-        upsert(watchlist)
-        return watchlist
-    }
-
-    func delete(_ watchlist: AlpacaWatchlist, app: AppModel) async throws {
-        let context = contextGeneration
-        beginMutating(watchlistID: watchlist.id)
-        defer { endMutating(watchlistID: watchlist.id, context: context) }
-
-        try await app.deleteWatchlist(watchlist)
-        guard context == contextGeneration else { return }
-        watchlists.removeAll { $0.id == watchlist.id }
-        reconcileSelection()
-    }
-
-    func addSymbol(_ symbol: String, to watchlist: AlpacaWatchlist, app: AppModel) async throws -> AlpacaWatchlist {
-        let normalizedSymbol = WatchlistSymbolParser.symbol(from: symbol)
-        let mutationID = symbolMutationID(watchlistID: watchlist.id, symbol: normalizedSymbol)
-        let context = contextGeneration
-        mutatingSymbolIDs.insert(mutationID)
-        beginMutating(watchlistID: watchlist.id)
-        defer {
-            if context == contextGeneration {
-                mutatingSymbolIDs.remove(mutationID)
-            }
-            endMutating(watchlistID: watchlist.id, context: context)
-        }
-
-        let updatedWatchlist = try await app.addSymbol(normalizedSymbol, to: watchlist)
-        guard context == contextGeneration else { return updatedWatchlist }
-        upsert(updatedWatchlist)
-        return updatedWatchlist
-    }
-
-    func removeSymbol(_ symbol: String, from watchlist: AlpacaWatchlist, app: AppModel) async throws -> AlpacaWatchlist {
-        let normalizedSymbol = WatchlistSymbolParser.symbol(from: symbol)
-        let mutationID = symbolMutationID(watchlistID: watchlist.id, symbol: normalizedSymbol)
-        let context = contextGeneration
-        mutatingSymbolIDs.insert(mutationID)
-        beginMutating(watchlistID: watchlist.id)
-        defer {
-            if context == contextGeneration {
-                mutatingSymbolIDs.remove(mutationID)
-            }
-            endMutating(watchlistID: watchlist.id, context: context)
-        }
-
-        let updatedWatchlist = try await app.removeSymbol(normalizedSymbol, from: watchlist)
-        guard context == contextGeneration else { return updatedWatchlist }
-        upsert(updatedWatchlist)
-        return updatedWatchlist
-    }
-
-    func reorderAssetsLocally(
-        in watchlist: AlpacaWatchlist,
-        from source: IndexSet,
-        to destination: Int
-    ) -> WatchlistAssetsReorder? {
-        guard !source.isEmpty else {
-            return nil
-        }
-
-        let currentWatchlist = self.watchlist(id: watchlist.id) ?? watchlist
-        let currentAssets = currentWatchlist.assets ?? []
-        guard !currentAssets.isEmpty else {
-            return nil
-        }
-
-        let reorderedAssets = Self.reordered(currentAssets, from: source, to: destination)
-        let reorderedSymbols = reorderedAssets.map(\.symbol)
-        guard reorderedSymbols != currentWatchlist.symbols else {
-            return nil
-        }
-
-        let optimisticWatchlist = currentWatchlist.replacingAssets(reorderedAssets)
-
-        beginMutating(watchlistID: watchlist.id)
-        upsert(optimisticWatchlist)
-        return WatchlistAssetsReorder(
-            originalWatchlist: currentWatchlist,
-            optimisticWatchlist: optimisticWatchlist,
-            symbols: reorderedSymbols,
-            contextGeneration: contextGeneration
-        )
-    }
-
-    func persistReorderedAssets(_ reorder: WatchlistAssetsReorder, app: AppModel) async throws -> AlpacaWatchlist {
-        guard reorder.contextGeneration == contextGeneration else { throw CancellationError() }
-        defer { endMutating(watchlistID: reorder.watchlistID, context: reorder.contextGeneration) }
 
         do {
-            let updatedWatchlist = try await app.updateWatchlist(
-                id: reorder.watchlistID,
-                name: reorder.name,
-                symbols: reorder.symbols
+            let source = try app.streamAssetMarketData(
+                symbols: equitySymbols,
+                feed: feed,
+                channels: AlpacaRealtimeChannel.tradeQuote
             )
-            guard reorder.contextGeneration == contextGeneration else { return updatedWatchlist }
-            upsert(updatedWatchlist)
-            return updatedWatchlist
+            let bag = DisposeBag()
+            source
+                .buffer(
+                    timeSpan: Self.realtimeRefreshInterval,
+                    count: Self.realtimeMaxBatchSize,
+                    scheduler: MainScheduler.instance
+                )
+                .compactMap(Self.latestPrices)
+                .observe(on: MainScheduler.instance)
+                .subscribe(
+                    onNext: { [weak self, weak app] updates in
+                        Task { @MainActor [weak self, weak app] in
+                            guard let self, let app else { return }
+                            self.applyRealtimePrices(updates, app: app)
+                        }
+                    },
+                    onError: { [weak self] _ in
+                        Task { @MainActor [weak self] in
+                            if self?.realtimeSignature == signature {
+                                self?.realtimeSignature = ""
+                            }
+                        }
+                    },
+                    onCompleted: { [weak self] in
+                        Task { @MainActor [weak self] in
+                            if self?.realtimeSignature == signature {
+                                self?.realtimeSignature = ""
+                            }
+                        }
+                    }
+                )
+                .disposed(by: bag)
+            realtimeDisposeBag = bag
+            realtimeSignature = signature
         } catch {
-            if reorder.contextGeneration == contextGeneration {
-                rollback(reorder)
+            stopRealtime()
+        }
+    }
+
+    func stopRealtime() {
+        realtimeDisposeBag = DisposeBag()
+        realtimeSignature = ""
+    }
+
+    private static func latestPrices(from events: [AssetRealtimeEvent]) -> [String: Double]? {
+        var latest: [String: Double] = [:]
+        for event in events {
+            switch event {
+            case .trade(let trade):
+                if let price = trade.price, price.isFinite, price > 0 {
+                    latest[WatchlistSymbolParser.listSymbol(from: trade.symbol)] = price
+                }
+            case .quote(let quote):
+                let candidates = [quote.bidPrice, quote.askPrice].compactMap { $0 }.filter { $0.isFinite && $0 > 0 }
+                if !candidates.isEmpty {
+                    latest[WatchlistSymbolParser.listSymbol(from: quote.symbol)] = candidates.reduce(0, +) / Double(candidates.count)
+                }
+            case .minuteBar(let bar), .updatedBar(let bar), .dailyBar(let bar):
+                if let close = bar.close, close.isFinite, close > 0 {
+                    latest[WatchlistSymbolParser.listSymbol(from: bar.symbol)] = close
+                }
+            case .connection, .status:
+                break
             }
-            throw error
         }
+        return latest.isEmpty ? nil : latest
     }
 
-    func isMutating(_ watchlist: AlpacaWatchlist) -> Bool {
-        (mutatingWatchlistCounts[watchlist.id] ?? 0) > 0
-    }
-
-    func isMutatingSymbol(_ symbol: String, in watchlist: AlpacaWatchlist) -> Bool {
-        mutatingSymbolIDs.contains(symbolMutationID(watchlistID: watchlist.id, symbol: symbol))
-    }
-
-    private func beginMutating(watchlistID: String) {
-        mutatingWatchlistCounts[watchlistID, default: 0] += 1
-    }
-
-    private func endMutating(watchlistID: String, context: Int) {
-        guard context == contextGeneration, let count = mutatingWatchlistCounts[watchlistID] else {
-            return
-        }
-        if count <= 1 {
-            mutatingWatchlistCounts.removeValue(forKey: watchlistID)
-        } else {
-            mutatingWatchlistCounts[watchlistID] = count - 1
-        }
-    }
-
-    private func upsert(_ watchlist: AlpacaWatchlist) {
-        if let index = watchlists.firstIndex(where: { $0.id == watchlist.id }) {
-            watchlists[index] = watchlist
-        } else {
-            watchlists.append(watchlist)
-        }
-
-        reconcileSelection()
-    }
-
-    private func symbolMutationID(watchlistID: String, symbol: String) -> String {
-        "\(watchlistID):\(WatchlistSymbolParser.symbol(from: symbol))"
-    }
-
-    private func rollback(_ reorder: WatchlistAssetsReorder) {
-        guard let currentWatchlist = watchlist(id: reorder.watchlistID) else {
-            upsert(reorder.originalWatchlist)
+    private func applyRealtimePrices(_ updates: [String: Double], app: AppModel) {
+        guard !realtimeSignature.isEmpty else {
             return
         }
 
-        guard currentWatchlist.symbols == reorder.symbols else {
-            return
+        var next = quotes
+        var hasChanges = false
+        for (symbol, price) in updates {
+            let baseline = next[symbol] ?? app.cachedSearchQuote(forSymbol: symbol)
+            if baseline?.price == price { continue }
+            let previousClose: Double? = if let oldPrice = baseline?.price, let oldChange = baseline?.change {
+                oldPrice - oldChange
+            } else {
+                nil
+            }
+            let percentChange: Double? = if let previousClose, previousClose > 0 {
+                (price - previousClose) / previousClose
+            } else {
+                baseline?.percentChange
+            }
+            next[symbol] = MarketActiveSymbol(
+                symbol: symbol,
+                companyName: baseline?.companyName,
+                price: price,
+                change: previousClose.map { price - $0 } ?? baseline?.change,
+                percentChange: percentChange,
+                volume: baseline?.volume,
+                tradeCount: baseline?.tradeCount
+            )
+            hasChanges = true
         }
+        if hasChanges {
+            quotes = next
+        }
+    }
+}
 
-        upsert(reorder.originalWatchlist)
+struct WatchlistImportNotice: Equatable {
+    var provider: BrokerProvider?
+    private(set) var addedSymbols = 0
+    private(set) var skippedSymbols = 0
+
+    init(provider: BrokerProvider? = nil) {
+        self.provider = provider
     }
 
-    private func reconcileSelection() {
-        guard !watchlists.isEmpty else {
-            selectedWatchlistID = nil
-            return
-        }
-
-        if let selectedWatchlistID,
-           watchlists.contains(where: { $0.id == selectedWatchlistID }) {
-            return
-        }
-
-        selectedWatchlistID = watchlists.first?.id
+    var hasChanges: Bool {
+        addedSymbols > 0
     }
 
-    private static func reordered(_ assets: [AlpacaAsset], from source: IndexSet, to destination: Int) -> [AlpacaAsset] {
-        let movingAssets = source.sorted().compactMap { index in
-            assets.indices.contains(index) ? assets[index] : nil
-        }
-        guard !movingAssets.isEmpty else {
-            return assets
-        }
+    mutating func add(_ result: WatchlistsMergeResult) {
+        addedSymbols += result.addedSymbols
+        skippedSymbols += result.skippedSymbols
+    }
 
-        let sourceSet = Set(source)
-        var remainingAssets = assets.enumerated()
-            .filter { !sourceSet.contains($0.offset) }
-            .map(\.element)
-        let removedBeforeDestination = source.filter { $0 < destination }.count
-        let insertionIndex = min(max(destination - removedBeforeDestination, 0), remainingAssets.count)
-        remainingAssets.insert(contentsOf: movingAssets, at: insertionIndex)
-        return remainingAssets
+    func message(locale: Locale) -> String {
+        let broker = provider.map { L10n.Broker.name($0, locale: locale) } ?? L10n.string("broker.label", locale: locale)
+        guard hasChanges else {
+            let base = L10n.Watchlists.importNothingNew(locale: locale)
+            return skippedSymbols > 0
+                ? base + L10n.Watchlists.importSkipped(symbolCount: skippedSymbols, locale: locale)
+                : base
+        }
+        var message = L10n.Watchlists.imported(symbolCount: addedSymbols, broker: broker, locale: locale)
+        if skippedSymbols > 0 {
+            message += L10n.Watchlists.importSkipped(symbolCount: skippedSymbols, locale: locale)
+        }
+        return message
+    }
+}
+
+extension WatchlistGroup {
+    private static let maximumGroups = 100
+    private static let maximumSymbols = 1_000
+
+    static func uploadGroups(favorites: [String], legacy: [AlpacaWatchlist]) -> [WatchlistGroup] {
+        let favoriteSymbols = WatchlistSymbolParser.quotableEquitySymbols(from: favorites)
+        let favoriteGroup = favoriteSymbols.isEmpty ? [] : [WatchlistGroup(name: "", symbols: favoriteSymbols)]
+        let legacyGroups = legacy.map { list in
+            WatchlistGroup(
+                name: WatchlistSymbolParser.normalizedName(list.name),
+                symbols: WatchlistSymbolParser.quotableEquitySymbols(from: list.symbols)
+            )
+        }
+        return (favoriteGroup + legacyGroups).prefix(maximumGroups).map { group in
+            WatchlistGroup(name: group.name, symbols: Array(group.symbols.prefix(maximumSymbols)))
+        }
     }
 }
 
@@ -501,34 +920,6 @@ enum WatchlistChangeDisplay: String {
     }
 }
 
-struct WatchlistAssetsReorder {
-    let originalWatchlist: AlpacaWatchlist
-    let optimisticWatchlist: AlpacaWatchlist
-    let symbols: [String]
-    let contextGeneration: Int
-
-    var watchlistID: String {
-        optimisticWatchlist.id
-    }
-
-    var name: String {
-        optimisticWatchlist.name
-    }
-}
-
-private extension AlpacaWatchlist {
-    func replacingAssets(_ assets: [AlpacaAsset]) -> AlpacaWatchlist {
-        AlpacaWatchlist(
-            id: id,
-            accountID: accountID,
-            name: name,
-            assets: assets,
-            createdAt: createdAt,
-            updatedAt: updatedAt
-        )
-    }
-}
-
 enum WatchlistSymbolParser {
     private static let occOptionRegex = try? NSRegularExpression(pattern: "^[A-Z]{1,6}[0-9]{6}[CP][0-9]{8}$")
 
@@ -536,16 +927,48 @@ enum WatchlistSymbolParser {
         text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     }
 
+    static func listSymbol(from raw: String) -> String {
+        canonicalEquitySymbol(from: raw) ?? symbol(from: raw)
+    }
+
+    static func normalizedName(_ raw: String, maximumScalars: Int = UserWatchlist.maximumNameLength) -> String {
+        let collapsed = raw
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        var result = ""
+        var scalarCount = 0
+        for character in collapsed {
+            let count = character.unicodeScalars.count
+            if scalarCount + count > maximumScalars {
+                break
+            }
+            result.append(character)
+            scalarCount += count
+        }
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static func canonicalEquitySymbol(from raw: String) -> String? {
-        let trimmed = symbol(from: raw)
-        guard !trimmed.isEmpty, !trimmed.contains("/") else {
+        var candidate = symbol(from: raw)
+        guard !candidate.isEmpty, !candidate.contains("/") else {
             return nil
         }
 
-        let dotNormalized = trimmed.replacingOccurrences(of: "-", with: ".")
-        guard (1...32).contains(dotNormalized.count),
+        if candidate.hasSuffix(".US") {
+            candidate.removeLast(3)
+        }
+
+        let dotNormalized = candidate.replacingOccurrences(of: "-", with: ".")
+        for suffix in [".HK", ".SH", ".SZ", ".SG", ".USD", ".USDT", ".USDC"] {
+            if dotNormalized.hasSuffix(suffix) {
+                return nil
+            }
+        }
+
+        guard (1...16).contains(dotNormalized.count),
               let first = dotNormalized.first,
-              first.isASCII && (first.isLetter || first.isNumber),
+              first.isASCII && first.isLetter,
               let last = dotNormalized.last,
               last != ".",
               !dotNormalized.contains(".."),
@@ -575,28 +998,5 @@ enum WatchlistSymbolParser {
             result.append(canonical)
         }
         return result
-    }
-
-    static func symbols(from symbols: [String]) -> [String] {
-        normalized(symbols)
-    }
-
-    static func symbols(from text: String) -> [String] {
-        let separators = CharacterSet(charactersIn: ",;\n\t ")
-        let rawSymbols = text.components(separatedBy: separators)
-        return normalized(rawSymbols)
-    }
-
-    private static func normalized(_ symbols: [String]) -> [String] {
-        var seenSymbols = Set<String>()
-        return symbols.compactMap { rawSymbol in
-            let symbol = symbol(from: rawSymbol)
-            guard !symbol.isEmpty, !seenSymbols.contains(symbol) else {
-                return nil
-            }
-
-            seenSymbols.insert(symbol)
-            return symbol
-        }
     }
 }

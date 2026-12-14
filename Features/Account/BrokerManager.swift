@@ -409,7 +409,13 @@ private extension AppModel {
 
     func disconnectBroker(_ identity: VicuLinkedIdentity) async throws -> Bool {
         guard let user = vicuSession, user.connections.contains(where: { $0.id == identity.id }) else { return false }
+        if WatchlistsStore.hasUnsyncedBrokerWatchlists(identity: identity, ownerID: user.userID, services: services) {
+            await watchlistsStore.load(app: self, forceReload: true)
+        }
         let updated = try await services.account.connections(removing: identity.publicID ?? identity.id)
+        if WatchlistsStore.hasUnsyncedBrokerWatchlists(identity: identity, ownerID: user.userID, services: services) {
+            WatchlistsStore.preserveUnsyncedBrokerWatchlists(identity: identity, ownerID: user.userID, services: services)
+        }
         purgeBrokerConnectionCaches(ownerID: user.userID, identity: identity, removeLocalWatchlists: true)
         if updated.connections.isEmpty {
             services.configurationStore.removeValue(for: user.selectionKey)

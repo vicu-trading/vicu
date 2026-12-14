@@ -166,7 +166,7 @@ struct MarketSearchResultsView: View {
                 SearchResultRow(
                     row: row,
                     displayName: row.displayName(locale: locale),
-                    isFavorite: favoriteSymbols.contains(row.symbol),
+                    isFavorite: favoriteSymbols.contains(WatchlistSymbolParser.listSymbol(from: row.symbol)),
                     onSelect: { onOpenAsset(row.symbol) },
                     onToggleFavorite: { onToggleFavorite(row.symbol) }
                 )

@@ -8,11 +8,11 @@ final class PageCacheTests: XCTestCase {
 
     func testMemoryPageCacheRejectsSchemaMismatch() {
         let store = MemoryPageCacheStore()
-        let key = PageCacheKey(scope: "test", namespace: .marketFavorites, key: "payload")
+        let key = PageCacheKey(scope: "test", namespace: .watchlists, key: "payload")
         let mismatchedPolicy = PageCachePolicy(
             freshTimeToLive: 60,
             maximumAge: 60,
-            schemaVersion: PageCachePolicy.expectedSchemaVersion(for: .marketFavorites) + 1
+            schemaVersion: PageCachePolicy.expectedSchemaVersion(for: .watchlists) + 1
         )
 
         store.setValue(Payload(value: "old"), for: key, policy: mismatchedPolicy)
@@ -25,11 +25,11 @@ final class PageCacheTests: XCTestCase {
         let store = MemoryPageCacheStore()
 
         for index in 0..<600 {
-            let key = PageCacheKey(scope: "test", namespace: .marketFavorites, key: "item-\(index)")
-            store.setValue(Payload(value: "\(index)"), for: key, policy: .marketFavorites)
+            let key = PageCacheKey(scope: "test", namespace: .watchlists, key: "item-\(index)")
+            store.setValue(Payload(value: "\(index)"), for: key, policy: .watchlists)
         }
 
-        let recentlyUsedOldKey = PageCacheKey(scope: "test", namespace: .marketFavorites, key: "item-0")
+        let recentlyUsedOldKey = PageCacheKey(scope: "test", namespace: .watchlists, key: "item-0")
         XCTAssertEqual(
             store.value(Payload.self, for: recentlyUsedOldKey, allowStale: true)?.value,
             Payload(value: "0")
@@ -38,13 +38,13 @@ final class PageCacheTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.01)
 
         for index in 600..<610 {
-            let key = PageCacheKey(scope: "test", namespace: .marketFavorites, key: "item-\(index)")
-            store.setValue(Payload(value: "\(index)"), for: key, policy: .marketFavorites)
+            let key = PageCacheKey(scope: "test", namespace: .watchlists, key: "item-\(index)")
+            store.setValue(Payload(value: "\(index)"), for: key, policy: .watchlists)
         }
 
-        let oldestKey = PageCacheKey(scope: "test", namespace: .marketFavorites, key: "item-0")
-        let leastRecentlyUsedKey = PageCacheKey(scope: "test", namespace: .marketFavorites, key: "item-1")
-        let newestKey = PageCacheKey(scope: "test", namespace: .marketFavorites, key: "item-609")
+        let oldestKey = PageCacheKey(scope: "test", namespace: .watchlists, key: "item-0")
+        let leastRecentlyUsedKey = PageCacheKey(scope: "test", namespace: .watchlists, key: "item-1")
+        let newestKey = PageCacheKey(scope: "test", namespace: .watchlists, key: "item-609")
 
         XCTAssertLessThanOrEqual(store.statistics(scope: nil).totalEntryCount, 600)
         XCTAssertEqual(store.value(Payload.self, for: oldestKey, allowStale: true)?.value, Payload(value: "0"))
@@ -136,40 +136,6 @@ extension PageCacheTests {
         XCTAssertFalse(latest.mostActive.isEmpty)
     }
 
-    @MainActor
-    func testExpiredFavoritesReloadAndRemovalSurviveHydration() async throws {
-        let api = MarketCacheFixture()
-        let app = marketApp(api: api, cache: MemoryPageCacheStore())
-
-        await app.refreshFavoriteMarketSymbols()
-        XCTAssertEqual(app.favoriteMarketSymbols, ["AAA"])
-        await api.changeSymbol(to: "BBB")
-        app.favoriteMarketSymbolsUpdatedAt = Date().addingTimeInterval(-PageCachePolicy.marketFavorites.freshTimeToLive - 1)
-        await app.refreshFavoriteMarketSymbols()
-        XCTAssertEqual(app.favoriteMarketSymbols, ["BBB"])
-
-        let favorites = try XCTUnwrap(app.favoritesWatchlist)
-        try await app.deleteWatchlist(favorites)
-        await app.hydrateCachedMarketsFromDisk()
-        XCTAssertTrue(app.favoriteMarketSymbols.isEmpty)
-        XCTAssertFalse(app.hasLoadedFavoriteMarketSymbols)
-    }
-
-    @MainActor
-    func testRenameInvalidatesDiskOnlyFavorites() async throws {
-        let api = MarketCacheFixture()
-        let app = marketApp(api: api, cache: MemoryPageCacheStore())
-        await app.refreshFavoriteMarketSymbols()
-        app.resetFavoriteMarketSymbols()
-        await app.hydrateCachedMarketsFromDisk()
-        XCTAssertEqual(app.favoriteMarketSymbols, ["AAA"])
-        XCTAssertNil(app.favoritesWatchlist)
-        _ = try await app.updateWatchlist(id: "f", name: "research", symbols: ["AAA"], previousName: "Favorites")
-        await app.hydrateCachedMarketsFromDisk()
-        XCTAssertFalse(app.hasLoadedFavoriteMarketSymbols)
-        XCTAssertTrue(app.favoriteMarketSymbols.isEmpty)
-    }
-
     func testSessionUsesCurrentCalendarTimeEvenWithOldOpenClock() throws {
         let clock = AlpacaMarketClock(timestamp: "2026-11-24T15:00:00Z", isMarketDay: true, isOpen: true,
                                       nextOpen: nil, nextClose: "2026-11-24T21:00:00Z", phase: "open", phaseUntil: nil)
@@ -189,7 +155,6 @@ extension PageCacheTests {
 }
 
 private actor MarketCacheFixture: VicuTradingServicing {
-    private var symbol = "AAA"
     private var firstClockStarted: XCTestExpectation?
     private var firstClock: CheckedContinuation<Void, Never>?
 
@@ -197,19 +162,9 @@ private actor MarketCacheFixture: VicuTradingServicing {
         self.firstClockStarted = firstClockStarted
     }
 
-    func changeSymbol(to symbol: String) { self.symbol = symbol }
-
     func releaseFirstClock() {
         firstClock?.resume()
         firstClock = nil
-    }
-
-    private func watchlist(_ json: String) throws -> AlpacaWatchlist {
-        try JSONDecoder().decode(AlpacaWatchlist.self, from: Data(json.utf8))
-    }
-
-    private func favorites() throws -> AlpacaWatchlist {
-        try watchlist(#"{"id":"f","name":"favorites","assets":[{"id":"a","symbol":"\#(symbol)","name":"Fixture"}]}"#)
     }
 
     func getMarketSchedule(target: VicuAccountTargetDTO, startDate: String?, endDate: String?) async throws -> BrokerMarketSchedule {
@@ -229,23 +184,6 @@ private actor MarketCacheFixture: VicuTradingServicing {
         return BrokerMarketSchedule(clock: clock, calendar: [], overnightCalendar: [])
     }
 
-    func listWatchlists(target: VicuAccountTargetDTO, includeAssets: Bool) async throws -> [AlpacaWatchlist] {
-        [try favorites()]
-    }
-
-    func getWatchlist(target: VicuAccountTargetDTO, watchlistID: String) async throws -> AlpacaWatchlist {
-        try favorites()
-    }
-
-    func updateWatchlist(target: VicuAccountTargetDTO, watchlistID: String, name: String, symbols: [String]) async throws -> AlpacaWatchlist {
-        try watchlist(#"{"id":"f","name":"research","assets":[]}"#)
-    }
-
-    func deleteWatchlist(target: VicuAccountTargetDTO, watchlistID: String) async throws {}
-
-    func createWatchlist(target: VicuAccountTargetDTO, name: String, symbols: [String]) async throws -> AlpacaWatchlist { throw APIClientError.emptyResponse }
-    func addWatchlistSymbol(target: VicuAccountTargetDTO, watchlistID: String, symbol: String) async throws -> AlpacaWatchlist { throw APIClientError.emptyResponse }
-    func removeWatchlistSymbol(target: VicuAccountTargetDTO, watchlistID: String, symbol: String) async throws -> AlpacaWatchlist { throw APIClientError.emptyResponse }
     func getAccount(target: VicuAccountTargetDTO) async throws -> AlpacaAccount { throw APIClientError.emptyResponse }
     func getPortfolioHistory(target: VicuAccountTargetDTO, range: PortfolioHistoryRange, accountCreatedAt: String?) async throws -> [PortfolioHistoryPoint] { [] }
     func closePosition(target: VicuAccountTargetDTO, symbolOrAssetID: String) async throws -> AlpacaOrder { throw APIClientError.emptyResponse }

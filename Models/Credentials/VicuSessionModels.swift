@@ -272,6 +272,22 @@ struct ActiveAccountContext: Sendable, Equatable {
     }
 }
 
+extension VicuLinkedIdentity {
+    func accountContexts(ownerID: String) -> [ActiveAccountContext] {
+        guard let provider = brokerProvider else { return [] }
+        return [TradeEnvironment.live, .paper].map { environment in
+            ActiveAccountContext(
+                environment: environment,
+                brokerProvider: provider,
+                identityID: id,
+                brokerAccountID: subject,
+                displayLabel: accountIDLabel,
+                ownerID: ownerID
+            )
+        }
+    }
+}
+
 struct MarketContext: Sendable, Equatable {
     let userID: String
     let isGuest: Bool

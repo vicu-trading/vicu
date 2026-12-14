@@ -64,6 +64,10 @@ enum APIErrorDisplayMessage {
             }
         }
 
+        if let watchlistError = error as? WatchlistServiceError {
+            return watchlistError.errorDescription(locale: locale)
+        }
+
         if let oauthError = error as? AlpacaOAuthError {
             return oauthError.errorDescription(locale: locale)
         }

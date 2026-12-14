@@ -1,308 +1,254 @@
 import Foundation
 
+struct UserWatchlist: Codable, Identifiable, Hashable, Sendable {
+    static let localID = "local"
+    static let maximumNameLength = 64
+
+    let id: String
+    var name: String
+    var isDefault: Bool
+    var symbols: [String]
+
+    func displayName(locale: Locale) -> String {
+        name.isEmpty ? L10n.Watchlists.defaultName(locale: locale) : name
+    }
+
+    func contains(_ symbol: String) -> Bool {
+        symbols.contains(WatchlistSymbolParser.listSymbol(from: symbol))
+    }
+}
+
+struct WatchlistGroup: Encodable, Equatable, Sendable {
+    let name: String
+    let symbols: [String]
+}
+
+struct WatchlistsSnapshot: Sendable {
+    let watchlists: [UserWatchlist]
+    let pendingImportIdentityIDs: [String]
+}
+
+struct WatchlistsMergeResult: Sendable {
+    let watchlists: [UserWatchlist]
+    let createdWatchlists: Int
+    let addedSymbols: Int
+    let skippedSymbols: Int
+}
+
 protocol WatchlistsServicing: Sendable {
-    func fetchWatchlists(context: ActiveAccountContext) async throws -> [AlpacaWatchlist]
-    func fetchWatchlist(id: String, context: ActiveAccountContext) async throws -> AlpacaWatchlist
-    func createWatchlist(name: String, symbols: [String], context: ActiveAccountContext) async throws -> AlpacaWatchlist
-    func updateWatchlist(
-        id: String,
-        name: String,
-        symbols: [String],
-        context: ActiveAccountContext
-    ) async throws -> AlpacaWatchlist
-    func deleteWatchlist(id: String, context: ActiveAccountContext) async throws
-    func addSymbol(_ symbol: String, toWatchlist id: String, context: ActiveAccountContext) async throws -> AlpacaWatchlist
-    func removeSymbol(_ symbol: String, fromWatchlist id: String, context: ActiveAccountContext) async throws -> AlpacaWatchlist
+    func listWatchlists() async throws -> WatchlistsSnapshot
+    func createWatchlist(name: String, symbols: [String]) async throws -> UserWatchlist
+    func renameWatchlist(id: String, name: String) async throws -> UserWatchlist
+    func deleteWatchlist(id: String) async throws
+    func addSymbols(_ symbols: [String], toWatchlist id: String) async throws -> UserWatchlist
+    func removeSymbols(_ symbols: [String], fromWatchlist id: String) async throws -> UserWatchlist
+    func reorderSymbols(_ symbols: [String], inWatchlist id: String) async throws -> UserWatchlist
+    func mergeWatchlists(_ groups: [WatchlistGroup]) async throws -> WatchlistsMergeResult
+    func importBrokerWatchlists(identityID: String, automatic: Bool) async throws -> WatchlistsMergeResult
+}
+
+enum WatchlistServiceError: LocalizedError, Equatable, Sendable {
+    case nameTaken
+    case limitReached
+
+    func errorDescription(locale: Locale) -> String {
+        switch self {
+        case .nameTaken:
+            L10n.Watchlists.nameTaken(locale: locale)
+        case .limitReached:
+            L10n.Watchlists.limitReached(locale: locale)
+        }
+    }
+
+    var errorDescription: String? {
+        errorDescription(locale: AppLocale.current)
+    }
 }
 
 struct WatchlistsService: WatchlistsServicing {
-    private static let localMutationLock = NSLock()
+    private static let limitReachedReason = "WATCHLIST_LIMIT_REACHED"
 
-    private let markets: any MarketsServicing
-    private let vicuTrading: (any VicuTradingServicing)?
-    private let configurationStore: any AppConfigurationStoring
-    private let brokers: BrokerCatalog
+    let connect: VicuConnectTransport
 
-    init(
-        markets: any MarketsServicing,
-        vicuTrading: (any VicuTradingServicing)? = nil,
-        configurationStore: any AppConfigurationStoring,
-        brokers: BrokerCatalog = .app
-    ) {
-        self.markets = markets
-        self.vicuTrading = vicuTrading
-        self.configurationStore = configurationStore
-        self.brokers = brokers
-    }
-
-    func fetchWatchlists(context: ActiveAccountContext) async throws -> [AlpacaWatchlist] {
-        try await withManagedRemoteFallback(
-            context: context,
-            remote: { trading, target in
-                try await trading.listWatchlists(target: target, includeAssets: true)
-            },
-            localFallback: {
-                loadLocalWatchlists(context: context)
-            }
+    func listWatchlists() async throws -> WatchlistsSnapshot {
+        let response: ListResponseDTO = try await send(
+            APIPaths.VicuServer.Watchlists.list,
+            EmptyRequestDTO(),
+            retryPolicy: .onStaleConnection
+        )
+        return WatchlistsSnapshot(
+            watchlists: (response.watchlists ?? []).map(\.domain),
+            pendingImportIdentityIDs: (response.pendingImports ?? []).compactMap(\.identityId)
         )
     }
 
-    func fetchWatchlist(id: String, context: ActiveAccountContext) async throws -> AlpacaWatchlist {
-        try await withManagedRemoteFallback(
-            context: context,
-            remote: { trading, target in
-                try await trading.getWatchlist(target: target, watchlistID: id)
-            },
-            localFallback: {
-                let existing = loadLocalWatchlists(context: context)
-                guard let found = existing.first(where: { $0.id == id }) else {
-                    throw APIClientError.requestFailed(statusCode: 404, message: "Watchlist not found.")
-                }
-                return found
-            }
+    func createWatchlist(name: String, symbols: [String]) async throws -> UserWatchlist {
+        try await sendForWatchlist(
+            APIPaths.VicuServer.Watchlists.create,
+            CreateRequestDTO(name: name, symbols: symbols)
         )
     }
 
-    func createWatchlist(
-        name: String,
-        symbols: [String],
-        context: ActiveAccountContext
-    ) async throws -> AlpacaWatchlist {
-        let accountID = context.brokerAccountID
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalized = Self.normalizedSymbols(symbols)
-        return try await withManagedRemoteFallback(
-            context: context,
-            remote: { trading, target in
-                try await trading.createWatchlist(target: target, name: trimmedName, symbols: normalized)
-            },
-            localFallback: {
-                let nowText = VicuProtoJSON.formatTimestamp(Date())
-                let created = AlpacaWatchlist(
-                    id: UUID().uuidString.lowercased(),
-                    accountID: accountID,
-                    name: trimmedName,
-                    assets: normalized.map(Self.placeholderAsset(for:)),
-                    createdAt: nowText,
-                    updatedAt: nowText
-                )
-                mutateLocalWatchlists(context: context) { list in
-                    list.append(created)
-                }
-                return created
-            }
+    func renameWatchlist(id: String, name: String) async throws -> UserWatchlist {
+        try await sendForWatchlist(
+            APIPaths.VicuServer.Watchlists.rename,
+            RenameRequestDTO(watchlistId: id, name: name),
+            retryPolicy: .onStaleConnection
         )
     }
 
-    func updateWatchlist(
-        id: String,
-        name: String,
-        symbols: [String],
-        context: ActiveAccountContext
-    ) async throws -> AlpacaWatchlist {
-        let accountID = context.brokerAccountID
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalized = Self.normalizedSymbols(symbols)
-        return try await withManagedRemoteFallback(
-            context: context,
-            remote: { trading, target in
-                try await trading.updateWatchlist(
-                    target: target,
-                    watchlistID: id,
-                    name: trimmedName,
-                    symbols: normalized
-                )
-            },
-            localFallback: {
-                let nowText = VicuProtoJSON.formatTimestamp(Date())
-                var updatedItem: AlpacaWatchlist?
-                mutateLocalWatchlists(context: context) { list in
-                    guard let idx = list.firstIndex(where: { $0.id == id }) else { return }
-                    let existingAssetsBySymbol = Dictionary(
-                        (list[idx].assets ?? []).map { ($0.symbol.uppercased(), $0) },
-                        uniquingKeysWith: { first, _ in first }
-                    )
-                    let resolvedAssets = normalized.map { symbol in
-                        existingAssetsBySymbol[symbol] ?? Self.placeholderAsset(for: symbol)
-                    }
-                    let next = AlpacaWatchlist(
-                        id: id,
-                        accountID: list[idx].accountID ?? accountID,
-                        name: trimmedName,
-                        assets: resolvedAssets,
-                        createdAt: list[idx].createdAt ?? nowText,
-                        updatedAt: nowText
-                    )
-                    list[idx] = next
-                    updatedItem = next
-                }
-                guard let updatedItem else {
-                    throw APIClientError.requestFailed(statusCode: 404, message: "Watchlist not found.")
-                }
-                return updatedItem
-            }
+    func deleteWatchlist(id: String) async throws {
+        let _: EmptyResponseDTO = try await send(
+            APIPaths.VicuServer.Watchlists.delete,
+            DeleteRequestDTO(watchlistId: id)
         )
     }
 
-    func deleteWatchlist(id: String, context: ActiveAccountContext) async throws {
-        try await withManagedRemoteFallback(
-            context: context,
-            remote: { trading, target in
-                try await trading.deleteWatchlist(target: target, watchlistID: id)
-            },
-            localFallback: {
-                mutateLocalWatchlists(context: context) { list in
-                    list.removeAll { $0.id == id }
-                }
-            }
+    func addSymbols(_ symbols: [String], toWatchlist id: String) async throws -> UserWatchlist {
+        try await sendForWatchlist(
+            APIPaths.VicuServer.Watchlists.addSymbols,
+            SymbolsRequestDTO(watchlistId: id, symbols: symbols),
+            retryPolicy: .onStaleConnection
         )
     }
 
-    func addSymbol(
-        _ symbol: String,
-        toWatchlist id: String,
-        context: ActiveAccountContext
-    ) async throws -> AlpacaWatchlist {
-        let normalizedSymbol = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        return try await withManagedRemoteFallback(
-            context: context,
-            remote: { trading, target in
-                try await trading.addWatchlistSymbol(target: target, watchlistID: id, symbol: normalizedSymbol)
-            },
-            localFallback: {
-                let fetchedAsset = try? await markets.fetchInstrument(symbol: normalizedSymbol, context: context.market)
-                let nowText = VicuProtoJSON.formatTimestamp(Date())
-                var updatedItem: AlpacaWatchlist?
-                mutateLocalWatchlists(context: context) { list in
-                    guard let idx = list.firstIndex(where: { $0.id == id }) else { return }
-                    var assets = list[idx].assets ?? []
-                    if !assets.contains(where: { $0.symbol.caseInsensitiveCompare(normalizedSymbol) == .orderedSame }) {
-                        assets.append(fetchedAsset ?? Self.placeholderAsset(for: normalizedSymbol))
-                    }
-                    let next = AlpacaWatchlist(
-                        id: list[idx].id,
-                        accountID: list[idx].accountID,
-                        name: list[idx].name,
-                        assets: assets,
-                        createdAt: list[idx].createdAt ?? nowText,
-                        updatedAt: nowText
-                    )
-                    list[idx] = next
-                    updatedItem = next
-                }
-                guard let updatedItem else {
-                    throw APIClientError.requestFailed(statusCode: 404, message: "Watchlist not found.")
-                }
-                return updatedItem
-            }
+    func removeSymbols(_ symbols: [String], fromWatchlist id: String) async throws -> UserWatchlist {
+        try await sendForWatchlist(
+            APIPaths.VicuServer.Watchlists.removeSymbols,
+            SymbolsRequestDTO(watchlistId: id, symbols: symbols),
+            retryPolicy: .onStaleConnection
         )
     }
 
-    func removeSymbol(
-        _ symbol: String,
-        fromWatchlist id: String,
-        context: ActiveAccountContext
-    ) async throws -> AlpacaWatchlist {
-        let normalizedSymbol = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        return try await withManagedRemoteFallback(
-            context: context,
-            remote: { trading, target in
-                try await trading.removeWatchlistSymbol(target: target, watchlistID: id, symbol: normalizedSymbol)
-            },
-            localFallback: {
-                let nowText = VicuProtoJSON.formatTimestamp(Date())
-                var updatedItem: AlpacaWatchlist?
-                mutateLocalWatchlists(context: context) { list in
-                    guard let idx = list.firstIndex(where: { $0.id == id }) else { return }
-                    let assets = (list[idx].assets ?? []).filter {
-                        $0.symbol.caseInsensitiveCompare(normalizedSymbol) != .orderedSame
-                    }
-                    let next = AlpacaWatchlist(
-                        id: list[idx].id,
-                        accountID: list[idx].accountID,
-                        name: list[idx].name,
-                        assets: assets,
-                        createdAt: list[idx].createdAt ?? nowText,
-                        updatedAt: nowText
-                    )
-                    list[idx] = next
-                    updatedItem = next
-                }
-                guard let updatedItem else {
-                    throw APIClientError.requestFailed(statusCode: 404, message: "Watchlist not found.")
-                }
-                return updatedItem
-            }
+    func reorderSymbols(_ symbols: [String], inWatchlist id: String) async throws -> UserWatchlist {
+        try await sendForWatchlist(
+            APIPaths.VicuServer.Watchlists.reorderSymbols,
+            SymbolsRequestDTO(watchlistId: id, symbols: symbols),
+            retryPolicy: .onStaleConnection
         )
     }
 
-    private func withManagedRemoteFallback<Result>(
-        context: ActiveAccountContext,
-        remote: (any VicuTradingServicing, VicuAccountTargetDTO) async throws -> Result,
-        localFallback: () async throws -> Result
-    ) async throws -> Result {
-        guard brokers.isEnabled(.remoteWatchlists, for: context.brokerProvider), let vicuTrading else {
-            return try await localFallback()
+    func mergeWatchlists(_ groups: [WatchlistGroup]) async throws -> WatchlistsMergeResult {
+        let response: MergeResponseDTO = try await send(
+            APIPaths.VicuServer.Watchlists.merge,
+            MergeRequestDTO(groups: groups),
+            retryPolicy: .onStaleConnection
+        )
+        return response.domain
+    }
+
+    func importBrokerWatchlists(identityID: String, automatic: Bool) async throws -> WatchlistsMergeResult {
+        let response: MergeResponseDTO = try await send(
+            APIPaths.VicuServer.Watchlists.importBroker,
+            ImportRequestDTO(identityId: identityID, automatic: automatic)
+        )
+        return response.domain
+    }
+
+    private func sendForWatchlist<Request: Encodable & Sendable>(
+        _ path: String,
+        _ body: Request,
+        retryPolicy: VicuConnectTransport.RetryPolicy = .never
+    ) async throws -> UserWatchlist {
+        let response: WatchlistResponseDTO = try await send(path, body, retryPolicy: retryPolicy)
+        guard let watchlist = response.watchlist else {
+            throw APIClientError.invalidResponse
         }
+        return watchlist.domain
+    }
 
-        let target = VicuAccountTargetDTO(
-            provider: context.brokerProvider,
-            environment: context.environment,
-            identityID: context.identityID
-        )
+    private func send<Request: Encodable & Sendable, Response: Decodable & Sendable>(
+        _ path: String,
+        _ body: Request,
+        retryPolicy: VicuConnectTransport.RetryPolicy = .never
+    ) async throws -> Response {
         do {
-            return try await remote(vicuTrading, target)
-        } catch let serverError as VicuServerError where serverError.isUnimplemented {
-            return try await localFallback()
+            return try await connect.post(
+                path: path,
+                body: body,
+                auth: .requiredAppSession,
+                retryPolicy: retryPolicy
+            )
+        } catch VicuServerError.connectError(_, "already_exists", _, _, _) {
+            throw WatchlistServiceError.nameTaken
+        } catch VicuServerError.connectError(_, _, _, Self.limitReachedReason, _) {
+            throw WatchlistServiceError.limitReached
         }
     }
+}
 
-    private func loadLocalWatchlists(context: ActiveAccountContext) -> [AlpacaWatchlist] {
-        let key = AppConfigurationKeys.Watchlists.localWatchlists(scope: context.cacheScopeID)
-        return Self.localMutationLock.withLock {
-            configurationStore.value(for: key)
-        }
+private struct EmptyRequestDTO: Encodable, Sendable {}
+
+private struct EmptyResponseDTO: Decodable, Sendable {}
+
+private struct CreateRequestDTO: Encodable, Sendable {
+    let name: String
+    let symbols: [String]
+}
+
+private struct RenameRequestDTO: Encodable, Sendable {
+    let watchlistId: String
+    let name: String
+}
+
+private struct DeleteRequestDTO: Encodable, Sendable {
+    let watchlistId: String
+}
+
+private struct SymbolsRequestDTO: Encodable, Sendable {
+    let watchlistId: String
+    let symbols: [String]
+}
+
+private struct MergeRequestDTO: Encodable, Sendable {
+    let groups: [WatchlistGroup]
+}
+
+private struct ImportRequestDTO: Encodable, Sendable {
+    let identityId: String
+    let automatic: Bool
+}
+
+private struct UserWatchlistDTO: Decodable, Sendable {
+    let id: String
+    let name: String?
+    let isDefault: Bool?
+    let symbols: [String]?
+
+    var domain: UserWatchlist {
+        UserWatchlist(id: id, name: name ?? "", isDefault: isDefault ?? false, symbols: symbols ?? [])
+    }
+}
+
+private struct ListResponseDTO: Decodable, Sendable {
+    struct PendingImport: Decodable, Sendable {
+        let identityId: String?
     }
 
-    private func mutateLocalWatchlists(
-        context: ActiveAccountContext,
-        _ mutation: (inout [AlpacaWatchlist]) -> Void
-    ) {
-        let key = AppConfigurationKeys.Watchlists.localWatchlists(scope: context.cacheScopeID)
-        Self.localMutationLock.withLock {
-            var current = configurationStore.value(for: key)
-            mutation(&current)
-            configurationStore.setValue(current, for: key)
-        }
+    let watchlists: [UserWatchlistDTO]?
+    let pendingImports: [PendingImport]?
+}
+
+private struct WatchlistResponseDTO: Decodable, Sendable {
+    let watchlist: UserWatchlistDTO?
+}
+
+private struct MergeResponseDTO: Decodable, Sendable {
+    struct Summary: Decodable, Sendable {
+        let createdWatchlists: Int?
+        let addedSymbols: Int?
+        let skippedSymbols: Int?
     }
 
-    private static func normalizedSymbols(_ symbols: [String]) -> [String] {
-        var seen = Set<String>()
-        return symbols.compactMap { raw in
-            let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            guard !cleaned.isEmpty, seen.insert(cleaned).inserted else { return nil }
-            return cleaned
-        }
-    }
+    let watchlists: [UserWatchlistDTO]?
+    let summary: Summary?
 
-    private static func placeholderAsset(for symbol: String) -> AlpacaAsset {
-        AlpacaAsset(
-            id: symbol,
-            assetClass: "us_equity",
-            exchange: nil,
-            symbol: symbol,
-            name: nil,
-            status: "active",
-            tradable: nil,
-            marginable: nil,
-            maintenanceMarginRequirement: nil,
-            marginRequirementLong: nil,
-            marginRequirementShort: nil,
-            shortable: nil,
-            easyToBorrow: nil,
-            borrowStatus: nil,
-            fractionable: nil,
-            attributes: nil
+    var domain: WatchlistsMergeResult {
+        WatchlistsMergeResult(
+            watchlists: (watchlists ?? []).map(\.domain),
+            createdWatchlists: summary?.createdWatchlists ?? 0,
+            addedSymbols: summary?.addedSymbols ?? 0,
+            skippedSymbols: summary?.skippedSymbols ?? 0
         )
     }
 }

@@ -105,13 +105,18 @@ enum APIPaths {
             static let cancelOrder = "vicu.app.v1.TradingService/CancelOrder"
             static let getAsset = "vicu.app.v1.TradingService/GetAsset"
             static let getMarketSchedule = "vicu.app.v1.TradingService/GetMarketSchedule"
-            static let listWatchlists = "vicu.app.v1.TradingService/ListWatchlists"
-            static let getWatchlist = "vicu.app.v1.TradingService/GetWatchlist"
-            static let createWatchlist = "vicu.app.v1.TradingService/CreateWatchlist"
-            static let updateWatchlist = "vicu.app.v1.TradingService/UpdateWatchlist"
-            static let deleteWatchlist = "vicu.app.v1.TradingService/DeleteWatchlist"
-            static let addWatchlistSymbol = "vicu.app.v1.TradingService/AddWatchlistSymbol"
-            static let removeWatchlistSymbol = "vicu.app.v1.TradingService/RemoveWatchlistSymbol"
+        }
+
+        enum Watchlists {
+            static let list = "vicu.app.v1.WatchlistService/ListUserWatchlists"
+            static let create = "vicu.app.v1.WatchlistService/CreateUserWatchlist"
+            static let rename = "vicu.app.v1.WatchlistService/RenameUserWatchlist"
+            static let delete = "vicu.app.v1.WatchlistService/DeleteUserWatchlist"
+            static let addSymbols = "vicu.app.v1.WatchlistService/AddUserWatchlistSymbols"
+            static let removeSymbols = "vicu.app.v1.WatchlistService/RemoveUserWatchlistSymbols"
+            static let reorderSymbols = "vicu.app.v1.WatchlistService/ReorderUserWatchlistSymbols"
+            static let merge = "vicu.app.v1.WatchlistService/MergeUserWatchlists"
+            static let importBroker = "vicu.app.v1.WatchlistService/ImportBrokerWatchlists"
         }
 
         enum Market {

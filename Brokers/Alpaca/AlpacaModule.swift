@@ -11,7 +11,7 @@ struct AlpacaModule: BrokerModule {
 
     let features: Set<BrokerFeature> = [
         .intradayPortfolioHistory,
-        .remoteWatchlists,
+        .watchlistImport,
         .oauthDashboardRetryHint,
         .alpacaAccountDetails,
         .extendedHoursTrading,

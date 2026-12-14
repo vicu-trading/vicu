@@ -144,6 +144,14 @@ enum AppConfigurationKeys {
                 defaultValue: []
             )
         }
+
+        static func pendingLegacyWatchlists(userID: String) -> AppConfigurationKey<[AlpacaWatchlist]> {
+            AppConfigurationKey(
+                namespace: "watchlists",
+                name: "pending_legacy.\(userID)",
+                defaultValue: []
+            )
+        }
     }
 }
 

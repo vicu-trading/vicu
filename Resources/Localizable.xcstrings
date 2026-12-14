@@ -663,22 +663,6 @@
         }
       }
     },
-    "acct.brokerList": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Broker lists"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "券商自选"
-          }
-        }
-      }
-    },
     "acct.brokerLogin": {
       "localizations": {
         "en": {
@@ -691,22 +675,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "券商登录"
-          }
-        }
-      }
-    },
-    "acct.brokerSymbol": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add to broker list"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "加入券商自选"
           }
         }
       }
@@ -1416,22 +1384,6 @@
         }
       }
     },
-    "acct.local": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Favorites are saved on this device for your Vicu account and stay when switching brokerages."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "我的自选按 Vicu 账号保存在本机，切换券商时保留。"
-          }
-        }
-      }
-    },
     "acct.membership": {
       "localizations": {
         "en": {
@@ -1544,22 +1496,6 @@
         }
       }
     },
-    "acct.personal": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Favorites"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "我的自选"
-          }
-        }
-      }
-    },
     "acct.reconnect": {
       "localizations": {
         "en": {
@@ -1588,22 +1524,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "刷新"
-          }
-        }
-      }
-    },
-    "acct.removeBrokerSymbol": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove from broker list"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移出券商自选"
           }
         }
       }
@@ -1721,22 +1641,6 @@
         }
       }
     },
-    "acct.search": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search and add"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "搜索并添加"
-          }
-        }
-      }
-    },
     "acct.security": {
       "localizations": {
         "en": {
@@ -1829,22 +1733,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "未能更新，点按重试"
-          }
-        }
-      }
-    },
-    "acct.star": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add to favorites"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "加入我的自选"
           }
         }
       }
@@ -2040,22 +1928,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "确认解除绑定此登录方式？"
-          }
-        }
-      }
-    },
-    "acct.unstar": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove from favorites"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移出我的自选"
           }
         }
       }
@@ -9150,38 +9022,6 @@
         }
       }
     },
-    "markets.favorites.empty.description": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap the heart on a symbol's page to add it here."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在标的详情页点按爱心，即可加入收藏。"
-          }
-        }
-      }
-    },
-    "markets.favorites.empty.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No Favorites"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂无收藏"
-          }
-        }
-      }
-    },
     "markets.index_proxy_description": {
       "localizations": {
         "en": {
@@ -10737,6 +10577,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "市场视图"
+          }
+        }
+      }
+    },
+    "markets.segment.watchlist": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watchlist"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自选"
           }
         }
       }
@@ -20846,6 +20703,23 @@
         }
       }
     },
+    "watchlists.default_name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Watchlist"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的自选"
+          }
+        }
+      }
+    },
     "watchlists.delete.action": {
       "localizations": {
         "en": {
@@ -20904,23 +20778,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "列表中的 %lld 个标的会一并移除，无法撤销。"
-          }
-        }
-      }
-    },
-    "watchlists.delete.confirm.message_format": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete %@? This cannot be undone."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除 %@？此操作无法撤销。"
           }
         }
       }
@@ -21038,38 +20895,6 @@
         }
       }
     },
-    "watchlists.empty.description": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create lists to group the symbols you track."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "创建列表来归类你关注的标的。"
-          }
-        }
-      }
-    },
-    "watchlists.empty.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No Watchlists"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂无自选列表"
-          }
-        }
-      }
-    },
     "watchlists.from_positions.title": {
       "localizations": {
         "en": {
@@ -21082,6 +20907,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "从持仓添加"
+          }
+        }
+      }
+    },
+    "watchlists.import.action": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from Broker"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从券商导入"
+          }
+        }
+      }
+    },
+    "watchlists.import.added_format": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported %1$d symbols from %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从 %2$@ 导入 %1$d 个标的"
+          }
+        }
+      }
+    },
+    "watchlists.import.nothing_new": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No new symbols to import"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可导入的新标的"
+          }
+        }
+      }
+    },
+    "watchlists.import.skipped_format": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", skipped %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "，跳过 %d 个"
           }
         }
       }
@@ -21099,6 +20992,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "请输入有效标的代码。"
+          }
+        }
+      }
+    },
+    "watchlists.limit_reached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can keep up to 50 watchlists with 500 symbols each."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多保留 50 个自选列表，每个列表最多 500 个标的。"
           }
         }
       }
@@ -21148,6 +21058,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "请输入自选列表名称。"
+          }
+        }
+      }
+    },
+    "watchlists.name.taken": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You already have a watchlist with this name."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有同名的自选列表。"
           }
         }
       }
@@ -21278,38 +21205,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除"
-          }
-        }
-      }
-    },
-    "watchlists.reorder.action": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reorder Assets"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "调整资产排序"
-          }
-        }
-      }
-    },
-    "watchlists.reorder.done_action": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Done Reordering"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完成排序"
           }
         }
       }

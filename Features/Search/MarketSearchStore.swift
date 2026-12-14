@@ -169,7 +169,7 @@ final class MarketSearchStore {
 
         startCatalogWarmupIfNeeded(app: app)
         loadPopularSymbols(app: app, force: false)
-        await app.refreshFavoriteMarketSymbols()
+        await app.watchlistsStore.load(app: app)
     }
 
     func onDisappear() {
@@ -277,10 +277,10 @@ final class MarketSearchStore {
 
         serverSearchUnavailableUntil = nil
         syncRecentSymbols(app: app)
-        async let favoritesRefresh: Void = app.refreshFavoriteMarketSymbols(forceReload: true)
+        async let watchlistsRefresh: Void = app.watchlistsStore.load(app: app, forceReload: true)
         async let popularRefresh: Void = refreshPopularSymbolsNow(app: app)
         async let indexRefresh: Void = refreshSearchIndexNow(app: app)
-        _ = await (favoritesRefresh, popularRefresh, indexRefresh)
+        _ = await (watchlistsRefresh, popularRefresh, indexRefresh)
     }
 
     private func refreshSearchIndexNow(app: AppModel) async {
@@ -816,6 +816,6 @@ final class MarketSearchStore {
     }
 
     private func favoriteSymbolSet(app: AppModel) -> Set<String> {
-        Set(app.personalSymbols.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() })
+        app.watchlistsStore.allSymbols
     }
 }

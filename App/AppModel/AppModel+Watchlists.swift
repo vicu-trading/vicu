@@ -1,114 +1,23 @@
 import Foundation
 
 extension AppModel {
-    func fetchWatchlists() async throws -> [AlpacaWatchlist] {
-        guard let activeContext = activeAccountContext else {
-            throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
-        }
-
-        let summaries = try await services.watchlists.fetchWatchlists(context: activeContext)
-        guard !summaries.isEmpty else {
-            return []
-        }
-
-        return summaries
+    func isFavoriteMarketSymbol(_ symbol: String) -> Bool {
+        watchlistsStore.isFavorite(symbol)
     }
 
-    func createWatchlist(name: String, symbols: [String]) async throws -> AlpacaWatchlist {
-        guard let activeContext = activeAccountContext else {
-            throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
-        }
-
-        let resolvedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !resolvedName.isEmpty else {
-            throw APIClientError.underlying(L10n.Watchlists.nameRequired(locale: appLanguage.locale))
-        }
-
-        let watchlist = try await services.watchlists.createWatchlist(
-            name: resolvedName,
-            symbols: symbols,
-            context: activeContext
-        )
-        synchronizeFavoritesWatchlistAfterUpsert(watchlist, context: activeContext)
-        return watchlist
+    func toggleFavoriteMarketSymbol(_ symbol: String) async throws {
+        try await watchlistsStore.toggleFavorite(symbol, app: self)
     }
 
-    func updateWatchlist(id: String, name: String, symbols: [String], previousName: String? = nil) async throws -> AlpacaWatchlist {
-        guard let activeContext = activeAccountContext else {
-            throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
+    var watchlistImportConnections: [VicuLinkedIdentity] {
+        (vicuSession?.connections ?? []).filter { identity in
+            identity.oauthConnected
+                && identity.brokerProvider.map { services.brokers.isEnabled(.watchlistImport, for: $0) } == true
         }
-
-        let resolvedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !resolvedName.isEmpty else {
-            throw APIClientError.underlying(L10n.Watchlists.nameRequired(locale: appLanguage.locale))
-        }
-
-        let watchlist = try await services.watchlists.updateWatchlist(
-            id: id,
-            name: resolvedName,
-            symbols: symbols,
-            context: activeContext
-        )
-        if previousName?.caseInsensitiveCompare(Self.favoritesWatchlistName) == .orderedSame,
-           watchlist.name.caseInsensitiveCompare(Self.favoritesWatchlistName) != .orderedSame {
-            invalidateFavoritesWatchlist(context: activeContext)
-        } else {
-            synchronizeFavoritesWatchlistAfterUpsert(watchlist, context: activeContext)
-        }
-        return watchlist
-    }
-
-    func deleteWatchlist(_ watchlist: AlpacaWatchlist) async throws {
-        guard let activeContext = activeAccountContext else {
-            throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
-        }
-
-        try await services.watchlists.deleteWatchlist(id: watchlist.id, context: activeContext)
-        if isFavoritesWatchlist(watchlist) {
-            invalidateFavoritesWatchlist(context: activeContext)
-        }
-    }
-
-    func addSymbol(_ symbol: String, to watchlist: AlpacaWatchlist) async throws -> AlpacaWatchlist {
-        guard let activeContext = activeAccountContext else {
-            throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
-        }
-
-        let normalizedSymbol = Self.normalizedWatchlistSymbol(symbol)
-        guard !normalizedSymbol.isEmpty else {
-            throw APIClientError.underlying(L10n.Watchlists.invalidSymbol(locale: appLanguage.locale))
-        }
-
-        let updatedWatchlist = try await services.watchlists.addSymbol(
-            normalizedSymbol,
-            toWatchlist: watchlist.id,
-            context: activeContext
-        )
-        synchronizeFavoritesWatchlistAfterUpsert(updatedWatchlist, context: activeContext)
-        return updatedWatchlist
-    }
-
-    func removeSymbol(_ symbol: String, from watchlist: AlpacaWatchlist) async throws -> AlpacaWatchlist {
-        guard let activeContext = activeAccountContext else {
-            throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
-        }
-
-        let normalizedSymbol = Self.normalizedWatchlistSymbol(symbol)
-        guard !normalizedSymbol.isEmpty else {
-            throw APIClientError.underlying(L10n.Watchlists.invalidSymbol(locale: appLanguage.locale))
-        }
-
-        let updatedWatchlist = try await services.watchlists.removeSymbol(
-            normalizedSymbol,
-            fromWatchlist: watchlist.id,
-            context: activeContext
-        )
-        synchronizeFavoritesWatchlistAfterUpsert(updatedWatchlist, context: activeContext)
-        return updatedWatchlist
     }
 
     func searchWatchlistAssets(query: String, limit: Int = 16) async throws -> [AlpacaAsset] {
-        guard let activeContext = activeAccountContext else {
+        guard let activeContext = marketContext else {
             throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
         }
 
@@ -161,7 +70,7 @@ extension AppModel {
             }
         }
 
-        if let index = try? await ensureSearchIndex(context: activeContext.market, allowStaleReturn: true),
+        if let index = try? await ensureSearchIndex(context: activeContext, allowStaleReturn: true),
            !index.isEmpty {
             let records = await Task.detached(priority: .userInitiated) {
                 index.search(query: normalizedQuery, scope: .all, limit: limit)
@@ -199,7 +108,7 @@ extension AppModel {
                 guard let name = brief.displayName(locale: appLanguage.locale) else {
                     continue
                 }
-                let normalized = Self.normalizedWatchlistSymbol(brief.symbol)
+                let normalized = WatchlistSymbolParser.listSymbol(from: brief.symbol)
                 result[normalized] = name
                 resolvedCompanyNameCache[normalized] = name
             }
@@ -210,7 +119,7 @@ extension AppModel {
     }
 
     func fetchWatchlistQuotes(symbols: [String]) async throws -> [String: MarketActiveSymbol] {
-        guard let activeContext = activeAccountContext else {
+        guard let activeContext = marketContext else {
             return [:]
         }
 
@@ -223,47 +132,17 @@ extension AppModel {
         let batchSize = 100
         for start in stride(from: 0, to: equitySymbols.count, by: batchSize) {
             let batch = Array(equitySymbols[start..<min(start + batchSize, equitySymbols.count)])
-            let fetched = try await services.markets.fetchMarketSymbols(symbols: batch, context: activeContext.market)
+            let fetched = try await services.markets.fetchMarketSymbols(symbols: batch, context: activeContext)
             for quote in fetched where quote.price != nil {
-                quotes[Self.normalizedWatchlistSymbol(quote.symbol)] = quote
+                quotes[WatchlistSymbolParser.listSymbol(from: quote.symbol)] = quote
             }
         }
 
-        guard isCurrentAccountContext(activeContext) else {
+        guard isCurrentMarketContext(activeContext) else {
             throw CancellationError()
         }
 
         return quotes
-    }
-
-    private func synchronizeFavoritesWatchlistAfterUpsert(_ watchlist: AlpacaWatchlist, context: ActiveAccountContext) {
-        guard isCurrentAccountContext(context) else { return }
-        let wasFavorites = favoritesWatchlist?.id == watchlist.id
-        let isFavoritesName = watchlist.name.caseInsensitiveCompare(Self.favoritesWatchlistName) == .orderedSame
-        guard wasFavorites || isFavoritesName else {
-            return
-        }
-
-        guard isFavoritesName else {
-            invalidateFavoritesWatchlist(context: context)
-            return
-        }
-
-        inFlightFavoriteSymbolsTask?.cancel()
-        inFlightFavoriteSymbolsTask = nil
-        favoriteCacheRevision += 1
-        hasLoadedFavoriteMarketSymbols = true
-        favoriteMarketSymbolsUpdatedAt = Date()
-        favoritesWatchlist = watchlist
-        isLoadingFavoriteMarketSymbols = false
-        favoriteMarketSymbolsError = nil
-        updateFavoriteMarketSymbols(from: watchlist)
-        persistFavoriteMarketSymbolsCache(context: context)
-    }
-
-    private func isFavoritesWatchlist(_ watchlist: AlpacaWatchlist) -> Bool {
-        favoritesWatchlist?.id == watchlist.id
-            || watchlist.name.caseInsensitiveCompare(Self.favoritesWatchlistName) == .orderedSame
     }
 
     private static func localizedCompanyName(
@@ -283,9 +162,5 @@ extension AppModel {
             return nameEn
         }
         return nil
-    }
-
-    private static func normalizedWatchlistSymbol(_ symbol: String) -> String {
-        symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     }
 }

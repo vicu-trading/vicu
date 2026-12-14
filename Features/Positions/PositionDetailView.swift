@@ -124,7 +124,7 @@ struct PositionDetailView: View {
         let symbol = PositionDisplay.normalizedSymbol(position.symbol)
         let exchange = PositionDisplay.text(position.exchange)
         let displayName = AppFormatter.displayText(
-            app.favoriteMarketAsset(for: symbol)?.name,
+            app.cachedCompanyName(for: symbol),
             placeholder: symbol
         )
 

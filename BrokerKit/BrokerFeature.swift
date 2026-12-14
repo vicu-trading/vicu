@@ -10,7 +10,7 @@ struct BrokerFeature: Hashable, Sendable {
 
 extension BrokerFeature {
     static let intradayPortfolioHistory = BrokerFeature("core.intraday_portfolio_history")
-    static let remoteWatchlists = BrokerFeature("core.remote_watchlists")
+    static let watchlistImport = BrokerFeature("core.watchlist_import")
     static let oauthDashboardRetryHint = BrokerFeature("core.oauth_dashboard_retry_hint")
     static let orderLimits = BrokerFeature("core.order_limits")
 

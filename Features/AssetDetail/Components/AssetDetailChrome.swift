@@ -232,47 +232,30 @@ struct AssetDetailFavoriteToolbarButton: View {
     @Environment(\.locale) private var locale
     let symbol: String
 
-    @State private var pendingWatchlistIDs = Set<String>()
-
     private var normalizedSymbol: String {
-        WatchlistSymbolParser.symbol(from: symbol)
+        WatchlistSymbolParser.listSymbol(from: symbol)
     }
 
     var body: some View {
         let isFavorite = app.isFavoriteMarketSymbol(symbol)
-        let watchlists = app.watchlistsStore.watchlists
 
         Menu {
-            Button { app.togglePersonalSymbol(symbol) } label: {
-                Label(isFavorite ? "acct.unstar" : "acct.star", systemImage: isFavorite ? "heart.slash" : "heart")
-            }
-            if app.hasCredentials && watchlists.isEmpty {
-                Button {
-                    Task { await app.toggleFavoriteMarketSymbol(symbol) }
-                } label: {
-                    Label(
-                        app.favoriteMarketSymbols.contains(normalizedSymbol) ? "acct.removeBrokerSymbol" : "acct.brokerSymbol",
-                        systemImage: "building.columns"
-                    )
-                }
-            } else if !watchlists.isEmpty {
-                Section(L10n.Watchlists.addToListsTitle(symbol: normalizedSymbol, locale: locale)) {
-                    ForEach(watchlists) { watchlist in
-                        let contains = watchlist.symbols.contains { WatchlistSymbolParser.symbol(from: $0) == normalizedSymbol }
-                        Button {
-                            Task { await toggle(watchlist, contains: contains) }
-                        } label: {
-                            if contains {
-                                Label {
-                                    Text(verbatim: watchlist.name)
-                                } icon: {
-                                    Image(systemName: "checkmark")
-                                }
-                            } else {
-                                Text(verbatim: watchlist.name)
+            Section(L10n.Watchlists.addToListsTitle(symbol: normalizedSymbol, locale: locale)) {
+                ForEach(app.watchlistsStore.watchlists) { watchlist in
+                    let name = watchlist.displayName(locale: locale)
+                    let contains = watchlist.contains(symbol)
+                    Button {
+                        Task { await toggle(watchlist, contains: contains) }
+                    } label: {
+                        if contains {
+                            Label {
+                                Text(verbatim: name)
+                            } icon: {
+                                Image(systemName: "checkmark")
                             }
+                        } else {
+                            Text(verbatim: name)
                         }
-                        .disabled(pendingWatchlistIDs.contains(watchlist.id))
                     }
                 }
             }
@@ -280,35 +263,41 @@ struct AssetDetailFavoriteToolbarButton: View {
             Image(systemName: isFavorite ? "heart.fill" : "heart")
                 .foregroundStyle(isFavorite ? AppTheme.ColorToken.brandText : .primary)
         } primaryAction: {
-            app.togglePersonalSymbol(symbol)
+            Task { await toggleFavorite() }
         }
         .sensoryFeedback(.selection, trigger: isFavorite)
         .accessibilityLabel(L10n.Markets.favorites)
         .accessibilityAddTraits(isFavorite ? .isSelected : [])
         .task(id: app.pageCacheScopeID ?? "none") {
-            guard app.hasCredentials,
-                  !app.watchlistsStore.hasLoadedOnce,
-                  !app.watchlistsStore.isLoading else {
-                return
-            }
             await app.watchlistsStore.load(app: app)
         }
     }
 
-    private func toggle(_ watchlist: AlpacaWatchlist, contains: Bool) async {
-        pendingWatchlistIDs.insert(watchlist.id)
-        defer { pendingWatchlistIDs.remove(watchlist.id) }
-
+    private func toggleFavorite() async {
         do {
-            _ = contains
-                ? try await app.watchlistsStore.removeSymbol(normalizedSymbol, from: watchlist, app: app)
-                : try await app.watchlistsStore.addSymbol(normalizedSymbol, to: watchlist, app: app)
-            toastCenter.show(
-                contains
-                    ? L10n.Watchlists.symbolRemovedToast(symbol: normalizedSymbol, locale: locale)
-                    : L10n.Watchlists.symbolsAddedToast(name: watchlist.name, locale: locale),
-                systemImage: contains ? "minus.circle.fill" : "plus.circle.fill"
-            )
+            try await app.toggleFavoriteMarketSymbol(symbol)
+        } catch where error.isRequestCancellation {
+            return
+        } catch {
+            toastCenter.showError(error, locale: locale)
+        }
+    }
+
+    private func toggle(_ watchlist: UserWatchlist, contains: Bool) async {
+        do {
+            if contains {
+                try await app.watchlistsStore.removeSymbols([symbol], from: watchlist.id, app: app)
+                toastCenter.show(
+                    L10n.Watchlists.symbolRemovedToast(symbol: normalizedSymbol, locale: locale),
+                    systemImage: "minus.circle.fill"
+                )
+            } else {
+                try await app.watchlistsStore.addSymbols([symbol], to: watchlist.id, app: app)
+                toastCenter.show(
+                    L10n.Watchlists.symbolsAddedToast(name: watchlist.displayName(locale: locale), locale: locale),
+                    systemImage: "plus.circle.fill"
+                )
+            }
         } catch where error.isRequestCancellation {
             return
         } catch {

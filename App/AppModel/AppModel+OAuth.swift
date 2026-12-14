@@ -33,7 +33,6 @@ extension AppModel {
             portfolioHistoryTask?.cancel()
             portfolioHistoryTask = nil
             portfolio.clear()
-            watchlistsStore.reset()
             accountStore.reset()
             if previousContext != nil, resolution.context == nil {
                 Task {
@@ -43,7 +42,6 @@ extension AppModel {
             if previousScope != newScope {
                 resetMarketSearchCaches()
                 resetMarketOverviewCache()
-                resetFavoriteMarketSymbols()
             }
         }
 
@@ -58,7 +56,7 @@ extension AppModel {
             portfolio.isDailyHistory = false
         }
 
-        personalSymbols = vicuSession.map { services.configurationStore.value(for: $0.personalSymbolsKey) } ?? []
+        watchlistsStore.activate(session: vicuSession, services: services)
         let currentSessionUserID = vicuSession?.userID
         if currentSessionUserID != lastTopicFollowSessionUserID {
             lastTopicFollowSessionUserID = currentSessionUserID
@@ -349,21 +347,23 @@ extension AppModel {
     }
 
     func purgeBrokerConnectionCaches(ownerID: String, identity: VicuLinkedIdentity, removeLocalWatchlists: Bool) {
-        guard let provider = identity.brokerProvider else { return }
-        for env in [TradeEnvironment.live, .paper] {
-            let ctx = ActiveAccountContext(
-                environment: env,
-                brokerProvider: provider,
-                identityID: identity.id,
-                brokerAccountID: identity.subject,
-                displayLabel: identity.accountIDLabel,
-                ownerID: ownerID
-            )
+        for ctx in identity.accountContexts(ownerID: ownerID) {
             services.pageCache.clear(scope: ctx.cacheScopeID)
             if removeLocalWatchlists {
                 services.configurationStore.removeValue(for: AppConfigurationKeys.Watchlists.localWatchlists(scope: ctx.cacheScopeID))
             }
         }
+    }
+
+    private func moveGuestFavorites(from guest: VicuSession, to session: VicuSession) {
+        let saved = services.configurationStore.value(for: guest.personalSymbolsKey)
+        services.configurationStore.removeValue(for: guest.personalSymbolsKey)
+        guard !saved.isEmpty else { return }
+        let existing = services.configurationStore.value(for: session.personalSymbolsKey)
+        services.configurationStore.setValue(
+            WatchlistSymbolParser.quotableEquitySymbols(from: existing + saved),
+            for: session.personalSymbolsKey
+        )
     }
 
     private func purgeScopedCaches(for session: VicuSession, deletingAccount: Bool) {
@@ -378,7 +378,10 @@ extension AppModel {
             services.configurationStore.removeValue(for: AppConfigurationKeys.Search.recentSymbols(context: MarketContext(userID: session.userID, isGuest: false)))
             services.configurationStore.removeValue(for: AppConfigurationKeys.Search.recentSymbols(context: MarketContext(userID: session.userID, isGuest: true)))
         }
-        if deletingAccount { rememberPasskeyLogin(for: nil) }
+        if deletingAccount {
+            services.configurationStore.removeValue(for: AppConfigurationKeys.Watchlists.pendingLegacyWatchlists(userID: session.userID))
+            rememberPasskeyLogin(for: nil)
+        }
     }
 
     func logoutVicuSession() async {
@@ -461,11 +464,7 @@ extension AppModel {
             guard generation == credentialOperationGeneration, isGuestSession,
                   vicuSession?.userID == previousGuest?.userID else { return }
             if let previousGuest, previousGuest.isGuest, previousGuest.userID != renewed.userID {
-                let savedFavorites = services.configurationStore.value(for: previousGuest.personalSymbolsKey)
-                if !savedFavorites.isEmpty {
-                    services.configurationStore.setValue(savedFavorites, for: renewed.personalSymbolsKey)
-                }
-                services.configurationStore.removeValue(for: previousGuest.personalSymbolsKey)
+                moveGuestFavorites(from: previousGuest, to: renewed)
                 let oldSearchKey = AppConfigurationKeys.Search.recentSymbols(context: MarketContext(userID: previousGuest.userID, isGuest: true))
                 let savedSearches = services.configurationStore.value(for: oldSearchKey)
                 if !savedSearches.isEmpty {
@@ -499,12 +498,13 @@ extension AppModel {
         guard !isOAuthAuthorizing, !isStartingGuestSession, canOfferPasskeyLogin else {
             throw APIClientError.cancelled
         }
+        let previous = vicuSession
         isOAuthAuthorizing = true
         defer { isOAuthAuthorizing = false }
         let session = try await services.vicuAuth.loginWithPasskey(using: authenticator, deviceName: UIDevice.current.name)
         guard session.hasPasskey, session.ready else { throw APIClientError.invalidResponse }
         let target = session.environmentHoldingBrokerAccount(preferring: environment)
-        await applyAuthenticatedSession(session, environment: target, previousSession: nil)
+        await applyAuthenticatedSession(session, environment: target, previousSession: previous)
     }
 
     func applyAuthenticatedSession(
@@ -521,6 +521,7 @@ extension AppModel {
         await resetActiveSessionState()
         guard generation == credentialOperationGeneration else { return }
         if let previousSession, previousSession.isGuest, previousSession.userID != updatedSession.userID {
+            moveGuestFavorites(from: previousSession, to: updatedSession)
             purgeScopedCaches(for: previousSession, deletingAccount: false)
         }
         resetInvestmentThemesState()

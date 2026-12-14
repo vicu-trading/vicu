@@ -3,38 +3,6 @@ import XCTest
 
 @MainActor
 final class WatchlistsStoreTests: XCTestCase {
-    private func makeAsset(_ symbol: String, name: String? = nil) -> AlpacaAsset {
-        AlpacaAsset(
-            id: "id-\(symbol)",
-            assetClass: "us_equity",
-            exchange: "NASDAQ",
-            symbol: symbol,
-            name: name,
-            status: "active",
-            tradable: true,
-            marginable: true,
-            maintenanceMarginRequirement: nil,
-            marginRequirementLong: nil,
-            marginRequirementShort: nil,
-            shortable: true,
-            easyToBorrow: true,
-            borrowStatus: nil,
-            fractionable: true,
-            attributes: nil
-        )
-    }
-
-    private func makeWatchlist(id: String = "wl-1", name: String = "Tech", symbols: [String]) -> AlpacaWatchlist {
-        AlpacaWatchlist(
-            id: id,
-            accountID: "acct-1",
-            name: name,
-            assets: symbols.map { makeAsset($0) },
-            createdAt: "2026-12-01T00:00:00Z",
-            updatedAt: "2026-12-01T00:00:00Z"
-        )
-    }
-
     private func makeQuote(_ symbol: String, percent: Double?, price: Double? = 100) -> MarketActiveSymbol {
         MarketActiveSymbol(
             symbol: symbol,
@@ -46,35 +14,34 @@ final class WatchlistsStoreTests: XCTestCase {
         )
     }
 
-    private func makeStore() -> (WatchlistsStore, [AlpacaAsset]) {
+    private func makeStore() -> (WatchlistsStore, [String]) {
         let store = WatchlistsStore()
         store.quotes = [
             "MU": makeQuote("MU", percent: 0.023),
             "INTC": makeQuote("INTC", percent: -0.041),
             "CAT": makeQuote("CAT", percent: 0.004)
         ]
-        let assets = ["MU", "ANET", "INTC", "CAT"].map { makeAsset($0) }
-        return (store, assets)
+        return (store, ["MU", "ANET", "INTC", "CAT"])
     }
 
     func testCustomOrderKeepsWatchlistOrder() {
-        let (store, assets) = makeStore()
-        XCTAssertEqual(store.sortedAssets(assets, by: .custom).map(\.symbol), ["MU", "ANET", "INTC", "CAT"])
+        let (store, symbols) = makeStore()
+        XCTAssertEqual(store.sortedSymbols(symbols, by: .custom), ["MU", "ANET", "INTC", "CAT"])
     }
 
     func testGainersSortByPercentChangeDescendingWithUnquotedLast() {
-        let (store, assets) = makeStore()
-        XCTAssertEqual(store.sortedAssets(assets, by: .gainers).map(\.symbol), ["MU", "CAT", "INTC", "ANET"])
+        let (store, symbols) = makeStore()
+        XCTAssertEqual(store.sortedSymbols(symbols, by: .gainers), ["MU", "CAT", "INTC", "ANET"])
     }
 
     func testLosersSortByPercentChangeAscendingWithUnquotedLast() {
-        let (store, assets) = makeStore()
-        XCTAssertEqual(store.sortedAssets(assets, by: .losers).map(\.symbol), ["INTC", "CAT", "MU", "ANET"])
+        let (store, symbols) = makeStore()
+        XCTAssertEqual(store.sortedSymbols(symbols, by: .losers), ["INTC", "CAT", "MU", "ANET"])
     }
 
     func testSymbolSortIsAlphabetical() {
-        let (store, assets) = makeStore()
-        XCTAssertEqual(store.sortedAssets(assets, by: .symbol).map(\.symbol), ["ANET", "CAT", "INTC", "MU"])
+        let (store, symbols) = makeStore()
+        XCTAssertEqual(store.sortedSymbols(symbols, by: .symbol), ["ANET", "CAT", "INTC", "MU"])
     }
 
     func testQuoteLookupIgnoresCaseWhitespaceAndDashDotNormalization() {
@@ -119,7 +86,7 @@ final class WatchlistsStoreTests: XCTestCase {
     }
 
     func testLoadQuotesPreservesExistingQuotesOnFailureAndIgnoresStaleResponses() async {
-        let gate = AsyncGate()
+        let gate = WatchlistsTestGate()
         let marketsStub = RecordingMarketsService()
         await marketsStub.setGate(gate, forBatchContaining: "OLD")
         let app = makeManagedApp(markets: marketsStub)
@@ -145,125 +112,6 @@ final class WatchlistsStoreTests: XCTestCase {
         store.resetQuotes()
         XCTAssertTrue(store.quotes.isEmpty)
         XCTAssertFalse(store.quotesFailed)
-    }
-
-    func testLoadDiscardsStaleResultAfterReset() async {
-        let gate = AsyncGate()
-        let watchlistsStub = StubWatchlistsService(initial: [makeWatchlist(id: "wl-old", name: "Old", symbols: ["AAPL"])])
-        await watchlistsStub.setFetchGate(gate)
-        let app = makeManagedApp(watchlists: watchlistsStub)
-        let store = WatchlistsStore()
-
-        let loadTask = Task {
-            await store.load(app: app, forceReload: true)
-        }
-        await gate.waitUntilEntered()
-        store.reset()
-        await gate.release()
-        await loadTask.value
-
-        XCTAssertTrue(store.watchlists.isEmpty)
-        XCTAssertFalse(store.hasLoadedOnce)
-    }
-
-    func testAddSymbolsRoutesSingleAdditionAtomicallyAndSkipsDuplicates() async throws {
-        let initial = makeWatchlist(id: "wl-1", name: "Core", symbols: ["AAPL"])
-        let watchlistsStub = StubWatchlistsService(initial: [initial])
-        let app = makeManagedApp(watchlists: watchlistsStub)
-        let store = WatchlistsStore()
-        store.watchlists = [initial]
-
-        let didAddDup = try await store.addSymbols(["aapl"], to: initial, app: app)
-        XCTAssertFalse(didAddDup)
-        let counts0 = await watchlistsStub.callCounts
-        XCTAssertEqual(counts0.addSymbol, 0)
-        XCTAssertEqual(counts0.update, 0)
-
-        let didAddSingle = try await store.addSymbols(["NVDA"], to: initial, app: app)
-        XCTAssertTrue(didAddSingle)
-        let counts1 = await watchlistsStub.callCounts
-        XCTAssertEqual(counts1.addSymbol, 1)
-        XCTAssertEqual(counts1.update, 0)
-
-        let didAddMulti = try await store.addSymbols(["MSFT", "GOOGL"], to: initial, app: app)
-        XCTAssertTrue(didAddMulti)
-        let counts2 = await watchlistsStub.callCounts
-        XCTAssertEqual(counts2.update, 1)
-    }
-
-    func testReorderRollsBackOnFailure() async {
-        let initial = makeWatchlist(id: "wl-1", name: "Core", symbols: ["AAPL", "MSFT", "NVDA"])
-        let watchlistsStub = StubWatchlistsService(initial: [initial])
-        await watchlistsStub.setNextUpdateError(APIClientError.underlying("Save failed"))
-        let app = makeManagedApp(watchlists: watchlistsStub)
-        let store = WatchlistsStore()
-        store.watchlists = [initial]
-
-        let reorder = store.reorderAssetsLocally(in: initial, from: IndexSet(integer: 2), to: 0)
-        XCTAssertNotNil(reorder)
-        XCTAssertEqual(store.selectedWatchlist?.symbols, ["NVDA", "AAPL", "MSFT"])
-        XCTAssertTrue(store.isMutating(initial))
-
-        do {
-            _ = try await store.persistReorderedAssets(try XCTUnwrap(reorder), app: app)
-            XCTFail("Expected persistReorderedAssets to throw")
-        } catch {
-        }
-
-        XCTAssertEqual(store.selectedWatchlist?.symbols, ["AAPL", "MSFT", "NVDA"])
-        XCTAssertFalse(store.isMutating(initial))
-    }
-
-    func testMutationsFinishedAfterAccountSwitchDoNotTouchNewAccountLists() async throws {
-        let initial = makeWatchlist(id: "wl-old", name: "Old", symbols: ["AAPL", "MSFT"])
-        let current = makeWatchlist(id: "wl-new", name: "New", symbols: ["NVDA"])
-        let mutations: [(WatchlistsStore, AppModel) async throws -> Void] = [
-            { store, app in _ = try await store.create(name: "Late", symbols: [], app: app) },
-            { store, app in _ = try await store.update(id: "wl-old", name: "Renamed", symbols: ["AAPL"], app: app) },
-            { store, app in _ = try await store.addSymbol("TSLA", to: initial, app: app) },
-            { store, app in _ = try await store.removeSymbol("AAPL", from: initial, app: app) },
-            { store, app in try await store.delete(initial, app: app) }
-        ]
-
-        for mutate in mutations {
-            let gate = AsyncGate()
-            let service = StubWatchlistsService(initial: [initial])
-            await service.setMutationGate(gate)
-            let app = makeManagedApp(watchlists: service)
-            let store = WatchlistsStore()
-            store.watchlists = [initial]
-
-            let pending = Task { try await mutate(store, app) }
-            await gate.waitUntilEntered()
-            store.reset()
-            store.watchlists = [current]
-            store.selectedWatchlistID = current.id
-            await gate.release()
-            try await pending.value
-
-            XCTAssertEqual(store.watchlists.map(\.id), ["wl-new"])
-            XCTAssertEqual(store.selectedWatchlistID, "wl-new")
-        }
-    }
-
-    func testReorderFailureAfterAccountSwitchDoesNotRestoreOldList() async throws {
-        let initial = makeWatchlist(id: "wl-old", name: "Old", symbols: ["AAPL", "MSFT"])
-        let gate = AsyncGate()
-        let service = StubWatchlistsService(initial: [initial])
-        await service.setMutationGate(gate)
-        await service.setNextUpdateError(APIClientError.underlying("Save failed"))
-        let app = makeManagedApp(watchlists: service)
-        let store = WatchlistsStore()
-        store.watchlists = [initial]
-        let reorder = try XCTUnwrap(store.reorderAssetsLocally(in: initial, from: IndexSet(integer: 1), to: 0))
-
-        let pending = Task { try await store.persistReorderedAssets(reorder, app: app) }
-        await gate.waitUntilEntered()
-        store.reset()
-        await gate.release()
-        _ = await pending.result
-
-        XCTAssertTrue(store.watchlists.isEmpty)
     }
 
     func testVicuStockQuoteDTOResolvesEffectivePrevCloseAndFallback() throws {
@@ -299,38 +147,6 @@ final class WatchlistsStoreTests: XCTestCase {
         let dto2 = try JSONDecoder().decode(VicuStockQuoteDTO.self, from: Data(preMarketFallback.utf8))
         XCTAssertEqual(dto2.resolvedDisplayPrice, 143.5)
         XCTAssertEqual(dto2.resolvedPreviousClose, 140.0)
-    }
-
-    func testWatchlistsServiceRoutesManagedToTradingRPCAndFallsBackOnUnimplemented() async throws {
-        let config = MemoryAppConfigurationStore()
-        let tradingStub = StubWatchlistTradingService(
-            remoteLists: [makeWatchlist(id: "remote-1", name: "Cloud", symbols: ["NVDA"])]
-        )
-        let markets = MarketsService(
-            vicuMarket: StubVicuMarket(),
-            broker: VicuTradingBrokerAdapter(trading: tradingStub, brokerage: FixedBrokerageService())
-        )
-        let service = WatchlistsService(
-            markets: markets,
-            vicuTrading: tradingStub,
-            configurationStore: config
-        )
-        let context = ActiveAccountContext(
-            environment: .paper,
-            brokerProvider: .alpaca,
-            identityID: "id-1",
-            brokerAccountID: "acct-1",
-            displayLabel: "••1234"
-        )
-
-        let remote = try await service.fetchWatchlists(context: context)
-        XCTAssertEqual(remote.map(\.name), ["Cloud"])
-
-        await tradingStub.setUnimplemented(true)
-        let createdLocal = try await service.createWatchlist(name: "LocalFallback", symbols: ["AAPL"], context: context)
-        let localLists = try await service.fetchWatchlists(context: context)
-        XCTAssertEqual(localLists.map(\.id), [createdLocal.id])
-        XCTAssertEqual(localLists.first?.symbols, ["AAPL"])
     }
 
     func testSearchWatchlistAssetsUsesCompanyServiceForSignedInUsers() async throws {
@@ -381,62 +197,391 @@ final class WatchlistsStoreTests: XCTestCase {
         XCTAssertNil(names["BTC/USD"])
     }
 
-    func testLoadFailureOnlySurfacesNoticeForManualRefreshWhenCachedWatchlistsExist() async {
-        let initial = makeWatchlist(id: "wl-1", name: "Core", symbols: ["AAPL"])
-        let watchlistsStub = StubWatchlistsService(initial: [initial])
-        let app = makeManagedApp(watchlists: watchlistsStub)
+    func testCompanyNamesReloadAfterLanguageChangeDespiteCachedNames() async {
+        let brief = CompanyBrief(
+            symbol: "MU",
+            nameEn: "Micron Technology, Inc.",
+            nameZh: "美光科技",
+            sector: "Technology",
+            tagline: nil,
+            marketCap: nil
+        )
+        let app = makeManagedApp(company: StubCompanyService(hits: [], briefs: [brief]))
+        app.vicuSession = makeSession()
         let store = WatchlistsStore()
 
-        await store.load(app: app, forceReload: true)
-        XCTAssertEqual(store.watchlists.map(\.id), ["wl-1"])
-        XCTAssertNil(store.loadError)
-        XCTAssertEqual(store.loadErrorNoticeID, 0)
+        app.appLanguage = .english
+        await store.loadCompanyNames(for: ["MU"], app: app)
+        let english = store.companyName(for: "MU", app: app)
+        app.appLanguage = .simplifiedChinese
+        await store.loadCompanyNames(for: ["MU"], app: app)
 
-        await watchlistsStub.setFetchError(APIClientError.transport(URLError(.networkConnectionLost)))
-        await store.load(app: app, forceReload: true, isUserInitiated: false)
-        XCTAssertEqual(store.watchlists.map(\.id), ["wl-1"])
+        XCTAssertNotEqual(english, "美光科技")
+        XCTAssertEqual(store.companyName(for: "MU", app: app), "美光科技")
+    }
+
+    func testGuestEditsStayLocalAndNeverReachTheServer() async throws {
+        let service = StubWatchlistsService()
+        let app = makeManagedApp(watchlists: service)
+        let guest = makeSession(accountType: .guest)
+        app.vicuSession = guest
+        let store = WatchlistsStore()
+
+        await store.load(app: app)
+        try await store.toggleFavorite("brk-b", app: app)
+        try await store.toggleFavorite("AAPL", app: app)
+        try await store.toggleFavorite("AAPL", app: app)
+
+        XCTAssertEqual(store.defaultWatchlist?.symbols, ["BRK.B"])
+        XCTAssertTrue(store.isFavorite("BRK-B"))
+        XCTAssertEqual(app.services.configurationStore.value(for: guest.personalSymbolsKey), ["BRK.B"])
+        let calls = await service.calls
+        XCTAssertEqual(calls, [])
+    }
+
+    func testFirstLoadUploadsLocalWatchlistsOnceAndClearsThem() async throws {
+        let service = StubWatchlistsService()
+        let app = makeManagedApp(watchlists: service)
+        let session = makeSession(identities: [alpacaIdentity])
+        app.vicuSession = session
+        let configuration = app.services.configurationStore
+        let context = try XCTUnwrap(alpacaIdentity.accountContexts(ownerID: session.userID).last)
+        let legacyKey = AppConfigurationKeys.Watchlists.localWatchlists(scope: context.cacheScopeID)
+        configuration.setValue(["AAPL"], for: session.personalSymbolsKey)
+        configuration.setValue([try legacyWatchlist(name: "Tech", symbols: ["NVDA", "BTC/USD"])], for: legacyKey)
+        let store = WatchlistsStore()
+
+        await store.load(app: app)
+        await store.load(app: app, forceReload: true)
+
+        let groups = await service.mergedGroups
+        XCTAssertEqual(groups, [
+            WatchlistGroup(name: "", symbols: ["AAPL"]),
+            WatchlistGroup(name: "Tech", symbols: ["NVDA"])
+        ])
+        XCTAssertTrue(configuration.value(for: session.personalSymbolsKey).isEmpty)
+        XCTAssertTrue(configuration.value(for: legacyKey).isEmpty)
+        XCTAssertTrue(store.isStoredOnServer)
+        XCTAssertEqual(store.watchlists.map(\.symbols), [["AAPL"], ["NVDA"]])
+    }
+
+    func testFailedUploadKeepsLocalSymbols() async {
+        for error in [
+            APIClientError.transport(URLError(.networkConnectionLost)) as Error,
+            VicuServerError.connectError(statusCode: 404, code: "unimplemented", message: "", reason: nil, metadata: [:])
+        ] {
+            let service = StubWatchlistsService()
+            await service.setFailure(error)
+            let app = makeManagedApp(watchlists: service)
+            let session = makeSession()
+            app.vicuSession = session
+            app.services.configurationStore.setValue(["AAPL"], for: session.personalSymbolsKey)
+            let store = WatchlistsStore()
+
+            await store.load(app: app)
+
+            XCTAssertFalse(store.isStoredOnServer)
+            XCTAssertEqual(store.defaultWatchlist?.symbols, ["AAPL"])
+            XCTAssertEqual(app.services.configurationStore.value(for: session.personalSymbolsKey), ["AAPL"])
+        }
+    }
+
+    func testEditsShowImmediatelyAndRollBackOnFailure() async throws {
+        let service = StubWatchlistsService(initial: [makeWatchlist(symbols: ["AAPL", "MSFT", "NVDA"])])
+        let app = makeManagedApp(watchlists: service)
+        app.vicuSession = makeSession()
+        let store = WatchlistsStore()
+        await store.load(app: app)
+
+        let gate = WatchlistsTestGate()
+        await service.setMutationGate(gate)
+        await service.setFailure(APIClientError.underlying("Save failed"))
+        let pending = Task { try await store.moveSymbolToTop("NVDA", in: "wl-1", app: app) }
+        await gate.waitUntilEntered()
+        XCTAssertEqual(store.defaultWatchlist?.symbols, ["NVDA", "AAPL", "MSFT"])
+        await gate.release()
+
+        do {
+            try await pending.value
+            XCTFail("Expected the reorder to fail")
+        } catch {}
+        XCTAssertEqual(store.defaultWatchlist?.symbols, ["AAPL", "MSFT", "NVDA"])
+    }
+
+    func testEditFinishedAfterSessionChangeDoesNotTouchTheNewOwner() async {
+        let service = StubWatchlistsService(initial: [makeWatchlist(symbols: ["AAPL"])])
+        let app = makeManagedApp(watchlists: service)
+        app.vicuSession = makeSession()
+        let store = WatchlistsStore()
+        await store.load(app: app)
+
+        let gate = WatchlistsTestGate()
+        await service.setMutationGate(gate)
+        let pending = Task { try await store.toggleFavorite("TSLA", app: app) }
+        await gate.waitUntilEntered()
+        store.activate(session: makeSession(userID: "u-2"), services: app.services)
+        await gate.release()
+        _ = await pending.result
+
+        XCTAssertEqual(store.watchlists.map(\.symbols), [[]])
+        XCTAssertFalse(store.isStoredOnServer)
+    }
+
+    func testPendingBrokerImportRunsOncePerActivation() async {
+        let service = StubWatchlistsService(
+            initial: [makeWatchlist(symbols: ["AAPL"])],
+            pendingImports: [alpacaIdentity.id]
+        )
+        let app = makeManagedApp(watchlists: service)
+        app.vicuSession = makeSession(identities: [alpacaIdentity])
+        let store = WatchlistsStore()
+
+        await store.load(app: app)
+        await store.load(app: app, forceReload: true)
+
+        let calls = await service.calls
+        XCTAssertEqual(calls.filter { $0 == "import" }.count, 1)
+        XCTAssertEqual(store.allSymbols, ["AAPL", "TSLA"])
+        let notice = store.consumeImportNotice()
+        XCTAssertEqual(notice?.provider, .alpaca)
+        XCTAssertEqual(notice?.hasChanges, true)
+        XCTAssertNil(store.importNotice)
+    }
+
+    func testLoadFailureOnlySurfacesNoticeForManualRefreshWhenWatchlistsAreShown() async {
+        let service = StubWatchlistsService(initial: [makeWatchlist(symbols: ["AAPL"])])
+        let app = makeManagedApp(watchlists: service)
+        app.vicuSession = makeSession()
+        let store = WatchlistsStore()
+        await store.load(app: app)
+
+        await service.setFailure(APIClientError.transport(URLError(.networkConnectionLost)))
+        await store.load(app: app, forceReload: true)
         XCTAssertNil(store.loadError)
         XCTAssertEqual(store.loadErrorNoticeID, 0)
 
         await store.load(app: app, forceReload: true, isUserInitiated: true)
-        XCTAssertEqual(store.watchlists.map(\.id), ["wl-1"])
         XCTAssertNotNil(store.loadError)
         XCTAssertEqual(store.loadErrorNoticeID, 1)
-
-        await store.load(app: app, forceReload: true, isUserInitiated: true)
-        XCTAssertEqual(store.loadErrorNoticeID, 2)
-
-        let emptyStore = WatchlistsStore()
-        await emptyStore.load(app: app, forceReload: true, isUserInitiated: false)
-        XCTAssertTrue(emptyStore.watchlists.isEmpty)
-        XCTAssertNotNil(emptyStore.loadError)
-        XCTAssertEqual(emptyStore.loadErrorNoticeID, 0)
+        XCTAssertEqual(store.defaultWatchlist?.symbols, ["AAPL"])
     }
 
-    func testFavoriteSymbolsBackgroundFailureIsSilentOnlyAfterSuccessfulLoad() async {
-        let watchlistsStub = StubWatchlistsService(initial: [])
-        let app = makeManagedApp(watchlists: watchlistsStub)
-
-        await app.refreshFavoriteMarketSymbols(forceReload: true, isUserInitiated: false)
-        XCTAssertTrue(app.hasLoadedFavoriteMarketSymbols)
-        XCTAssertNil(app.favoriteMarketSymbolsError)
-
-        await watchlistsStub.setFetchError(APIClientError.transport(URLError(.networkConnectionLost)))
-        await app.refreshFavoriteMarketSymbols(forceReload: true, isUserInitiated: false)
-        XCTAssertNil(app.favoriteMarketSymbolsError)
-
-        await app.refreshFavoriteMarketSymbols(forceReload: true, isUserInitiated: true)
-        XCTAssertNotNil(app.favoriteMarketSymbolsError)
+    func testCanonicalEquitySymbolAlignsWithServerAndRejectsNonUSAndCryptoPairs() {
+        XCTAssertEqual(WatchlistSymbolParser.canonicalEquitySymbol(from: " nvda.us "), "NVDA")
+        XCTAssertEqual(WatchlistSymbolParser.canonicalEquitySymbol(from: "brk-b"), "BRK.B")
+        XCTAssertEqual(WatchlistSymbolParser.canonicalEquitySymbol(from: "BAC.PRK"), "BAC.PRK")
+        XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "0700"))
+        XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "700.HK"))
+        XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "700-HK"))
+        XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "D05.SG"))
+        XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "600519.SH"))
+        XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "BTC-USD"))
+        XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "BTC.USD"))
+        XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "eth-usdt"))
+        XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "SOL-USDC"))
+        XCTAssertNil(WatchlistSymbolParser.canonicalEquitySymbol(from: "ABCDEFGHIJKLMNOPQ"))
     }
 
-    func testFavoriteSymbolsFailureBeforeFirstLoadSetsError() async {
-        let watchlistsStub = StubWatchlistsService(initial: [])
-        await watchlistsStub.setFetchError(APIClientError.transport(URLError(.networkConnectionLost)))
-        let app = makeManagedApp(watchlists: watchlistsStub)
+    func testNormalizedNameTruncatesByUnicodeScalarsAndCollapsesWhitespace() {
+        let flags = String(repeating: "🇺🇸", count: 35)
+        let normalized = WatchlistSymbolParser.normalizedName("  Tech   \(flags)  ")
+        XCTAssertLessThanOrEqual(normalized.unicodeScalars.count, UserWatchlist.maximumNameLength)
+        XCTAssertTrue(normalized.hasPrefix("Tech "))
 
-        await app.refreshFavoriteMarketSymbols(forceReload: true, isUserInitiated: false)
-        XCTAssertFalse(app.hasLoadedFavoriteMarketSymbols)
-        XCTAssertNotNil(app.favoriteMarketSymbolsError)
+        let legacy = try? legacyWatchlist(name: "  Growth  \(flags)", symbols: ["AAPL"])
+        let groups = WatchlistGroup.uploadGroups(favorites: [], legacy: legacy.map { [$0] } ?? [])
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertLessThanOrEqual(groups[0].name.unicodeScalars.count, UserWatchlist.maximumNameLength)
+    }
+
+    func testUploadPreservesNewEditsWhenFollowUpAddFailsAndUploadsOnNextLoad() async {
+        let service = StubWatchlistsService()
+        let mergeGate = WatchlistsTestGate()
+        await service.setMergeGate(mergeGate)
+        let app = makeManagedApp(watchlists: service)
+        let session = makeSession()
+        app.vicuSession = session
+        let configuration = app.services.configurationStore
+        configuration.setValue(["AAPL"], for: session.personalSymbolsKey)
+        let store = WatchlistsStore()
+        store.activate(session: session, services: app.services)
+
+        let loadTask = Task { await store.load(app: app) }
+        await mergeGate.waitUntilEntered()
+        try? await store.toggleFavorite("MSFT", app: app)
+        await service.setFailure(APIClientError.transport(URLError(.networkConnectionLost)), forCall: "add")
+        await mergeGate.release()
+        await loadTask.value
+
+        XCTAssertEqual(configuration.value(for: session.personalSymbolsKey), ["MSFT"])
+        XCTAssertEqual(store.defaultWatchlist?.symbols, ["AAPL"])
+
+        await service.setMergeGate(nil)
+        await service.setFailure(nil, forCall: "add")
+        await store.load(app: app, forceReload: true)
+
+        XCTAssertTrue(configuration.value(for: session.personalSymbolsKey).isEmpty)
+        XCTAssertEqual(store.defaultWatchlist?.symbols, ["AAPL", "MSFT"])
+    }
+
+    func testFavoriteAddedWhileInitialListIsInFlightIsUploadedBeforeFinishingLoad() async {
+        let service = StubWatchlistsService(initial: [makeWatchlist(symbols: ["AAPL"])])
+        let listGate = WatchlistsTestGate()
+        await service.setListGate(listGate)
+        let app = makeManagedApp(watchlists: service)
+        let session = makeSession()
+        app.vicuSession = session
+        let store = WatchlistsStore()
+        store.activate(session: session, services: app.services)
+
+        let loadTask = Task { await store.load(app: app) }
+        await listGate.waitUntilEntered()
+        try? await store.toggleFavorite("NVDA", app: app)
+        await listGate.release()
+        await loadTask.value
+
+        XCTAssertTrue(app.services.configurationStore.value(for: session.personalSymbolsKey).isEmpty)
+        XCTAssertEqual(store.defaultWatchlist?.symbols, ["AAPL", "NVDA"])
+    }
+
+    func testPreservedLegacyWatchlistsUploadOnNextLoad() async throws {
+        let service = StubWatchlistsService()
+        let app = makeManagedApp(watchlists: service)
+        let session = makeSession(identities: [alpacaIdentity])
+        app.vicuSession = session
+        let context = try XCTUnwrap(alpacaIdentity.accountContexts(ownerID: session.userID).last)
+        let legacyKey = AppConfigurationKeys.Watchlists.localWatchlists(scope: context.cacheScopeID)
+        app.services.configurationStore.setValue([try legacyWatchlist(name: "Semis", symbols: ["NVDA", "AMD"])], for: legacyKey)
+
+        WatchlistsStore.preserveUnsyncedBrokerWatchlists(identity: alpacaIdentity, ownerID: session.userID, services: app.services)
+        app.purgeBrokerConnectionCaches(ownerID: session.userID, identity: alpacaIdentity, removeLocalWatchlists: true)
+
+        let pendingKey = AppConfigurationKeys.Watchlists.pendingLegacyWatchlists(userID: session.userID)
+        XCTAssertEqual(app.services.configurationStore.value(for: pendingKey).map(\.name), ["Semis"])
+
+        let store = WatchlistsStore()
+        await store.load(app: app)
+
+        XCTAssertTrue(app.services.configurationStore.value(for: pendingKey).isEmpty)
+        XCTAssertEqual(store.watchlists.map(\.symbols), [[], ["NVDA", "AMD"]])
+    }
+
+    func testRapidConsecutiveFavoriteTogglesKeepOptimisticAndConfirmedStateConsistent() async throws {
+        let service = StubWatchlistsService(initial: [makeWatchlist(symbols: ["AAPL"])])
+        let app = makeManagedApp(watchlists: service)
+        app.vicuSession = makeSession()
+        let store = WatchlistsStore()
+        await store.load(app: app)
+
+        let gate = WatchlistsTestGate()
+        await service.setMutationGate(gate)
+        let firstTap = Task { try await store.toggleFavorite("NVDA", app: app) }
+        await gate.waitUntilEntered()
+        XCTAssertTrue(store.isFavorite("NVDA"))
+
+        await service.setMutationGate(nil)
+        let secondTap = Task { try await store.toggleFavorite("NVDA", app: app) }
+        await Task.yield()
+        XCTAssertFalse(store.isFavorite("NVDA"))
+
+        await gate.release()
+        try await firstTap.value
+        try await secondTap.value
+
+        XCTAssertFalse(store.isFavorite("NVDA"))
+        XCTAssertEqual(store.defaultWatchlist?.symbols, ["AAPL"])
+    }
+
+    func testWatchlistServiceErrorUsesRequestedLocale() {
+        let enLocale = Locale(identifier: "en")
+        let zhLocale = Locale(identifier: "zh-Hans")
+
+        XCTAssertEqual(
+            APIErrorDisplayMessage.message(for: WatchlistServiceError.nameTaken, locale: enLocale),
+            L10n.Watchlists.nameTaken(locale: enLocale)
+        )
+        XCTAssertEqual(
+            APIErrorDisplayMessage.message(for: WatchlistServiceError.nameTaken, locale: zhLocale),
+            L10n.Watchlists.nameTaken(locale: zhLocale)
+        )
+        XCTAssertEqual(
+            APIErrorDisplayMessage.message(for: WatchlistServiceError.limitReached, locale: enLocale),
+            L10n.Watchlists.limitReached(locale: enLocale)
+        )
+        XCTAssertEqual(
+            APIErrorDisplayMessage.message(for: WatchlistServiceError.limitReached, locale: zhLocale),
+            L10n.Watchlists.limitReached(locale: zhLocale)
+        )
+    }
+
+    func testGuestUpgradePreservesFavoritesForBothSameAndDifferentUserIDs() async throws {
+        let service = StubWatchlistsService()
+        let app = makeManagedApp(watchlists: service)
+        let guest = makeSession(userID: "u-guest", accountType: .guest)
+        app.vicuSession = guest
+        app.recomputeActiveAccountContext()
+        try await app.toggleFavoriteMarketSymbol("AAPL")
+        XCTAssertEqual(app.services.configurationStore.value(for: guest.personalSymbolsKey), ["AAPL"])
+
+        let inPlaceRegistered = makeSession(userID: "u-guest", accountType: .registered)
+        await app.applyAuthenticatedSession(inPlaceRegistered, environment: .paper, previousSession: guest)
+        await app.watchlistsStore.load(app: app)
+        XCTAssertEqual(app.watchlistsStore.defaultWatchlist?.symbols, ["AAPL"])
+        XCTAssertTrue(app.services.configurationStore.value(for: inPlaceRegistered.personalSymbolsKey).isEmpty)
+
+        let secondService = StubWatchlistsService()
+        let secondApp = makeManagedApp(watchlists: secondService)
+        let secondGuest = makeSession(userID: "u-guest-2", accountType: .guest)
+        secondApp.vicuSession = secondGuest
+        secondApp.recomputeActiveAccountContext()
+        try await secondApp.toggleFavoriteMarketSymbol("MSFT")
+        let migratedRegistered = makeSession(userID: "u-registered-2", accountType: .registered)
+        await secondApp.applyAuthenticatedSession(migratedRegistered, environment: .paper, previousSession: secondGuest)
+        XCTAssertTrue(secondApp.services.configurationStore.value(for: secondGuest.personalSymbolsKey).isEmpty)
+        await secondApp.watchlistsStore.load(app: secondApp)
+        XCTAssertEqual(secondApp.watchlistsStore.defaultWatchlist?.symbols, ["MSFT"])
+        XCTAssertTrue(secondApp.services.configurationStore.value(for: migratedRegistered.personalSymbolsKey).isEmpty)
+    }
+
+    private let alpacaIdentity = VicuLinkedIdentity(
+        id: "id-1",
+        provider: "alpaca",
+        subject: "PA1234",
+        env: "paper",
+        label: "Alpaca",
+        createdAt: .distantPast,
+        lastLoginAt: .distantPast,
+        oauthConnected: true
+    )
+
+    private func makeSession(
+        userID: String = "u-1",
+        accountType: VicuAccountType = .registered,
+        identities: [VicuLinkedIdentity] = []
+    ) -> VicuSession {
+        VicuSession(
+            accessToken: "at",
+            accessExpiresAt: Date().addingTimeInterval(600),
+            refreshToken: "rt",
+            refreshExpiresAt: Date().addingTimeInterval(3600),
+            userID: userID,
+            displayName: "User",
+            accountType: accountType,
+            hasPasskey: true,
+            identities: identities
+        )
+    }
+
+    private func makeWatchlist(symbols: [String]) -> UserWatchlist {
+        UserWatchlist(id: "wl-1", name: "", isDefault: true, symbols: symbols)
+    }
+
+    private func legacyWatchlist(name: String, symbols: [String]) throws -> AlpacaWatchlist {
+        let assets = symbols.map { #"{"id":"\#($0)","symbol":"\#($0)"}"# }.joined(separator: ",")
+        return try JSONDecoder().decode(
+            AlpacaWatchlist.self,
+            from: Data(#"{"id":"legacy","name":"\#(name)","assets":[\#(assets)]}"#.utf8)
+        )
     }
 
     private func makeManagedApp(
@@ -463,7 +608,7 @@ final class WatchlistsStoreTests: XCTestCase {
     }
 }
 
-private actor AsyncGate {
+actor WatchlistsTestGate {
     private var entered = false
     private var enteredContinuation: CheckedContinuation<Void, Never>?
     private var releaseContinuation: CheckedContinuation<Void, Never>?
@@ -494,13 +639,13 @@ private actor RecordingMarketsService: MarketsServicing {
     private(set) var recordedBatches: [[String]] = []
     private var failure: Error?
     private var gatedSymbol: String?
-    private var gate: AsyncGate?
+    private var gate: WatchlistsTestGate?
 
     func setFailure(_ error: Error?) {
         failure = error
     }
 
-    func setGate(_ gate: AsyncGate, forBatchContaining symbol: String) {
+    func setGate(_ gate: WatchlistsTestGate, forBatchContaining symbol: String) {
         self.gate = gate
         self.gatedSymbol = symbol
     }
@@ -536,156 +681,135 @@ private actor RecordingMarketsService: MarketsServicing {
     func fetchMostActiveMarketSymbols(top: Int, sort: MarketMostActiveSort, context: MarketContext) async throws -> [MarketActiveSymbol] { [] }
 }
 
-private actor StubWatchlistsService: WatchlistsServicing {
-    private var lists: [AlpacaWatchlist]
-    private var fetchGate: AsyncGate?
-    private var mutationGate: AsyncGate?
-    private var fetchError: Error?
-    private var nextUpdateError: Error?
-    private(set) var callCounts = (addSymbol: 0, update: 0)
+actor StubWatchlistsService: WatchlistsServicing {
+    private var lists: [UserWatchlist]
+    private var pendingImports: [String]
+    private var mutationGate: WatchlistsTestGate?
+    private var listGate: WatchlistsTestGate?
+    private var mergeGate: WatchlistsTestGate?
+    private var failure: Error?
+    private var callFailures: [String: Error] = [:]
+    private(set) var calls: [String] = []
+    private(set) var mergedGroups: [WatchlistGroup] = []
 
-    init(initial: [AlpacaWatchlist]) {
-        self.lists = initial
+    init(
+        initial: [UserWatchlist] = [UserWatchlist(id: "wl-1", name: "", isDefault: true, symbols: [])],
+        pendingImports: [String] = [],
+        failure: Error? = nil
+    ) {
+        lists = initial
+        self.failure = failure
+        self.pendingImports = pendingImports
     }
 
-    func setFetchGate(_ gate: AsyncGate) {
-        fetchGate = gate
-    }
-
-    func setMutationGate(_ gate: AsyncGate) {
+    func setMutationGate(_ gate: WatchlistsTestGate?) {
         mutationGate = gate
     }
 
-    func setFetchError(_ error: Error?) {
-        fetchError = error
+    func setListGate(_ gate: WatchlistsTestGate?) {
+        listGate = gate
     }
 
-    func setNextUpdateError(_ error: Error?) {
-        nextUpdateError = error
+    func setMergeGate(_ gate: WatchlistsTestGate?) {
+        mergeGate = gate
     }
 
-    func fetchWatchlists(context: ActiveAccountContext) async throws -> [AlpacaWatchlist] {
-        if let fetchGate {
-            await fetchGate.enterAndWait()
-        }
-        if let fetchError {
-            throw fetchError
-        }
-        return lists
+    func setFailure(_ error: Error?) {
+        failure = error
     }
 
-    func fetchWatchlist(id: String, context: ActiveAccountContext) async throws -> AlpacaWatchlist {
-        guard let found = lists.first(where: { $0.id == id }) else { throw APIClientError.emptyResponse }
-        return found
+    func setFailure(_ error: Error?, forCall call: String) {
+        callFailures[call] = error
     }
 
-    func createWatchlist(name: String, symbols: [String], context: ActiveAccountContext) async throws -> AlpacaWatchlist {
-        await mutationGate?.enterAndWait()
-        let created = AlpacaWatchlist(id: UUID().uuidString, accountID: "acct-1", name: name, assets: symbols.map(Self.asset), createdAt: nil, updatedAt: nil)
+    func listWatchlists() async throws -> WatchlistsSnapshot {
+        await listGate?.enterAndWait()
+        try record("list")
+        return WatchlistsSnapshot(watchlists: lists, pendingImportIdentityIDs: pendingImports)
+    }
+
+    func createWatchlist(name: String, symbols: [String]) async throws -> UserWatchlist {
+        try record("create")
+        let created = UserWatchlist(id: "wl-\(lists.count + 1)", name: name, isDefault: false, symbols: symbols)
         lists.append(created)
         return created
     }
 
-    func updateWatchlist(id: String, name: String, symbols: [String], context: ActiveAccountContext) async throws -> AlpacaWatchlist {
-        await mutationGate?.enterAndWait()
-        callCounts.update += 1
-        if let err = nextUpdateError {
-            nextUpdateError = nil
-            throw err
-        }
-        let updated = AlpacaWatchlist(id: id, accountID: "acct-1", name: name, assets: symbols.map(Self.asset), createdAt: nil, updatedAt: nil)
-        if let idx = lists.firstIndex(where: { $0.id == id }) {
-            lists[idx] = updated
-        }
-        return updated
+    func renameWatchlist(id: String, name: String) async throws -> UserWatchlist {
+        try await edit("rename", id) { $0.name = name }
     }
 
-    func deleteWatchlist(id: String, context: ActiveAccountContext) async throws {
-        await mutationGate?.enterAndWait()
+    func deleteWatchlist(id: String) async throws {
+        try record("delete")
         lists.removeAll { $0.id == id }
     }
 
-    func addSymbol(_ symbol: String, toWatchlist id: String, context: ActiveAccountContext) async throws -> AlpacaWatchlist {
-        await mutationGate?.enterAndWait()
-        callCounts.addSymbol += 1
-        guard let idx = lists.firstIndex(where: { $0.id == id }) else { throw APIClientError.emptyResponse }
-        var assets = lists[idx].assets ?? []
-        assets.append(Self.asset(symbol))
-        let updated = AlpacaWatchlist(id: id, accountID: "acct-1", name: lists[idx].name, assets: assets, createdAt: nil, updatedAt: nil)
-        lists[idx] = updated
-        return updated
+    func addSymbols(_ symbols: [String], toWatchlist id: String) async throws -> UserWatchlist {
+        try await edit("add", id) { list in
+            for symbol in symbols where !list.symbols.contains(symbol) {
+                list.symbols.append(symbol)
+            }
+        }
     }
 
-    func removeSymbol(_ symbol: String, fromWatchlist id: String, context: ActiveAccountContext) async throws -> AlpacaWatchlist {
-        await mutationGate?.enterAndWait()
-        guard let idx = lists.firstIndex(where: { $0.id == id }) else { throw APIClientError.emptyResponse }
-        let assets = (lists[idx].assets ?? []).filter { $0.symbol != symbol }
-        let updated = AlpacaWatchlist(id: id, accountID: "acct-1", name: lists[idx].name, assets: assets, createdAt: nil, updatedAt: nil)
-        lists[idx] = updated
-        return updated
+    func removeSymbols(_ symbols: [String], fromWatchlist id: String) async throws -> UserWatchlist {
+        try await edit("remove", id) { $0.symbols.removeAll(where: symbols.contains) }
     }
 
-    private static func asset(_ symbol: String) -> AlpacaAsset {
-        AlpacaAsset(id: symbol, assetClass: "us_equity", exchange: "NASDAQ", symbol: symbol, name: nil, status: "active", tradable: true, marginable: nil, maintenanceMarginRequirement: nil, marginRequirementLong: nil, marginRequirementShort: nil, shortable: nil, easyToBorrow: nil, borrowStatus: nil, fractionable: nil, attributes: nil)
+    func reorderSymbols(_ symbols: [String], inWatchlist id: String) async throws -> UserWatchlist {
+        try await edit("reorder", id) { $0.symbols = symbols }
+    }
+
+    func mergeWatchlists(_ groups: [WatchlistGroup]) async throws -> WatchlistsMergeResult {
+        await mergeGate?.enterAndWait()
+        try record("merge")
+        mergedGroups += groups
+        for group in groups {
+            if group.name.isEmpty {
+                for symbol in group.symbols where !lists[0].symbols.contains(symbol) {
+                    lists[0].symbols.append(symbol)
+                }
+            } else if let existingIndex = lists.firstIndex(where: { $0.name.caseInsensitiveCompare(group.name) == .orderedSame }) {
+                for symbol in group.symbols where !lists[existingIndex].symbols.contains(symbol) {
+                    lists[existingIndex].symbols.append(symbol)
+                }
+            } else {
+                lists.append(
+                    UserWatchlist(id: "wl-\(lists.count + 1)", name: group.name, isDefault: false, symbols: group.symbols)
+                )
+            }
+        }
+        return WatchlistsMergeResult(watchlists: lists, createdWatchlists: 0, addedSymbols: 0, skippedSymbols: 0)
+    }
+
+    func importBrokerWatchlists(identityID: String, automatic: Bool) async throws -> WatchlistsMergeResult {
+        try record("import")
+        if !lists[0].symbols.contains("TSLA") {
+            lists[0].symbols.append("TSLA")
+        }
+        return WatchlistsMergeResult(watchlists: lists, createdWatchlists: 0, addedSymbols: 1, skippedSymbols: 0)
+    }
+
+    private func record(_ call: String) throws {
+        calls.append(call)
+        if let callFailure = callFailures[call] {
+            throw callFailure
+        }
+        if let failure {
+            throw failure
+        }
+    }
+
+    private func edit(_ call: String, _ id: String, _ change: (inout UserWatchlist) -> Void) async throws -> UserWatchlist {
+        await mutationGate?.enterAndWait()
+        try record(call)
+        guard let index = lists.firstIndex(where: { $0.id == id }) else { throw APIClientError.emptyResponse }
+        change(&lists[index])
+        return lists[index]
     }
 }
 
 actor StubWatchlistTradingService: VicuTradingServicing {
-    private var remoteLists: [AlpacaWatchlist]
-    private var isUnimplemented = false
-
-    init(remoteLists: [AlpacaWatchlist]) {
-        self.remoteLists = remoteLists
-    }
-
-    func setUnimplemented(_ value: Bool) {
-        isUnimplemented = value
-    }
-
-    private func checkUnimplemented() throws {
-        if isUnimplemented {
-            throw VicuServerError.connectError(statusCode: 404, code: "unimplemented", message: "unimplemented", reason: nil, metadata: [:])
-        }
-    }
-
-    func listWatchlists(target: VicuAccountTargetDTO, includeAssets: Bool) async throws -> [AlpacaWatchlist] {
-        try checkUnimplemented()
-        return remoteLists
-    }
-
-    func getWatchlist(target: VicuAccountTargetDTO, watchlistID: String) async throws -> AlpacaWatchlist {
-        try checkUnimplemented()
-        guard let found = remoteLists.first(where: { $0.id == watchlistID }) else { throw APIClientError.emptyResponse }
-        return found
-    }
-
-    func createWatchlist(target: VicuAccountTargetDTO, name: String, symbols: [String]) async throws -> AlpacaWatchlist {
-        try checkUnimplemented()
-        let created = AlpacaWatchlist(id: UUID().uuidString, accountID: "acct-1", name: name, assets: [], createdAt: nil, updatedAt: nil)
-        remoteLists.append(created)
-        return created
-    }
-
-    func updateWatchlist(target: VicuAccountTargetDTO, watchlistID: String, name: String, symbols: [String]) async throws -> AlpacaWatchlist {
-        try checkUnimplemented()
-        throw APIClientError.emptyResponse
-    }
-
-    func deleteWatchlist(target: VicuAccountTargetDTO, watchlistID: String) async throws {
-        try checkUnimplemented()
-        remoteLists.removeAll { $0.id == watchlistID }
-    }
-
-    func addWatchlistSymbol(target: VicuAccountTargetDTO, watchlistID: String, symbol: String) async throws -> AlpacaWatchlist {
-        try checkUnimplemented()
-        throw APIClientError.emptyResponse
-    }
-
-    func removeWatchlistSymbol(target: VicuAccountTargetDTO, watchlistID: String, symbol: String) async throws -> AlpacaWatchlist {
-        try checkUnimplemented()
-        throw APIClientError.emptyResponse
-    }
-
     func getAccount(target: VicuAccountTargetDTO) async throws -> AlpacaAccount { throw APIClientError.emptyResponse }
     func getPortfolioHistory(target: VicuAccountTargetDTO, range: PortfolioHistoryRange, accountCreatedAt: String?) async throws -> [PortfolioHistoryPoint] { [] }
     func closePosition(target: VicuAccountTargetDTO, symbolOrAssetID: String) async throws -> AlpacaOrder { throw APIClientError.emptyResponse }

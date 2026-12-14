@@ -467,42 +467,8 @@ final class BrokerAbstractionTests: XCTestCase {
     }
 
     @MainActor
-    func testLocalWatchlistIsolationAndBootstrapActivatesLongbridgeAccount() async throws {
+    func testBootstrapActivatesLongbridgeAccount() async throws {
         let configStore = MemoryAppConfigurationStore()
-        let broker = VicuTradingBrokerAdapter(trading: RecordingWatchlistTradingSpy(), brokerage: FixedBrokerageService())
-        let markets = MarketsService(
-            vicuMarket: StubVicuMarketService(),
-            broker: broker
-        )
-        let watchlists = WatchlistsService(
-            markets: markets,
-            configurationStore: configStore
-        )
-
-        let contextPaper1 = ActiveAccountContext(
-            environment: .paper,
-            brokerProvider: .alpaca,
-            identityID: "id-1",
-            brokerAccountID: "acct-paper-1",
-            displayLabel: "••0001"
-        )
-        let contextPaper2 = ActiveAccountContext(
-            environment: .paper,
-            brokerProvider: .alpaca,
-            identityID: "id-2",
-            brokerAccountID: "acct-paper-2",
-            displayLabel: "••0002"
-        )
-
-        let created = try await watchlists.createWatchlist(name: "Tech", symbols: ["nvda", "aapl"], context: contextPaper1)
-        let list1 = try await watchlists.fetchWatchlists(context: contextPaper1)
-        let list2 = try await watchlists.fetchWatchlists(context: contextPaper2)
-
-        XCTAssertEqual(list1.count, 1)
-        XCTAssertEqual(list1.first?.id, created.id)
-        XCTAssertEqual(list1.first?.symbols, ["NVDA", "AAPL"])
-        XCTAssertTrue(list2.isEmpty, "Separate managed Paper accounts must not share local watchlists")
-
         let deniedURL = URL(string: "vicu://oauth/alpaca/callback?error=access_denied&state=s1")!
         XCTAssertEqual(try AlpacaOAuthCoordinator.parseCallbackURL(deniedURL, expectedState: "s1"), .cancelled)
 
@@ -1468,15 +1434,15 @@ final class BrokerAbstractionTests: XCTestCase {
 
     func testBrokerFeatureNeedsModuleSupportAndFlag() {
         let allOn = BrokerCatalog.app
-        XCTAssertTrue(allOn.isEnabled(.remoteWatchlists, for: .alpaca))
-        XCTAssertFalse(allOn.isEnabled(.remoteWatchlists, for: .longbridge))
+        XCTAssertTrue(allOn.isEnabled(.watchlistImport, for: .alpaca))
+        XCTAssertFalse(allOn.isEnabled(.watchlistImport, for: .longbridge))
         XCTAssertFalse(allOn.isEnabled(.bracketOrders, for: .alpaca))
 
         let flagged = BrokerCatalog(
             modules: [AlpacaModule(), LongbridgeModule()],
-            flags: LocalFeatureFlags(off: [.remoteWatchlists])
+            flags: LocalFeatureFlags(off: [.watchlistImport])
         )
-        XCTAssertFalse(flagged.isEnabled(.remoteWatchlists, for: .alpaca))
+        XCTAssertFalse(flagged.isEnabled(.watchlistImport, for: .alpaca))
         XCTAssertTrue(flagged.isEnabled(.intradayPortfolioHistory, for: .alpaca))
 
         let alpacaOnly = BrokerCatalog(modules: [AlpacaModule()], flags: LocalFeatureFlags.allOn)
@@ -1532,7 +1498,7 @@ final class BrokerAbstractionTests: XCTestCase {
 
         runtime.activate(nil)
         XCTAssertNil(runtime.session)
-        XCTAssertFalse(runtime.isEnabled(.remoteWatchlists))
+        XCTAssertFalse(runtime.isEnabled(.watchlistImport))
         XCTAssertFalse(runtime.isEnabled(.extendedHoursTrading))
     }
 
@@ -1623,31 +1589,6 @@ final class BrokerAbstractionTests: XCTestCase {
         await app.refreshPortfolioHistory(for: .oneMonth, forceRefresh: true, isUserInitiated: true)
         XCTAssertNil(app.portfolio.historyError(for: .oneMonth))
         XCTAssertEqual(app.portfolio.historyServerErrorNoticeID, initialNoticeID)
-    }
-
-    func testLongbridgeWatchlistsShortCircuitLocally() async throws {
-        XCTAssertFalse(BrokerCatalog.app.isEnabled(.remoteWatchlists, for: .longbridge))
-
-        let tradingSpy = RecordingWatchlistTradingSpy()
-        let configStore = MemoryAppConfigurationStore()
-        let service = WatchlistsService(
-            markets: DummyWatchlistMarketsService(),
-            vicuTrading: tradingSpy,
-            configurationStore: configStore
-        )
-        let lbContext = ActiveAccountContext(
-            environment: .live,
-            brokerProvider: .longbridge,
-            identityID: "id-lb-1",
-            brokerAccountID: "H10000001",
-            displayLabel: "Longbridge ••0001"
-        )
-        _ = try await service.createWatchlist(name: "Core", symbols: ["AAPL"], context: lbContext)
-        let lists = try await service.fetchWatchlists(context: lbContext)
-        XCTAssertEqual(lists.count, 1)
-        XCTAssertEqual(lists.first?.name, "Core")
-        let remoteCalls = await tradingSpy.callCount
-        XCTAssertEqual(remoteCalls, 0, "Long Bridge watchlists must short-circuit locally without remote RPCs")
     }
 
     @MainActor
@@ -2108,13 +2049,6 @@ private actor PortfolioHistoryTradingSpy: VicuTradingServicing {
     func cancelOrder(target: VicuAccountTargetDTO, orderID: String) async throws {}
     func getAsset(target: VicuAccountTargetDTO, symbolOrAssetID: String) async throws -> AlpacaAsset { throw APIClientError.emptyResponse }
     func getMarketSchedule(target: VicuAccountTargetDTO, startDate: String?, endDate: String?) async throws -> BrokerMarketSchedule { throw APIClientError.emptyResponse }
-    func listWatchlists(target: VicuAccountTargetDTO, includeAssets: Bool) async throws -> [AlpacaWatchlist] { [] }
-    func getWatchlist(target: VicuAccountTargetDTO, watchlistID: String) async throws -> AlpacaWatchlist { throw APIClientError.emptyResponse }
-    func createWatchlist(target: VicuAccountTargetDTO, name: String, symbols: [String]) async throws -> AlpacaWatchlist { throw APIClientError.emptyResponse }
-    func updateWatchlist(target: VicuAccountTargetDTO, watchlistID: String, name: String, symbols: [String]) async throws -> AlpacaWatchlist { throw APIClientError.emptyResponse }
-    func deleteWatchlist(target: VicuAccountTargetDTO, watchlistID: String) async throws {}
-    func addWatchlistSymbol(target: VicuAccountTargetDTO, watchlistID: String, symbol: String) async throws -> AlpacaWatchlist { throw APIClientError.emptyResponse }
-    func removeWatchlistSymbol(target: VicuAccountTargetDTO, watchlistID: String, symbol: String) async throws -> AlpacaWatchlist { throw APIClientError.emptyResponse }
 }
 
 private actor RecordingWatchlistTradingSpy: VicuTradingServicing {
@@ -2130,33 +2064,6 @@ private actor RecordingWatchlistTradingSpy: VicuTradingServicing {
     func cancelOrder(target: VicuAccountTargetDTO, orderID: String) async throws { callCount += 1 }
     func getAsset(target: VicuAccountTargetDTO, symbolOrAssetID: String) async throws -> AlpacaAsset { callCount += 1; throw APIClientError.emptyResponse }
     func getMarketSchedule(target: VicuAccountTargetDTO, startDate: String?, endDate: String?) async throws -> BrokerMarketSchedule { callCount += 1; throw APIClientError.emptyResponse }
-    func listWatchlists(target: VicuAccountTargetDTO, includeAssets: Bool) async throws -> [AlpacaWatchlist] { callCount += 1; return [] }
-    func getWatchlist(target: VicuAccountTargetDTO, watchlistID: String) async throws -> AlpacaWatchlist { callCount += 1; throw APIClientError.emptyResponse }
-    func createWatchlist(target: VicuAccountTargetDTO, name: String, symbols: [String]) async throws -> AlpacaWatchlist { callCount += 1; throw APIClientError.emptyResponse }
-    func updateWatchlist(target: VicuAccountTargetDTO, watchlistID: String, name: String, symbols: [String]) async throws -> AlpacaWatchlist { callCount += 1; throw APIClientError.emptyResponse }
-    func deleteWatchlist(target: VicuAccountTargetDTO, watchlistID: String) async throws { callCount += 1 }
-    func addWatchlistSymbol(target: VicuAccountTargetDTO, watchlistID: String, symbol: String) async throws -> AlpacaWatchlist { callCount += 1; throw APIClientError.emptyResponse }
-    func removeWatchlistSymbol(target: VicuAccountTargetDTO, watchlistID: String, symbol: String) async throws -> AlpacaWatchlist { callCount += 1; throw APIClientError.emptyResponse }
-}
-
-private actor DummyWatchlistMarketsService: MarketsServicing {
-    func fetchMarketSymbols(symbols: [String], context: MarketContext) async throws -> [MarketActiveSymbol] { [] }
-    func fetchMarketOverview(context: MarketContext) async throws -> MarketOverview { throw APIClientError.emptyResponse }
-    func fetchMarketIndexQuotes(feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> [MarketIndexQuote] { [] }
-    func fetchAssets(assetClass: String?, context: MarketContext) async throws -> [AlpacaAsset] { [] }
-    func fetchAsset(symbolOrAssetID: String, context: MarketContext) async throws -> AlpacaAsset { throw APIClientError.emptyResponse }
-    func fetchAssetDetail(symbol: String, range: AssetChartRange, feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> AssetDetailSnapshot { throw APIClientError.emptyResponse }
-    func fetchStockSnapshot(symbol: String, feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> AlpacaStockSnapshot? { nil }
-    func fetchCurrentStockSnapshot(symbol: String, feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> AlpacaResolvedStockSnapshot { throw APIClientError.emptyResponse }
-    func fetchLatestStockBar(symbol: String, feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> AlpacaMarketBar? { nil }
-    func fetchOptionChain(symbol: String, feed: AlpacaOptionFeed, type: AlpacaOptionContractType?, expirationDate: String?, limit: Int, pageToken: String?, context: MarketContext) async throws -> AlpacaOptionChainPage { AlpacaOptionChainPage(snapshots: [], nextPageToken: nil) }
-    func fetchOptionSnapshots(symbols: [String], feed: AlpacaOptionFeed, limit: Int, pageToken: String?, context: MarketContext) async throws -> AlpacaOptionSnapshotsPage { AlpacaOptionSnapshotsPage(snapshots: [], nextPageToken: nil) }
-    func fetchOptionBars(symbol: String, range: AssetChartRange, feed: AlpacaOptionFeed, limit: Int, pageToken: String?, sort: AlpacaSortDirection, context: MarketContext) async throws -> AlpacaOptionBarsPage { AlpacaOptionBarsPage(bars: [], nextPageToken: nil) }
-    func fetchOptionTrades(symbol: String, range: AssetChartRange, feed: AlpacaOptionFeed, limit: Int, pageToken: String?, sort: AlpacaSortDirection, context: MarketContext) async throws -> AlpacaOptionTradesPage { AlpacaOptionTradesPage(trades: [], nextPageToken: nil) }
-    func fetchLatestOptionTrades(symbols: [String], feed: AlpacaOptionFeed, context: MarketContext) async throws -> [String: AlpacaOptionTrade] { [:] }
-    func fetchOptionContracts(symbol: String, expirationDateGTE: String?, expirationDateLTE: String?, limit: Int, pageToken: String?, context: MarketContext) async throws -> AlpacaOptionContractsPage { AlpacaOptionContractsPage(contracts: [], nextPageToken: nil) }
-    func fetchNews(symbols: [String], start: Date?, end: Date?, limit: Int, pageToken: String?, context: MarketContext) async throws -> AlpacaNewsPage { AlpacaNewsPage(articles: [], nextPageToken: nil) }
-    func fetchMostActiveMarketSymbols(top: Int, sort: MarketMostActiveSort, context: MarketContext) async throws -> [MarketActiveSymbol] { [] }
 }
 
 extension AppModel {
@@ -2298,7 +2205,7 @@ extension AppServices {
             portfolio: portfolio,
             orders: orders,
             markets: markets,
-            watchlists: watchlists,
+            watchlists: watchlists ?? StubWatchlistsService(failure: APIClientError.emptyResponse),
             trade: trade,
             appNotifier: appNotifier,
             configurationStore: configurationStore ?? MemoryAppConfigurationStore(),
@@ -3615,7 +3522,7 @@ final class GuestModeTests: XCTestCase {
 
         let guest = try XCTUnwrap(app.vicuSession)
         let searches = AppConfigurationKeys.Search.recentSymbols(context: MarketContext(userID: guest.userID, isGuest: true))
-        app.togglePersonalSymbol("NVDA")
+        try await app.toggleFavoriteMarketSymbol("NVDA")
         app.recordRecentSearchSymbol("TSLA")
         XCTAssertEqual(services.configurationStore.value(for: guest.personalSymbolsKey), ["NVDA"])
         XCTAssertEqual(services.configurationStore.value(for: searches), ["TSLA"])
@@ -4182,11 +4089,11 @@ final class BrokerPasskeyTests: XCTestCase {
         let key = try XCTUnwrap(keys.loadSigningKey()).keyID
         let model = AppModel(services: .testing(vicuAuth: api, vicuSessionStore: store, deviceKeyStore: keys, sessionCoordinator: api.sessionCoordinator))
         await model.bootstrap()
-        model.togglePersonalSymbol(" aapl ")
+        try await model.toggleFavoriteMarketSymbol(" aapl ")
         let challenge = try await requestCode(api, owner: guest.userID)
         XCTAssertEqual(try store.load(), guest)
         XCTAssertGreaterThan(challenge.resendAfter.timeIntervalSinceNow, 55)
-        XCTAssertEqual(model.personalSymbols, ["AAPL"])
+        XCTAssertEqual(model.watchlistsStore.defaultWatchlist?.symbols, ["AAPL"])
         await transport.setResponse(forPathSuffix: auth.verifyEmailCode, statusCode: 200,
             json: #"{"upgradedFromGuest":true,"tokens":{"accessToken":"active","refreshToken":"active-r"},"user":{"id":"usr_owner","accountType":"registered","tier":"pro","status":"active","email":"a@example.com","emailVerified":true,"entitlements":["beta"]}}"#)
         let active = try await api.signIn(.email(challenge, code: "012345"), deviceName: "phone", continuing: guest.userID)
@@ -4197,7 +4104,7 @@ final class BrokerPasskeyTests: XCTestCase {
         XCTAssertTrue(active.profile.emailVerified)
         XCTAssertEqual(try keys.loadSigningKey()?.keyID, key)
         XCTAssertEqual(try store.load()?.refreshToken, "active-r")
-        XCTAssertEqual(model.personalSymbols, ["AAPL"])
+        XCTAssertEqual(model.watchlistsStore.defaultWatchlist?.symbols, ["AAPL"])
         for path in [auth.requestEmailCode, auth.verifyEmailCode] {
             let requests = await transport.requests(forPathSuffix: path)
             let request = try XCTUnwrap(requests.first)
@@ -4792,15 +4699,15 @@ final class BrokerPasskeyTests: XCTestCase {
         let policy = PageCachePolicy(
             freshTimeToLive: 60,
             maximumAge: 60,
-            schemaVersion: PageCachePolicy.expectedSchemaVersion(for: .marketFavorites)
+            schemaVersion: PageCachePolicy.expectedSchemaVersion(for: .watchlists)
         )
-        let marketKey = PageCacheKey(scope: marketScope, namespace: .marketFavorites, key: "fav")
-        let guestUpgradedKey = PageCacheKey(scope: guestUpgradedScope, namespace: .marketFavorites, key: "guest_fav")
-        let brokerKey = PageCacheKey(scope: brokerScope, namespace: .marketFavorites, key: "pos")
+        let marketKey = PageCacheKey(scope: marketScope, namespace: .watchlists, key: "fav")
+        let guestUpgradedKey = PageCacheKey(scope: guestUpgradedScope, namespace: .watchlists, key: "guest_fav")
+        let brokerKey = PageCacheKey(scope: brokerScope, namespace: .watchlists, key: "pos")
         cache.setValue("m", for: marketKey, policy: policy)
         cache.setValue("g", for: guestUpgradedKey, policy: policy)
         cache.setValue("b", for: brokerKey, policy: policy)
-        app.togglePersonalSymbol("NVDA")
+        try await app.toggleFavoriteMarketSymbol("NVDA")
 
         await app.logoutVicuSession()
         XCTAssertNil(cache.value(String.self, for: marketKey, allowStale: true))
@@ -5210,7 +5117,7 @@ final class BrokerPasskeyTests: XCTestCase {
         guest.accountType = .guest
         app.vicuSession = guest
         app.recomputeActiveAccountContext()
-        app.togglePersonalSymbol("NVDA")
+        try await app.toggleFavoriteMarketSymbol("NVDA")
         app.recordRecentSearchSymbol("TSLA")
         let searches = AppConfigurationKeys.Search.recentSymbols(context: MarketContext(userID: guest.userID, isGuest: true))
         XCTAssertEqual(config.value(for: guest.personalSymbolsKey), ["NVDA"])

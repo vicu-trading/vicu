@@ -7,15 +7,11 @@ extension AppModel {
         }
 
         let overviewKey = AppPageCacheKeys.marketOverview(context: activeContext)
-        let favoritesKey = activeContext.trading.map { AppPageCacheKeys.marketFavorites(context: $0) }
 
         let pageCache = services.pageCache
-        let revision = favoriteCacheRevision
-        let (cachedOverview, cachedFavorites) = await withCheckedContinuation { continuation in
+        let cachedOverview = await withCheckedContinuation { continuation in
             marketCacheQueue.async {
-                let overview = pageCache.value(MarketOverview.self, for: overviewKey, allowStale: true)
-                let favorites = favoritesKey.flatMap { pageCache.value(MarketFavoritesCacheSnapshot.self, for: $0, allowStale: true) }
-                continuation.resume(returning: (overview, favorites))
+                continuation.resume(returning: pageCache.value(MarketOverview.self, for: overviewKey, allowStale: true))
             }
         }
         guard isCurrentMarketContext(activeContext) else {
@@ -26,14 +22,6 @@ extension AppModel {
             cachedMarketOverview = cachedOverview.value
             cachedMarketOverviewAt = cachedOverview.cachedAt
             isMarketOverviewFromStaleCache = !cachedOverview.isFresh
-        }
-
-        if revision == favoriteCacheRevision, !hasLoadedFavoriteMarketSymbols, let cachedFavorites {
-            favoriteMarketSymbols = Self.normalizedMarketSymbols(cachedFavorites.value.symbols)
-            favoriteMarketAssetBySymbol = cachedFavorites.value.assetsBySymbol
-            favoriteMarketQuotesBySymbol = cachedFavorites.value.quotesBySymbol
-            favoriteMarketSymbolsUpdatedAt = cachedFavorites.cachedAt
-            hasLoadedFavoriteMarketSymbols = true
         }
     }
 
@@ -56,9 +44,9 @@ extension AppModel {
             async let themesWarmup: Void = {
                 _ = try? await self.fetchInvestmentThemes(forceRefresh: false)
             }()
-            async let favoritesWarmup: Void = self.refreshFavoriteMarketSymbols(forceReload: false)
+            async let watchlistsWarmup: Void = self.watchlistsStore.load(app: self)
             async let searchIndexWarmup: Void = self.prewarmSearchIndexIfNeeded()
-            _ = await (overviewWarmup, themesWarmup, favoritesWarmup, searchIndexWarmup)
+            _ = await (overviewWarmup, themesWarmup, watchlistsWarmup, searchIndexWarmup)
         }
     }
 
@@ -132,9 +120,6 @@ extension AppModel {
         if let record = assetCache.searchIndex?.record(forSymbol: normalized) {
             return record
         }
-        if let favoriteAsset = favoriteMarketAssetBySymbol[normalized] {
-            return SearchableAssetRecord(asset: favoriteAsset)
-        }
         return nil
     }
 
@@ -184,7 +169,7 @@ extension AppModel {
 
         for position in portfolio.positions where position.assetCategory != .option {
             let symbol = normalizedMarketSymbol(position.symbol)
-            let name = favoriteMarketAssetBySymbol[symbol]?.name
+            let name = resolvedCompanyNameCache[symbol]
                 ?? cachedMarketOverview?.mostActive.first(where: { normalizedMarketSymbol($0.symbol) == symbol })?.companyName
             appendRecord(
                 SearchableAssetRecord(
@@ -198,13 +183,8 @@ extension AppModel {
             )
         }
 
-        for symbol in personalSymbols + favoriteMarketSymbols {
-            let normalized = normalizedMarketSymbol(symbol)
-            if let asset = favoriteMarketAssetBySymbol[normalized] {
-                appendRecord(SearchableAssetRecord(asset: asset))
-            } else {
-                appendRecord(SearchableAssetRecord(id: normalized, symbol: normalized))
-            }
+        for symbol in watchlistsStore.watchlists.flatMap(\.symbols) {
+            appendRecord(SearchableAssetRecord(id: symbol, symbol: symbol, name: resolvedCompanyNameCache[symbol]))
         }
 
         for leader in cachedMarketOverview?.mostActive ?? [] {
@@ -277,7 +257,7 @@ extension AppModel {
             )
         }
 
-        for (key, quote) in favoriteMarketQuotesBySymbol where quote.price != nil {
+        for (key, quote) in watchlistsStore.quotes where quote.price != nil {
             quotes[key] = quote
         }
 
@@ -297,8 +277,8 @@ extension AppModel {
             return entry.value
         }
 
-        if let favoriteQuote = favoriteMarketQuotesBySymbol[key], favoriteQuote.price != nil {
-            return favoriteQuote
+        if let watchedQuote = watchlistsStore.quote(for: symbol), watchedQuote.price != nil {
+            return watchedQuote
         }
 
         if let position = portfolio.positions.first(where: { normalizedMarketSymbol($0.symbol) == key }),
@@ -538,196 +518,6 @@ extension AppModel {
         return nil
     }
 
-    func refreshFavoriteMarketSymbols(
-        forceReload: Bool = false,
-        isUserInitiated: Bool = false
-    ) async {
-        guard let activeContext = activeAccountContext else {
-            resetFavoriteMarketSymbols()
-            return
-        }
-
-        if isUserInitiated {
-            favoriteMarketSymbolsError = nil
-        }
-
-        if !hasLoadedFavoriteMarketSymbols {
-            await hydrateCachedMarketsFromDisk()
-            guard isCurrentAccountContext(activeContext) else {
-                return
-            }
-        }
-
-        if !forceReload,
-           hasLoadedFavoriteMarketSymbols,
-           let updatedAt = favoriteMarketSymbolsUpdatedAt,
-           Date().timeIntervalSince(updatedAt) < PageCachePolicy.marketFavorites.freshTimeToLive {
-            return
-        }
-
-        if let existingTask = inFlightFavoriteSymbolsTask {
-            await existingTask.value
-            return
-        }
-
-        let task = Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.performFavoriteMarketSymbolsRefresh(
-                context: activeContext,
-                isUserInitiated: isUserInitiated
-            )
-        }
-        inFlightFavoriteSymbolsTask = task
-        await task.value
-        if inFlightFavoriteSymbolsTask == task {
-            inFlightFavoriteSymbolsTask = nil
-        }
-    }
-
-    private func performFavoriteMarketSymbolsRefresh(
-        context activeContext: ActiveAccountContext,
-        isUserInitiated: Bool
-    ) async {
-        let revision = favoriteCacheRevision
-        let mutationGeneration = favoriteMutationGeneration
-        let shouldShowInitialLoading = !hasLoadedFavoriteMarketSymbols && favoriteMarketSymbols.isEmpty
-        if shouldShowInitialLoading {
-            isLoadingFavoriteMarketSymbols = true
-        }
-        defer {
-            if revision == favoriteCacheRevision { isLoadingFavoriteMarketSymbols = false }
-        }
-
-        do {
-            guard let watchlist = try await loadExistingFavoritesWatchlist(context: activeContext, revision: revision) else {
-                try Task.checkCancellation()
-                guard revision == favoriteCacheRevision, isCurrentAccountContext(activeContext) else { return }
-                guard mutationGeneration == favoriteMutationGeneration else { return }
-                favoritesWatchlist = nil
-                favoriteMarketSymbols = []
-                favoriteMarketAssetBySymbol = [:]
-                favoriteMarketQuotesBySymbol = [:]
-                favoriteMarketSymbolsUpdatedAt = Date()
-                hasLoadedFavoriteMarketSymbols = true
-                favoriteMarketSymbolsError = nil
-                return
-            }
-            try Task.checkCancellation()
-            guard revision == favoriteCacheRevision, isCurrentAccountContext(activeContext) else { return }
-            guard mutationGeneration == favoriteMutationGeneration else { return }
-            updateFavoriteMarketSymbols(from: watchlist)
-            hasLoadedFavoriteMarketSymbols = true
-            favoriteMarketSymbolsUpdatedAt = Date()
-            favoriteMarketSymbolsError = nil
-
-            async let assetHydration: Void = hydrateFavoriteMarketAssetDetailsIfNeeded(context: activeContext)
-            async let quoteRefresh: Void = refreshFavoriteMarketQuotes(context: activeContext)
-            _ = await (assetHydration, quoteRefresh)
-
-            guard revision == favoriteCacheRevision, isCurrentAccountContext(activeContext) else {
-                return
-            }
-
-            guard !Task.isCancelled, mutationGeneration == favoriteMutationGeneration else { return }
-            favoriteMarketSymbolsUpdatedAt = Date()
-            persistFavoriteMarketSymbolsCache(context: activeContext)
-        } catch where error.isRequestCancellation {
-            return
-        } catch {
-            guard revision == favoriteCacheRevision, isCurrentAccountContext(activeContext) else { return }
-            if isUserInitiated || !hasLoadedFavoriteMarketSymbols {
-                favoriteMarketSymbolsError = APIErrorDisplayMessage.message(for: error, locale: appLanguage.locale)
-            }
-        }
-    }
-
-    func toggleFavoriteMarketSymbol(_ symbol: String) async {
-        guard requireBrokerAccount() else {
-            return
-        }
-        guard let activeContext = activeAccountContext else {
-            lastError = L10n.Credentials.accountRequired(locale: appLanguage.locale)
-            return
-        }
-
-        let normalizedSymbol = normalizedMarketSymbol(symbol)
-        guard !normalizedSymbol.isEmpty else {
-            return
-        }
-
-        let revision = favoriteCacheRevision
-        favoriteMutationGeneration += 1
-        let previousSymbols = favoriteMarketSymbols
-        let previousAssetsBySymbol = favoriteMarketAssetBySymbol
-        let previousQuotesBySymbol = favoriteMarketQuotesBySymbol
-        let isRemoving = favoriteMarketSymbols.contains(normalizedSymbol)
-
-        if let index = favoriteMarketSymbols.firstIndex(of: normalizedSymbol) {
-            favoriteMarketSymbols.remove(at: index)
-            favoriteMarketAssetBySymbol.removeValue(forKey: normalizedSymbol)
-            favoriteMarketQuotesBySymbol.removeValue(forKey: normalizedSymbol)
-        } else {
-            favoriteMarketSymbols.append(normalizedSymbol)
-        }
-        hasLoadedFavoriteMarketSymbols = true
-
-        do {
-            let watchlist = try await ensureFavoritesWatchlist(context: activeContext)
-            guard revision == favoriteCacheRevision, isCurrentAccountContext(activeContext) else { return }
-            let updatedWatchlist: AlpacaWatchlist
-
-            if isRemoving {
-                updatedWatchlist = try await services.watchlists.removeSymbol(
-                    normalizedSymbol,
-                    fromWatchlist: watchlist.id,
-                    context: activeContext
-                )
-            } else {
-                updatedWatchlist = try await services.watchlists.addSymbol(
-                    normalizedSymbol,
-                    toWatchlist: watchlist.id,
-                    context: activeContext
-                )
-            }
-
-            guard revision == favoriteCacheRevision, isCurrentAccountContext(activeContext) else {
-                return
-            }
-
-            favoriteMutationGeneration += 1
-            favoritesWatchlist = updatedWatchlist
-            updateFavoriteMarketSymbols(from: updatedWatchlist)
-            watchlistsStore.applyExternalUpsert(updatedWatchlist)
-            favoriteMarketSymbolsUpdatedAt = Date()
-            favoriteMarketSymbolsError = nil
-            lastError = nil
-
-            async let assetHydration: Void = hydrateFavoriteMarketAssetDetailsIfNeeded(context: activeContext)
-            async let quoteRefresh: Void = refreshFavoriteMarketQuotes(context: activeContext)
-            _ = await (assetHydration, quoteRefresh)
-
-            guard revision == favoriteCacheRevision, isCurrentAccountContext(activeContext) else {
-                return
-            }
-
-            persistFavoriteMarketSymbolsCache(context: activeContext)
-        } catch where error.isRequestCancellation {
-            guard revision == favoriteCacheRevision, isCurrentAccountContext(activeContext) else { return }
-            favoriteMarketSymbols = previousSymbols
-            favoriteMarketAssetBySymbol = previousAssetsBySymbol
-            favoriteMarketQuotesBySymbol = previousQuotesBySymbol
-            favoriteMarketSymbolsError = nil
-        } catch {
-            guard revision == favoriteCacheRevision, isCurrentAccountContext(activeContext) else { return }
-            favoriteMarketSymbols = previousSymbols
-            favoriteMarketAssetBySymbol = previousAssetsBySymbol
-            favoriteMarketQuotesBySymbol = previousQuotesBySymbol
-            let message = APIErrorDisplayMessage.message(for: error, locale: appLanguage.locale)
-            favoriteMarketSymbolsError = message
-            lastError = message
-        }
-    }
-
     func fetchMarketOverview(forceRefresh: Bool = false) async throws -> MarketOverview {
         guard let activeContext = marketContext else {
             throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
@@ -779,19 +569,6 @@ extension AppModel {
         }
         inFlightMarketOverviewTask = task
         return try await task.value
-    }
-
-    func persistFavoriteMarketSymbolsCache(context activeContext: ActiveAccountContext) {
-        let snapshot = MarketFavoritesCacheSnapshot(
-            symbols: favoriteMarketSymbols,
-            assetsBySymbol: favoriteMarketAssetBySymbol,
-            quotesBySymbol: favoriteMarketQuotesBySymbol
-        )
-        let cacheKey = AppPageCacheKeys.marketFavorites(context: activeContext)
-        let pageCache = services.pageCache
-        marketCacheQueue.async {
-            pageCache.setValue(snapshot, for: cacheKey, policy: .marketFavorites)
-        }
     }
 
     func fetchMarketIndexQuotes(feed: AlpacaMarketDataFeed = .iex) async throws -> [MarketIndexQuote] {
@@ -1329,7 +1106,7 @@ extension AppModel {
             let quote = quotesBySymbol[symbol]
             let resolvedName = rankedSymbol?.companyName
                 ?? assetCache.searchIndex?.companyName(forSymbol: symbol)
-                ?? favoriteMarketAssetBySymbol[symbol]?.name
+                ?? resolvedCompanyNameCache[symbol]
                 ?? cachedMarketOverview?.mostActive.first(where: { normalizedMarketSymbol($0.symbol) == symbol })?.companyName
             return MarketActiveSymbol(
                 symbol: symbol,
@@ -1358,7 +1135,7 @@ extension AppModel {
             }
             let key = normalizedMarketSymbol(item.symbol)
             let resolvedName = assetCache.searchIndex?.companyName(forSymbol: key)
-                ?? favoriteMarketAssetBySymbol[key]?.name
+                ?? resolvedCompanyNameCache[key]
                 ?? cachedMarketOverview?.mostActive.first(where: { normalizedMarketSymbol($0.symbol) == key })?.companyName
             guard let resolvedName else {
                 return item
@@ -1375,85 +1152,6 @@ extension AppModel {
         }
     }
 
-    private func ensureFavoritesWatchlist(context: ActiveAccountContext, reload: Bool = false) async throws -> AlpacaWatchlist {
-        if !reload, let favoritesWatchlist {
-            return favoritesWatchlist
-        }
-
-        if let existingTask = inFlightFavoritesWatchlistTask {
-            return try await existingTask.value
-        }
-
-        let revision = favoriteCacheRevision
-        let task = Task<AlpacaWatchlist, Error> { @MainActor [weak self] in
-            guard let self else { throw CancellationError() }
-            let watchlist = try await self.loadOrCreateFavoritesWatchlist(context: context, revision: revision)
-            if revision == self.favoriteCacheRevision, self.isCurrentAccountContext(context) {
-                self.favoritesWatchlist = watchlist
-            }
-            return watchlist
-        }
-        inFlightFavoritesWatchlistTask = task
-        defer {
-            if inFlightFavoritesWatchlistTask == task {
-                inFlightFavoritesWatchlistTask = nil
-            }
-        }
-        return try await task.value
-    }
-
-    private func loadExistingFavoritesWatchlist(context: ActiveAccountContext, revision: Int) async throws -> AlpacaWatchlist? {
-        let watchlists = try await services.watchlists.fetchWatchlists(context: context)
-        try Task.checkCancellation()
-        guard revision == favoriteCacheRevision, isCurrentAccountContext(context) else { throw CancellationError() }
-        guard let existing = watchlists.first(where: { $0.name.caseInsensitiveCompare(Self.favoritesWatchlistName) == .orderedSame }) else {
-            return nil
-        }
-        let watchlist = try await services.watchlists.fetchWatchlist(id: existing.id, context: context)
-        try Task.checkCancellation()
-        guard revision == favoriteCacheRevision, isCurrentAccountContext(context),
-              watchlist.name.caseInsensitiveCompare(Self.favoritesWatchlistName) == .orderedSame else { throw CancellationError() }
-        favoritesWatchlist = watchlist
-        return watchlist
-    }
-
-    private func loadOrCreateFavoritesWatchlist(context: ActiveAccountContext, revision: Int) async throws -> AlpacaWatchlist {
-        if let existing = try await loadExistingFavoritesWatchlist(context: context, revision: revision) {
-            return existing
-        }
-
-        return try await services.watchlists.createWatchlist(
-            name: Self.favoritesWatchlistName,
-            symbols: [],
-            context: context
-        )
-    }
-
-    func invalidateFavoritesWatchlist(context: ActiveAccountContext) {
-        let cacheKey = AppPageCacheKeys.marketFavorites(context: context)
-        let pageCache = services.pageCache
-        marketCacheQueue.async { pageCache.removeValue(for: cacheKey) }
-        if isCurrentAccountContext(context) {
-            resetFavoriteMarketSymbols()
-        }
-    }
-
-    func resetFavoriteMarketSymbols() {
-        favoriteCacheRevision += 1
-        inFlightFavoriteSymbolsTask?.cancel()
-        inFlightFavoriteSymbolsTask = nil
-        inFlightFavoritesWatchlistTask?.cancel()
-        inFlightFavoritesWatchlistTask = nil
-        favoritesWatchlist = nil
-        favoriteMarketSymbols = []
-        favoriteMarketAssetBySymbol = [:]
-        favoriteMarketQuotesBySymbol = [:]
-        favoriteMarketSymbolsUpdatedAt = nil
-        hasLoadedFavoriteMarketSymbols = false
-        isLoadingFavoriteMarketSymbols = false
-        favoriteMarketSymbolsError = nil
-    }
-
     func resetMarketOverviewCache() {
         inFlightMarketOverviewTask?.cancel()
         inFlightMarketOverviewTask = nil
@@ -1468,8 +1166,6 @@ extension AppModel {
         assetCache.searchIndex = nil
         assetCache.searchIndexDate = nil
         assetCache.isSearchIndexStale = false
-        assetCache.watchlistAssets = nil
-        assetCache.watchlistAssetsDate = nil
         searchCache.popularSymbolsCache = [:]
         searchCache.popularSymbolsCacheDate = [:]
         searchCache.quoteCache = [:]
@@ -1504,100 +1200,6 @@ extension AppModel {
     private nonisolated static func newsCacheDayKey(_ date: Date) -> String {
         let day = Calendar(identifier: .gregorian).startOfDay(for: date)
         return String(Int(day.timeIntervalSince1970))
-    }
-
-    func updateFavoriteMarketSymbols(from watchlist: AlpacaWatchlist) {
-        favoriteMarketSymbols = Self.normalizedMarketSymbols(watchlist.symbols)
-        let allowed = Set(favoriteMarketSymbols)
-        var mergedAssets = favoriteMarketAssetBySymbol.filter { allowed.contains($0.key) }
-        for asset in watchlist.assets ?? [] {
-            let normalizedSymbol = normalizedMarketSymbol(asset.symbol)
-            guard !normalizedSymbol.isEmpty, allowed.contains(normalizedSymbol) else {
-                continue
-            }
-            mergedAssets[normalizedSymbol] = asset
-        }
-        favoriteMarketAssetBySymbol = mergedAssets
-        favoriteMarketQuotesBySymbol = favoriteMarketQuotesBySymbol.filter { allowed.contains($0.key) }
-    }
-
-    private static let favoriteAssetHydrationConcurrency = 4
-
-    private func hydrateFavoriteMarketAssetDetailsIfNeeded(context: ActiveAccountContext) async {
-        let revision = favoriteCacheRevision
-        let missingSymbols = favoriteMarketSymbols.filter { symbol in
-            let assetName = favoriteMarketAssetBySymbol[symbol]?.name?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return assetName?.isEmpty ?? true
-        }
-
-        guard !missingSymbols.isEmpty else {
-            return
-        }
-
-        let marketsService = services.markets
-        let maxConcurrentRequests = Self.favoriteAssetHydrationConcurrency
-        let fetchedAssets = await withTaskGroup(of: AlpacaAsset?.self) { group in
-            var assets: [AlpacaAsset] = []
-            var pendingSymbols = missingSymbols[...]
-
-            func enqueueNext() {
-                guard let symbol = pendingSymbols.popFirst() else { return }
-                group.addTask {
-                    try? await marketsService.fetchInstrument(symbol: symbol, context: context.market)
-                }
-            }
-
-            for _ in 0..<maxConcurrentRequests {
-                enqueueNext()
-            }
-
-            while let asset = await group.next() {
-                if let asset {
-                    assets.append(asset)
-                }
-                guard !Task.isCancelled else {
-                    group.cancelAll()
-                    break
-                }
-                enqueueNext()
-            }
-            return assets
-        }
-
-        guard !Task.isCancelled, revision == favoriteCacheRevision, isCurrentAccountContext(context) else { return }
-
-        for asset in fetchedAssets {
-            let normalizedSymbol = normalizedMarketSymbol(asset.symbol)
-            guard favoriteMarketSymbols.contains(normalizedSymbol) else {
-                continue
-            }
-
-            favoriteMarketAssetBySymbol[normalizedSymbol] = asset
-        }
-    }
-
-    private func refreshFavoriteMarketQuotes(context: ActiveAccountContext) async {
-        let revision = favoriteCacheRevision
-        guard !favoriteMarketSymbols.isEmpty else {
-            favoriteMarketQuotesBySymbol = [:]
-            return
-        }
-
-        do {
-            let quotes = try await services.markets.fetchMarketSymbols(
-                symbols: favoriteMarketSymbols,
-                context: context.market
-            )
-            guard !Task.isCancelled, revision == favoriteCacheRevision, isCurrentAccountContext(context) else { return }
-            favoriteMarketQuotesBySymbol = quotes.reduce(into: [:]) { quotesBySymbol, quote in
-                let normalizedSymbol = normalizedMarketSymbol(quote.symbol)
-                guard favoriteMarketSymbols.contains(normalizedSymbol) else { return }
-                quotesBySymbol[normalizedSymbol] = quote
-            }
-        } catch where error.isRequestCancellation {
-            return
-        } catch {
-        }
     }
 
     nonisolated static func normalizedMarketSymbols(_ symbols: [String]) -> [String] {

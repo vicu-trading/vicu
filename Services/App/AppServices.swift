@@ -122,12 +122,7 @@ struct AppServices: Sendable {
         self.portfolio = portfolio ?? PortfolioService(broker: resolvedBroker)
         self.orders = orders ?? OrdersService(broker: resolvedBroker)
         self.markets = resolvedMarkets
-        self.watchlists = watchlists ?? WatchlistsService(
-            markets: resolvedMarkets,
-            vicuTrading: resolvedVicuTrading,
-            configurationStore: configurationStore,
-            brokers: brokers
-        )
+        self.watchlists = watchlists ?? WatchlistsService(connect: connectTransport)
         self.trade = trade ?? TradeService(broker: resolvedBroker)
         self.appNotifier = appNotifier
         self.configurationStore = configurationStore

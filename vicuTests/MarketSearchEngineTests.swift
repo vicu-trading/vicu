@@ -188,7 +188,7 @@ final class MarketSearchEngineTests: XCTestCase {
     @MainActor
     func testStoreColdStartCatalogFailureClearsSearchingStateAndReportsError() async {
         let services = AppServices.testing(
-            vicuTrading: StubWatchlistTradingService(remoteLists: []),
+            vicuTrading: StubWatchlistTradingService(),
             vicuMarket: StubVicuMarket(assetsError: APIClientError.underlying("Network offline"))
         )
         let app = AppModel(services: services)

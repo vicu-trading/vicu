@@ -92,7 +92,7 @@ struct SearchTrendingSection: View {
                 VStack(spacing: 0) {
                     LazyVStack(spacing: 0) {
                         ForEach(symbols) { item in
-                            let key = item.symbol.uppercased()
+                            let key = WatchlistSymbolParser.listSymbol(from: item.symbol)
                             SearchTrendingRow(
                                 item: item,
                                 sort: sort,
