@@ -78,20 +78,60 @@ struct MoreView: View {
                 }
             }
             Section {
-                Button { app.showsBrokerManager = true } label: {
-                    Label(user.connections.isEmpty ? "acct.addBroker" : "acct.brokers", systemImage: "building.columns")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                }
-                if let active = app.activeLinkedIdentity {
-                    NavigationLink { AccountView() } label: {
-                        VStack(alignment: .leading) {
-                            Text("acct.trading")
-                            Text(verbatim: active.brokerSummary(locale)).font(AppTypography.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
+                tradingAccountRows(user)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
             } header: { Text(L10n.More.brokerageSection) }
         }
+    }
+
+    @ViewBuilder
+    private func tradingAccountRows(_ user: VicuSession) -> some View {
+        let current = app.currentBrokerConnection
+        if let current {
+            NavigationLink {
+                if current.oauthConnected {
+                    AccountView()
+                } else {
+                    BrokerConnectionDetailView(snapshot: current)
+                }
+            } label: {
+                BrokerConnectionRow(identity: current)
+            }
+        }
+        if user.connections.count > 1 || (current == nil && !user.connections.isEmpty) {
+            Button { app.showsBrokerManager = true } label: {
+                HStack(spacing: 12) {
+                    BrokerActionLabel(
+                        title: current == nil ? "acct.chooseAccount" : "acct.switchAccount",
+                        systemImage: "arrow.left.arrow.right"
+                    )
+                    Spacer(minLength: 8)
+                    Text("acct.accountCount \(user.connections.count)")
+                        .font(AppTypography.rowMeta)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .combine)
+            }
+            .buttonStyle(.plain)
+            .disabled(app.isOAuthAuthorizing)
+        }
+        Button { app.presentBrokerConnectSheet() } label: {
+            BrokerActionLabel(
+                title: user.connections.isEmpty ? "acct.connectAccount" : "acct.connectMore",
+                systemImage: "plus",
+                tint: AppTheme.ColorToken.brandText
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(app.isOAuthAuthorizing)
     }
 
     private var guestSection: some View {

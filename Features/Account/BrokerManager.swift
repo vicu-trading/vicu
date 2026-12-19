@@ -72,8 +72,13 @@ struct BrokerManager: View {
         app.brokerConnectPrompt != nil || app.oauthReconnectPrompt != nil
     }
 
+    private var listTitle: LocalizedStringKey {
+        if app.currentBrokerConnection == nil { return "acct.chooseAccount" }
+        return connections.count > 1 ? "acct.switchAccount" : "more.section.brokerage"
+    }
+
     private var fitsHalfSheet: Bool {
-        connections.count == 1 && !showsConnectForm && !dynamicTypeSize.isAccessibilitySize
+        connections.count <= 3 && !showsConnectForm && !dynamicTypeSize.isAccessibilitySize
     }
 
     private var route: Binding<BrokerRoute?> {
@@ -112,23 +117,12 @@ struct BrokerManager: View {
     private var connectionList: some View {
         List {
             if let session = app.vicuSession, session.ready {
-                let currentID = app.activeAccountContext?.identityID
-                let current = session.connections.filter { $0.id == currentID }
-                let others = session.connections.filter { $0.id != currentID }
-                if !current.isEmpty {
-                    Section {
-                        ForEach(current) { row($0, isCurrent: true) }
-                    } header: {
-                        if !others.isEmpty { Text("acct.current") }
-                    }
-                }
-                if !others.isEmpty {
-                    Section("acct.switchTo") {
-                        ForEach(others) { row($0, isCurrent: false) }
-                    }
-                }
+                let currentID = app.currentBrokerConnection?.id
                 Section {
-                    if failed {
+                    ForEach(session.connections) { row($0, isCurrent: $0.id == currentID) }
+                }
+                if failed {
+                    Section {
                         Button { Task { await reload() } } label: {
                             HStack {
                                 Text("acct.stale")
@@ -138,18 +132,12 @@ struct BrokerManager: View {
                         }
                         .disabled(loading)
                     }
-                    Button {
-                        app.presentBrokerConnectSheet()
-                    } label: {
-                        Label("acct.addBroker", systemImage: "plus")
-                            .foregroundStyle(AppTheme.ColorToken.brandText)
-                    }
                 }
             }
         }
         .listStyle(.insetGrouped)
         .disabled(app.isOAuthAuthorizing)
-        .navigationTitle("acct.brokers")
+        .navigationTitle(listTitle)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload() }
         .brokerAction($action)
@@ -157,11 +145,11 @@ struct BrokerManager: View {
 
     private func row(_ identity: VicuLinkedIdentity, isCurrent: Bool) -> some View {
         HStack(spacing: 4) {
-            if isCurrent {
+            if isCurrent && identity.oauthConnected {
                 BrokerConnectionRow(identity: identity, isCurrent: true)
             } else {
                 Button { use(identity) } label: {
-                    BrokerConnectionRow(identity: identity, isCurrent: false)
+                    BrokerConnectionRow(identity: identity, isCurrent: isCurrent, offersReconnect: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -203,53 +191,126 @@ struct BrokerManager: View {
     }
 }
 
-private struct BrokerConnectionRow: View {
+struct BrokerConnectionRow: View {
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 36
     let identity: VicuLinkedIdentity
-    let isCurrent: Bool
+    var isCurrent = false
+    var offersReconnect = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            if let provider = identity.brokerProvider {
-                BrokerMark(provider: provider, size: min(markSize, 52))
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: identity.brokerName(locale))
-                    .font(AppTypography.rowTitle)
-                    .foregroundStyle(.primary)
-                Text(verbatim: identity.brokerAccountDetail(locale))
-                    .font(AppTypography.rowMeta)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                if !identity.oauthConnected {
-                    Label("acct.reconnect", systemImage: "exclamationmark.triangle")
-                        .labelStyle(.titleAndIcon)
-                        .font(AppTypography.rowMeta)
-                        .foregroundStyle(AppTheme.ColorToken.warning)
+        Group {
+            if offersReconnect && !identity.oauthConnected && !dynamicTypeSize.isAccessibilitySize {
+                ViewThatFits(in: .horizontal) {
+                    row(inlineReconnect: true)
+                    row(inlineReconnect: false)
                 }
-            }
-            Spacer(minLength: 8)
-            if isCurrent {
-                Image(systemName: "checkmark")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(AppTheme.ColorToken.brandText)
-                    .accessibilityHidden(true)
+            } else {
+                row(inlineReconnect: false)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
+
+    private var reconnectLabel: some View {
+        Text("acct.reconnect")
+            .font(AppTypography.rowMeta)
+            .foregroundStyle(AppTheme.ColorToken.brandText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+
+    private var checkmark: some View {
+        Image(systemName: "checkmark")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(AppTheme.ColorToken.brandText)
+            .accessibilityHidden(true)
+    }
+
+    private func row(inlineReconnect: Bool) -> some View {
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        let trailsCheckmark = !stacked && identity.oauthConnected
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            if let provider = identity.brokerProvider {
+                BrokerMark(provider: provider, size: min(markSize, 52))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(verbatim: identity.brokerName(locale))
+                        .font(AppTypography.rowTitle)
+                        .foregroundStyle(.primary)
+                    if isCurrent && !trailsCheckmark { checkmark }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: identity.brokerAccountDetail(locale))
+                    .font(AppTypography.rowMeta)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !identity.oauthConnected {
+                    HStack(spacing: 4) {
+                        if !stacked {
+                            Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
+                        }
+                        Text("acct.authExpired")
+                            .lineLimit(stacked ? 2 : nil)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .font(AppTypography.rowMeta)
+                    .foregroundStyle(AppTheme.ColorToken.warning)
+                    if offersReconnect && !inlineReconnect {
+                        reconnectLabel
+                    }
+                }
+            }
+            if inlineReconnect {
+                Spacer(minLength: 8)
+                reconnectLabel
+            } else if isCurrent && trailsCheckmark {
+                Spacer(minLength: 8)
+                checkmark
+            }
+        }
+    }
 }
 
-private struct BrokerConnectionDetailView: View {
+struct BrokerActionLabel: View {
+    @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 36
+    let title: LocalizedStringKey
+    let systemImage: String
+    var tint: Color = .primary
+
+    var body: some View {
+        let size = min(markSize, 52)
+        HStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.body.weight(.medium))
+                .frame(width: size, height: size)
+                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: size / 4, style: .continuous))
+                .accessibilityHidden(true)
+            Text(title)
+                .font(AppTypography.rowTitle)
+        }
+        .foregroundStyle(tint)
+        .frame(minHeight: 48)
+    }
+}
+
+struct BrokerConnectionDetailView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @State private var action: BrokerAction?
     let snapshot: VicuLinkedIdentity
-    let onDisconnect: () -> Void
+    var onDisconnect: (() -> Void)?
 
     private var identity: VicuLinkedIdentity {
         app.vicuSession?.connections.first { $0.id == snapshot.id } ?? snapshot
@@ -304,7 +365,7 @@ private struct BrokerConnectionDetailView: View {
         .navigationTitle("acct.connectionDetail")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(app.isOAuthAuthorizing)
-        .brokerAction($action, onDisconnect: onDisconnect)
+        .brokerAction($action, onDisconnect: onDisconnect ?? { dismiss() })
     }
 }
 
@@ -399,8 +460,47 @@ private extension View {
     }
 }
 
-private extension AppModel {
-    func reconnectBroker(_ identity: VicuLinkedIdentity) {
+enum BrokerAccessPrompt {
+    case signIn, connect, choose, expired
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .signIn: "acct.enter"
+        case .connect: "acct.addBroker"
+        case .choose, .expired: "acct.chooseAccount"
+        }
+    }
+
+    var compactTitle: LocalizedStringKey {
+        switch self {
+        case .choose, .expired: "acct.chooseAccountShort"
+        case .signIn, .connect: title
+        }
+    }
+
+    func detail(guestMessage: LocalizedStringKey) -> LocalizedStringKey {
+        switch self {
+        case .signIn: guestMessage
+        case .connect: "acct.connectHint"
+        case .choose: "acct.chooseHint"
+        case .expired: "acct.expired"
+        }
+    }
+}
+
+extension AppModel {
+    var brokerAccessPrompt: BrokerAccessPrompt {
+        if isGuestSession { return .signIn }
+        guard vicuSession?.connections.isEmpty == false else { return .connect }
+        return expiredOAuthIdentity == nil ? .choose : .expired
+    }
+
+    var currentBrokerConnection: VicuLinkedIdentity? {
+        guard let id = activeAccountContext?.identityID ?? expiredOAuthIdentity?.id else { return nil }
+        return vicuSession?.connections.first { $0.id == id }
+    }
+
+    fileprivate func reconnectBroker(_ identity: VicuLinkedIdentity) {
         presentOAuthReconnectSheet(
             provider: identity.brokerProvider,
             targetEnvironment: identity.tradeEnvironment,

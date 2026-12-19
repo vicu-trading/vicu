@@ -468,19 +468,26 @@ struct AssetConnectBrokerButton: View {
     let connectBroker: () -> Void
 
     var body: some View {
+        let access = app.brokerAccessPrompt
         Button(action: connectBroker) {
-            Text(app.isGuestSession ? "acct.enter" : app.vicuSession?.connections.isEmpty == true ? "acct.addBroker" : "acct.brokers")
-                .font(.subheadline.weight(.bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.82)
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 20)
-                .frame(maxWidth: .infinity)
-                .frame(height: height)
-                .contentShape(Capsule())
+            ViewThatFits(in: .horizontal) {
+                Text(access.title).fixedSize()
+                Text(access.compactTitle)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.72)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.subheadline.weight(.bold))
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .modifier(AssetTradeGlassPillModifier(usesGlass: usesGlass))
+        .accessibilityLabel(access.title)
         .accessibilityIdentifier(accessibilityID)
     }
 }

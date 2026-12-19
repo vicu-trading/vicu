@@ -171,16 +171,6 @@ struct BrokerLockedPreview<Preview: View>: View {
     var onBrowseMarkets: (() -> Void)?
     @ViewBuilder let preview: Preview
 
-    private var actionTitle: LocalizedStringKey {
-        if app.isGuestSession { return "acct.enter" }
-        return app.vicuSession?.connections.isEmpty == true ? "acct.addBroker" : "acct.brokers"
-    }
-
-    private var detail: LocalizedStringKey {
-        if app.isGuestSession { return message }
-        return app.expiredOAuthIdentity != nil ? "acct.expired" : "acct.chooseHint"
-    }
-
     var body: some View {
         Color.clear
             .overlay(alignment: .top) {
@@ -219,14 +209,15 @@ struct BrokerLockedPreview<Preview: View>: View {
     }
 
     private func prompt(showMark: Bool) -> some View {
-        VStack(spacing: 0) {
+        let access = app.brokerAccessPrompt
+        return VStack(spacing: 0) {
             if showMark {
                 VicuBrandMark()
                     .frame(width: 54, height: 54)
                     .padding(.bottom, 18)
             }
 
-            Text(detail)
+            Text(access.detail(guestMessage: message))
                 .font(.headline)
                 .foregroundStyle(.primary)
                 .lineSpacing(AppTypography.secondaryLineSpacing)
@@ -235,7 +226,7 @@ struct BrokerLockedPreview<Preview: View>: View {
             Button {
                 app.requireBrokerAccount()
             } label: {
-                Text(actionTitle)
+                Text(access.title)
                     .font(.headline)
                     .foregroundStyle(AppTheme.ColorToken.actionPrimaryForeground)
                     .padding(.horizontal, 16)

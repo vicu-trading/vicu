@@ -4,6 +4,7 @@ struct AccountView: View {
     @Environment(AppModel.self) private var app
     @Environment(BrokerRuntime.self) private var brokerRuntime
     @Environment(AppToastCenter.self) private var toastCenter
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
     private var store: AccountStore { app.accountStore }
@@ -24,6 +25,9 @@ struct AccountView: View {
                         }
                     }
                     .buttonStyle(.bordered)
+                    if let connection = app.currentBrokerConnection {
+                        connectionLink(connection)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
@@ -36,9 +40,7 @@ struct AccountView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
             } else {
-                accountList(.placeholder(provider: app.activeAccountContext?.brokerProvider), includesBrokerSlot: false)
-                    .redacted(reason: .placeholder)
-                    .allowsHitTesting(false)
+                accountList(.placeholder(provider: app.activeAccountContext?.brokerProvider), isPlaceholder: true)
             }
         }
         .navigationTitle(L10n.AccountDetail.title)
@@ -50,66 +52,27 @@ struct AccountView: View {
         }
     }
 
-    private func accountList(_ account: BrokerageAccount, includesBrokerSlot: Bool = true) -> some View {
+    private func connectionLink(_ connection: VicuLinkedIdentity) -> some View {
+        NavigationLink("acct.connectionDetail") {
+            BrokerConnectionDetailView(snapshot: connection) { dismiss() }
+        }
+    }
+
+    private func accountList(_ account: BrokerageAccount, isPlaceholder: Bool = false) -> some View {
         List {
-            Section {
-                AccountHeader(account: account)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-            }
+            accountSections(account)
+                .redacted(reason: isPlaceholder ? .placeholder : [])
+                .disabled(isPlaceholder)
+                .accessibilityHidden(isPlaceholder)
 
-            AccountSummarySection(account: account)
-
-            if app.isBrokerFeatureEnabled(.accountActivities) {
-                Section {
-                    NavigationLink {
-                        AccountActivityView()
-                    } label: {
-                        AppSettingsRow(
-                            title: L10n.AccountActivity.title,
-                            systemImage: AppIcon.Account.activity,
-                            badgeColor: .blue
-                        )
-                    }
-                    .accessibilityHint(L10n.AccountActivity.entryHint)
-                }
-            }
-
-            Section(L10n.AccountDetail.funds) {
-                BrokerValueRow(
-                    L10n.Account.cash, value: money(account.cash, account),
-                    systemImage: AccountRowIcon.cash
-                )
-                BrokerValueRow(
-                    L10n.Account.buyingPower, value: money(account.buyingPower, account),
-                    systemImage: AccountRowIcon.buyingPower
-                )
-                BrokerValueRow(
-                    L10n.Account.longMarketValue, value: money(account.longMarketValue, account),
-                    systemImage: AccountRowIcon.longMarketValue
-                )
-                BrokerValueRow(
-                    L10n.Account.shortMarketValue, value: money(account.shortMarketValue, account),
-                    systemImage: AccountRowIcon.shortMarketValue
-                )
-            }
-
-            if account.hasMargin {
-                Section(L10n.AccountDetail.margin) {
-                    BrokerValueRow(
-                        L10n.AccountDetail.initialMargin, value: money(account.initialMargin, account),
-                        systemImage: AccountRowIcon.initialMargin
-                    )
-                    BrokerValueRow(
-                        L10n.AccountDetail.maintenanceMargin, value: money(account.maintenanceMargin, account),
-                        systemImage: AccountRowIcon.maintenanceMargin
-                    )
-                }
-            }
-
-            if includesBrokerSlot {
+            if !isPlaceholder {
                 BrokerSlotView(.accountDetail)
+            }
+
+            if let connection = app.currentBrokerConnection {
+                Section {
+                    connectionLink(connection)
+                }
             }
         }
         .listStyle(.insetGrouped)
@@ -124,6 +87,65 @@ struct AccountView: View {
             }
             if let error = await core.value ?? slotError {
                 toastCenter.showError(error, locale: locale)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func accountSections(_ account: BrokerageAccount) -> some View {
+        Section {
+            AccountHeader(account: account)
+                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        }
+
+        AccountSummarySection(account: account)
+
+        if app.isBrokerFeatureEnabled(.accountActivities) {
+            Section {
+                NavigationLink {
+                    AccountActivityView()
+                } label: {
+                    AppSettingsRow(
+                        title: L10n.AccountActivity.title,
+                        systemImage: AppIcon.Account.activity,
+                        badgeColor: .blue
+                    )
+                }
+                .accessibilityHint(L10n.AccountActivity.entryHint)
+            }
+        }
+
+        Section(L10n.AccountDetail.funds) {
+            BrokerValueRow(
+                L10n.Account.cash, value: money(account.cash, account),
+                systemImage: AccountRowIcon.cash
+            )
+            BrokerValueRow(
+                L10n.Account.buyingPower, value: money(account.buyingPower, account),
+                systemImage: AccountRowIcon.buyingPower
+            )
+            BrokerValueRow(
+                L10n.Account.longMarketValue, value: money(account.longMarketValue, account),
+                systemImage: AccountRowIcon.longMarketValue
+            )
+            BrokerValueRow(
+                L10n.Account.shortMarketValue, value: money(account.shortMarketValue, account),
+                systemImage: AccountRowIcon.shortMarketValue
+            )
+        }
+
+        if account.hasMargin {
+            Section(L10n.AccountDetail.margin) {
+                BrokerValueRow(
+                    L10n.AccountDetail.initialMargin, value: money(account.initialMargin, account),
+                    systemImage: AccountRowIcon.initialMargin
+                )
+                BrokerValueRow(
+                    L10n.AccountDetail.maintenanceMargin, value: money(account.maintenanceMargin, account),
+                    systemImage: AccountRowIcon.maintenanceMargin
+                )
             }
         }
     }

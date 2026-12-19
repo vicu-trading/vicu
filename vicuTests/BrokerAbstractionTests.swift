@@ -5150,6 +5150,76 @@ final class BrokerPasskeyTests: XCTestCase {
         XCTAssertEqual(config.value(for: scope), "")
     }
 
+    func testBrokerAccessPromptsAndExpiredSelection() {
+        let app = AppModel(services: .testing())
+        var session = registeredSession(hasPasskey: false)
+        session.accountType = .guest
+        app.vicuSession = session
+        XCTAssertEqual(app.brokerAccessPrompt.title, "acct.enter")
+        XCTAssertEqual(app.brokerAccessPrompt.detail(guestMessage: "guest"), "guest")
+
+        app.vicuSession = registeredSession(hasPasskey: true)
+        XCTAssertEqual(app.brokerAccessPrompt.title, "acct.addBroker")
+        XCTAssertEqual(app.brokerAccessPrompt.detail(guestMessage: "guest"), "acct.connectHint")
+
+        session = twoAccountSession()
+        app.environment = .paper
+        app.vicuSession = session
+        app.recomputeActiveAccountContext()
+        XCTAssertNil(app.currentBrokerConnection)
+        XCTAssertEqual(app.brokerAccessPrompt.title, "acct.chooseAccount")
+        XCTAssertEqual(app.brokerAccessPrompt.compactTitle, "acct.chooseAccountShort")
+        XCTAssertEqual(app.brokerAccessPrompt.detail(guestMessage: "guest"), "acct.chooseHint")
+
+        app.services.configurationStore.setValue("brk_b", for: session.selectionKey)
+        app.recomputeActiveAccountContext()
+        XCTAssertEqual(app.activeAccountContext?.identityID, "brk_b")
+        session.identities[1].oauthConnected = false
+        app.vicuSession = session
+        app.recomputeActiveAccountContext()
+        XCTAssertNil(app.activeAccountContext)
+        XCTAssertEqual(app.currentBrokerConnection?.id, "brk_b")
+        XCTAssertEqual(app.brokerAccessPrompt.title, "acct.chooseAccount")
+        XCTAssertEqual(app.brokerAccessPrompt.detail(guestMessage: "guest"), "acct.expired")
+    }
+
+    func testDisconnectWithoutSelectionDoesNotActivateRemainingLiveAccount() async throws {
+        let api = client()
+        try keys.generatePendingKey().commit()
+        var session = twoAccountSession()
+        session.identities[1] = VicuLinkedIdentity(
+            id: "brk_b", provider: "alpaca", subject: "LIVE-2", env: "live", label: "",
+            createdAt: .now, lastLoginAt: .now, oauthConnected: true
+        )
+        try store.save(session)
+        let app = AppModel(services: .testing(
+            vicuAuth: api, vicuSessionStore: store, deviceKeyStore: keys, sessionCoordinator: api.sessionCoordinator
+        ))
+        app.environment = .paper
+        app.vicuSession = session
+        app.recomputeActiveAccountContext()
+        XCTAssertNil(app.currentBrokerConnection)
+        let scope = app.pageCacheScopeID
+        let path = APIPaths.VicuServer.Brokerage.unlinkBrokerConnection
+        await transport.setResponse(forPathSuffix: path, statusCode: 200, json: #"""
+        {"connections":[{"id":"brk_b","publicId":"brk_2","provider":"BROKER_PROVIDER_ALPACA",
+        "env":"ACCOUNT_ENV_LIVE","accountId":"LIVE-2","oauthConnected":true}]}
+        """#)
+        let removed = try await app.disconnectBroker(session.identities[0])
+        XCTAssertTrue(removed)
+        XCTAssertEqual(app.vicuSession?.connections.map(\.id), ["brk_b"])
+        XCTAssertNil(app.activeAccountContext)
+        XCTAssertNil(app.currentBrokerConnection)
+        XCTAssertEqual(app.pageCacheScopeID, scope)
+        XCTAssertEqual(app.environment, .paper)
+        XCTAssertEqual(app.services.configurationStore.optionalValue(for: session.selectionKey), "")
+        let remaining = try XCTUnwrap(app.vicuSession?.connections.first)
+        await transport.setResponse(forPathSuffix: path, statusCode: 200, json: "{}")
+        let removedLast = try await app.disconnectBroker(remaining)
+        XCTAssertTrue(removedLast)
+        XCTAssertNil(app.services.configurationStore.optionalValue(for: session.selectionKey))
+    }
+
     private func twoAccountSession() -> VicuSession {
         var session = registeredSession(hasPasskey: true)
         session.identities = ["brk_a", "brk_b"].map {
@@ -5287,6 +5357,52 @@ private final class ClosingPortfolioService: PortfolioServicing, @unchecked Send
 
 @MainActor
 final class BrokerLoginLayoutTests: XCTestCase {
+    func testExpiredAccountAndTradingButtonAtNarrowWidths() throws {
+        let app = AppModel(services: .testing())
+        let identity = VicuLinkedIdentity(
+            id: "expired", provider: "longbridge", subject: "LB1234", env: "live", label: "",
+            createdAt: .now, lastLoginAt: .now, oauthConnected: false
+        )
+        app.vicuSession = VicuSession(
+            accessToken: "access", accessExpiresAt: .now, refreshToken: "refresh", refreshExpiresAt: .now,
+            userID: "usr_preview", displayName: "", accountType: .registered, hasPasskey: true, identities: [identity]
+        )
+        app.environment = .live
+        app.recomputeActiveAccountContext()
+        for language in ["en", "zh-Hans"] {
+            for type in [DynamicTypeSize.large, .accessibility5] {
+                let button = AssetConnectBrokerButton(usesGlass: false, connectBroker: {})
+                    .environment(app)
+                    .environment(\.locale, Locale(identifier: language))
+                    .dynamicTypeSize(type)
+                let renderer = ImageRenderer(content: button)
+                renderer.proposedSize = ProposedViewSize(width: 222, height: nil)
+                let size = try XCTUnwrap(renderer.uiImage).size
+                XCTAssertLessThanOrEqual(size.width, 222)
+                if type.isAccessibilitySize {
+                    XCTAssertGreaterThan(size.height, 54)
+                } else {
+                    XCTAssertEqual(size.height, 54)
+                }
+                let sample = VStack(spacing: 16) {
+                    BrokerConnectionRow(identity: identity, isCurrent: true, offersReconnect: true)
+                        .environment(app.brokerRuntime)
+                    button
+                }
+                .frame(width: 222)
+                .padding()
+                .background(Color(.systemBackground))
+                .environment(\.locale, Locale(identifier: language))
+                .dynamicTypeSize(type)
+                let image = try XCTUnwrap(ImageRenderer(content: sample).uiImage)
+                let attachment = XCTAttachment(image: image)
+                attachment.name = "Broker-\(language)-\(type)"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+        }
+    }
+
     func testSignOutConfirmationUsesAlertAndPreservesSessionOnDismissal() async throws {
         let scene = try await activeScene()
         let app = AppModel(services: .testing())

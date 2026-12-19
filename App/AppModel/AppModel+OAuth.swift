@@ -5,15 +5,19 @@ extension AppModel {
     func recomputeActiveAccountContext() {
         let previousContext = activeAccountContext
         let previousScope = pageCacheScopeID
+        let selectedID = vicuSession.flatMap { services.configurationStore.optionalValue(for: $0.selectionKey) }
         let resolution = AccountContextResolver.resolve(
             environment: environment,
             session: vicuSession,
-            selectedID: vicuSession.flatMap { services.configurationStore.optionalValue(for: $0.selectionKey) }
+            selectedID: selectedID
         )
 
-        if let session = vicuSession, let chosen = resolution.context?.identityID ?? resolution.expiredIdentity?.id,
-           services.configurationStore.optionalValue(for: session.selectionKey) != chosen {
-            services.configurationStore.setValue(chosen, for: session.selectionKey)
+        if let session = vicuSession, session.ready, selectedID == nil {
+            if let chosen = resolution.context?.identityID ?? resolution.expiredIdentity?.id {
+                services.configurationStore.setValue(chosen, for: session.selectionKey)
+            } else if session.connections.count > 1 {
+                services.configurationStore.setValue("", for: session.selectionKey)
+            }
         }
         activeAccountContext = resolution.context
         syncActiveBrokerPrecision()

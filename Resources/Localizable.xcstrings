@@ -551,6 +551,98 @@
         }
       }
     },
+    "acct.chooseAccount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose trading account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择交易账户"
+          }
+        }
+      }
+    },
+    "acct.switchAccount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换账户"
+          }
+        }
+      }
+    },
+    "acct.connectMore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect another account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接更多账户"
+          }
+        }
+      }
+    },
+    "acct.connectAccount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect brokerage account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接券商账户"
+          }
+        }
+      }
+    },
+    "acct.accountCount %lld": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld account"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld accounts"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个账户"
+          }
+        }
+      }
+    },
     "acct.apple": {
       "localizations": {
         "en": {
@@ -679,22 +771,6 @@
         }
       }
     },
-    "acct.brokers": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Brokerage connections"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "券商连接"
-          }
-        }
-      }
-    },
     "acct.cancel": {
       "localizations": {
         "en": {
@@ -711,7 +787,39 @@
         }
       }
     },
+    "acct.chooseAccountShort": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择账户"
+          }
+        }
+      }
+    },
     "acct.chooseHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a trading account to view positions and orders."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择交易账户后即可查看持仓和订单。"
+          }
+        }
+      }
+    },
+    "acct.connectHint": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1785,22 +1893,6 @@
         }
       }
     },
-    "acct.switchTo": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Switch to"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "切换至"
-          }
-        }
-      }
-    },
     "acct.tier": {
       "localizations": {
         "en": {
@@ -1880,22 +1972,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vicu 账号"
-          }
-        }
-      }
-    },
-    "acct.trading": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trading account details"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "交易账户详情"
           }
         }
       }
@@ -11819,13 +11895,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trading & Account"
+            "value": "Trading account"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "交易与账户"
+            "value": "交易账户"
           }
         }
       }
