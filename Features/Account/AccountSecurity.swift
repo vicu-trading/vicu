@@ -169,6 +169,7 @@ struct AccountSecurityView: View {
                     passkeySection(user)
                 }
                 methodSection(user)
+                brokerageSection(user)
             }
         }
         .listStyle(.insetGrouped)
@@ -227,8 +228,8 @@ struct AccountSecurityView: View {
         }
     }
 
-    private func methodSection(_ user: VicuSession) -> some View {
-        Section("acct.methods") {
+    private func brokerageSection(_ user: VicuSession) -> some View {
+        Section {
             Button {
                 failures = [:]
                 app.showsBrokerManager = true
@@ -247,7 +248,11 @@ struct AccountSecurityView: View {
                 }
             }
             .disabled(app.isOAuthAuthorizing)
+        }
+    }
 
+    private func methodSection(_ user: VicuSession) -> some View {
+        Section("acct.methods") {
             if let identity = user.loginIdentities.first(where: { $0.provider == "email" }) {
                 identityLink(
                     identity,

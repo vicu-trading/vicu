@@ -755,22 +755,6 @@
         }
       }
     },
-    "acct.brokerLogin": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign in with a brokerage"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "券商登录"
-          }
-        }
-      }
-    },
     "acct.cancel": {
       "localizations": {
         "en": {

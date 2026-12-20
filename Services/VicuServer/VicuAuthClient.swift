@@ -147,7 +147,7 @@ extension VicuSession {
     }
 }
 
-struct AlpacaOAuthStartChallenge: Sendable, Equatable {
+struct BrokerLinkChallenge: Sendable, Equatable {
     let authorizeURL: URL
     let state: String
 }
@@ -190,10 +190,6 @@ enum OAuthConsentTheme: String, Sendable {
 }
 
 protocol VicuAuthServicing: Sendable {
-    func startAlpacaOAuth(environment: TradeEnvironment) async throws -> AlpacaOAuthStartChallenge
-    func loginWithAlpacaOAuth(code: String, state: String, deviceName: String) async throws -> VicuSession
-    func startBrokerOAuth(provider: BrokerProvider, theme: OAuthConsentTheme?) async throws -> AlpacaOAuthStartChallenge
-    func loginWithBrokerOAuth(provider: BrokerProvider, code: String, state: String, deviceName: String) async throws -> VicuSession
     func startGuestSession(deviceName: String) async throws -> VicuSession
     func fetchCurrentUser() async throws -> VicuSession
     func fetchAuthProviders() async throws -> VicuAuthProvidersConfig
@@ -204,10 +200,6 @@ protocol VicuAuthServicing: Sendable {
 }
 
 extension VicuAuthServicing {
-    func startBrokerOAuth(provider: BrokerProvider) async throws -> AlpacaOAuthStartChallenge {
-        try await startBrokerOAuth(provider: provider, theme: nil)
-    }
-
     func fetchAuthProviders() async throws -> VicuAuthProvidersConfig {
         .unavailable
     }
@@ -223,13 +215,6 @@ struct VicuAuthClient: VicuAuthServicing {
         let state: String?
     }
 
-    private struct LoginWithAlpacaOAuthRequest: Encodable, Sendable {
-        let code: String
-        let state: String
-        let deviceName: String
-        let devicePublicKey: String
-    }
-
     private struct AuthenticatedSessionResponse: Decodable, Sendable {
         let tokens: VicuTokenPairDTO?
         let user: VicuUserDTO?
@@ -237,17 +222,9 @@ struct VicuAuthClient: VicuAuthServicing {
         let upgradedFromGuest: Bool?
     }
 
-    private struct StartBrokerOAuthRequest: Encodable, Sendable {
+    private struct StartLinkBrokerOAuthRequest: Encodable, Sendable {
         let broker: String
         let theme: String?
-    }
-
-    private struct LoginWithBrokerOAuthRequest: Encodable, Sendable {
-        let broker: String
-        let code: String
-        let state: String
-        let deviceName: String
-        let devicePublicKey: String
     }
 
     private struct StartGuestSessionRequest: Encodable, Sendable {
@@ -306,87 +283,6 @@ struct VicuAuthClient: VicuAuthServicing {
         self.connect = connect
         self.keyStore = keyStore
         self.sessionCoordinator = sessionCoordinator
-    }
-
-    func startAlpacaOAuth(environment: TradeEnvironment) async throws -> AlpacaOAuthStartChallenge {
-        let response: StartOAuthResponse = try await connect.post(
-            path: APIPaths.VicuServer.Auth.startAlpacaOAuth,
-            body: StartOAuthRequest(env: Self.protoAlpacaEnv(for: environment)),
-            auth: .publicUnsigned
-        )
-        return try Self.makeChallenge(from: response)
-    }
-
-    func loginWithAlpacaOAuth(code: String, state: String, deviceName: String) async throws -> VicuSession {
-        let generation = await sessionCoordinator.currentGeneration()
-        let pendingKey = try keyStore.generatePendingKey()
-        let request = LoginWithAlpacaOAuthRequest(
-            code: code,
-            state: state,
-            deviceName: deviceName,
-            devicePublicKey: pendingKey.publicKeyX963.base64EncodedString()
-        )
-
-        let response: AuthenticatedSessionResponse = try await connect.post(
-            path: APIPaths.VicuServer.Auth.loginWithAlpacaOAuth,
-            body: request,
-            auth: .publicUnsigned
-        )
-
-        guard let tokens = response.tokens,
-              !tokens.accessToken.isEmpty,
-              let user = response.user
-        else {
-            throw APIClientError.invalidResponse
-        }
-
-        return try await persistAuthenticatedSession(tokens: tokens, user: user, pendingKey: pendingKey, generation: generation)
-    }
-
-    func startBrokerOAuth(
-        provider: BrokerProvider,
-        theme: OAuthConsentTheme?
-    ) async throws -> AlpacaOAuthStartChallenge {
-        let response: StartOAuthResponse = try await connect.post(
-            path: APIPaths.VicuServer.Auth.startBrokerOAuth,
-            body: StartBrokerOAuthRequest(
-                broker: try Self.protoBrokerKind(for: provider),
-                theme: Self.protoConsentTheme(for: theme)
-            ),
-            auth: .publicUnsigned
-        )
-        return try Self.makeChallenge(from: response)
-    }
-
-    func loginWithBrokerOAuth(
-        provider: BrokerProvider,
-        code: String,
-        state: String,
-        deviceName: String
-    ) async throws -> VicuSession {
-        let broker = try Self.protoBrokerKind(for: provider)
-        let generation = await sessionCoordinator.currentGeneration()
-        let pendingKey = try keyStore.generatePendingKey()
-        let response: AuthenticatedSessionResponse = try await connect.post(
-            path: APIPaths.VicuServer.Auth.loginWithBrokerOAuth,
-            body: LoginWithBrokerOAuthRequest(
-                broker: broker,
-                code: code,
-                state: state,
-                deviceName: deviceName,
-                devicePublicKey: pendingKey.publicKeyX963.base64EncodedString()
-            ),
-            auth: .publicUnsigned
-        )
-
-        guard let tokens = response.tokens,
-              !tokens.accessToken.isEmpty,
-              let user = response.user
-        else {
-            throw APIClientError.invalidResponse
-        }
-
-        return try await persistAuthenticatedSession(tokens: tokens, user: user, pendingKey: pendingKey, generation: generation)
     }
 
     func startGuestSession(deviceName: String) async throws -> VicuSession {
@@ -590,14 +486,14 @@ struct VicuAuthClient: VicuAuthServicing {
         }
     }
 
-    private static func makeChallenge(from response: StartOAuthResponse) throws -> AlpacaOAuthStartChallenge {
+    private static func makeChallenge(from response: StartOAuthResponse) throws -> BrokerLinkChallenge {
         guard let urlText = VicuProtoJSON.nonEmptyString(response.authorizeUrl),
               let url = URL(string: urlText),
               let state = VicuProtoJSON.nonEmptyString(response.state)
         else {
             throw APIClientError.invalidResponse
         }
-        return AlpacaOAuthStartChallenge(authorizeURL: url, state: state)
+        return BrokerLinkChallenge(authorizeURL: url, state: state)
     }
 }
 
@@ -816,7 +712,7 @@ extension VicuAuthClient {
         let _: EmptyAPIResponse = try await connect.post(path: Auth.deletePasskey, body: ["passkeyId": id], auth: .requiredAppSession)
     }
 
-    func beginBrokerLink(_ target: BrokerOAuthTarget, theme: OAuthConsentTheme) async throws -> AlpacaOAuthStartChallenge {
+    func beginBrokerLink(_ target: BrokerOAuthTarget, theme: OAuthConsentTheme) async throws -> BrokerLinkChallenge {
         let response: StartOAuthResponse
         switch target {
         case .alpaca(let env):
@@ -824,7 +720,7 @@ extension VicuAuthClient {
                 path: Auth.startLinkAlpacaOAuth, body: StartOAuthRequest(env: Self.protoAlpacaEnv(for: env)), auth: .requiredAppSession
             )
         case .longbridge:
-            let request = StartBrokerOAuthRequest(broker: try Self.protoBrokerKind(for: target.provider), theme: Self.protoConsentTheme(for: theme))
+            let request = StartLinkBrokerOAuthRequest(broker: try Self.protoBrokerKind(for: target.provider), theme: Self.protoConsentTheme(for: theme))
             response = try await connect.post(path: Auth.startLinkBrokerOAuth, body: request, auth: .requiredAppSession)
         }
         return try Self.makeChallenge(from: response)

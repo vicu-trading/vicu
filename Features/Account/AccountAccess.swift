@@ -2,34 +2,25 @@ import AuthenticationServices
 import SwiftUI
 
 enum AccountRoute: String, Identifiable, Hashable {
-    case signIn, broker, email, activation, linkEmail, verify, conflict
+    case signIn, email, activation, linkEmail, verify, conflict
 
     var id: String { rawValue }
 }
 
-struct LoginMethods: View {
+struct EmailLoginButton: View {
     @Environment(AppModel.self) private var app
-    let broker: () -> Void
-    let email: () -> Void
+    let action: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
-            Button(action: broker) {
-                LoginActionLabel(title: "acct.brokerLogin", symbol: "building.columns", isLoading: false,
-                                 errorMessage: nil, retryTitle: "acct.retry", foreground: AppTheme.ColorToken.actionPrimaryForeground)
-                    .background(AppTheme.ColorToken.actionPrimary, in: Capsule())
-                    .contentShape(Capsule())
-            }
-            .accessibilityIdentifier("acct.brokerLogin")
-            Button(action: email) {
-                LoginActionLabel(title: "acct.emailLogin", symbol: "envelope", isLoading: false, errorMessage: nil, retryTitle: "acct.retry")
-                    .background(Color(.secondarySystemFill), in: Capsule())
-                    .contentShape(Capsule())
-            }
-            .accessibilityIdentifier("acct.emailLogin")
+        Button(action: action) {
+            LoginActionLabel(title: "acct.emailLogin", symbol: "envelope", isLoading: false,
+                             errorMessage: nil, retryTitle: "acct.retry", foreground: AppTheme.ColorToken.actionPrimaryForeground)
+                .background(AppTheme.ColorToken.actionPrimary, in: Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(AppSheetPressButtonStyle())
         .disabled(app.isOAuthAuthorizing || app.isStartingGuestSession)
+        .accessibilityIdentifier("acct.emailLogin")
     }
 }
 
@@ -407,7 +398,7 @@ private struct AccountAccessFlow: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .frame(maxWidth: 460)
-        .padding(.horizontal, route == .broker ? 0 : 24)
+        .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AppTheme.ColorToken.pageBackground)
         .navigationTitle(title(for: route))
@@ -435,7 +426,6 @@ private struct AccountAccessFlow: View {
 
     private func title(for step: AccountRoute) -> LocalizedStringKey {
         switch step {
-        case .broker: "acct.brokerLogin"
         case .email: "acct.emailLogin"
         case .signIn: "acct.enter"
         case .linkEmail: "acct.addEmail"
@@ -448,8 +438,6 @@ private struct AccountAccessFlow: View {
         switch route {
         case .signIn:
             choices
-        case .broker:
-            BrokerConnectSheet(embedded: true)
         case .email, .linkEmail, .activation:
             emailEntry(route)
         case .verify:
@@ -478,6 +466,7 @@ private struct AccountAccessFlow: View {
         footerSpacer: CGFloat,
         footerBottom: CGFloat
     ) -> some View {
+        let hasEmail = app.authProviders.emailEnabled
         let hasProviders = !SignInProvider.available(for: app.authProviders).isEmpty
         return VStack(spacing: 0) {
             Spacer(minLength: 0)
@@ -487,16 +476,18 @@ private struct AccountAccessFlow: View {
                     .accessibilityHidden(true)
                     .padding(.bottom, markBottom)
             }
-            LoginMethods(broker: { move(to: .broker) }, email: {
-                if app.currentEmailChallenge != nil {
-                    routeToPendingVerificationIfNeeded()
-                } else {
-                    move(to: .email)
+            if hasEmail {
+                EmailLoginButton {
+                    if app.currentEmailChallenge != nil {
+                        routeToPendingVerificationIfNeeded()
+                    } else {
+                        move(to: .email)
+                    }
                 }
-            })
+            }
             if hasProviders {
                 ThirdPartyLoginRow(conflict: { move(to: .conflict) })
-                    .padding(.top, providersTop)
+                    .padding(.top, hasEmail ? providersTop : 0)
             }
             Spacer(minLength: footerSpacer)
             Text("acct.noMerge")

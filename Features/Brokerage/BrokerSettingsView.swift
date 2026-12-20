@@ -88,7 +88,9 @@ struct BrokerOnboardingView: View {
                 .lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary)
         }
         VStack(spacing: 4) {
-            LoginMethods(broker: { app.presentBrokerConnectSheet() }, email: { app.accessSheet = .email })
+            if app.authProviders.emailEnabled {
+                EmailLoginButton { app.accessSheet = .email }
+            }
             browseButton
             if app.canOfferPasskeyLogin {
                 PasskeyLoginButton()
@@ -278,8 +280,14 @@ struct BrokerConnectSheet: View {
     @State private var mismatch = false
     @State private var successTrigger = 0
 
+    static func defaultEnvironment(for provider: BrokerProvider, session: VicuSession?) -> TradeEnvironment {
+        session?.connections.contains(where: {
+            $0.brokerProvider == provider && $0.tradeEnvironment == .live
+        }) == true ? .paper : .live
+    }
+
     private var activeEnvironment: TradeEnvironment {
-        prompt?.environment ?? selectedEnvironment ?? (app.vicuSession?.ready == true ? .paper : .live)
+        prompt?.environment ?? selectedEnvironment ?? Self.defaultEnvironment(for: provider, session: app.vicuSession)
     }
 
     private var environmentBinding: Binding<TradeEnvironment> {
@@ -307,10 +315,8 @@ struct BrokerConnectSheet: View {
     var body: some View {
         let title = if prompt != nil {
             L10n.string("acct.reconnect", locale: locale)
-        } else if app.vicuSession?.ready == true {
-            L10n.VicuOAuth.disclosureTitle(locale: locale)
         } else {
-            L10n.string("acct.brokerLogin", locale: locale)
+            L10n.VicuOAuth.disclosureTitle(locale: locale)
         }
         Group {
             if embedded {
@@ -483,26 +489,27 @@ struct BrokerConnectSheet: View {
         Task {
             let targetEnv = provider.authorizableEnvironments.contains(activeEnvironment) ? activeEnvironment : .live
             let target = BrokerOAuthTarget(provider: provider, environment: targetEnv)
-            let linking = app.vicuSession?.ready == true
             let result: CredentialConnectResult
             if let prompt {
                 result = await app.reconnectOAuth(prompt)
             } else {
-                result = await app.signInWithBrokerOAuth(target)
+                result = await app.connectBroker(target)
             }
             switch result {
             case .success(let environment):
-                if linking {
-                    if prompt == nil && !embedded { dismiss() }
-                    if embedded { app.dismissBrokerConnectSheet() }
-                    return
-                }
-                guard app.vicuSession?.ready == true else { return }
                 successTrigger += 1
-                if !(provider == .longbridge && environment == .paper) {
+                if app.pendingPaperAccountPrompt == nil {
                     toastCenter.show(app.connectedAccountToastMessage(for: environment, provider: provider, locale: locale))
                 }
-                if !embedded { dismiss() }
+                if embedded {
+                    if app.brokerConnectPrompt != nil {
+                        app.dismissBrokerConnectSheet()
+                    } else if prompt == nil {
+                        dismiss()
+                    }
+                } else if prompt == nil {
+                    dismiss()
+                }
             case .failure(let message):
                 errorMessage = message
                 if message == L10n.string("acct.mismatch", locale: locale) { mismatch = true }

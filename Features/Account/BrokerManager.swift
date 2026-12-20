@@ -399,7 +399,6 @@ private struct BrokerActionModifier: ViewModifier {
     @Environment(\.locale) private var locale
     @Binding var action: BrokerAction?
     @State private var actionFailed = false
-    @State private var lastLoginBlocked = false
     let onDisconnect: () -> Void
 
     func body(content: Content) -> some View {
@@ -415,9 +414,6 @@ private struct BrokerActionModifier: ViewModifier {
                 Text(verbatim: message(target))
             }
             .alert("acct.brokerFail", isPresented: $actionFailed) {
-                Button("acct.done", role: .cancel) {}
-            }
-            .alert("acct.lastLogin", isPresented: $lastLoginBlocked) {
                 Button("acct.done", role: .cancel) {}
             }
     }
@@ -446,8 +442,6 @@ private struct BrokerActionModifier: ViewModifier {
             case .disconnect(let identity):
                 if try await app.disconnectBroker(identity) { onDisconnect() }
             }
-        } catch VicuServerError.connectError(_, "failed_precondition", _, _, _) where target.disconnects {
-            lastLoginBlocked = true
         } catch {
             actionFailed = true
         }

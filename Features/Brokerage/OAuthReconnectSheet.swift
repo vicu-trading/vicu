@@ -133,7 +133,7 @@ struct PaperAccountConnectedSheet: View {
 
     private func switchToLive() async {
         errorMessage = nil
-        switch await app.signInWithBrokerOAuth(.longbridge) {
+        switch await app.connectBroker(.longbridge, selectConnected: true) {
         case .success(let environment):
             guard app.vicuSession?.ready == true else { return }
             if environment == .live {

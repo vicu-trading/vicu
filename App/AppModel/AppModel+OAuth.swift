@@ -130,33 +130,13 @@ extension AppModel {
         return L10n.Credentials.connected(to: targetLabel, locale: locale)
     }
 
-    private var acceptsBrokerAuthorization: Bool {
-        guard let session = vicuSession else { return true }
-        return session.isGuest || session.ready
-    }
-
-    func signInWithBrokerOAuth(_ target: BrokerOAuthTarget) async -> CredentialConnectResult {
-        guard !isOAuthAuthorizing, !isStartingGuestSession, acceptsBrokerAuthorization else { return .cancelled }
+    func connectBroker(_ target: BrokerOAuthTarget, selectConnected: Bool = false) async -> CredentialConnectResult {
+        guard !isOAuthAuthorizing, !isStartingGuestSession, let session = vicuSession, session.ready else { return .cancelled }
         isOAuthAuthorizing = true
         defer { isOAuthAuthorizing = false }
 
         do {
-            let previousSession = vicuSession
-            if let previousSession, !previousSession.isGuest {
-                return try await linkBroker(target, to: previousSession, reconnecting: nil)
-            }
-            let updatedSession = try await loginWithOAuth(target: target)
-            let authorizedEnvironment = updatedSession.authorizedEnvironment(for: target)
-            await applyAuthenticatedSession(updatedSession, environment: authorizedEnvironment, previousSession: previousSession)
-            guard updatedSession.ready else { return .success(authorizedEnvironment) }
-            if target.provider == .longbridge {
-                recordLongbridgePaperPromptIfNeeded(authorizedEnvironment: authorizedEnvironment)
-            } else {
-                dismissPaperAccountConnectedPrompt()
-            }
-            return .success(authorizedEnvironment)
-        } catch OAuthFlowCancellationError.userCancelled {
-            return .cancelled
+            return try await linkBroker(target, to: session, reconnecting: nil, selectConnected: selectConnected)
         } catch where error.isRequestCancellation {
             return .cancelled
         } catch {
@@ -166,7 +146,7 @@ extension AppModel {
 
     @discardableResult
     func reconnectOAuth(_ prompt: OAuthReconnectPrompt) async -> CredentialConnectResult {
-        guard !isOAuthAuthorizing, !isStartingGuestSession, acceptsBrokerAuthorization else { return .cancelled }
+        guard !isOAuthAuthorizing, !isStartingGuestSession else { return .cancelled }
         isOAuthAuthorizing = true
         defer { isOAuthAuthorizing = false }
 
@@ -179,8 +159,6 @@ extension AppModel {
             let result = try await linkBroker(target, to: session, reconnecting: id)
             if case .success = result { dismissOAuthReconnectSheet() }
             return result
-        } catch OAuthFlowCancellationError.userCancelled {
-            return .cancelled
         } catch where error.isRequestCancellation {
             return .cancelled
         } catch {
@@ -189,7 +167,7 @@ extension AppModel {
         }
     }
 
-    private func linkBroker(_ target: BrokerOAuthTarget, to session: VicuSession, reconnecting id: String?) async throws -> CredentialConnectResult {
+    private func linkBroker(_ target: BrokerOAuthTarget, to session: VicuSession, reconnecting id: String?, selectConnected: Bool = false) async throws -> CredentialConnectResult {
         guard session.ready else { return .cancelled }
         let previousSelection = session.connections.isEmpty
             ? nil
@@ -200,26 +178,49 @@ extension AppModel {
               vicuSession?.userID == session.userID, vicuSession?.ready == true else { return .cancelled }
         let linked = try await services.account.finishBrokerLink(target, code: code, state: state)
         guard linked.userID == session.userID, vicuSession?.userID == session.userID else { return .cancelled }
-        if let previousSelection {
-            services.configurationStore.setValue(previousSelection, for: session.selectionKey)
-        } else {
-            services.configurationStore.removeValue(for: session.selectionKey)
-        }
         let updated = try await services.account.connections()
         guard updated.userID == session.userID, vicuSession?.userID == session.userID else { return .cancelled }
-        await applyRefreshedSession(updated)
         let env = id == nil ? linked.authorizedEnvironment(for: target) : session.connections.first { $0.id == id }?.tradeEnvironment
-        if let id, !session.connections.contains(where: { $0.id == id && $0.oauthConnected }),
-           updated.connections.contains(where: { item in
-               item.oauthConnected && item.id != id && item.brokerProvider == target.provider &&
-                   !session.connections.contains(where: { $0.id == item.id && $0.oauthConnected })
-           }) {
+        let isMismatch = if let id, !session.connections.contains(where: { $0.id == id && $0.oauthConnected }),
+                            updated.connections.contains(where: { item in
+                                item.oauthConnected && item.id != id && item.brokerProvider == target.provider &&
+                                    !session.connections.contains(where: { $0.id == item.id && $0.oauthConnected })
+                            }) {
+            true
+        } else {
+            false
+        }
+        let restorePreviousSelection = {
+            if let previousSelection {
+                self.services.configurationStore.setValue(previousSelection, for: session.selectionKey)
+            } else {
+                self.services.configurationStore.removeValue(for: session.selectionKey)
+            }
+        }
+        if isMismatch {
+            restorePreviousSelection()
+            await applyRefreshedSession(updated)
             return .failure(L10n.string("acct.mismatch", locale: appLanguage.locale))
         }
+        if selectConnected, let env {
+            let candidates = updated.connectedBrokerIdentities(for: env).filter {
+                $0.brokerProvider == target.provider && (id == nil || $0.id == id)
+            }
+            let previousIDs = Set(session.connections.filter(\.oauthConnected).map(\.id))
+            if let chosen = candidates.first(where: { !previousIDs.contains($0.id) }) ?? candidates.first {
+                services.configurationStore.setValue(chosen.id, for: session.selectionKey)
+            } else {
+                restorePreviousSelection()
+            }
+        } else {
+            restorePreviousSelection()
+        }
+        await applyRefreshedSession(updated)
         guard let env, updated.connectedBrokerIdentities(for: env).contains(where: {
             $0.brokerProvider == target.provider && (id == nil || $0.id == id)
         }) else { return .failure(L10n.string("acct.mismatch", locale: appLanguage.locale)) }
-        if id == nil, session.connections.isEmpty, target.provider == .longbridge {
+        if id == nil, target.provider == .longbridge,
+           session.connections.isEmpty || paperAccountConnectedPrompt != nil {
             recordLongbridgePaperPromptIfNeeded(authorizedEnvironment: env)
         }
         watchlistsStore.noteBrokerReauthorized(identityID: id)
@@ -644,7 +645,7 @@ extension AppModel {
     func isCurrentMarketContext(_ context: MarketContext) -> Bool { marketContext == context }
 
     func presentBrokerConnectSheet() {
-        guard !isOAuthAuthorizing, acceptsBrokerAuthorization, brokerConnectPrompt == nil else {
+        guard !isOAuthAuthorizing, vicuSession?.ready == true, brokerConnectPrompt == nil else {
             return
         }
         brokerConnectPrompt = BrokerConnectPrompt()
@@ -706,15 +707,9 @@ extension AppModel {
 
     @discardableResult
     func requireBrokerAccount() -> Bool {
-        guard acceptsBrokerAuthorization else { return false }
-        guard activeAccountContext == nil else {
-            return true
-        }
-        if isGuestSession {
-            accessSheet = .signIn
-        } else if vicuSession?.ready == true {
-            showsBrokerManager = true
-        }
+        guard requireRegisteredAccount() else { return false }
+        guard activeAccountContext == nil else { return true }
+        showsBrokerManager = true
         return false
     }
 
@@ -739,10 +734,6 @@ extension AppModel {
         prewarmMarketsIfNeeded()
     }
 
-    private enum OAuthFlowCancellationError: Error {
-        case userCancelled
-    }
-
     private var resolvedOAuthConsentTheme: OAuthConsentTheme {
         switch appearanceMode {
         case .dark:
@@ -756,46 +747,6 @@ extension AppModel {
                 .traitCollection.userInterfaceStyle
                 ?? UITraitCollection.current.userInterfaceStyle
             return style == .dark ? .dark : .light
-        }
-    }
-
-    private func startOAuth(target: BrokerOAuthTarget) async throws -> AlpacaOAuthStartChallenge {
-        switch target {
-        case .alpaca(let environment):
-            try await services.vicuAuth.startAlpacaOAuth(environment: environment)
-        case .longbridge:
-            try await services.vicuAuth.startBrokerOAuth(
-                provider: target.provider,
-                theme: resolvedOAuthConsentTheme
-            )
-        }
-    }
-
-    private func loginWithOAuth(target: BrokerOAuthTarget) async throws -> VicuSession {
-        let loginChallenge = try await startOAuth(target: target)
-        let result = try await services.oauthCoordinator.authenticate(
-            authorizeURL: loginChallenge.authorizeURL,
-            expectedState: loginChallenge.state
-        )
-        switch result {
-        case .cancelled:
-            throw OAuthFlowCancellationError.userCancelled
-        case .authorized(let code, let state):
-            switch target {
-            case .alpaca:
-                return try await services.vicuAuth.loginWithAlpacaOAuth(
-                    code: code,
-                    state: state,
-                    deviceName: UIDevice.current.name
-                )
-            case .longbridge:
-                return try await services.vicuAuth.loginWithBrokerOAuth(
-                    provider: target.provider,
-                    code: code,
-                    state: state,
-                    deviceName: UIDevice.current.name
-                )
-            }
         }
     }
 }

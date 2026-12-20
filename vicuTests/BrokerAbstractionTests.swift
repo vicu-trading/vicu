@@ -1226,7 +1226,7 @@ final class BrokerAbstractionTests: XCTestCase {
         XCTAssertTrue(optionStore.validation.issues.isEmpty, "optionsTradingLevel == 2 must allow buyToOpen")
     }
 
-    func testVicuAuthClientGenericBrokerOAuthMethodsAndLongbridgeSession() async throws {
+    func testVicuAuthClientBrokerLinkRequestsAndLongbridgeSession() async throws {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let keyStore = InMemoryDeviceKeyStore()
         try keyStore.generatePendingKey().commit()
@@ -1261,17 +1261,16 @@ final class BrokerAbstractionTests: XCTestCase {
         let client = VicuAuthClient(connect: connect, keyStore: keyStore, sessionCoordinator: coordinator)
 
         await transport.setResponse(
-            forPathSuffix: APIPaths.VicuServer.Auth.startBrokerOAuth,
+            forPathSuffix: APIPaths.VicuServer.Auth.startLinkBrokerOAuth,
             statusCode: 200,
             json: #"{"authorizeUrl":"https://openapi.longbridge.com/oauth2/authorize?state=lb-s1","state":"lb-s1"}"#
         )
-        let start = try await client.startBrokerOAuth(provider: .longbridge, theme: .dark)
+        let start = try await client.beginBrokerLink(.longbridge, theme: .dark)
         XCTAssertEqual(start.state, "lb-s1")
-        _ = try await client.startBrokerOAuth(provider: .longbridge, theme: .light)
-        _ = try await client.startBrokerOAuth(provider: .longbridge, theme: nil)
+        _ = try await client.beginBrokerLink(.longbridge, theme: .light)
 
-        let startRequests = await transport.requests(forPathSuffix: APIPaths.VicuServer.Auth.startBrokerOAuth)
-        XCTAssertEqual(startRequests.count, 3)
+        let startRequests = await transport.requests(forPathSuffix: APIPaths.VicuServer.Auth.startLinkBrokerOAuth)
+        XCTAssertEqual(startRequests.count, 2)
         let startBodies = try startRequests.map { request -> [String: Any] in
             let body = try XCTUnwrap(request.httpBody)
             return try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
@@ -1280,23 +1279,21 @@ final class BrokerAbstractionTests: XCTestCase {
         XCTAssertEqual(startBodies[0]["theme"] as? String, "CONSENT_THEME_DARK")
         XCTAssertEqual(startBodies[1]["broker"] as? String, "BROKER_KIND_LONGBRIDGE")
         XCTAssertEqual(startBodies[1]["theme"] as? String, "CONSENT_THEME_LIGHT")
-        XCTAssertEqual(startBodies[2]["broker"] as? String, "BROKER_KIND_LONGBRIDGE")
-        XCTAssertNil(startBodies[2]["theme"])
 
         let userJSON = """
         {"id":"u-lb","displayName":"LB User","status":"active","accountType":"registered","tier":"free","hasPasskey":true,"passkeyCount":1,"identities":[{"id":"id-lb-1","provider":"longbridge","subject":"H10000001","env":"live","label":"Longbridge ••0001","oauthConnected":true}]}
         """
         await transport.setResponse(
-            forPathSuffix: APIPaths.VicuServer.Auth.loginWithBrokerOAuth,
+            forPathSuffix: APIPaths.VicuServer.Auth.linkBrokerOAuth,
             statusCode: 200,
-            json: #"{"tokens":{"accessToken":"at-2","refreshToken":"rt-2"},"user":\#(userJSON),"created":true}"#
+            json: #"{"user":\#(userJSON)}"#
         )
-        let loggedIn = try await client.loginWithBrokerOAuth(provider: .longbridge, code: "code-1", state: "lb-s1", deviceName: "iPhone")
-        XCTAssertEqual(loggedIn.identities.first?.brokerProvider, .longbridge)
-        XCTAssertEqual(loggedIn.identities.first?.tradeEnvironment, .live)
+        let linked = try await client.finishBrokerLink(.longbridge, code: "code-1", state: "lb-s1")
+        XCTAssertEqual(linked.identities.first?.brokerProvider, .longbridge)
+        XCTAssertEqual(linked.identities.first?.tradeEnvironment, .live)
 
-        let loginCount = await transport.requestCount(forPathSuffix: APIPaths.VicuServer.Auth.loginWithBrokerOAuth)
-        XCTAssertEqual(loginCount, 1)
+        let linkCount = await transport.requestCount(forPathSuffix: APIPaths.VicuServer.Auth.linkBrokerOAuth)
+        XCTAssertEqual(linkCount, 1)
     }
 
     func testGuestSessionBrowsesMarketsWithoutABrokerAccount() {
@@ -1592,7 +1589,7 @@ final class BrokerAbstractionTests: XCTestCase {
     }
 
     @MainActor
-    func testLongbridgeReconnectAndFirstSignInGoThroughBrokerOAuth() async throws {
+    func testLongbridgeReconnectGoesThroughBrokerLink() async throws {
         let now = Date()
         let expiredLongbridge = VicuLinkedIdentity(
             id: "id-lb-1",
@@ -1630,9 +1627,6 @@ final class BrokerAbstractionTests: XCTestCase {
         await transport.setResponse(forPathSuffix: auth.linkBrokerOAuth, statusCode: 200, json: #"{"user":\#(user)}"#)
         await transport.setResponse(forPathSuffix: APIPaths.VicuServer.Brokerage.listBrokerConnections, statusCode: 200,
             json: #"{"connections":[{"id":"id-lb-1","publicId":"brk_1","provider":"BROKER_PROVIDER_LONGBRIDGE","env":"ACCOUNT_ENV_LIVE","accountId":"H10000001","oauthConnected":true}]}"#)
-        await transport.setResponse(forPathSuffix: auth.startBrokerOAuth, statusCode: 200, json: challenge)
-        await transport.setResponse(forPathSuffix: auth.loginWithBrokerOAuth, statusCode: 200,
-            json: #"{"tokens":{"accessToken":"fresh","refreshToken":"new"},"user":\#(user)}"#)
         let services = AppServices.testing(
             vicuAuth: api, vicuSessionStore: store, deviceKeyStore: keys, signer: signer, sessionCoordinator: coordinator,
             oauthCoordinator: StubOAuthCoordinator(result: .authorized(code: "lb-code", state: "state-1"))
@@ -1658,19 +1652,8 @@ final class BrokerAbstractionTests: XCTestCase {
         XCTAssertEqual(app.environment, .live)
         let requests = await transport.requests(forPathSuffix: auth.linkBrokerOAuth)
         XCTAssertEqual(requests.first?.value(forHTTPHeaderField: "Authorization"), "Bearer at")
-        let logins = await transport.requestCount(forPathSuffix: auth.loginWithBrokerOAuth)
-        XCTAssertEqual(logins, 0)
         XCTAssertEqual(app.activeLinkedIdentity?.publicID, "brk_1")
         XCTAssertEqual(app.vicuSession?.accessToken, "at")
-
-        app.vicuSession = nil
-        app.recomputeActiveAccountContext()
-        let signInResult = await app.signInWithBrokerOAuth(.longbridge)
-        guard case .success(.live) = signInResult else {
-            return XCTFail("Expected a first Longbridge sign-in without a session to succeed, got \(signInResult)")
-        }
-        XCTAssertEqual(app.activeAccountContext?.brokerProvider, .longbridge)
-        XCTAssertEqual(app.environment, .live)
 
         app.handleServerOAuthReconnectRequired(environment: .live, identityID: "foreign-id")
         XCTAssertNil(app.oauthReconnectPrompt)
@@ -1691,8 +1674,6 @@ final class BrokerAbstractionTests: XCTestCase {
         app.handleServerOAuthReconnectRequired(environment: .live, identityID: "id-lb-1")
         XCTAssertEqual(app.oauthReconnectPrompt?.provider, .longbridge)
         XCTAssertEqual(app.oauthReconnectPrompt?.currentAccountLabel, "••0001", "the sheet already names the broker")
-        let startsAfterSignIn = await transport.requestCount(forPathSuffix: auth.startBrokerOAuth)
-        XCTAssertEqual(startsAfterSignIn, 1)
     }
 
     private func makeVicuMarketTestClient(now: Date) throws -> (VicuMarketClient, PathRoutedConnectTransport) {
@@ -1889,24 +1870,6 @@ private struct StubVicuAuthService: VicuAuthServicing {
         throw APIClientError.invalidResponse
     }
 
-    func startAlpacaOAuth(environment: TradeEnvironment) async throws -> AlpacaOAuthStartChallenge {
-        AlpacaOAuthStartChallenge(
-            authorizeURL: URL(string: "https://app.alpaca.markets/oauth/authorize?state=state-1")!,
-            state: "state-1"
-        )
-    }
-    func loginWithAlpacaOAuth(code: String, state: String, deviceName: String) async throws -> VicuSession {
-        returnedSession
-    }
-    func startBrokerOAuth(provider: BrokerProvider, theme: OAuthConsentTheme?) async throws -> AlpacaOAuthStartChallenge {
-        AlpacaOAuthStartChallenge(
-            authorizeURL: URL(string: "https://openapi.longbridge.com/oauth2/authorize?state=state-1")!,
-            state: "state-1"
-        )
-    }
-    func loginWithBrokerOAuth(provider: BrokerProvider, code: String, state: String, deviceName: String) async throws -> VicuSession {
-        returnedSession
-    }
     func fetchCurrentUser() async throws -> VicuSession { returnedSession }
     func deleteAccount() async throws {}
     func logout() async {}
@@ -2114,18 +2077,6 @@ private struct OfflineVicuAuthClient: VicuAuthServicing {
         throw APIClientError.invalidResponse
     }
 
-    func startAlpacaOAuth(environment: TradeEnvironment) async throws -> AlpacaOAuthStartChallenge {
-        throw APIClientError.underlying("Offline test auth")
-    }
-    func loginWithAlpacaOAuth(code: String, state: String, deviceName: String) async throws -> VicuSession {
-        throw APIClientError.underlying("Offline test auth")
-    }
-    func startBrokerOAuth(provider: BrokerProvider, theme: OAuthConsentTheme?) async throws -> AlpacaOAuthStartChallenge {
-        throw APIClientError.underlying("Offline test auth")
-    }
-    func loginWithBrokerOAuth(provider: BrokerProvider, code: String, state: String, deviceName: String) async throws -> VicuSession {
-        throw APIClientError.underlying("Offline test auth")
-    }
     func fetchCurrentUser() async throws -> VicuSession {
         throw APIClientError.underlying("Offline test auth")
     }
@@ -2307,9 +2258,6 @@ final class OAuthSessionRefactorTests: XCTestCase {
     private actor SequentialAuthSpy: VicuAuthServicing {
         var nextSession: VicuSession
         var guestSession: VicuSession?
-        var alpacaLoginError: Error?
-        private(set) var alpacaStartEnvs: [TradeEnvironment] = []
-        private(set) var brokerStartProviders: [BrokerProvider] = []
         private(set) var logoutCalls = 0
         private(set) var deleteAccountCalls = 0
         var shouldFailDeleteAccount = false
@@ -2324,35 +2272,6 @@ final class OAuthSessionRefactorTests: XCTestCase {
                 return guestSession
             }
             throw APIClientError.invalidResponse
-        }
-
-        func setNextSession(_ session: VicuSession) {
-            nextSession = session
-        }
-
-        func startAlpacaOAuth(environment: TradeEnvironment) async throws -> AlpacaOAuthStartChallenge {
-            alpacaStartEnvs.append(environment)
-            return AlpacaOAuthStartChallenge(
-                authorizeURL: URL(string: "https://app.alpaca.markets/oauth/authorize?state=alp-\(environment.rawValue)")!,
-                state: "alp-\(environment.rawValue)"
-            )
-        }
-
-        func loginWithAlpacaOAuth(code: String, state: String, deviceName: String) async throws -> VicuSession {
-            if let alpacaLoginError { throw alpacaLoginError }
-            return nextSession
-        }
-
-        func startBrokerOAuth(provider: BrokerProvider, theme: OAuthConsentTheme?) async throws -> AlpacaOAuthStartChallenge {
-            brokerStartProviders.append(provider)
-            return AlpacaOAuthStartChallenge(
-                authorizeURL: URL(string: "https://openapi.longbridge.com/oauth2/authorize?state=lb-state")!,
-                state: "lb-state"
-            )
-        }
-
-        func loginWithBrokerOAuth(provider: BrokerProvider, code: String, state: String, deviceName: String) async throws -> VicuSession {
-            nextSession
         }
 
         func fetchCurrentUser() async throws -> VicuSession { nextSession }
@@ -2505,21 +2424,20 @@ final class OAuthSessionRefactorTests: XCTestCase {
         let authClient = VicuAuthClient(connect: connect, keyStore: keyStore, sessionCoordinator: coordinator)
 
         await transport.setResponse(
-            forPathSuffix: APIPaths.VicuServer.Auth.loginWithAlpacaOAuth,
+            forPathSuffix: APIPaths.VicuServer.Auth.startGuestSession,
             statusCode: 200,
             json: """
             {
               "tokens": {"accessToken": "at-2", "refreshToken": "rt-2"},
               "user": {
                 "id": "user-2",
-                "displayName": "U2","status":"active","accountType":"registered","tier":"free","hasPasskey":true,"passkeyCount":1,
-                "identities": [{"id": "id-2", "provider": "alpaca", "subject": "sub-2", "env": "paper", "label": "••2222", "oauthConnected": true}]
+                "displayName": "U2","status":"active","accountType":"guest","tier":"free","identities": []
               }
             }
             """
         )
 
-        let session2 = try await authClient.loginWithAlpacaOAuth(code: "c", state: "s", deviceName: "iPhone")
+        let session2 = try await authClient.startGuestSession(deviceName: "iPhone")
         XCTAssertEqual(session2.userID, "user-2")
         XCTAssertEqual(try sessionStore.load()?.refreshToken, "rt-2")
 
@@ -2533,12 +2451,12 @@ final class OAuthSessionRefactorTests: XCTestCase {
         XCTAssertEqual(logoutCount, 1, "Replacing an existing Vicu session must revoke its previous refresh token")
 
         await transport.setResponse(
-            forPathSuffix: APIPaths.VicuServer.Auth.loginWithAlpacaOAuth,
+            forPathSuffix: APIPaths.VicuServer.Auth.startGuestSession,
             statusCode: 200,
-            json: #"{"user":{"id":"user-3","displayName":"U3","status":"active","accountType":"registered","tier":"free","hasPasskey":true,"passkeyCount":1,"identities":[]}}"#
+            json: #"{"user":{"id":"user-3","displayName":"U3","status":"active","accountType":"guest","tier":"free","identities":[]}}"#
         )
         do {
-            _ = try await authClient.loginWithAlpacaOAuth(code: "c", state: "s", deviceName: "iPhone")
+            _ = try await authClient.startGuestSession(deviceName: "iPhone")
             XCTFail("Expected APIClientError.invalidResponse when tokens are missing")
         } catch let error as APIClientError {
             XCTAssertEqual(error, .invalidResponse)
@@ -2583,81 +2501,170 @@ final class OAuthSessionRefactorTests: XCTestCase {
     }
 
     @MainActor
-    func testSignInWithBrokerOAuthPathsAndConcurrentGuard() async {
-        let lbSession = makeSession(userID: "user-lb", identityID: "id-lb", provider: .longbridge, environment: .live)
-        let authSpy = SequentialAuthSpy(nextSession: lbSession)
-        let oauth = CapturingOAuthCoordinator(outcomes: [
-            .success(.authorized(code: "lb-1", state: "lb-state")),
-            .success(.cancelled),
-            .failure(APIClientError.underlying("Web sheet denied"))
-        ])
-        let services = AppServices.testing(vicuAuth: authSpy, oauthCoordinator: oauth)
-        let app = AppModel(services: services)
-        app.environment = .paper
+    private func linkingApp(oauth: CapturingOAuthCoordinator) throws -> (AppModel, PathRoutedConnectTransport, VicuSession) {
+        let transport = PathRoutedConnectTransport()
+        let store = InMemoryVicuSessionStore()
+        let keys = InMemoryDeviceKeyStore()
+        try keys.generatePendingKey().commit()
+        let signer = VicuRequestSigner(keyStore: keys)
+        let coordinator = VicuSessionCoordinator(sessionStore: store, signer: signer, transport: transport)
+        let connect = VicuConnectTransport(transport: transport, signer: signer, sessionCoordinator: coordinator)
+        let api = VicuAuthClient(connect: connect, keyStore: keys, sessionCoordinator: coordinator)
+        let app = AppModel(services: .testing(
+            vicuAuth: api, vicuSessionStore: store, deviceKeyStore: keys, signer: signer,
+            sessionCoordinator: coordinator, oauthCoordinator: oauth
+        ))
+        var session = makeSession(userID: "user-link", identityID: "unused")
+        session.identities = []
+        try store.save(session)
+        return (app, transport, session)
+    }
 
-        let lbResult = await app.signInWithBrokerOAuth(.longbridge)
-        XCTAssertEqual(lbResult, .success(.live))
-        XCTAssertEqual(app.environment, .live)
-        XCTAssertEqual(app.activeAccountContext?.brokerProvider, .longbridge)
-
-        await app.logoutVicuSession()
-        let cancelResult = await app.signInWithBrokerOAuth(.alpaca(.paper))
-        XCTAssertEqual(cancelResult, .cancelled)
-
-        let failResult = await app.signInWithBrokerOAuth(.alpaca(.paper))
-        guard case .failure = failResult else {
-            return XCTFail("Expected failure result, got \(failResult)")
-        }
-
-        XCTAssertNil(app.credentialMessage)
-        let startsBeforeConcurrent = await authSpy.alpacaStartEnvs.count
-        app.isOAuthAuthorizing = true
-        let concurrentResult = await app.signInWithBrokerOAuth(.alpaca(.paper))
-        app.isOAuthAuthorizing = false
-        XCTAssertEqual(concurrentResult, .cancelled)
-        let startsAfterConcurrent = await authSpy.alpacaStartEnvs.count
-        XCTAssertEqual(startsAfterConcurrent, startsBeforeConcurrent)
+    private func stubLongbridgeLink(_ transport: PathRoutedConnectTransport, environment: TradeEnvironment) async {
+        let auth = APIPaths.VicuServer.Auth.self
+        let env = environment.rawValue
+        await transport.setResponse(forPathSuffix: auth.startLinkBrokerOAuth, statusCode: 200,
+            json: #"{"authorizeUrl":"https://openapi.longbridge.com/oauth2/authorize?state=lb-state","state":"lb-state"}"#)
+        await transport.setResponse(forPathSuffix: auth.linkBrokerOAuth, statusCode: 200,
+            json: #"{"user":{"id":"user-link","accountType":"registered","tier":"free","status":"active","hasPasskey":true,"passkeyCount":1,"identities":[{"id":"id-lb","provider":"longbridge","subject":"LB1","env":"\#(env)","oauthConnected":true}]}}"#)
+        await transport.setResponse(forPathSuffix: APIPaths.VicuServer.Brokerage.listBrokerConnections, statusCode: 200,
+            json: #"{"connections":[{"id":"id-lb","publicId":"brk_lb","provider":"BROKER_PROVIDER_LONGBRIDGE","env":"ACCOUNT_ENV_\#(env.uppercased())","accountId":"LB1","oauthConnected":true}]}"#)
     }
 
     @MainActor
-    func testLongbridgePaperAccountPromptLifecycle() async {
-        let paperSession = makeSession(userID: "user-lb-paper", identityID: "id-lb-paper", provider: .longbridge, environment: .paper)
-        let liveSession = makeSession(userID: "user-lb-live", identityID: "id-lb-live", provider: .longbridge, environment: .live)
-        let authSpy = SequentialAuthSpy(nextSession: paperSession)
+    func testConnectBrokerRequiresRegisteredSessionAndGuardsConcurrency() async throws {
         let oauth = CapturingOAuthCoordinator(outcomes: [
-            .success(.authorized(code: "lb-paper", state: "lb-state")),
-            .success(.authorized(code: "lb-live", state: "lb-state")),
-            .success(.authorized(code: "lb-reconnect-paper", state: "lb-state")),
-            .success(.authorized(code: "lb-reconnect-live", state: "lb-state"))
+            .success(.cancelled),
+            .failure(APIClientError.underlying("Web sheet denied")),
+            .success(.authorized(code: "lb-1", state: "lb-state"))
         ])
-        let services = AppServices.testing(vicuAuth: authSpy, oauthCoordinator: oauth)
-        let app = AppModel(services: services)
+        let (app, transport, session) = try linkingApp(oauth: oauth)
+        await stubLongbridgeLink(transport, environment: .live)
+
+        let signedOut = await app.connectBroker(.longbridge)
+        XCTAssertEqual(signedOut, .cancelled)
+        app.presentBrokerConnectSheet()
+        XCTAssertNil(app.brokerConnectPrompt)
+
+        var guest = session
+        guest.accountType = .guest
+        app.vicuSession = guest
+        let asGuest = await app.connectBroker(.longbridge)
+        XCTAssertEqual(asGuest, .cancelled)
+        app.presentBrokerConnectSheet()
+        XCTAssertNil(app.brokerConnectPrompt)
+        XCTAssertTrue(oauth.openedURLs.isEmpty)
+
+        app.vicuSession = session
+        app.isOAuthAuthorizing = true
+        let concurrent = await app.connectBroker(.longbridge)
+        app.isOAuthAuthorizing = false
+        XCTAssertEqual(concurrent, .cancelled)
+        XCTAssertTrue(oauth.openedURLs.isEmpty)
+
+        let cancelled = await app.connectBroker(.longbridge)
+        XCTAssertEqual(cancelled, .cancelled)
+        let failed = await app.connectBroker(.longbridge)
+        guard case .failure = failed else { return XCTFail("Expected failure result, got \(failed)") }
+
+        let connected = await app.connectBroker(.longbridge)
+        XCTAssertEqual(connected, .success(.live))
+        XCTAssertEqual(app.vicuSession?.userID, session.userID)
+        XCTAssertEqual(app.vicuSession?.connections.map(\.id), ["id-lb"])
+        XCTAssertNil(app.pendingPaperAccountPrompt)
+    }
+
+    @MainActor
+    func testLongbridgePaperAccountPromptLifecycle() async throws {
+        let oauth = CapturingOAuthCoordinator(outcomes: [.success(.authorized(code: "lb-paper", state: "lb-state"))])
+        let (app, transport, session) = try linkingApp(oauth: oauth)
+        await stubLongbridgeLink(transport, environment: .paper)
+        app.vicuSession = session
 
         app.presentBrokerConnectSheet()
         XCTAssertNotNil(app.brokerConnectPrompt)
-
-        let paperResult = await app.signInWithBrokerOAuth(.longbridge)
-        XCTAssertEqual(paperResult, .success(.paper))
-        XCTAssertNil(app.brokerConnectPrompt)
+        let result = await app.connectBroker(.longbridge)
+        XCTAssertEqual(result, .success(.paper))
         XCTAssertEqual(app.pendingPaperAccountPrompt?.provider, .longbridge)
         XCTAssertNil(app.paperAccountConnectedPrompt)
 
+        app.dismissBrokerConnectSheet()
         app.flushPendingPaperAccountPrompt()
         XCTAssertNil(app.pendingPaperAccountPrompt)
         XCTAssertEqual(app.paperAccountConnectedPrompt?.provider, .longbridge)
-
-        await app.logoutVicuSession()
-        await authSpy.setNextSession(liveSession)
-        let liveResult = await app.signInWithBrokerOAuth(.longbridge)
-        XCTAssertEqual(liveResult, .success(.live))
-        XCTAssertNil(app.pendingPaperAccountPrompt)
+        app.dismissPaperAccountConnectedPrompt()
         XCTAssertNil(app.paperAccountConnectedPrompt)
+    }
 
-        let wrong = OAuthReconnectPrompt(provider: .longbridge, environment: .paper, currentAccountLabel: nil)
-        let result = await app.reconnectOAuth(wrong)
-        XCTAssertEqual(result, .cancelled)
+    @MainActor
+    func testConnectBrokerSelectConnectedSwitchesToLiveAndUpdatesPaperPrompt() async throws {
+        let oauth = CapturingOAuthCoordinator(outcomes: [
+            .success(.authorized(code: "lb-paper-2", state: "lb-state")),
+            .success(.authorized(code: "lb-live", state: "lb-state"))
+        ])
+        let (app, transport, session) = try linkingApp(oauth: oauth)
+        let auth = APIPaths.VicuServer.Auth.self
+        let paperID = VicuLinkedIdentity(
+            id: "id-lb-paper", provider: "longbridge", subject: "LBPT1", env: "paper",
+            label: "Longbridge ••PT1", createdAt: .now, lastLoginAt: .now, oauthConnected: true
+        )
+        var withPaper = session
+        withPaper.identities = [paperID]
+        app.vicuSession = withPaper
+        app.services.configurationStore.setValue(paperID.id, for: session.selectionKey)
+        app.environment = .paper
+        app.recomputeActiveAccountContext()
+        app.paperAccountConnectedPrompt = PaperAccountConnectedPrompt(provider: .longbridge, accountLabel: "LBPT1")
+
+        await transport.setResponse(forPathSuffix: auth.startLinkBrokerOAuth, statusCode: 200,
+            json: #"{"authorizeUrl":"https://openapi.longbridge.com/oauth2/authorize?state=lb-state","state":"lb-state"}"#)
+        await transport.setResponse(forPathSuffix: auth.linkBrokerOAuth, statusCode: 200,
+            json: #"{"user":{"id":"user-link","accountType":"registered","tier":"free","status":"active","hasPasskey":true,"passkeyCount":1,"identities":[{"id":"id-lb-paper-2","provider":"longbridge","subject":"LBPT2","env":"paper","oauthConnected":true}]}}"#)
+        await transport.setResponse(forPathSuffix: APIPaths.VicuServer.Brokerage.listBrokerConnections, statusCode: 200,
+            json: #"{"connections":[{"id":"id-lb-paper","publicId":"brk_p1","provider":"BROKER_PROVIDER_LONGBRIDGE","env":"ACCOUNT_ENV_PAPER","accountId":"LBPT1","oauthConnected":true},{"id":"id-lb-paper-2","publicId":"brk_p2","provider":"BROKER_PROVIDER_LONGBRIDGE","env":"ACCOUNT_ENV_PAPER","accountId":"LBPT2","oauthConnected":true}]}"#)
+
+        let stillPaper = await app.connectBroker(.longbridge, selectConnected: true)
+        XCTAssertEqual(stillPaper, .success(.paper))
+        XCTAssertEqual(app.paperAccountConnectedPrompt?.provider, .longbridge)
+        XCTAssertEqual(app.environment, .paper)
+
+        await transport.setResponse(forPathSuffix: auth.linkBrokerOAuth, statusCode: 200,
+            json: #"{"user":{"id":"user-link","accountType":"registered","tier":"free","status":"active","hasPasskey":true,"passkeyCount":1,"identities":[{"id":"id-lb-live","provider":"longbridge","subject":"LBLIVE1","env":"live","oauthConnected":true}]}}"#)
+        await transport.setResponse(forPathSuffix: APIPaths.VicuServer.Brokerage.listBrokerConnections, statusCode: 200,
+            json: #"{"connections":[{"id":"id-lb-paper","publicId":"brk_p1","provider":"BROKER_PROVIDER_LONGBRIDGE","env":"ACCOUNT_ENV_PAPER","accountId":"LBPT1","oauthConnected":true},{"id":"id-lb-paper-2","publicId":"brk_p2","provider":"BROKER_PROVIDER_LONGBRIDGE","env":"ACCOUNT_ENV_PAPER","accountId":"LBPT2","oauthConnected":true},{"id":"id-lb-live","publicId":"brk_l1","provider":"BROKER_PROVIDER_LONGBRIDGE","env":"ACCOUNT_ENV_LIVE","accountId":"LBLIVE1","oauthConnected":true}]}"#)
+
+        let switched = await app.connectBroker(.longbridge, selectConnected: true)
+        XCTAssertEqual(switched, .success(.live))
         XCTAssertEqual(app.environment, .live)
-        XCTAssertNil(app.pendingPaperAccountPrompt)
+        XCTAssertEqual(app.activeAccountContext?.identityID, "id-lb-live")
+        XCTAssertEqual(app.services.configurationStore.optionalValue(for: session.selectionKey), "id-lb-live")
+    }
+
+    @MainActor
+    func testBrokerConnectSheetDefaultEnvironment() {
+        let base = makeSession(userID: "u-env", identityID: "unused")
+        var empty = base
+        empty.identities = []
+        XCTAssertEqual(BrokerConnectSheet.defaultEnvironment(for: .alpaca, session: nil), .live)
+        XCTAssertEqual(BrokerConnectSheet.defaultEnvironment(for: .alpaca, session: empty), .live)
+
+        var alpacaLive = base
+        alpacaLive.identities = [
+            VicuLinkedIdentity(id: "id-al", provider: "alpaca", subject: "A1", env: "live", label: "Alpaca live", createdAt: .now, lastLoginAt: .now, oauthConnected: true)
+        ]
+        XCTAssertEqual(BrokerConnectSheet.defaultEnvironment(for: .alpaca, session: alpacaLive), .paper)
+
+        var alpacaPaper = base
+        alpacaPaper.identities = [
+            VicuLinkedIdentity(id: "id-ap", provider: "alpaca", subject: "A2", env: "paper", label: "Alpaca paper", createdAt: .now, lastLoginAt: .now, oauthConnected: true)
+        ]
+        XCTAssertEqual(BrokerConnectSheet.defaultEnvironment(for: .alpaca, session: alpacaPaper), .live)
+
+        var longbridgeLive = base
+        longbridgeLive.identities = [
+            VicuLinkedIdentity(id: "id-ll", provider: "longbridge", subject: "L1", env: "live", label: "Longbridge live", createdAt: .now, lastLoginAt: .now, oauthConnected: true)
+        ]
+        XCTAssertEqual(BrokerConnectSheet.defaultEnvironment(for: .alpaca, session: longbridgeLive), .live)
     }
 
     @MainActor
@@ -3298,21 +3305,6 @@ final class BrokerSectionStoreTests: XCTestCase {
 }
 
 final class GuestModeTests: XCTestCase {
-    @MainActor
-    private final class StubGuestOAuthCoordinator: AlpacaOAuthCoordinating {
-        let code: String
-        let state: String
-
-        init(code: String = "code-1", state: String = "state-1") {
-            self.code = code
-            self.state = state
-        }
-
-        func authenticate(authorizeURL: URL, expectedState: String) async throws -> AlpacaOAuthWebResult {
-            .authorized(code: code, state: expectedState)
-        }
-    }
-
     private func makeGuestSession(userID: String = "u-guest", refreshToken: String = "rt-guest") -> VicuSession {
         let now = Date()
         return VicuSession(
@@ -3486,7 +3478,7 @@ final class GuestModeTests: XCTestCase {
     }
 
     @MainActor
-    func testGuestToBrokerOAuthTransitionRotatesKeyLogsOutGuestWithoutAuthHeaderAndPreservesTab() async throws {
+    func testGuestToExistingAccountTransitionRotatesKeyLogsOutGuestWithoutAuthHeaderAndPreservesTab() async throws {
         let keyStore = InMemoryDeviceKeyStore()
         let sessionStore = InMemoryVicuSessionStore()
         let transport = PathRoutedConnectTransport()
@@ -3504,14 +3496,12 @@ final class GuestModeTests: XCTestCase {
             sessionCoordinator: coordinator
         )
         let authClient = VicuAuthClient(connect: connect, keyStore: keyStore, sessionCoordinator: coordinator)
-        let oauth = StubGuestOAuthCoordinator(code: "auth-code", state: "st-1")
         let services = AppServices.testing(
             vicuAuth: authClient,
             vicuSessionStore: sessionStore,
             deviceKeyStore: keyStore,
             signer: signer,
-            sessionCoordinator: coordinator,
-            oauthCoordinator: oauth
+            sessionCoordinator: coordinator
         )
         let app = AppModel(services: services)
 
@@ -3552,18 +3542,17 @@ final class GuestModeTests: XCTestCase {
         XCTAssertEqual(app.accessSheet, .signIn)
 
         await transport.setResponse(
-            forPathSuffix: APIPaths.VicuServer.Auth.startAlpacaOAuth,
-            statusCode: 200,
-            json: #"{"authorizeUrl":"https://app.alpaca.markets/oauth/authorize?state=alp-1","state":"alp-1"}"#
-        )
-        await transport.setResponse(
-            forPathSuffix: APIPaths.VicuServer.Auth.loginWithAlpacaOAuth,
+            forPathSuffix: APIPaths.VicuServer.Auth.verifyEmailCode,
             statusCode: 200,
             json: #"{"tokens":{"accessToken":"at-broker","refreshToken":"rt-broker"},"user":{"id":"u-broker","displayName":"Trader","status":"active","accountType":"registered","tier":"free","hasPasskey":true,"passkeyCount":1,"identities":[{"id":"id-alp","provider":"alpaca","subject":"acct-9","env":"paper","label":"••9999","oauthConnected":true}]}}"#
         )
 
-        let result = await app.signInWithBrokerOAuth(.alpaca(.paper))
-        XCTAssertEqual(result, .success(.paper))
+        let challenge = EmailChallenge(
+            id: "4892908d-de9d-4ed2-b8bc-44ab8694ad6d", address: "a@example.com", owner: guest.userID,
+            resendAfter: Date(), expiresAt: Date().addingTimeInterval(600)
+        )
+        let signedIn = try await authClient.signIn(.email(challenge, code: "123456"), deviceName: "phone", continuing: guest.userID)
+        await app.applyAuthenticatedSession(signedIn, environment: .paper, previousSession: guest)
 
         let newKeyID = try XCTUnwrap(try keyStore.loadSigningKey()?.keyID)
         XCTAssertNotEqual(newKeyID, guestKeyID)
@@ -4072,8 +4061,13 @@ final class BrokerPasskeyTests: XCTestCase {
             await transport.setResponse(forPathSuffix: path, statusCode: 200,
                                         json: #"{"tokens":{"accessToken":"bound","refreshToken":"next"},"user":\#(bound)}"#)
         }
-        await transport.setResponse(forPathSuffix: auth.loginWithAlpacaOAuth, statusCode: 200,
+        await transport.setResponse(forPathSuffix: auth.verifyEmailCode, statusCode: 200,
                                     json: #"{"tokens":{"accessToken":"initial","refreshToken":"original"},"user":\#(user)}"#)
+    }
+
+    private func signIn(_ api: VicuAuthClient) async throws -> VicuSession {
+        let challenge = try await requestCode(api, owner: nil)
+        return try await api.signIn(.email(challenge, code: "123456"), deviceName: "phone", continuing: nil)
     }
 
     private func requestCode(_ api: VicuAuthClient, owner: String?) async throws -> EmailChallenge {
@@ -4296,10 +4290,10 @@ final class BrokerPasskeyTests: XCTestCase {
         XCTAssertEqual(try store.load(), guest)
     }
 
-    func testBrokerLoginUnlocksBeforeOptionalPasskeyEnrollment() async throws {
+    func testSignInUnlocksBeforeOptionalPasskeyEnrollment() async throws {
         await configure()
         let api = client()
-        let pending = try await api.loginWithAlpacaOAuth(code: "c", state: "s", deviceName: "phone")
+        let pending = try await signIn(api)
         XCTAssertFalse(pending.hasPasskey)
         XCTAssertTrue(pending.ready)
         XCTAssertEqual(pending.tier, .elite)
@@ -4398,9 +4392,9 @@ final class BrokerPasskeyTests: XCTestCase {
         let api = client()
         let auth = APIPaths.VicuServer.Auth.self
         let named = user.replacingOccurrences(of: #""tier""#, with: #""displayName":"Alpaca live ••8806","username":"V-00123456","tier""#)
-        await transport.setResponse(forPathSuffix: auth.loginWithAlpacaOAuth, statusCode: 200,
+        await transport.setResponse(forPathSuffix: auth.verifyEmailCode, statusCode: 200,
             json: #"{"tokens":{"accessToken":"initial","refreshToken":"original"},"user":\#(named)}"#)
-        let session = try await api.loginWithAlpacaOAuth(code: "c", state: "s", deviceName: "phone")
+        let session = try await signIn(api)
         XCTAssertEqual(session.userID, "usr_broker")
         XCTAssertEqual(session.accountTitle, "V-00123456")
         XCTAssertEqual(session.accountSummary, session.accountTitle)
@@ -4413,7 +4407,7 @@ final class BrokerPasskeyTests: XCTestCase {
     func testLegacySessionGetsUsernameFromProfileRefresh() async throws {
         let api = client()
         await configure()
-        let session = try await api.loginWithAlpacaOAuth(code: "c", state: "s", deviceName: "phone")
+        let session = try await signIn(api)
         let saved = try JSONEncoder().encode(session)
         let restored = try JSONDecoder().decode(VicuSession.self, from: saved)
         XCTAssertEqual(restored.accountTitle, "Vicu")
@@ -4501,9 +4495,9 @@ final class BrokerPasskeyTests: XCTestCase {
         linkedSession.profile.email = "zero@example.com"
         linkedSession.profile.emailVerified = true
         linkedSession.identities = [firstBroker, emailOnly]
-        XCTAssertTrue(linkedSession.canUnlinkLoginIdentity(emailOnly, availableProviders: []))
+        XCTAssertFalse(linkedSession.canUnlinkLoginIdentity(emailOnly, availableProviders: []))
         XCTAssertTrue(linkedSession.canSignInWithoutPasskey(availableProviders: []))
-        linkedSession.identities = []
+        linkedSession.identities = [firstBroker]
         XCTAssertFalse(linkedSession.canSignInWithoutPasskey(availableProviders: [.apple]))
         linkedSession.identities = [emailOnly]
         linkedSession.hasPasskey = true
@@ -4567,11 +4561,11 @@ final class BrokerPasskeyTests: XCTestCase {
         let api = client()
         let auth = APIPaths.VicuServer.Auth.self
         await transport.setResponse(
-            forPathSuffix: auth.loginWithAlpacaOAuth,
+            forPathSuffix: auth.verifyEmailCode,
             statusCode: 200,
             json: #"{"tokens":{"accessToken":"initial","refreshToken":"original"},"user":\#(user)}"#
         )
-        _ = try await api.loginWithAlpacaOAuth(code: "c", state: "s", deviceName: "phone")
+        _ = try await signIn(api)
 
         let rotatingAuthenticator = SessionRotatingAuthenticator(coordinator: api.sessionCoordinator)
         do {
@@ -5356,7 +5350,7 @@ private final class ClosingPortfolioService: PortfolioServicing, @unchecked Send
 }
 
 @MainActor
-final class BrokerLoginLayoutTests: XCTestCase {
+final class SignInLayoutTests: XCTestCase {
     func testExpiredAccountAndTradingButtonAtNarrowWidths() throws {
         let app = AppModel(services: .testing())
         let identity = VicuLinkedIdentity(
@@ -5499,7 +5493,7 @@ final class BrokerLoginLayoutTests: XCTestCase {
         let app = AppModel(services: .testing())
         app.isCredentialBootstrapComplete = true
         var initialHeight: CGFloat?
-        for route in [AccountRoute.signIn, .broker, .email] {
+        for route in [AccountRoute.signIn, .email] {
             if route == .email {
                 app.emailChallenge = EmailChallenge(id: UUID().uuidString, address: "demo@example.com", owner: nil,
                                                     resendAfter: .now.addingTimeInterval(45), expiresAt: .now.addingTimeInterval(600))
@@ -5536,8 +5530,6 @@ final class BrokerLoginLayoutTests: XCTestCase {
             }
             if route == .signIn {
                 capture("GuestChoices")
-            } else if route == .broker {
-                capture("BrokerLogin")
             } else {
                 capture("EmailCode")
                 func input(in view: UIView) -> UITextField? {
@@ -5578,7 +5570,7 @@ final class BrokerLoginLayoutTests: XCTestCase {
         }
     }
 
-    func testBrokerFirstWelcomeFitsWithoutScrolling() async throws {
+    func testWelcomeFitsWithoutScrolling() async throws {
         let scene = try await activeScene()
         let config = MemoryAppConfigurationStore()
         config.setValue(true, for: AppConfigurationKeys.Auth.lastSessionHadPasskey)
@@ -5603,7 +5595,7 @@ final class BrokerLoginLayoutTests: XCTestCase {
         }
         let capture = XCTAttachment(image: image)
         capture.lifetime = .keepAlways
-        capture.name = "BrokerFirstWelcome"
+        capture.name = "Welcome"
         add(capture)
     }
 
@@ -5620,6 +5612,47 @@ final class BrokerLoginLayoutTests: XCTestCase {
             createdAt: .now, lastLoginAt: .now, oauthConnected: false
         )
         check(BrokerOnboardingView().environment(app), name: "expired", width: 320, height: 520, type: .accessibility5)
+    }
+
+    func testEmailDisabledHidesEmailLoginButtonAndFitsWithoutScrolling() async throws {
+        let scene = try await activeScene()
+        func hasEmailLoginButton(in view: UIView) -> Bool {
+            if view.accessibilityIdentifier == "acct.emailLogin" { return true }
+            return view.subviews.contains { hasEmailLoginButton(in: $0) }
+        }
+        for providers in [
+            VicuAuthProvidersConfig(passkeyEnabled: false, appleEnabled: true, googleEnabled: true, githubEnabled: false, emailEnabled: false),
+            VicuAuthProvidersConfig(passkeyEnabled: false, appleEnabled: false, googleEnabled: false, githubEnabled: false, emailEnabled: false)
+        ] {
+            let config = MemoryAppConfigurationStore()
+            config.setValue(providers, for: AppConfigurationKeys.Auth.authProviders)
+            let app = AppModel(services: .testing(configurationStore: config))
+            app.isCredentialBootstrapComplete = true
+
+            check(BrokerOnboardingView().environment(app), name: "email-disabled-onboarding", width: 375, height: 667)
+            let onboardingHost = UIHostingController(rootView: BrokerOnboardingView().environment(app))
+            let onboardingWindow = UIWindow(windowScene: scene)
+            onboardingWindow.rootViewController = onboardingHost
+            onboardingWindow.makeKeyAndVisible()
+            try await settle(onboardingHost.view)
+            XCTAssertFalse(hasEmailLoginButton(in: onboardingHost.view))
+            tearDown(onboardingWindow)
+
+            let sheetHost = UIHostingController(rootView: NavigationStack { HomeView() }
+                .environment(app)
+                .environment(AppToastCenter())
+                .sheet(isPresented: .constant(true)) {
+                    AccountAccess(route: .signIn).environment(app).environment(AppToastCenter())
+                })
+            let sheetWindow = UIWindow(windowScene: scene)
+            sheetWindow.rootViewController = sheetHost
+            sheetWindow.makeKeyAndVisible()
+            try await waitUntil("email disabled sign-in sheet") { isPresented(sheetHost.presentedViewController) }
+            let sheet = try XCTUnwrap(sheetHost.presentedViewController)
+            try await settle(sheet.view)
+            XCTAssertFalse(hasEmailLoginButton(in: sheet.view))
+            tearDown(sheetWindow)
+        }
     }
 
     private func check(_ view: some View, name: String, width: CGFloat, height: CGFloat,

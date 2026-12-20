@@ -174,13 +174,13 @@ struct VicuSession: Codable, Sendable, Equatable {
     var connections: [VicuLinkedIdentity] { identities.filter { $0.brokerProvider != nil } }
 
     func canUnlinkLoginIdentity(_ item: VicuLinkedIdentity, availableProviders: [SignInProvider], emailEnabled: Bool = true) -> Bool {
-        !connections.isEmpty || loginIdentities.contains {
+        loginIdentities.contains {
             $0.id != item.id && canSignIn(with: $0, availableProviders: availableProviders, emailEnabled: emailEnabled)
         }
     }
 
     func canSignInWithoutPasskey(availableProviders: [SignInProvider], emailEnabled: Bool = true) -> Bool {
-        !connections.isEmpty || loginIdentities.contains {
+        loginIdentities.contains {
             canSignIn(with: $0, availableProviders: availableProviders, emailEnabled: emailEnabled)
         }
     }
