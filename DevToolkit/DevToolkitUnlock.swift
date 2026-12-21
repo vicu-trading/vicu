@@ -1,35 +1,32 @@
 import SwiftUI
 
 struct DevToolkitUnlockGesture: ViewModifier {
-    @Environment(AppModel.self) private var app
+    var onUnlock: (() -> Void)?
     @State private var taps: [ContinuousClock.Instant] = []
     @State private var unlockTrigger = 0
 
     func body(content: Content) -> some View {
-        if DevToolkitAccess.isAllowed(app.vicuSession) {
-            content
-                .contentShape(Rectangle())
-                .simultaneousGesture(
-                    TapGesture().onEnded {
-                        let now = ContinuousClock.now
-                        taps = taps.filter { now - $0 < .seconds(2) } + [now]
-                        guard taps.count >= 5 else { return }
-                        taps = []
-                        if DevToolkitStore.shared.registerUnlockTap() {
-                            unlockTrigger += 1
-                        }
+        content
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                TapGesture().onEnded {
+                    let now = ContinuousClock.now
+                    taps = taps.filter { now - $0 < .seconds(2) } + [now]
+                    guard taps.count >= 5 else { return }
+                    taps = []
+                    if DevToolkitStore.shared.registerUnlockTap() {
+                        unlockTrigger += 1
+                        onUnlock?()
                     }
-                )
-                .sensoryFeedback(.success, trigger: unlockTrigger)
-        } else {
-            content
-        }
+                }
+            )
+            .sensoryFeedback(.success, trigger: unlockTrigger)
     }
 }
 
 extension View {
-    func devToolkitUnlockGesture() -> some View {
-        modifier(DevToolkitUnlockGesture())
+    func devToolkitUnlockGesture(onUnlock: (() -> Void)? = nil) -> some View {
+        modifier(DevToolkitUnlockGesture(onUnlock: onUnlock))
     }
 }
 

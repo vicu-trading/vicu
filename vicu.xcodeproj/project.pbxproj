@@ -82,6 +82,9 @@
 		0ADE70000000000000000106 /* DevToolkit/DevToolkitHeaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000206 /* DevToolkit/DevToolkitHeaders.swift */; };
 		0ADE70000000000000000107 /* DevToolkit/DevToolkitUnlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000207 /* DevToolkit/DevToolkitUnlock.swift */; };
 		0ADE70000000000000000108 /* DevToolkit/DevToolkitAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000208 /* DevToolkit/DevToolkitAccess.swift */; };
+		0ADE70000000000000000110 /* Diagnostics/DiagnosticsCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000210 /* Diagnostics/DiagnosticsCenter.swift */; };
+		0ADE70000000000000000111 /* Diagnostics/AppDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000211 /* Diagnostics/AppDiagnostics.swift */; };
+		0ADE70000000000000000112 /* Diagnostics/DiagnosticsSectionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000212 /* Diagnostics/DiagnosticsSectionsView.swift */; };
 		0A0000000000000000000118 /* Features/Brokerage/BrokerSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000218 /* Features/Brokerage/BrokerSettingsView.swift */; };
 		0A0000000000000000000119 /* Shared/Utilities/AppFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000219 /* Shared/Utilities/AppFormatting.swift */; };
 		0A0000000000000000000120 /* Resources/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000220 /* Resources/Assets.xcassets */; };
@@ -409,6 +412,9 @@
 		0ADE70000000000000000206 /* DevToolkit/DevToolkitHeaders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevToolkit/DevToolkitHeaders.swift; sourceTree = "<group>"; };
 		0ADE70000000000000000207 /* DevToolkit/DevToolkitUnlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevToolkit/DevToolkitUnlock.swift; sourceTree = "<group>"; };
 		0ADE70000000000000000208 /* DevToolkit/DevToolkitAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevToolkit/DevToolkitAccess.swift; sourceTree = "<group>"; };
+		0ADE70000000000000000210 /* Diagnostics/DiagnosticsCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics/DiagnosticsCenter.swift; sourceTree = "<group>"; };
+		0ADE70000000000000000211 /* Diagnostics/AppDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics/AppDiagnostics.swift; sourceTree = "<group>"; };
+		0ADE70000000000000000212 /* Diagnostics/DiagnosticsSectionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics/DiagnosticsSectionsView.swift; sourceTree = "<group>"; };
 		0A0000000000000000000218 /* Features/Brokerage/BrokerSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Brokerage/BrokerSettingsView.swift; sourceTree = "<group>"; };
 		0A0000000000000000000219 /* Shared/Utilities/AppFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Utilities/AppFormatting.swift; sourceTree = "<group>"; };
 		0A0000000000000000000220 /* Resources/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Resources/Assets.xcassets; sourceTree = "<group>"; };
@@ -808,6 +814,9 @@
 				0ADE70000000000000000206 /* DevToolkit/DevToolkitHeaders.swift */,
 				0ADE70000000000000000207 /* DevToolkit/DevToolkitUnlock.swift */,
 				0ADE70000000000000000208 /* DevToolkit/DevToolkitAccess.swift */,
+				0ADE70000000000000000210 /* Diagnostics/DiagnosticsCenter.swift */,
+				0ADE70000000000000000211 /* Diagnostics/AppDiagnostics.swift */,
+				0ADE70000000000000000212 /* Diagnostics/DiagnosticsSectionsView.swift */,
 				0A0000000000000000000247 /* Features/More/MoreView.swift */,
 				0A0000000000000000000249 /* Features/Settings/SettingsView.swift */,
 				0A00000000000000000002F4 /* Features/Notifications/NotificationSettingsView.swift */,
@@ -1270,6 +1279,9 @@
 				0ADE70000000000000000106 /* DevToolkit/DevToolkitHeaders.swift in Sources */,
 				0ADE70000000000000000107 /* DevToolkit/DevToolkitUnlock.swift in Sources */,
 				0ADE70000000000000000108 /* DevToolkit/DevToolkitAccess.swift in Sources */,
+				0ADE70000000000000000110 /* Diagnostics/DiagnosticsCenter.swift in Sources */,
+				0ADE70000000000000000111 /* Diagnostics/AppDiagnostics.swift in Sources */,
+				0ADE70000000000000000112 /* Diagnostics/DiagnosticsSectionsView.swift in Sources */,
 				0A0000000000000000000119 /* Shared/Utilities/AppFormatting.swift in Sources */,
 				0A00000000000000000001C1 /* Shared/Utilities/ErrorCancellation.swift in Sources */,
 				0A0000000000000000000121 /* DesignSystem/AppTypography.swift in Sources */,

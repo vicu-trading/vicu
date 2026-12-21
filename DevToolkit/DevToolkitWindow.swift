@@ -20,6 +20,10 @@ final class DevToolkitWindowController {
     private var sceneObserver: NSObjectProtocol?
     private var isDismissingForTearDown = false
 
+    var isPresentingToolkit: Bool {
+        rootController?.presentedViewController != nil
+    }
+
     private init() {}
 
     func applyAppearance(_ mode: AppearanceMode) {
@@ -93,7 +97,7 @@ final class DevToolkitWindowController {
         let endpoint = DevToolkitStore.shared.activeEndpoint
         return endpoint.id == DevEndpointRegistry.defaultID ? "Dev" : endpoint.name
         #else
-        return "Diag"
+        return "Dev"
         #endif
     }
 
@@ -135,6 +139,9 @@ final class DevToolkitWindowController {
             finalizeTearDownIfDisabled()
             return
         }
+        if DevToolkitStore.shared.isEnabled {
+            return
+        }
         guard !isDismissingForTearDown else { return }
         isDismissingForTearDown = true
         dismissPresentedForTearDown(root: root, presented: presented)
@@ -149,11 +156,19 @@ final class DevToolkitWindowController {
             }
             return
         }
-        if presented.isBeingDismissed, let coordinator = presented.transitionCoordinator {
-            coordinator.animate(alongsideTransition: nil) { [weak self] _ in
-                MainActor.assumeIsolated {
+        if presented.isBeingDismissed {
+            if let coordinator = presented.transitionCoordinator {
+                coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.isDismissingForTearDown = false
+                        self?.finalizeTearDownIfDisabled()
+                    }
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    await Task.yield()
                     self?.isDismissingForTearDown = false
-                    self?.finalizeTearDownIfDisabled()
+                    self?.continueTearDownDismiss(root: root)
                 }
             }
             return
@@ -211,7 +226,7 @@ final class DevToolkitWindowController {
             content = AnyView(content.overlay { AppToastOverlay() }.environment(toast))
         }
         let host = DevToolkitHostingController(rootView: content) { [weak self] in
-            self?.restoreMainKeyWindow()
+            self?.handleToolkitDismissed()
         }
         host.sheetPresentationController?.detents = [.large()]
         window.makeKey()
@@ -221,8 +236,15 @@ final class DevToolkitWindowController {
     func dismissToolkit() {
         rootController?.dismiss(animated: true) { [weak self] in
             MainActor.assumeIsolated {
-                self?.restoreMainKeyWindow()
+                self?.handleToolkitDismissed()
             }
+        }
+    }
+
+    private func handleToolkitDismissed() {
+        restoreMainKeyWindow()
+        if !DevToolkitStore.shared.isVisible {
+            finalizeTearDownIfDisabled()
         }
     }
 
@@ -244,6 +266,7 @@ final class DevToolkitWindowController {
 
 private final class DevToolkitHostingController<Content: View>: UIHostingController<Content> {
     private let onDismiss: @MainActor () -> Void
+    private var didNotifyDismiss = false
 
     init(rootView: Content, onDismiss: @escaping @MainActor () -> Void) {
         self.onDismiss = onDismiss
@@ -257,7 +280,8 @@ private final class DevToolkitHostingController<Content: View>: UIHostingControl
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        if isBeingDismissed {
+        if !didNotifyDismiss, isBeingDismissed || presentingViewController == nil {
+            didNotifyDismiss = true
             onDismiss()
         }
     }
@@ -409,14 +433,14 @@ final class DevCapsuleView: UIView {
         label.text = title
         badge.text = "\(ruleCount)"
         badge.isHidden = ruleCount == 0
-        accessibilityLabel = ruleCount == 0 ? "开发者工具，\(title)" : "开发者工具，\(title)，\(ruleCount) 条请求头规则"
+        accessibilityLabel = ruleCount == 0 ? "开发者选项，\(title)" : "开发者选项，\(title)，\(ruleCount) 条请求头规则"
         layoutCapsule()
         wake()
     }
     #else
     func update(title: String) {
         label.text = title
-        accessibilityLabel = "开发者工具，\(title)"
+        accessibilityLabel = "开发者选项，\(title)"
         layoutCapsule()
         wake()
     }

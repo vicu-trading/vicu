@@ -46,13 +46,19 @@ final class AppToastCenter {
         locale: Locale = AppLocale.current,
         duration: Duration = errorDuration
     ) {
-        showErrorMessage(APIErrorDisplayMessage.message(for: error, locale: locale), duration: duration)
+        DiagnosticsCenter.shared.recordError(error, source: "toast")
+        presentError(APIErrorDisplayMessage.message(for: error, locale: locale), duration: duration)
     }
 
     func showErrorMessage(
         _ message: String,
         duration: Duration = errorDuration
     ) {
+        DiagnosticsCenter.shared.recordError(message: message, source: "toast")
+        presentError(message, duration: duration)
+    }
+
+    private func presentError(_ message: String, duration: Duration) {
         let displayMessage = APIErrorMessageSanitizer.displayMessage(message) ?? L10n.API.unexpected(locale: AppLocale.current)
         show(
             displayMessage,

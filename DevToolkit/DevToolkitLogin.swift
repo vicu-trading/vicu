@@ -2,6 +2,7 @@
 import SwiftUI
 
 struct DevLoginView: View {
+    @Environment(\.dismiss) private var dismiss
     @State private var store = DevToolkitStore.shared
     @State private var email = DevToolkitStore.shared.lastLoginEmail
     @State private var isLoading = false
@@ -108,7 +109,11 @@ struct DevLoginView: View {
                 guard !Task.isCancelled else { return }
                 successTrigger += 1
                 store.toastCenter?.show("已登录 \(store.lastLoginEmail)")
-                DevToolkitWindowController.shared.dismissToolkit()
+                if DevToolkitWindowController.existing?.isPresentingToolkit == true {
+                    DevToolkitWindowController.existing?.dismissToolkit()
+                } else {
+                    dismiss()
+                }
             } catch where error is CancellationError || error.isRequestCancellation {
                 return
             } catch {

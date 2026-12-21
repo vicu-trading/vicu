@@ -11,6 +11,7 @@ struct BrokerOnboardingView: View {
     @Environment(\.locale) private var locale
 
     @State private var guestError: String?
+    @State private var showsDevToolkit = false
     @ScaledMetric(relativeTo: .largeTitle) private var headlineSize: CGFloat = 40
 
     private var onboardingLegalConsentText: AttributedString {
@@ -31,9 +32,11 @@ struct BrokerOnboardingView: View {
                     .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
             }
             .layoutPriority(-1)
-            #if DEBUG
-            .devToolkitUnlockGesture()
-            #endif
+            .devToolkitUnlockGesture {
+                if DevToolkitWindowController.existing?.isPresentingToolkit != true {
+                    showsDevToolkit = true
+                }
+            }
 
             ViewThatFits(in: .vertical) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -76,6 +79,10 @@ struct BrokerOnboardingView: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .tint(.primary)
         .inAppWebSheet()
+        .sheet(isPresented: $showsDevToolkit) {
+            DevToolkitView()
+                .overlay { AppToastOverlay() }
+        }
     }
 
     private var brandTitle: some View {

@@ -161,6 +161,8 @@ struct SettingsView: View {
                 )
                 .devToolkitUnlockGesture()
 
+                DevToolkitSettingsEntry()
+
                 AppSettingsRow(
                     title: L10n.Settings.endpoint,
                     detail: APIPaths.VicuServer.resolvedEndpointDisplay,

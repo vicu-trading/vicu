@@ -335,6 +335,7 @@ struct EmailCodeField: View {
 
 private final class GhostCompletionTextField: UITextField {
     private let completionLabel = UILabel()
+    private var hasUserOverriddenInputMode = false
     var completionText = "" {
         didSet {
             if oldValue != completionText { updateCompletion() }
@@ -343,6 +344,22 @@ private final class GhostCompletionTextField: UITextField {
 
     override var text: String? {
         didSet { updateCompletion() }
+    }
+
+    override var textInputMode: UITextInputMode? {
+        if !hasUserOverriddenInputMode, let english = Self.englishInputMode {
+            return english
+        }
+        return super.textInputMode
+    }
+
+    private static var englishInputMode: UITextInputMode? {
+        let modes = UITextInputMode.activeInputModes
+        return modes.first { $0.primaryLanguage?.caseInsensitiveCompare("en-US") == .orderedSame }
+            ?? modes.first {
+                guard let language = $0.primaryLanguage?.lowercased() else { return false }
+                return language == "en" || language.hasPrefix("en-") || language.hasPrefix("en_")
+            }
     }
 
     override var font: UIFont? {
@@ -357,11 +374,32 @@ private final class GhostCompletionTextField: UITextField {
         completionLabel.textColor = .secondaryLabel
         completionLabel.isHidden = true
         addSubview(completionLabel)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleInputModeDidChange),
+            name: UITextInputMode.currentInputModeDidChangeNotification,
+            object: nil
+        )
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         nil
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            hasUserOverriddenInputMode = false
+        }
+        return resigned
+    }
+
+    @objc private func handleInputModeDidChange() {
+        guard isFirstResponder, let preferred = Self.englishInputMode else { return }
+        if super.textInputMode != preferred {
+            hasUserOverriddenInputMode = true
+        }
     }
 
     override func layoutSubviews() {
@@ -466,6 +504,9 @@ private struct EmailAddressInput: UIViewRepresentable {
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.spellCheckingType = .no
+        field.smartQuotesType = .no
+        field.smartDashesType = .no
+        field.smartInsertDeleteType = .no
         field.returnKeyType = .continue
         field.enablesReturnKeyAutomatically = false
         field.font = .preferredFont(forTextStyle: .body)
@@ -500,7 +541,7 @@ private struct EmailAddressInput: UIViewRepresentable {
                   field.window != nil,
                   context.coordinator.input.focused == target,
                   target != field.isFirstResponder else { return }
-            if target { field.becomeFirstResponder() } else { field.resignFirstResponder() }
+            if target { _ = field.becomeFirstResponder() } else { _ = field.resignFirstResponder() }
         }
     }
 }

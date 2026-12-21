@@ -9,15 +9,9 @@ final class DevToolkitStore {
 
     var isEnabled: Bool {
         didSet {
-            #if DEBUG
             UserDefaults.standard.set(isEnabled, forKey: DevToolkitKeys.enabled)
+            #if DEBUG
             DevHeaderRules.update(isEnabled: isEnabled, rules: headerRules)
-            #else
-            if isEnabled, isAvailable, let userID = app?.vicuSession?.userID {
-                UserDefaults.standard.set(userID, forKey: DevToolkitKeys.releaseEnabledUserID)
-            } else if UserDefaults.standard.object(forKey: DevToolkitKeys.releaseEnabledUserID) != nil {
-                UserDefaults.standard.removeObject(forKey: DevToolkitKeys.releaseEnabledUserID)
-            }
             #endif
             syncWindow()
         }
@@ -25,9 +19,20 @@ final class DevToolkitStore {
 
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored weak var toastCenter: AppToastCenter?
+    private var attachmentRevision: UInt64 = 0
 
-    var isAvailable: Bool { DevToolkitAccess.isAllowed(app?.vicuSession) }
-    var isVisible: Bool { isEnabled && isAvailable }
+    var level: DevToolkitAccess.Level {
+        _ = attachmentRevision
+        return DevToolkitAccess.level(for: app?.vicuSession)
+    }
+    var showsFloatingEntry: Bool {
+        didSet {
+            UserDefaults.standard.set(showsFloatingEntry, forKey: DevToolkitKeys.floatingEntry)
+            syncWindow()
+        }
+    }
+
+    var isVisible: Bool { isEnabled && showsFloatingEntry }
 
     #if DEBUG
     var customEndpoints: [DevEndpoint] {
@@ -51,18 +56,17 @@ final class DevToolkitStore {
     #endif
 
     private init() {
-        #if DEBUG
         let defaults = UserDefaults.standard
         let enabled = defaults.bool(forKey: DevToolkitKeys.enabled)
         isEnabled = enabled
+        showsFloatingEntry = defaults.object(forKey: DevToolkitKeys.floatingEntry) as? Bool ?? Self.floatingEntryDefault
+        #if DEBUG
         let rules = DevToolkitDefaults.load([DevHeaderRule].self, DevToolkitDefaults.headerRules) ?? []
         customEndpoints = DevEndpointRegistry.customs
         headerRules = rules
         lastLoginEmail = defaults.string(forKey: DevToolkitDefaults.lastLoginEmail) ?? ""
         currentEndpoint = DevEndpointRegistry.launchEndpoint
         DevHeaderRules.update(isEnabled: enabled, rules: rules)
-        #else
-        isEnabled = false
         #endif
     }
 
@@ -76,17 +80,9 @@ final class DevToolkitStore {
     func attach(app: AppModel, toastCenter: AppToastCenter) {
         self.app = app
         self.toastCenter = toastCenter
-        #if !DEBUG
-        syncReleaseEnabledState()
-        #endif
+        attachmentRevision &+= 1
+        AppDiagnostics.register(app: app)
         DevToolkitWindowController.existing?.applyAppearance(app.appearanceMode)
-        syncWindow()
-    }
-
-    func handleSessionChange() {
-        #if !DEBUG
-        syncReleaseEnabledState()
-        #endif
         syncWindow()
     }
 
@@ -98,38 +94,22 @@ final class DevToolkitStore {
         }
     }
 
-    #if !DEBUG
-    private func syncReleaseEnabledState() {
-        let storedUserID = UserDefaults.standard.string(forKey: DevToolkitKeys.releaseEnabledUserID)
-        guard isAvailable, let userID = app?.vicuSession?.userID else {
-            if storedUserID != nil,
-               app?.isCredentialBootstrapComplete == true || app?.vicuSession != nil {
-                UserDefaults.standard.removeObject(forKey: DevToolkitKeys.releaseEnabledUserID)
-            }
-            if isEnabled {
-                isEnabled = false
-            }
-            return
-        }
-        let shouldEnable = storedUserID == userID
-        if storedUserID != nil, !shouldEnable {
-            UserDefaults.standard.removeObject(forKey: DevToolkitKeys.releaseEnabledUserID)
-        }
-        if isEnabled != shouldEnable {
-            isEnabled = shouldEnable
-        }
+    private static var floatingEntryDefault: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
     }
-    #endif
 
     @discardableResult
     func registerUnlockTap() -> Bool {
-        guard isAvailable else { return false }
         defer { syncWindow() }
         if isEnabled {
-            toastCenter?.show("开发者工具已开启", systemImage: "hammer")
+            toastCenter?.show("开发者选项已开启", systemImage: "hammer")
         } else {
             isEnabled = true
-            toastCenter?.show("已开启开发者工具", systemImage: "hammer")
+            toastCenter?.show("已开启开发者选项", systemImage: "hammer")
         }
         return true
     }

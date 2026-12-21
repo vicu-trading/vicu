@@ -218,13 +218,6 @@ private struct RootView: View {
         .onChange(of: app.appearanceMode) { _, mode in
             DevToolkitWindowController.existing?.applyAppearance(mode)
         }
-        .onChange(of: DevToolkitSessionKey(
-            userID: app.vicuSession?.userID,
-            isAllowed: DevToolkitAccess.isAllowed(app.vicuSession),
-            isBootstrapComplete: app.isCredentialBootstrapComplete
-        )) {
-            DevToolkitStore.shared.handleSessionChange()
-        }
     }
 
     private func appTabs(selection: Binding<AppTab>) -> some View {
@@ -327,12 +320,6 @@ private struct RootView: View {
 private struct NavigationResetKey: Equatable {
     let owner: String?
     let scope: String?
-}
-
-private struct DevToolkitSessionKey: Equatable {
-    let userID: String?
-    let isAllowed: Bool
-    let isBootstrapComplete: Bool
 }
 
 private enum OrdersRoute: Hashable {
