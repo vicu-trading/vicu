@@ -1269,11 +1269,13 @@ enum L10n {
         static var dynamicsUnavailable: LocalizedStringKey { "markets.dynamics.unavailable" }
         static var dynamicsSegmentInsights: LocalizedStringKey { "markets.dynamics.segment_insights" }
         static var dynamicsSegmentTemperature: LocalizedStringKey { "markets.dynamics.segment_temperature" }
-        static var dynamicsSectionThemes: LocalizedStringKey { "markets.dynamics.section_themes" }
-        static var dynamicsSectionFlows: LocalizedStringKey { "markets.dynamics.section_flows" }
         static var dynamicsIndexChange: LocalizedStringKey { "markets.dynamics.index_change" }
         static var temperatureSectionDimensions: LocalizedStringKey { "markets.temperature.section_dimensions" }
         static var temperatureSectionHistory: LocalizedStringKey { "markets.temperature.section_history" }
+        static var temperatureSectionContribution: LocalizedStringKey { "markets.temperature.section_contribution" }
+        static var temperatureRangeMonth: LocalizedStringKey { "markets.temperature.range_month" }
+        static var temperatureRangeAll: LocalizedStringKey { "markets.temperature.range_all" }
+        static var temperatureRangeLabel: LocalizedStringKey { "markets.temperature.range_label" }
         static var temperatureLevelFreezing: LocalizedStringKey { "markets.temperature.level_freezing" }
         static var temperatureLevelCold: LocalizedStringKey { "markets.temperature.level_cold" }
         static var temperatureLevelMild: LocalizedStringKey { "markets.temperature.level_mild" }
@@ -1285,15 +1287,13 @@ enum L10n {
         static var temperatureKindFlow: LocalizedStringKey { "markets.temperature.kind_flow" }
         static var temperatureKindOptions: LocalizedStringKey { "markets.temperature.kind_options" }
         static var temperatureKindHaven: LocalizedStringKey { "markets.temperature.kind_haven" }
-        static var pulseTagIndex: LocalizedStringKey { "markets.pulse.tag_index" }
-        static var pulseTagFlow: LocalizedStringKey { "markets.pulse.tag_flow" }
-        static var pulseTagThemes: LocalizedStringKey { "markets.pulse.tag_themes" }
-        static var pulseTagNews: LocalizedStringKey { "markets.pulse.tag_news" }
-        static var pulseTagEvent: LocalizedStringKey { "markets.pulse.tag_event" }
-        static var pulseSectionPoints: LocalizedStringKey { "markets.pulse.section_points" }
-        static var pulseSectionIndices: LocalizedStringKey { "markets.pulse.section_indices" }
         static var pulseSectionNews: LocalizedStringKey { "markets.pulse.section_news" }
         static var pulseSectionWatch: LocalizedStringKey { "markets.pulse.section_watch" }
+        static var pulseSectionTape: LocalizedStringKey { "markets.pulse.section_tape" }
+        static var pulseSectionMainLines: LocalizedStringKey { "markets.pulse.section_main_lines" }
+        static var pulseFlowInflow: LocalizedStringKey { "markets.pulse.flow_inflow" }
+        static var pulseFlowOutflow: LocalizedStringKey { "markets.pulse.flow_outflow" }
+        static var pulseFlowDivergence: LocalizedStringKey { "markets.pulse.flow_divergence" }
         static var pulseIndexVsMA20: LocalizedStringKey { "markets.pulse.index_vs_ma20" }
         static var themesTitle: LocalizedStringKey { "markets.themes.title" }
         static var themesSortLabel: LocalizedStringKey { "markets.themes.sort_label" }

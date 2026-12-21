@@ -15,15 +15,6 @@ struct MarketDynamicsCard: View {
         cloud.flatMap { $0.hasDetail ? $0 : nil }
     }
 
-    private var points: [MarketPulsePoint] {
-        var seen: Set<MarketPulsePoint.Tag> = []
-        return Array(
-            (detailedPulse?.points ?? [])
-                .filter { $0.text(locale: locale) != nil && seen.insert($0.tag).inserted }
-                .prefix(3)
-        )
-    }
-
     var body: some View {
         if detailedPulse != nil || temperature != nil {
             Button(action: onOpenDetail) {
@@ -72,8 +63,13 @@ struct MarketDynamicsCard: View {
 
             if let temperature {
                 MarketTemperatureReadout(temperature: temperature)
-            } else if !points.isEmpty {
-                MarketPulsePointList(points: points, lineLimit: 2)
+            } else if let marketRead = detailedPulse?.localizedMarketRead(locale: locale) {
+                Text(marketRead)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)
@@ -243,47 +239,5 @@ struct MarketDynamicsMeta {
             slot: pulse?.slot ?? temperature?.slot,
             generatedAt: nil
         )
-    }
-}
-
-struct MarketPulsePointList: View {
-    @Environment(\.locale) private var locale
-
-    let points: [MarketPulsePoint]
-    var lineLimit: Int? = nil
-
-    var body: some View {
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
-            ForEach(Array(points.enumerated()), id: \.offset) { _, point in
-                if let text = point.text(locale: locale) {
-                    GridRow {
-                        Text(tagTitle(point.tag))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .gridColumnAlignment(.leading)
-
-                        Text(text)
-                            .font(.subheadline)
-                            .foregroundStyle(.primary)
-                            .multilineTextAlignment(.leading)
-                            .lineSpacing(3)
-                            .lineLimit(lineLimit)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-        }
-    }
-
-    private func tagTitle(_ tag: MarketPulsePoint.Tag) -> LocalizedStringKey {
-        switch tag {
-        case .index: L10n.Markets.pulseTagIndex
-        case .flow: L10n.Markets.pulseTagFlow
-        case .themes: L10n.Markets.pulseTagThemes
-        case .news: L10n.Markets.pulseTagNews
-        case .event: L10n.Markets.pulseTagEvent
-        }
     }
 }

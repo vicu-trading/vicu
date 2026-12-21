@@ -96,7 +96,6 @@ struct CloudMarketPulseDTO: Decodable, Sendable {
     let slot: String?
     let headlineEn: String?
     let headlineZh: String?
-    let points: [MarketPulsePointDTO]
     let indices: [MarketPulseIndexDTO]
     let inflows: [MarketPulseThemeFlowDTO]
     let outflows: [MarketPulseThemeFlowDTO]
@@ -105,9 +104,13 @@ struct CloudMarketPulseDTO: Decodable, Sendable {
     let news: [MarketPulseNewsDTO]
     let watchEn: [String]
     let watchZh: [String]
+    let marketReadEn: String?
+    let marketReadZh: String?
+    let divergences: [MarketPulseThemeNoteDTO]
 
     enum CodingKeys: String, CodingKey {
-        case slot, headlineEn, headlineZh, points, indices, inflows, outflows, leaders, laggards, news, watchEn, watchZh
+        case slot, headlineEn, headlineZh, indices, inflows, outflows, leaders, laggards, news, watchEn, watchZh
+        case marketReadEn, marketReadZh, divergences
         case sessionDateIso
         case risingThemes
         case totalThemes
@@ -135,7 +138,6 @@ struct CloudMarketPulseDTO: Decodable, Sendable {
         self.slot = try? c.decode(String.self, forKey: .slot)
         self.headlineEn = try? c.decode(String.self, forKey: .headlineEn)
         self.headlineZh = try? c.decode(String.self, forKey: .headlineZh)
-        self.points = (try? c.decode([MarketPulsePointDTO].self, forKey: .points)) ?? []
         self.indices = (try? c.decode([MarketPulseIndexDTO].self, forKey: .indices)) ?? []
         self.inflows = (try? c.decode([MarketPulseThemeFlowDTO].self, forKey: .inflows)) ?? []
         self.outflows = (try? c.decode([MarketPulseThemeFlowDTO].self, forKey: .outflows)) ?? []
@@ -144,6 +146,9 @@ struct CloudMarketPulseDTO: Decodable, Sendable {
         self.news = (try? c.decode([MarketPulseNewsDTO].self, forKey: .news)) ?? []
         self.watchEn = (try? c.decode([String].self, forKey: .watchEn)) ?? []
         self.watchZh = (try? c.decode([String].self, forKey: .watchZh)) ?? []
+        self.marketReadEn = try? c.decode(String.self, forKey: .marketReadEn)
+        self.marketReadZh = try? c.decode(String.self, forKey: .marketReadZh)
+        self.divergences = (try? c.decode([MarketPulseThemeNoteDTO].self, forKey: .divergences)) ?? []
     }
 
     func toDomain() -> CloudMarketPulse {
@@ -165,7 +170,6 @@ struct CloudMarketPulseDTO: Decodable, Sendable {
             suggestedPromptsZh: suggestedPromptsZh,
             generatedAt: VicuProtoJSON.parseTimestamp(generatedAt),
             slot: resolvedSlot,
-            points: points.compactMap { $0.toDomain() },
             indices: indices.compactMap { $0.toDomain() },
             inflows: inflows.compactMap { $0.toDomain() },
             outflows: outflows.compactMap { $0.toDomain() },
@@ -173,29 +177,11 @@ struct CloudMarketPulseDTO: Decodable, Sendable {
             laggards: laggards.compactMap { $0.toDomain() },
             news: news.compactMap { $0.toDomain() },
             watchEn: watchEn,
-            watchZh: watchZh
+            watchZh: watchZh,
+            marketReadEn: marketReadEn,
+            marketReadZh: marketReadZh,
+            divergences: divergences.compactMap { $0.toDomain() }
         )
-    }
-}
-
-struct MarketPulsePointDTO: Decodable, Sendable {
-    let tag: String?
-    let textEn: String?
-    let textZh: String?
-
-    func toDomain() -> MarketPulsePoint? {
-        let resolved: MarketPulsePoint.Tag? = switch tag {
-        case "MARKET_PULSE_POINT_TAG_INDEX": .index
-        case "MARKET_PULSE_POINT_TAG_FLOW": .flow
-        case "MARKET_PULSE_POINT_TAG_THEMES": .themes
-        case "MARKET_PULSE_POINT_TAG_NEWS": .news
-        case "MARKET_PULSE_POINT_TAG_EVENT": .event
-        default: nil
-        }
-        let hasEn = !(textEn ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let hasZh = !(textZh ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        guard let resolved, hasEn || hasZh else { return nil }
-        return MarketPulsePoint(tag: resolved, textEn: textEn ?? "", textZh: textZh ?? "")
     }
 }
 
@@ -233,10 +219,19 @@ struct MarketPulseThemeNoteDTO: Decodable, Sendable {
     let changePercent: Double?
     let reasonEn: String?
     let reasonZh: String?
+    let flowSignal: String?
 
     func toDomain() -> MarketPulseThemeNote? {
         guard let slug, !slug.isEmpty else { return nil }
-        return MarketPulseThemeNote(slug: slug, changePercent: changePercent ?? 0, reasonEn: reasonEn ?? "", reasonZh: reasonZh ?? "")
+        let signal: MarketPulseFlowSignal? = switch flowSignal {
+        case "MARKET_PULSE_FLOW_SIGNAL_INFLOW": .inflow
+        case "MARKET_PULSE_FLOW_SIGNAL_OUTFLOW": .outflow
+        case "MARKET_PULSE_FLOW_SIGNAL_DIVERGENCE": .divergence
+        default: nil
+        }
+        return MarketPulseThemeNote(
+            slug: slug, changePercent: changePercent ?? 0, reasonEn: reasonEn ?? "", reasonZh: reasonZh ?? "", flowSignal: signal
+        )
     }
 }
 
@@ -719,9 +714,11 @@ struct MarketTemperatureComponentDTO: Decodable, Sendable {
     let score: Int
     let value: Double?
     let fearSource: String?
+    let weight: Double?
+    let staleSessions: Int
 
     enum CodingKeys: String, CodingKey {
-        case kind, score, value, fearSource
+        case kind, score, value, fearSource, weight, staleSessions
     }
 
     init(from decoder: Decoder) throws {
@@ -730,6 +727,8 @@ struct MarketTemperatureComponentDTO: Decodable, Sendable {
         self.score = (try? c.decode(Int.self, forKey: .score)) ?? 0
         self.value = c.decodeProtoDoubleIfPresent(forKey: .value)
         self.fearSource = try? c.decode(String.self, forKey: .fearSource)
+        self.weight = c.decodeProtoDoubleIfPresent(forKey: .weight)
+        self.staleSessions = (try? c.decode(Int.self, forKey: .staleSessions)) ?? 0
     }
 
     func toDomain() -> MarketTemperatureComponent? {
@@ -747,7 +746,9 @@ struct MarketTemperatureComponentDTO: Decodable, Sendable {
             kind: resolved,
             score: min(max(score, 0), 100),
             value: value,
-            usesRealizedVolatility: fearSource == "MARKET_TEMPERATURE_FEAR_SOURCE_REALIZED_VOL"
+            usesRealizedVolatility: fearSource == "MARKET_TEMPERATURE_FEAR_SOURCE_REALIZED_VOL",
+            weight: weight.flatMap { $0.isFinite && $0 > 0 ? $0 : nil },
+            staleSessions: staleSessions > 0 ? staleSessions : nil
         )
     }
 }

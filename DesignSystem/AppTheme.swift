@@ -19,6 +19,25 @@ enum AppTheme {
         static let icon = Color(.secondaryLabel)
         static let pageBackground = Color(.systemGroupedBackground)
         static let groupedSurface = Color(.secondarySystemGroupedBackground)
+
+        static let temperatureFreezing = dynamic(light: (0.10, 0.36, 0.86), dark: (0.36, 0.56, 1.00))
+        static let temperatureCold = dynamic(light: (0.30, 0.58, 0.95), dark: (0.42, 0.70, 1.00))
+        static let temperatureMild = dynamic(light: (0.50, 0.52, 0.56), dark: (0.62, 0.64, 0.68))
+        static let temperatureWarm = dynamic(light: (0.82, 0.48, 0.04), dark: (1.00, 0.72, 0.25))
+        static let temperatureHot = dynamic(light: (0.93, 0.38, 0.05), dark: (1.00, 0.52, 0.18))
+
+        static let temperatureFreezingText = dynamic(light: (0.10, 0.31, 0.74), dark: (0.50, 0.66, 1.00))
+        static let temperatureColdText = dynamic(light: (0.20, 0.42, 0.72), dark: (0.58, 0.74, 0.98))
+        static let temperatureMildText = Color.primary
+        static let temperatureWarmText = dynamic(light: (0.62, 0.36, 0.02), dark: (1.00, 0.76, 0.42))
+        static let temperatureHotText = dynamic(light: (0.72, 0.29, 0.04), dark: (1.00, 0.62, 0.34))
+
+        private static func dynamic(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
+            Color(UIColor { traits in
+                let c = traits.userInterfaceStyle == .dark ? dark : light
+                return UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
+            })
+        }
     }
 
     enum Spacing {

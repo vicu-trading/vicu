@@ -14,8 +14,8 @@ struct InvestmentThemesTests {
             "level": "MARKET_TEMPERATURE_LEVEL_WARM",
             "previousScore": 61,
             "components": [
-              {"kind": "MARKET_TEMPERATURE_KIND_FEAR", "score": 74, "value": 15.82, "fearSource": "MARKET_TEMPERATURE_FEAR_SOURCE_VIX"},
-              {"kind": "MARKET_TEMPERATURE_KIND_FLOW", "value": -3.2},
+              {"kind": "MARKET_TEMPERATURE_KIND_FEAR", "score": 74, "value": 15.82, "fearSource": "MARKET_TEMPERATURE_FEAR_SOURCE_VIX", "weight": 0.6, "staleSessions": 0},
+              {"kind": "MARKET_TEMPERATURE_KIND_FLOW", "value": -3.2, "weight": 0.4, "staleSessions": 2},
               {"kind": "MARKET_TEMPERATURE_KIND_FROM_THE_FUTURE", "score": 90}
             ],
             "readingZh": "波动率处于低位，温度偏热。",
@@ -35,8 +35,15 @@ struct InvestmentThemesTests {
         #expect(temperature.generatedAt != nil)
         #expect(temperature.components.map(\.kind) == [.fear, .flow])
         #expect(temperature.components[0].usesRealizedVolatility == false)
+        #expect(temperature.components[0].weight == 0.6)
+        #expect(temperature.components[0].staleSessions == nil)
         #expect(temperature.components[1].score == 0)
         #expect(temperature.components[1].value == -3.2)
+        #expect(temperature.components[1].weight == 0.4)
+        #expect(temperature.components[1].staleSessions == 2)
+        #expect(temperature.contributions.map(\.kind) == [.flow, .fear])
+        #expect(abs(temperature.contributions[0].points - (-20.0)) < 0.001)
+        #expect(abs(temperature.contributions[1].points - 14.4) < 0.001)
         #expect(temperature.history.map(\.score) == [61, 68])
         #expect(temperature.localizedReading(locale: Locale(identifier: "en")).isEmpty)
         #expect(temperature.localizedReading(locale: Locale(identifier: "zh-Hans")) == "波动率处于低位，温度偏热。")
@@ -80,14 +87,6 @@ struct InvestmentThemesTests {
         #expect(temperature.components[2].value == nil)
         #expect(temperature.history.map(\.dateISO) == ["2026-12-02", "2026-12-04"])
         #expect(temperature.history.map(\.score) == [0, 72])
-
-        let whitespacePointJSON = """
-        {"tag":"MARKET_PULSE_POINT_TAG_NEWS","textEn":"   ","textZh":"\\n\\t"}
-        """
-        let decodedPoint = try JSONDecoder()
-            .decode(MarketPulsePointDTO.self, from: Data(whitespacePointJSON.utf8))
-            .toDomain()
-        #expect(decodedPoint == nil)
     }
 
     @Test
@@ -672,8 +671,11 @@ struct InvestmentThemesTests {
         "indices":[{"symbol":"SPY","changePercent":-1.05,"vsMa20Percent":-0.39,"netInflow":-654551545.4},{"symbol":"IWM"}],
         "inflows":[{"slug":"cybersecurity","netInflow":617242417.9}],
         "outflows":[{"slug":"robotics","netInflow":-418740215.2}],
-        "leaders":[{"slug":"cybersecurity","changePercent":13.77,"reasonZh":"抗量子加密呼吁带动网络安全股走强"}],
-        "laggards":[{"slug":"crypto","changePercent":-6.46}],
+        "leaders":[{"slug":"cybersecurity","changePercent":13.77,"reasonZh":"抗量子加密呼吁带动网络安全股走强","flowSignal":"MARKET_PULSE_FLOW_SIGNAL_INFLOW"}],
+        "laggards":[{"slug":"crypto","changePercent":-6.46,"flowSignal":"MARKET_PULSE_FLOW_SIGNAL_OUTFLOW"}],
+        "divergences":[{"slug":"robotics","changePercent":1.2,"reasonZh":"机器人走强但资金流出","flowSignal":"MARKET_PULSE_FLOW_SIGNAL_DIVERGENCE"}],
+        "marketReadEn":"Nasdaq leads while small caps trail.",
+        "marketReadZh":"纳指领涨，小盘股落后。",
         "news":[{"source":{"headline":"Apple joins call","url":"https://example.com/a"},"whyZh":"强化领涨逻辑"},{"whyZh":"没有来源"}],
         "watchEn":["Friday payrolls",""],"watchZh":["周五非农数据"," "]}}
         """
@@ -681,25 +683,33 @@ struct InvestmentThemesTests {
         let zh = Locale(identifier: "zh-Hans")
         #expect(pulse.hasDetail)
         #expect(pulse.slot == .preMarket)
-        #expect(pulse.points?.map(\.tag) == [.index, .flow])
-        #expect(pulse.points?[0].text(locale: zh) == "纳指 100 领跌")
-        #expect(pulse.points?[1].text(locale: zh) == "Cybersecurity takes the largest inflow")
         #expect(pulse.indices?.count == 2)
         #expect(pulse.indices?[0].vsMA20Percent == -0.39)
         #expect(pulse.indices?[1].changePercent == nil)
         #expect(pulse.inflows?.first?.slug == "cybersecurity")
         #expect(pulse.leaders?.first?.reason(locale: zh) == "抗量子加密呼吁带动网络安全股走强")
+        #expect(pulse.leaders?.first?.flowSignal == .inflow)
         #expect(pulse.laggards?.first?.reason(locale: zh) == nil)
+        #expect(pulse.laggards?.first?.flowSignal == .outflow)
+        #expect(pulse.divergences?.first?.slug == "robotics")
+        #expect(pulse.divergences?.first?.flowSignal == .divergence)
+        #expect(pulse.localizedMarketRead(locale: zh) == "纳指领涨，小盘股落后。")
+        #expect(pulse.localizedMarketRead(locale: Locale(identifier: "en")) == "Nasdaq leads while small caps trail.")
         #expect(pulse.news?.count == 1)
         #expect(pulse.localizedWatch(locale: zh) == ["周五非农数据"])
         #expect(pulse.localizedWatch(locale: Locale(identifier: "en")) == ["Friday payrolls"])
+
+        let v5ThemesOnly = try #require(try JSONDecoder().decode(
+            GetMarketPulseResponseDTO.self,
+            from: Data(#"{"pulse":{"summaryZh":"主题分化","leaders":[{"slug":"cybersecurity","changePercent":2.1}]}}"#.utf8)
+        ).pulse?.toDomain())
+        #expect(v5ThemesOnly.hasDetail)
 
         let legacy = try #require(try JSONDecoder().decode(
             GetMarketPulseResponseDTO.self,
             from: Data(#"{"pulse":{"summaryZh":"旧脉搏","leadingSlug":"a","laggingSlug":"b"}}"#.utf8)
         ).pulse?.toDomain())
         #expect(!legacy.hasDetail)
-        #expect(legacy.points?.isEmpty == true)
     }
 
     @Test

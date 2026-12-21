@@ -331,7 +331,6 @@ struct CloudMarketPulse: Codable, Equatable, Sendable {
     let suggestedPromptsZh: [String]
     let generatedAt: Date?
     var slot: ThemeBriefSlot?
-    var points: [MarketPulsePoint]?
     var indices: [MarketPulseIndex]?
     var inflows: [MarketPulseThemeFlow]?
     var outflows: [MarketPulseThemeFlow]?
@@ -340,9 +339,24 @@ struct CloudMarketPulse: Codable, Equatable, Sendable {
     var news: [MarketPulseNews]?
     var watchEn: [String]?
     var watchZh: [String]?
+    var marketReadEn: String?
+    var marketReadZh: String?
+    var divergences: [MarketPulseThemeNote]?
+
+    func localizedMarketRead(locale: Locale) -> String? {
+        MarketPulseText.pick(zh: marketReadZh ?? "", en: marketReadEn ?? "", isZh: AppLocale.resolvedIdentifier(for: locale).hasPrefix("zh"))
+    }
 
     var hasDetail: Bool {
-        !(points ?? []).isEmpty || !(indices ?? []).isEmpty || !(news ?? []).isEmpty
+        !(indices ?? []).isEmpty
+            || !(leaders ?? []).isEmpty
+            || !(laggards ?? []).isEmpty
+            || !(divergences ?? []).isEmpty
+            || !(news ?? []).isEmpty
+            || !(watchEn ?? []).isEmpty
+            || !(watchZh ?? []).isEmpty
+            || !(marketReadEn ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !(marketReadZh ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     func localizedWatch(locale: Locale) -> [String] {
@@ -463,20 +477,6 @@ enum MarketPulseText {
     }
 }
 
-struct MarketPulsePoint: Codable, Equatable, Hashable, Sendable {
-    enum Tag: String, Codable, Sendable {
-        case index, flow, themes, news, event
-    }
-
-    let tag: Tag
-    let textEn: String
-    let textZh: String
-
-    func text(locale: Locale) -> String? {
-        MarketPulseText.pick(zh: textZh, en: textEn, isZh: AppLocale.resolvedIdentifier(for: locale).hasPrefix("zh"))
-    }
-}
-
 struct MarketPulseIndex: Codable, Equatable, Hashable, Identifiable, Sendable {
     var id: String { symbol }
     let symbol: String
@@ -498,10 +498,15 @@ struct MarketPulseThemeNote: Codable, Equatable, Hashable, Identifiable, Sendabl
     let changePercent: Double
     let reasonEn: String
     let reasonZh: String
+    var flowSignal: MarketPulseFlowSignal? = nil
 
     func reason(locale: Locale) -> String? {
         MarketPulseText.pick(zh: reasonZh, en: reasonEn, isZh: AppLocale.resolvedIdentifier(for: locale).hasPrefix("zh"))
     }
+}
+
+enum MarketPulseFlowSignal: String, Codable, Equatable, Hashable, Sendable {
+    case inflow, outflow, divergence
 }
 
 struct MarketPulseNews: Codable, Equatable, Hashable, Sendable {
@@ -537,8 +542,33 @@ struct MarketTemperatureComponent: Codable, Equatable, Sendable, Identifiable {
     let score: Int
     let value: Double?
     let usesRealizedVolatility: Bool
+    var weight: Double? = nil
+    var staleSessions: Int? = nil
 
     var id: MarketTemperatureKind { kind }
+
+    static let baseWeights: [MarketTemperatureKind: Double] = [
+        .fear: 0.25, .trend: 0.20, .breadth: 0.20, .options: 0.15, .flow: 0.10, .haven: 0.10,
+    ]
+}
+
+struct MarketTemperatureContribution: Equatable, Sendable, Identifiable {
+    let kind: MarketTemperatureKind
+    let points: Double
+
+    var id: MarketTemperatureKind { kind }
+}
+
+extension CloudMarketTemperature {
+    var contributions: [MarketTemperatureContribution] {
+        let explicit = components.allSatisfy { ($0.weight ?? 0) > 0 }
+        let raw = components.map { explicit ? ($0.weight ?? 0) : (MarketTemperatureComponent.baseWeights[$0.kind] ?? 0) }
+        let total = raw.reduce(0, +)
+        guard total > 0 else { return [] }
+        return zip(components, raw)
+            .map { MarketTemperatureContribution(kind: $0.kind, points: Double($0.score - 50) * $1 / total) }
+            .sorted { abs($0.points) > abs($1.points) }
+    }
 }
 
 struct MarketTemperaturePoint: Codable, Equatable, Sendable, Identifiable {

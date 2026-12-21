@@ -3,6 +3,7 @@ import SwiftUI
 struct MarketDynamicsDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let onAskCopilot: () -> Void
 
@@ -169,34 +170,28 @@ struct MarketDynamicsDetailView: View {
 
     @ViewBuilder
     private func insights(_ pulse: CloudMarketPulse) -> some View {
-        if let points = pulse.points, !points.isEmpty {
-            section(L10n.Markets.pulseSectionPoints) {
-                MarketPulsePointList(points: points)
-                    .padding(16)
-            }
-        }
+        let marketRead = pulse.localizedMarketRead(locale: locale)
 
         if let indices = pulse.indices, !indices.isEmpty {
-            section(L10n.Markets.pulseSectionIndices) {
-                MarketPulseIndexTable(indices: indices)
-                    .padding(16)
+            section(L10n.Markets.pulseSectionTape) {
+                VStack(alignment: .leading, spacing: 12) {
+                    MarketPulseIndexTable(indices: indices)
+                    if let marketRead {
+                        Text(marketRead)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(16)
             }
         }
 
-        let notes = (pulse.leaders ?? []) + (pulse.laggards ?? [])
+        let notes = (pulse.leaders ?? []) + (pulse.laggards ?? []) + (pulse.divergences ?? [])
         if !notes.isEmpty {
-            section(L10n.Markets.dynamicsSectionThemes) {
+            section(L10n.Markets.pulseSectionMainLines) {
                 rows(notes) { note in
                     themeNoteRow(note)
-                }
-            }
-        }
-
-        let flows = (pulse.inflows ?? []) + (pulse.outflows ?? [])
-        if !flows.isEmpty {
-            section(L10n.Markets.dynamicsSectionFlows) {
-                rows(flows) { flow in
-                    themeFlowRow(flow)
                 }
             }
         }
@@ -240,20 +235,53 @@ struct MarketDynamicsDetailView: View {
             ThemeDetailView(theme: theme(note.slug))
         } label: {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(themeName(note.slug))
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                let change = themesBySlug[note.slug]?.quote?.changeFraction ?? note.changePercent / 100
+                if dynamicTypeSize.isAccessibilitySize {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(themeName(note.slug))
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                    Spacer(minLength: 8)
+                        Spacer(minLength: 8)
 
-                    let change = themesBySlug[note.slug]?.quote?.changeFraction ?? note.changePercent / 100
-                    Text(AppFormatter.signedPercent(change))
-                        .font(.callout.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(MarketPulseIndexTable.tint(change))
+                        disclosureChevron
+                    }
 
-                    disclosureChevron
+                    HStack(alignment: .center, spacing: 8) {
+                        Text(AppFormatter.signedPercent(change))
+                            .font(.callout.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(MarketPulseIndexTable.tint(change))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+
+                        if let signal = note.flowSignal {
+                            MarketPulseFlowBadge(signal: signal)
+                        }
+                    }
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(themeName(note.slug))
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+
+                        Spacer(minLength: 8)
+
+                        if let signal = note.flowSignal {
+                            MarketPulseFlowBadge(signal: signal)
+                        }
+
+                        Text(AppFormatter.signedPercent(change))
+                            .font(.callout.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(MarketPulseIndexTable.tint(change))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+
+                        disclosureChevron
+                    }
                 }
 
                 if let reason = note.reason(locale: locale) {
@@ -263,33 +291,6 @@ struct MarketDynamicsDetailView: View {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func themeFlowRow(_ flow: MarketPulseThemeFlow) -> some View {
-        NavigationLink {
-            ThemeDetailView(theme: theme(flow.slug))
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(themeName(flow.slug))
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-
-                Spacer(minLength: 8)
-
-                Text(AppFormatter.signedCompactMoney(flow.netInflow))
-                    .font(.callout.weight(.medium).monospacedDigit())
-                    .foregroundStyle(.primary)
-
-                disclosureChevron
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -385,14 +386,12 @@ private struct MarketPulseIndexTable: View {
                         .gridCellUnsizedAxes([.horizontal, .vertical])
                     columnTitle(L10n.Markets.dynamicsIndexChange)
                     columnTitle(L10n.Markets.pulseIndexVsMA20)
-                    columnTitle(L10n.Markets.insightFigureNetInflow)
                 }
                 .accessibilityHidden(true)
 
                 ForEach(indices) { index in
                     let changeText = index.changePercent.map { AppFormatter.signedPercent($0 / 100) }
                     let vsMA20Text = index.vsMA20Percent.map { AppFormatter.signedPercent($0 / 100) }
-                    let netInflowText = index.netInflow.map { AppFormatter.signedCompactMoney($0) }
 
                     GridRow {
                         Text(index.symbol)
@@ -409,9 +408,6 @@ private struct MarketPulseIndexTable: View {
 
                         value(vsMA20Text)
                             .accessibilityLabel(Text(metricAccessibilityLabel(titleKey: "markets.pulse.index_vs_ma20", value: vsMA20Text)))
-
-                        value(netInflowText)
-                            .accessibilityLabel(Text(metricAccessibilityLabel(titleKey: "markets.insight.figure_net_inflow", value: netInflowText)))
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -422,7 +418,6 @@ private struct MarketPulseIndexTable: View {
     private func stackedRow(_ index: MarketPulseIndex) -> some View {
         let changeText = index.changePercent.map { AppFormatter.signedPercent($0 / 100) }
         let vsMA20Text = index.vsMA20Percent.map { AppFormatter.signedPercent($0 / 100) }
-        let netInflowText = index.netInflow.map { AppFormatter.signedCompactMoney($0) }
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -440,7 +435,6 @@ private struct MarketPulseIndexTable: View {
             }
 
             stackedMetric(L10n.Markets.pulseIndexVsMA20, value: vsMA20Text)
-            stackedMetric(L10n.Markets.insightFigureNetInflow, value: netInflowText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -486,6 +480,29 @@ private struct MarketPulseIndexTable: View {
 
     private func metricAccessibilityLabel(titleKey: String, value: String?) -> String {
         "\(L10n.string(titleKey, locale: locale)) \(value ?? "—")"
+    }
+}
+
+private struct MarketPulseFlowBadge: View {
+    let signal: MarketPulseFlowSignal
+
+    var body: some View {
+        Text(title)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Color(.tertiarySystemFill), in: Capsule())
+            .fixedSize()
+    }
+
+    private var title: LocalizedStringKey {
+        switch signal {
+        case .inflow: L10n.Markets.pulseFlowInflow
+        case .outflow: L10n.Markets.pulseFlowOutflow
+        case .divergence: L10n.Markets.pulseFlowDivergence
+        }
     }
 }
 
