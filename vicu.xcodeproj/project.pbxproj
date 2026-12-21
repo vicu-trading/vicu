@@ -73,6 +73,15 @@
 		0A0FA00000000000000001A1 /* Features/Search/MarketSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0FA00000000000000002A1 /* Features/Search/MarketSearchView.swift */; };
 		0A0000000000000000000115 /* Features/Trade/TradeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000215 /* Features/Trade/TradeView.swift */; };
 		0A0000000000000000000116 /* Features/Orders/OrdersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000216 /* Features/Orders/OrdersView.swift */; };
+		0ADE70000000000000000100 /* DevToolkit/DevToolkitModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000200 /* DevToolkit/DevToolkitModels.swift */; };
+		0ADE70000000000000000101 /* DevToolkit/DevToolkitStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000201 /* DevToolkit/DevToolkitStore.swift */; };
+		0ADE70000000000000000102 /* DevToolkit/DevToolkitWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000202 /* DevToolkit/DevToolkitWindow.swift */; };
+		0ADE70000000000000000103 /* DevToolkit/DevToolkitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000203 /* DevToolkit/DevToolkitView.swift */; };
+		0ADE70000000000000000104 /* DevToolkit/DevToolkitLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000204 /* DevToolkit/DevToolkitLogin.swift */; };
+		0ADE70000000000000000105 /* DevToolkit/DevToolkitEndpoints.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000205 /* DevToolkit/DevToolkitEndpoints.swift */; };
+		0ADE70000000000000000106 /* DevToolkit/DevToolkitHeaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000206 /* DevToolkit/DevToolkitHeaders.swift */; };
+		0ADE70000000000000000107 /* DevToolkit/DevToolkitUnlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000207 /* DevToolkit/DevToolkitUnlock.swift */; };
+		0ADE70000000000000000108 /* DevToolkit/DevToolkitAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000208 /* DevToolkit/DevToolkitAccess.swift */; };
 		0A0000000000000000000118 /* Features/Brokerage/BrokerSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000218 /* Features/Brokerage/BrokerSettingsView.swift */; };
 		0A0000000000000000000119 /* Shared/Utilities/AppFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000219 /* Shared/Utilities/AppFormatting.swift */; };
 		0A0000000000000000000120 /* Resources/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000220 /* Resources/Assets.xcassets */; };
@@ -290,6 +299,7 @@
 		0BA00000000000000000010B /* Features/Brokerage/OAuthReconnectSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA00000000000000000020B /* Features/Brokerage/OAuthReconnectSheet.swift */; };
 		0BA00000000000000000010D /* vicuTests/BrokerAbstractionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA00000000000000000020D /* vicuTests/BrokerAbstractionTests.swift */; };
 		0AF5A00000000000000001A4 /* vicuTests/OptionStrategyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AF5A00000000000000002A4 /* vicuTests/OptionStrategyTests.swift */; };
+		0ADE70000000000000000109 /* vicuTests/DevToolkitAccessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000209 /* vicuTests/DevToolkitAccessTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -390,6 +400,15 @@
 		0A0FA00000000000000002A1 /* Features/Search/MarketSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Search/MarketSearchView.swift; sourceTree = "<group>"; };
 		0A0000000000000000000215 /* Features/Trade/TradeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Trade/TradeView.swift; sourceTree = "<group>"; };
 		0A0000000000000000000216 /* Features/Orders/OrdersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Orders/OrdersView.swift; sourceTree = "<group>"; };
+		0ADE70000000000000000200 /* DevToolkit/DevToolkitModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevToolkit/DevToolkitModels.swift; sourceTree = "<group>"; };
+		0ADE70000000000000000201 /* DevToolkit/DevToolkitStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevToolkit/DevToolkitStore.swift; sourceTree = "<group>"; };
+		0ADE70000000000000000202 /* DevToolkit/DevToolkitWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevToolkit/DevToolkitWindow.swift; sourceTree = "<group>"; };
+		0ADE70000000000000000203 /* DevToolkit/DevToolkitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevToolkit/DevToolkitView.swift; sourceTree = "<group>"; };
+		0ADE70000000000000000204 /* DevToolkit/DevToolkitLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevToolkit/DevToolkitLogin.swift; sourceTree = "<group>"; };
+		0ADE70000000000000000205 /* DevToolkit/DevToolkitEndpoints.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevToolkit/DevToolkitEndpoints.swift; sourceTree = "<group>"; };
+		0ADE70000000000000000206 /* DevToolkit/DevToolkitHeaders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevToolkit/DevToolkitHeaders.swift; sourceTree = "<group>"; };
+		0ADE70000000000000000207 /* DevToolkit/DevToolkitUnlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevToolkit/DevToolkitUnlock.swift; sourceTree = "<group>"; };
+		0ADE70000000000000000208 /* DevToolkit/DevToolkitAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevToolkit/DevToolkitAccess.swift; sourceTree = "<group>"; };
 		0A0000000000000000000218 /* Features/Brokerage/BrokerSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Brokerage/BrokerSettingsView.swift; sourceTree = "<group>"; };
 		0A0000000000000000000219 /* Shared/Utilities/AppFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Utilities/AppFormatting.swift; sourceTree = "<group>"; };
 		0A0000000000000000000220 /* Resources/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Resources/Assets.xcassets; sourceTree = "<group>"; };
@@ -601,6 +620,7 @@
 		0BA00000000000000000020B /* Features/Brokerage/OAuthReconnectSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Brokerage/OAuthReconnectSheet.swift; sourceTree = "<group>"; };
 		0BA00000000000000000020D /* vicuTests/BrokerAbstractionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/BrokerAbstractionTests.swift; sourceTree = "<group>"; };
 		0AF5A00000000000000002A4 /* vicuTests/OptionStrategyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/OptionStrategyTests.swift; sourceTree = "<group>"; };
+		0ADE70000000000000000209 /* vicuTests/DevToolkitAccessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/DevToolkitAccessTests.swift; sourceTree = "<group>"; };
 		0A0F99000000000000000001 /* Config/Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Config/Debug.xcconfig"; sourceTree = "<group>"; };
 		0A0F99000000000000000002 /* Config/Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Config/Release.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -779,6 +799,15 @@
 				0B2A0000000000000000000E /* vicuTests/LiveActivityTests.swift */,
 				0B0000000000000000000204 /* Widgets/VicuLiveActivities-Info.plist */,
 				0A0000000000000000000218 /* Features/Brokerage/BrokerSettingsView.swift */,
+				0ADE70000000000000000200 /* DevToolkit/DevToolkitModels.swift */,
+				0ADE70000000000000000201 /* DevToolkit/DevToolkitStore.swift */,
+				0ADE70000000000000000202 /* DevToolkit/DevToolkitWindow.swift */,
+				0ADE70000000000000000203 /* DevToolkit/DevToolkitView.swift */,
+				0ADE70000000000000000204 /* DevToolkit/DevToolkitLogin.swift */,
+				0ADE70000000000000000205 /* DevToolkit/DevToolkitEndpoints.swift */,
+				0ADE70000000000000000206 /* DevToolkit/DevToolkitHeaders.swift */,
+				0ADE70000000000000000207 /* DevToolkit/DevToolkitUnlock.swift */,
+				0ADE70000000000000000208 /* DevToolkit/DevToolkitAccess.swift */,
 				0A0000000000000000000247 /* Features/More/MoreView.swift */,
 				0A0000000000000000000249 /* Features/Settings/SettingsView.swift */,
 				0A00000000000000000002F4 /* Features/Notifications/NotificationSettingsView.swift */,
@@ -903,6 +932,7 @@
 				0BA00000000000000000020B /* Features/Brokerage/OAuthReconnectSheet.swift */,
 				0BA00000000000000000020D /* vicuTests/BrokerAbstractionTests.swift */,
 				0AF5A00000000000000002A4 /* vicuTests/OptionStrategyTests.swift */,
+				0ADE70000000000000000209 /* vicuTests/DevToolkitAccessTests.swift */,
 				0A0000000000000000000232 /* Features/Home/HomeHeroView.swift */,
 				0A0000000000000000000233 /* Features/Home/AccountMetricsView.swift */,
 				0A0000000000000000000264 /* Features/Home/RecentOrdersSummaryView.swift */,
@@ -1105,7 +1135,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [ \"${CONFIGURATION}\" != \"Debug\" ]; then\n  exit 0\nfi\nSHA=$(git -C \"${SRCROOT}\" rev-parse --short HEAD 2>/dev/null || true)\nPLIST=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nif [ -n \"${SHA}\" ] && [ -f \"${PLIST}\" ]; then\n  /usr/libexec/PlistBuddy -c \"Delete :VicuBuildGitSHA\" \"${PLIST}\" >/dev/null 2>&1 || true\n  /usr/libexec/PlistBuddy -c \"Add :VicuBuildGitSHA string ${SHA}\" \"${PLIST}\"\nfi\n";
+			shellScript = "if [ \"${CONFIGURATION}\" != \"Debug\" ]; then\n  exit 0\nfi\nSHA=$(git -C \"${SRCROOT}\" rev-parse --short HEAD 2>/dev/null || true)\nPLIST=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nif [ -f \"${PLIST}\" ]; then\n  if [ -n \"${SHA}\" ]; then\n    /usr/libexec/PlistBuddy -c \"Delete :VicuBuildGitSHA\" \"${PLIST}\" >/dev/null 2>&1 || true\n    /usr/libexec/PlistBuddy -c \"Add :VicuBuildGitSHA string ${SHA}\" \"${PLIST}\"\n  fi\n  /usr/libexec/PlistBuddy -c \"Delete :VicuDevLoginBaseURL\" \"${PLIST}\" >/dev/null 2>&1 || true\n  if [ -n \"${VICU_DEV_LOGIN_BASE_URL}\" ]; then\n    /usr/libexec/PlistBuddy -c \"Add :VicuDevLoginBaseURL string ${VICU_DEV_LOGIN_BASE_URL}\" \"${PLIST}\"\n  fi\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -1231,6 +1261,15 @@
 				0A0000000000000000000167 /* Features/Orders/OrdersFilterSheet.swift in Sources */,
 				0A0000000000000000000190 /* Features/Orders/OrderDetailView.swift in Sources */,
 				0A0000000000000000000118 /* Features/Brokerage/BrokerSettingsView.swift in Sources */,
+				0ADE70000000000000000100 /* DevToolkit/DevToolkitModels.swift in Sources */,
+				0ADE70000000000000000101 /* DevToolkit/DevToolkitStore.swift in Sources */,
+				0ADE70000000000000000102 /* DevToolkit/DevToolkitWindow.swift in Sources */,
+				0ADE70000000000000000103 /* DevToolkit/DevToolkitView.swift in Sources */,
+				0ADE70000000000000000104 /* DevToolkit/DevToolkitLogin.swift in Sources */,
+				0ADE70000000000000000105 /* DevToolkit/DevToolkitEndpoints.swift in Sources */,
+				0ADE70000000000000000106 /* DevToolkit/DevToolkitHeaders.swift in Sources */,
+				0ADE70000000000000000107 /* DevToolkit/DevToolkitUnlock.swift in Sources */,
+				0ADE70000000000000000108 /* DevToolkit/DevToolkitAccess.swift in Sources */,
 				0A0000000000000000000119 /* Shared/Utilities/AppFormatting.swift in Sources */,
 				0A00000000000000000001C1 /* Shared/Utilities/ErrorCancellation.swift in Sources */,
 				0A0000000000000000000121 /* DesignSystem/AppTypography.swift in Sources */,
@@ -1401,6 +1440,7 @@
 				0B9A00000000000000000005 /* vicuTests/RequestSigningTests.swift in Sources */,
 				0BA00000000000000000010D /* vicuTests/BrokerAbstractionTests.swift in Sources */,
 				0AF5A00000000000000001A4 /* vicuTests/OptionStrategyTests.swift in Sources */,
+				0ADE70000000000000000109 /* vicuTests/DevToolkitAccessTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1568,7 +1608,7 @@
 				DEVELOPMENT_TEAM = NM7W76U4M4;
 				ENABLE_PREVIEWS = YES;
 				ENTITLEMENTS_REQUIRED = YES;
-				EXCLUDED_SOURCE_FILE_NAMES = AppIconDev.icon;
+				EXCLUDED_SOURCE_FILE_NAMES = "AppIconDev.icon DevToolkitModels.swift DevToolkitLogin.swift DevToolkitEndpoints.swift DevToolkitHeaders.swift";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Vicu;

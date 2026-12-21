@@ -36,7 +36,11 @@ struct VicuApp: App {
                 .task {
                     AppImagePipeline.makeShared()
                     RetiredAPIKeyCleanup.removeStoredKeys(configurationStore: appModel.services.configurationStore)
+                    DevToolkitStore.shared.attach(app: appModel, toastCenter: toastCenter)
                     await appModel.bootstrap()
+                    #if DEBUG
+                    await DevLaunchLogin.runIfRequested(toastCenter: toastCenter)
+                    #endif
                     if appModel.activeAccountContext == nil,
                        appModel.vicuSession?.isGuest == false,
                        appModel.vicuSession?.profile.status != .disabled {
@@ -211,6 +215,16 @@ private struct RootView: View {
         }
         .environment(\.locale, app.appLanguage.locale)
         .preferredColorScheme(app.appearanceMode.colorScheme)
+        .onChange(of: app.appearanceMode) { _, mode in
+            DevToolkitWindowController.existing?.applyAppearance(mode)
+        }
+        .onChange(of: DevToolkitSessionKey(
+            userID: app.vicuSession?.userID,
+            isAllowed: DevToolkitAccess.isAllowed(app.vicuSession),
+            isBootstrapComplete: app.isCredentialBootstrapComplete
+        )) {
+            DevToolkitStore.shared.handleSessionChange()
+        }
     }
 
     private func appTabs(selection: Binding<AppTab>) -> some View {
@@ -313,6 +327,12 @@ private struct RootView: View {
 private struct NavigationResetKey: Equatable {
     let owner: String?
     let scope: String?
+}
+
+private struct DevToolkitSessionKey: Equatable {
+    let userID: String?
+    let isAllowed: Bool
+    let isBootstrapComplete: Bool
 }
 
 private enum OrdersRoute: Hashable {

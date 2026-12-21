@@ -13,6 +13,9 @@ enum APIPaths {
                let url = URL(string: override) {
                 return url
             }
+            if let url = DevEndpointRegistry.launchOverrideURL {
+                return url
+            }
             #endif
             if let plistURL = (Bundle.main.object(forInfoDictionaryKey: "VicuServerBaseURL") as? String)?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
@@ -57,6 +60,9 @@ enum APIPaths {
         enum Auth {
             static let requestEmailCode = "vicu.auth.v1.AuthService/RequestEmailCode"
             static let verifyEmailCode = "vicu.auth.v1.AuthService/VerifyEmailCode"
+            #if DEBUG
+            static let devLogin = "vicu.auth.v1.AuthService/DevLogin"
+            #endif
             static let listPasskeys = "vicu.auth.v1.AuthService/ListPasskeys"
             static let renamePasskey = "vicu.auth.v1.AuthService/RenamePasskey"
             static let deletePasskey = "vicu.auth.v1.AuthService/DeletePasskey"

@@ -197,9 +197,18 @@ protocol VicuAuthServicing: Sendable {
     func loginWithPasskey(using authenticator: any VicuPasskeyAuthenticating, deviceName: String) async throws -> VicuSession
     func deleteAccount() async throws
     func logout() async
+    #if DEBUG
+    func devLogin(email: String, loginBaseURL: URL) async throws -> VicuSession
+    #endif
 }
 
 extension VicuAuthServicing {
+    #if DEBUG
+    func devLogin(email: String, loginBaseURL: URL) async throws -> VicuSession {
+        throw APIClientError.cancelled
+    }
+    #endif
+
     func fetchAuthProviders() async throws -> VicuAuthProvidersConfig {
         .unavailable
     }
@@ -804,3 +813,33 @@ extension VicuAuthClient {
         return try await sessionCoordinator.replaceConnections(accounts, generation: generation, mutation: id != nil)
     }
 }
+
+#if DEBUG
+extension VicuAuthClient {
+    private struct DevLoginRequest: Encodable, Sendable {
+        let email: String
+        let devicePublicKey: String
+        let app: Bool
+    }
+
+    func devLogin(email: String, loginBaseURL: URL) async throws -> VicuSession {
+        let generation = await sessionCoordinator.currentGeneration()
+        let pendingKey = try keyStore.generatePendingKey()
+        let loginTransport = VicuConnectTransport(
+            baseURL: loginBaseURL,
+            transport: connect.transport,
+            signer: connect.signer,
+            sessionCoordinator: connect.sessionCoordinator
+        )
+        let response: AuthenticatedSessionResponse = try await loginTransport.post(
+            path: APIPaths.VicuServer.Auth.devLogin,
+            body: DevLoginRequest(email: email, devicePublicKey: pendingKey.publicKeyX963.base64EncodedString(), app: true),
+            auth: .publicUnsigned
+        )
+        guard let tokens = response.tokens, let user = response.user, !user.id.isEmpty else {
+            throw APIClientError.invalidResponse
+        }
+        return try await persistAuthenticatedSession(tokens: tokens, user: user, pendingKey: pendingKey, generation: generation)
+    }
+}
+#endif

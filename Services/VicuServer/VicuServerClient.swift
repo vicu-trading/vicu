@@ -432,7 +432,7 @@ actor VicuSessionCoordinator {
             request.setValue("1", forHTTPHeaderField: "Connect-Protocol-Version")
             request.setValue(AppLocale.acceptLanguageHeader(), forHTTPHeaderField: "Accept-Language")
 
-            let signedRequest: URLRequest
+            var signedRequest: URLRequest
             do {
                 signedRequest = try signer.sign(request)
                 signingKeyFailures.reset()
@@ -449,6 +449,9 @@ actor VicuSessionCoordinator {
 
             let (data, response): (Data, URLResponse)
             do {
+                #if DEBUG
+                signedRequest = DevHeaderRules.apply(to: signedRequest)
+                #endif
                 (data, response) = try await transport.data(for: signedRequest)
             } catch is CancellationError {
                 throw APIClientError.cancelled
@@ -723,6 +726,9 @@ struct VicuConnectTransport: Sendable {
                 }
             }
 
+            #if DEBUG
+            urlRequest = DevHeaderRules.apply(to: urlRequest)
+            #endif
             let (data, response): (Data, URLResponse)
             do {
                 (data, response) = try await transport.data(for: urlRequest)
@@ -880,6 +886,9 @@ struct VicuConnectTransport: Sendable {
                 throw error
             }
 
+            #if DEBUG
+            urlRequest = DevHeaderRules.apply(to: urlRequest)
+            #endif
             let (bytes, response) = try await session.bytes(for: urlRequest)
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw APIClientError.invalidResponse
@@ -968,7 +977,11 @@ struct VicuConnectTransport: Sendable {
         do {
             let signed = try signer.sign(request)
             sessionCoordinator.signingKeyFailures.reset()
+            #if DEBUG
+            return DevHeaderRules.apply(to: signed)
+            #else
             return signed
+            #endif
         } catch {
             if await sessionCoordinator.signingFailureEndsSession(error) {
                 await sessionCoordinator.clearSessionAndDeviceKey(

@@ -31,6 +31,9 @@ struct BrokerOnboardingView: View {
                     .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
             }
             .layoutPriority(-1)
+            #if DEBUG
+            .devToolkitUnlockGesture()
+            #endif
 
             ViewThatFits(in: .vertical) {
                 VStack(alignment: .leading, spacing: 10) {

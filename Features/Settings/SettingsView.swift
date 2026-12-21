@@ -159,6 +159,7 @@ struct SettingsView: View {
                     systemImage: AppIcon.Settings.version,
                     badgeColor: .gray
                 )
+                .devToolkitUnlockGesture()
 
                 AppSettingsRow(
                     title: L10n.Settings.endpoint,
