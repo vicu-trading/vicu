@@ -675,18 +675,98 @@
         }
       }
     },
-    "acct.autoCreate": {
+    "acct.clearEmail": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "We’ll create an account if this email is new to Vicu."
+            "value": "Clear email"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "首次使用此邮箱，验证后将自动创建账号。"
+            "value": "清除邮箱"
+          }
+        }
+      }
+    },
+    "acct.correctTo %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change to %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改为 %@"
+          }
+        }
+      }
+    },
+    "acct.emailEntry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in or sign up"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邮箱登录或注册"
+          }
+        }
+      }
+    },
+    "acct.invalidEmail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid email address"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入有效的邮箱地址"
+          }
+        }
+      }
+    },
+    "acct.lastUsed %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last used %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次使用 %@"
+          }
+        }
+      }
+    },
+    "acct.resendEmail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新发送"
           }
         }
       }
@@ -1072,22 +1152,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "邮箱"
-          }
-        }
-      }
-    },
-    "acct.emailHint": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use the link in the email or enter the six-digit code."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "点击邮件中的链接或输入六位验证码即可验证。"
           }
         }
       }
@@ -1761,6 +1825,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "发送验证邮件"
+          }
+        }
+      }
+    },
+    "acct.sendFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t send the email. Try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法发送邮件，请稍后重试"
           }
         }
       }

@@ -5718,6 +5718,478 @@ final class SignInLayoutTests: XCTestCase {
         window.rootViewController = nil
     }
 
+    private actor GatedEmailTransport: APITransport {
+        private var blockedEmails: Set<String>
+        private var startedEmails: [String] = []
+        private var cancelledEmails: [String] = []
+        private var continuations: [String: CheckedContinuation<Void, Error>] = [:]
+        private var responses: [String: (Int, String)] = [:]
+
+        init(blockedEmails: Set<String>) {
+            self.blockedEmails = blockedEmails
+        }
+
+        func setResponse(forPathSuffix suffix: String, statusCode: Int, json: String) {
+            responses[suffix] = (statusCode, json)
+        }
+
+        func didStart(_ email: String) -> Bool {
+            startedEmails.contains(email)
+        }
+
+        func didCancel(_ email: String) -> Bool {
+            cancelledEmails.contains(email)
+        }
+
+        func resume(_ email: String) {
+            blockedEmails.remove(email)
+            continuations.removeValue(forKey: email)?.resume()
+        }
+
+        private func cancelWaiting(email: String) {
+            cancelledEmails.append(email)
+            continuations.removeValue(forKey: email)?.resume(throwing: CancellationError())
+        }
+
+        func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+            let path = request.url?.path ?? ""
+            if path.hasSuffix(APIPaths.VicuServer.Auth.requestEmailCode),
+               let body = request.httpBody,
+               let fields = try? JSONSerialization.jsonObject(with: body) as? [String: String],
+               let email = fields["email"] {
+                startedEmails.append(email)
+                if blockedEmails.contains(email) {
+                    try await withTaskCancellationHandler {
+                        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                            if Task.isCancelled {
+                                cancelledEmails.append(email)
+                                continuation.resume(throwing: CancellationError())
+                            } else {
+                                continuations[email] = continuation
+                            }
+                        }
+                    } onCancel: {
+                        Task { await self.cancelWaiting(email: email) }
+                    }
+                }
+            }
+            let matched = responses.first { path.hasSuffix($0.key) }?.value ?? (404, "{}")
+            let response = HTTPURLResponse(
+                url: request.url ?? URL(string: "https://vicu.trading")!,
+                statusCode: matched.0,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (Data(matched.1.utf8), response)
+        }
+    }
+
+    func testEmailSuggestionsProvidersCompletionAndTypoCorrection() {
+        let zhBeforeAt = EmailSuggestions("alice", prefersChineseProviders: true)
+        XCTAssertEqual(zhBeforeAt.shortcuts.map(\.name), ["QQ", "163", "Gmail", "iCloud"])
+        XCTAssertTrue(zhBeforeAt.matches.isEmpty)
+        XCTAssertEqual(zhBeforeAt.completion, "")
+        XCTAssertNil(zhBeforeAt.correction)
+
+        let enBeforeAt = EmailSuggestions("alice", prefersChineseProviders: false)
+        XCTAssertEqual(enBeforeAt.shortcuts.map(\.name), ["Gmail", "iCloud", "Outlook", "Yahoo"])
+
+        let afterAt = EmailSuggestions("alice@", prefersChineseProviders: false)
+        XCTAssertEqual(afterAt.matches, ["gmail.com", "icloud.com", "outlook.com"])
+        XCTAssertEqual(afterAt.completion, "")
+
+        let filtered = EmailSuggestions("alice@Gm", prefersChineseProviders: true)
+        XCTAssertEqual(filtered.matches, ["gmail.com"])
+        XCTAssertEqual(filtered.completion, "ail.com")
+
+        let trailingSpace = EmailSuggestions("alice@g ", prefersChineseProviders: true)
+        XCTAssertEqual(trailingSpace.matches, ["gmail.com"])
+        XCTAssertEqual(trailingSpace.completion, "")
+
+        for invalid in ["", "a b@gmail.com", "a@b@c.com", "@gmail.com"] {
+            let result = EmailSuggestions(invalid, prefersChineseProviders: true)
+            XCTAssertTrue(result.shortcuts.isEmpty, invalid)
+            XCTAssertTrue(result.matches.isEmpty, invalid)
+            XCTAssertEqual(result.completion, "", invalid)
+            XCTAssertNil(result.correction, invalid)
+        }
+
+        let expectedCorrections: [(String, String)] = [
+            ("alice@gmial.com", "gmail.com"),
+            ("alice@gamil.com", "gmail.com"),
+            ("alice@gmail.con", "gmail.com"),
+            ("alice@gmailcom", "gmail.com"),
+            ("alice@icoud.com", "icloud.com"),
+            ("alice@icloudcom", "icloud.com"),
+            ("alice@qq.con", "qq.com"),
+            ("alice@qq.cm", "qq.com"),
+            ("alice@qqcom", "qq.com"),
+            ("alice@qqq.com", "qq.com"),
+            ("alice@163.con", "163.com"),
+            ("alice@163com", "163.com"),
+            ("alice@126.cmo", "126.com"),
+            ("  alice@gmial.com  ", "gmail.com")
+        ]
+        for (input, expected) in expectedCorrections {
+            let suggestion = EmailSuggestions(input, prefersChineseProviders: true)
+            XCTAssertEqual(suggestion.correction, expected, input)
+        }
+        XCTAssertEqual(EmailSuggestions.replacingDomain(of: "  alice@gmial.com ", with: "gmail.com"), "alice@gmail.com")
+
+        for validNonTypo in [
+            "alice@mail.com", "alice@ymail.com", "alice@email.com",
+            "alice@qa.com", "alice@qt.com", "alice@aq.com", "alice@q.com", "alice@qq.cn",
+            "alice@123.com", "alice@168.com", "alice@128.com", "alice@263.com", "alice@136.com",
+            "alice@live.com", "alice@icloud.cn", "alice@gmail.com"
+        ] {
+            XCTAssertNil(EmailSuggestions(validNonTypo, prefersChineseProviders: true).correction, validNonTypo)
+        }
+
+        XCTAssertTrue(EmailSuggestions.isValidAddress("lin..chen@example.invalid"))
+        XCTAssertTrue(EmailSuggestions.isValidAddress("  user@example.com  "))
+        XCTAssertFalse(EmailSuggestions.isValidAddress("a@."))
+        XCTAssertFalse(EmailSuggestions.isValidAddress("a@.com"))
+        XCTAssertFalse(EmailSuggestions.isValidAddress("a@gmail."))
+        XCTAssertFalse(EmailSuggestions.isValidAddress("a@b@c.com"))
+    }
+
+    func testEmailSendFailureMessagesAreLocalizedWithoutRawEnglish() {
+        let zh = Locale(identifier: "zh-Hans")
+        let en = Locale(identifier: "en")
+
+        let cooldown45 = VicuServerError.connectError(
+            statusCode: 429, code: "resource_exhausted", message: "wait before requesting another code",
+            reason: "VERIFICATION_COOLDOWN", metadata: ["retry_after": "45"]
+        )
+        XCTAssertEqual(AccountAccess.sendFailureMessage(for: cooldown45, locale: zh), "请在 45 秒后重试")
+        XCTAssertEqual(AccountAccess.sendFailureMessage(for: cooldown45, locale: en), "Try again in 45 s")
+
+        let cooldown90 = VicuServerError.connectError(
+            statusCode: 429, code: "resource_exhausted", message: "wait before requesting another code",
+            reason: "VERIFICATION_COOLDOWN", metadata: ["retry_after": "90"]
+        )
+        XCTAssertEqual(AccountAccess.sendFailureMessage(for: cooldown90, locale: zh), "请在 2 分钟后重试")
+        XCTAssertEqual(AccountAccess.sendFailureMessage(for: cooldown90, locale: en), "Try again in 2 min")
+
+        let locked = VicuServerError.connectError(
+            statusCode: 400, code: "failed_precondition", message: "request another verification code",
+            reason: "VERIFICATION_LOCKED", metadata: [:]
+        )
+        XCTAssertEqual(AccountAccess.sendFailureMessage(for: locked, locale: zh), "请稍后再试")
+        XCTAssertEqual(AccountAccess.sendFailureMessage(for: locked, locale: en), "Please wait before resending")
+
+        let rateLimited = VicuServerError.connectError(
+            statusCode: 429, code: "resource_exhausted", message: "too many requests, retry in 30s",
+            reason: nil, metadata: [:]
+        )
+        XCTAssertEqual(AccountAccess.sendFailureMessage(for: rateLimited, locale: zh), L10n.API.rateLimited(locale: zh))
+        XCTAssertEqual(AccountAccess.sendFailureMessage(for: rateLimited, locale: en), L10n.API.rateLimited(locale: en))
+
+        let invalidEmail = VicuServerError.connectError(
+            statusCode: 400, code: "invalid_argument", message: "valid email address is required",
+            reason: nil, metadata: [:]
+        )
+        XCTAssertEqual(AccountAccess.sendFailureMessage(for: invalidEmail, locale: zh), "请输入有效的邮箱地址")
+        XCTAssertEqual(AccountAccess.sendFailureMessage(for: invalidEmail, locale: en), "Enter a valid email address")
+
+        let unavailable = VicuServerError.connectError(
+            statusCode: 503, code: "unavailable", message: "could not send verification email; try again",
+            reason: nil, metadata: [:]
+        )
+        let disabled = VicuServerError.connectError(
+            statusCode: 400, code: "failed_precondition", message: "email delivery is not configured",
+            reason: nil, metadata: [:]
+        )
+        let unknown = APIClientError.underlying("raw upstream english failure")
+        for err in [unavailable as Error, disabled, unknown] {
+            let zhMessage = AccountAccess.sendFailureMessage(for: err, locale: zh)
+            XCTAssertEqual(zhMessage, "暂时无法发送邮件，请稍后重试")
+            XCTAssertFalse(zhMessage.contains("email"))
+            XCTAssertFalse(zhMessage.contains("raw"))
+            XCTAssertEqual(AccountAccess.sendFailureMessage(for: err, locale: en), "Couldn’t send the email. Try again later.")
+        }
+
+        let offline = APIClientError.transport(URLError(.notConnectedToInternet))
+        XCTAssertEqual(AccountAccess.sendFailureMessage(for: offline, locale: zh), L10n.API.networkUnavailable(locale: zh))
+        XCTAssertEqual(AccountAccess.sendFailureMessage(for: URLError(.timedOut), locale: zh), L10n.API.timeout(locale: zh))
+        XCTAssertEqual(AccountAccess.sendFailureMessage(for: VicuServerError.unauthenticatedSession, locale: zh), L10n.API.sessionExpired(locale: zh))
+    }
+
+    func testEmailSignInEndToEndFlowAndErrorRecovery() async throws {
+        let scene = try await activeScene()
+        let transport = PathRoutedConnectTransport()
+        let keys = InMemoryDeviceKeyStore()
+        let store = InMemoryVicuSessionStore()
+        let config = MemoryAppConfigurationStore()
+        let signer = VicuRequestSigner(keyStore: keys)
+        let coordinator = VicuSessionCoordinator(sessionStore: store, signer: signer, transport: transport)
+        let connect = VicuConnectTransport(transport: transport, signer: signer, sessionCoordinator: coordinator)
+        let api = VicuAuthClient(connect: connect, keyStore: keys, sessionCoordinator: coordinator)
+        let services = AppServices.testing(
+            vicuAuth: api,
+            vicuSessionStore: store,
+            deviceKeyStore: keys,
+            sessionCoordinator: coordinator,
+            configurationStore: config
+        )
+        let app = AppModel(services: services)
+        app.isCredentialBootstrapComplete = true
+
+        let auth = APIPaths.VicuServer.Auth.self
+        await transport.setResponse(
+            forPathSuffix: auth.requestEmailCode,
+            statusCode: 400,
+            json: #"{"code":"invalid_argument","message":"valid email address is required"}"#
+        )
+        await transport.setResponse(
+            forPathSuffix: auth.verifyEmailCode,
+            statusCode: 200,
+            json: #"{"tokens":{"accessToken":"at-email","refreshToken":"rt-email"},"user":{"id":"usr_email","displayName":"Trader","status":"active","accountType":"registered","tier":"free","email":"trader@gmail.com","emailVerified":true,"identities":[{"id":"id-email","provider":"email","subject":"trader@gmail.com"}]}}"#
+        )
+        await transport.setResponse(forPathSuffix: auth.deleteAccount, statusCode: 200, json: "{}")
+
+        let host = UIHostingController(rootView: NavigationStack { HomeView() }
+            .environment(app)
+            .environment(AppToastCenter())
+            .environment(\.locale, Locale(identifier: "zh-Hans"))
+            .sheet(isPresented: .constant(true)) {
+                AccountAccess(route: .email).environment(app).environment(AppToastCenter())
+                    .environment(\.locale, Locale(identifier: "zh-Hans"))
+            })
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { tearDown(window) }
+
+        try await waitUntil("email sheet") { isPresented(host.presentedViewController) }
+        let sheet = try XCTUnwrap(host.presentedViewController)
+        let sheetView = try XCTUnwrap(sheet.view)
+        try await settle(sheetView)
+
+        let emailField = try XCTUnwrap(findTextField(in: sheetView, contentType: .emailAddress))
+        try await waitUntil("email field focused") { emailField.isFirstResponder }
+        XCTAssertLessThan(sheetView.bounds.height, window.bounds.height * 0.8)
+
+        emailField.text = "lin..chen@example.invalid"
+        emailField.sendActions(for: .editingChanged)
+        try await settle(sheetView)
+        XCTAssertEqual(emailField.delegate?.textFieldShouldReturn?(emailField), false)
+        try await waitUntil("invalid email error") {
+            self.containsAccessibleText("请输入有效的邮箱地址", in: sheetView)
+        }
+        XCTAssertTrue(emailField.isFirstResponder)
+
+        await transport.setResponse(
+            forPathSuffix: auth.requestEmailCode,
+            statusCode: 200,
+            json: #"{"challengeId":"4892908d-de9d-4ed2-b8bc-44ab8694ad6d","cooldownSeconds":60}"#
+        )
+
+        emailField.text = "trader@g"
+        emailField.sendActions(for: .editingChanged)
+        try await waitUntil("error cleared") {
+            !self.containsAccessibleText("请输入有效的邮箱地址", in: sheetView)
+        }
+        XCTAssertEqual(emailField.delegate?.textFieldShouldReturn?(emailField), false)
+        try await waitUntil("completion accepted") { emailField.text == "trader@gmail.com" }
+        XCTAssertTrue(emailField.isFirstResponder)
+
+        XCTAssertEqual(emailField.delegate?.textFieldShouldReturn?(emailField), false)
+        try await waitUntil("verify screen") {
+            self.findTextField(in: sheetView, contentType: .oneTimeCode) != nil
+        }
+        XCTAssertEqual(app.emailChallenge?.address, "trader@gmail.com")
+
+        let codeField = try XCTUnwrap(findTextField(in: sheetView, contentType: .oneTimeCode))
+        try await waitUntil("code field focused") { codeField.isFirstResponder }
+        codeField.insertText("123456")
+        try await waitUntil("code filled") { codeField.text == "123456" }
+        try await settle(sheetView)
+
+        var verifyButton: NSObject?
+        try await waitUntil("verify button") {
+            verifyButton = self.findAccessibilityElement(in: sheetView, identifier: "acct.verifyCode")
+            return verifyButton != nil
+        }
+        XCTAssertTrue(try XCTUnwrap(verifyButton).accessibilityActivate())
+        try await waitUntil("signed in") { app.vicuSession?.userID == "usr_email" }
+        XCTAssertNil(app.emailChallenge)
+        XCTAssertEqual(config.value(for: AppConfigurationKeys.Auth.lastSignInEmail), "trader@gmail.com")
+
+        try await app.deleteVicuAccount()
+        XCTAssertEqual(config.value(for: AppConfigurationKeys.Auth.lastSignInEmail), "")
+    }
+
+    func testEditingEmailDuringInFlightRequestCancelsAndRecovers() async throws {
+        let scene = try await activeScene()
+        let transport = GatedEmailTransport(blockedEmails: ["first@gmail.com"])
+        let keys = InMemoryDeviceKeyStore()
+        let store = InMemoryVicuSessionStore()
+        let signer = VicuRequestSigner(keyStore: keys)
+        let coordinator = VicuSessionCoordinator(sessionStore: store, signer: signer, transport: transport)
+        let connect = VicuConnectTransport(transport: transport, signer: signer, sessionCoordinator: coordinator)
+        let api = VicuAuthClient(connect: connect, keyStore: keys, sessionCoordinator: coordinator)
+        let services = AppServices.testing(
+            vicuAuth: api,
+            vicuSessionStore: store,
+            deviceKeyStore: keys,
+            sessionCoordinator: coordinator
+        )
+        let app = AppModel(services: services)
+        app.isCredentialBootstrapComplete = true
+
+        await transport.setResponse(
+            forPathSuffix: APIPaths.VicuServer.Auth.requestEmailCode,
+            statusCode: 200,
+            json: #"{"challengeId":"11111111-2222-3333-4444-555555555555","cooldownSeconds":60}"#
+        )
+
+        let host = UIHostingController(rootView: NavigationStack { HomeView() }
+            .environment(app)
+            .environment(AppToastCenter())
+            .environment(\.locale, Locale(identifier: "zh-Hans"))
+            .sheet(isPresented: .constant(true)) {
+                AccountAccess(route: .email).environment(app).environment(AppToastCenter())
+                    .environment(\.locale, Locale(identifier: "zh-Hans"))
+            })
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { tearDown(window) }
+
+        try await waitUntil("gated email sheet") { isPresented(host.presentedViewController) }
+        let sheet = try XCTUnwrap(host.presentedViewController)
+        let emailField = try XCTUnwrap(findTextField(in: sheet.view, contentType: .emailAddress))
+        try await waitUntil("gated email focused") { emailField.isFirstResponder }
+
+        emailField.text = "first@gmail.com"
+        emailField.sendActions(for: .editingChanged)
+        try await settle(sheet.view)
+        XCTAssertEqual(emailField.delegate?.textFieldShouldReturn?(emailField), false)
+
+        try await waitUntilAsync("first request started") {
+            await transport.didStart("first@gmail.com")
+        }
+        XCTAssertTrue(app.isOAuthAuthorizing)
+        XCTAssertTrue(emailField.isFirstResponder)
+
+        emailField.text = "second@gmail.com"
+        emailField.sendActions(for: .editingChanged)
+        try await waitUntilAsync("first request cancelled") {
+            await transport.didCancel("first@gmail.com")
+        }
+        try await waitUntil("auth flag released") { !app.isOAuthAuthorizing }
+        XCTAssertNil(app.emailChallenge)
+        XCTAssertNil(findTextField(in: sheet.view, contentType: .oneTimeCode))
+        XCTAssertTrue(emailField.isFirstResponder)
+
+        XCTAssertEqual(emailField.delegate?.textFieldShouldReturn?(emailField), false)
+        try await waitUntil("second request moved to verify") {
+            self.findTextField(in: sheet.view, contentType: .oneTimeCode) != nil
+        }
+        XCTAssertEqual(app.emailChallenge?.address, "second@gmail.com")
+    }
+
+    func testEmailEntryLayoutsAndMandatoryActivation() async throws {
+        let app = AppModel(services: .testing())
+        app.isCredentialBootstrapComplete = true
+        for (name, route, mandatory, width, height, language, type) in [
+            ("email-zh-375", AccountRoute.email, false, CGFloat(375), CGFloat(320), "zh-Hans", DynamicTypeSize.large),
+            ("email-en-320-xl", AccountRoute.email, false, CGFloat(320), CGFloat(360), "en", DynamicTypeSize.xxxLarge),
+            ("link-email", AccountRoute.linkEmail, false, CGFloat(375), CGFloat(320), "zh-Hans", DynamicTypeSize.large),
+            ("activation-mandatory", AccountRoute.activation, true, CGFloat(390), CGFloat(844), "zh-Hans", DynamicTypeSize.xxxLarge)
+        ] {
+            let size = CGSize(width: width, height: height)
+            let host = UIHostingController(
+                rootView: AccountAccess(route: route, mandatory: mandatory)
+                    .environment(app)
+                    .environment(AppToastCenter())
+                    .environment(\.locale, Locale(identifier: language))
+                    .dynamicTypeSize(type)
+            )
+            host.view.frame = CGRect(origin: .zero, size: size)
+            host.view.layoutIfNeeded()
+            XCTAssertGreaterThan(host.view.bounds.height, 0, name)
+        }
+    }
+
+    private func waitUntilAsync(_ what: String, timeout: Duration = .seconds(10), _ condition: () async -> Bool) async throws {
+        let deadline = ContinuousClock.now + timeout
+        while await !condition() {
+            guard ContinuousClock.now < deadline else {
+                throw WaitTimeout(what: what)
+            }
+            try await Task.sleep(for: .milliseconds(16))
+        }
+    }
+
+    private func findTextField(in view: UIView, contentType: UITextContentType) -> UITextField? {
+        if let field = view as? UITextField, field.textContentType == contentType { return field }
+        return view.subviews.lazy.compactMap { self.findTextField(in: $0, contentType: contentType) }.first
+    }
+
+    private func findAccessibilityElement(in object: AnyObject, identifier: String) -> NSObject? {
+        if let identifiable = object as? UIAccessibilityIdentification,
+           identifiable.accessibilityIdentifier == identifier,
+           let element = object as? NSObject {
+            return element
+        }
+        if let container = object as? NSObject {
+            if container.responds(to: Selector(("accessibilityIdentifier"))),
+               (container.value(forKey: "accessibilityIdentifier") as? String) == identifier {
+                return container
+            }
+            if let elements = container.accessibilityElements {
+                for child in elements {
+                    if let found = findAccessibilityElement(in: child as AnyObject, identifier: identifier) {
+                        return found
+                    }
+                }
+            }
+            let count = container.accessibilityElementCount()
+            if count > 0, count != NSNotFound {
+                for index in 0..<count {
+                    if let child = container.accessibilityElement(at: index),
+                       let found = findAccessibilityElement(in: child as AnyObject, identifier: identifier) {
+                        return found
+                    }
+                }
+            }
+        }
+        if let view = object as? UIView {
+            for subview in view.subviews {
+                if let found = findAccessibilityElement(in: subview, identifier: identifier) {
+                    return found
+                }
+            }
+        }
+        return nil
+    }
+
+    private func containsAccessibleText(_ expected: String, in object: AnyObject) -> Bool {
+        if let label = object as? UILabel, label.text?.contains(expected) == true { return true }
+        if let element = object as? NSObject {
+            if element.accessibilityLabel?.contains(expected) == true { return true }
+            if element.accessibilityValue?.contains(expected) == true { return true }
+            if let elements = element.accessibilityElements {
+                if elements.contains(where: { self.containsAccessibleText(expected, in: $0 as AnyObject) }) { return true }
+            }
+            let count = element.accessibilityElementCount()
+            if count > 0, count != NSNotFound {
+                for index in 0..<count {
+                    if let child = element.accessibilityElement(at: index),
+                       self.containsAccessibleText(expected, in: child as AnyObject) {
+                        return true
+                    }
+                }
+            }
+        }
+        if let view = object as? UIView {
+            return view.subviews.contains { self.containsAccessibleText(expected, in: $0) }
+        }
+        return false
+    }
+
     private func hasScroll(_ view: UIView) -> Bool {
         view is UIScrollView || view.subviews.contains(where: hasScroll)
     }

@@ -260,6 +260,7 @@
 		C0D300000000000000000105 = {isa = PBXBuildFile; fileRef = C0D300000000000000000205; };
 		C0D300000000000000000104 = {isa = PBXBuildFile; fileRef = C0D300000000000000000204; };
 		C0D300000000000000000103 = {isa = PBXBuildFile; fileRef = C0D300000000000000000203; };
+		C0D3000000000000000001A1 = {isa = PBXBuildFile; fileRef = C0D3000000000000000002A1; };
 		C0D300000000000000000101 = {isa = PBXBuildFile; fileRef = C0D300000000000000000201; };
 		0BA000000000000000000105 /* Services/VicuServer/VicuTradingClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA000000000000000000205 /* Services/VicuServer/VicuTradingClient.swift */; };
 		0BA000000000000000000106 /* Services/VicuServer/VicuMarketClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA000000000000000000206 /* Services/VicuServer/VicuMarketClient.swift */; };
@@ -570,6 +571,7 @@
 		C0D300000000000000000205 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Account/BrokerManager.swift; sourceTree = "<group>"; };
 		C0D300000000000000000204 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Account/AccountAccess.swift; sourceTree = "<group>"; };
 		C0D300000000000000000203 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Account/AccountProvider.swift; sourceTree = "<group>"; };
+		C0D3000000000000000002A1 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Account/EmailSuggestions.swift; sourceTree = "<group>"; };
 		C0D300000000000000000201 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuPasskey.swift; sourceTree = "<group>"; };
 		0BA000000000000000000205 /* Services/VicuServer/VicuTradingClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuTradingClient.swift; sourceTree = "<group>"; };
 		0BA000000000000000000206 /* Services/VicuServer/VicuMarketClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuMarketClient.swift; sourceTree = "<group>"; };
@@ -872,6 +874,7 @@
 				C0D300000000000000000205,
 				C0D300000000000000000204,
 				C0D300000000000000000203,
+				C0D3000000000000000002A1,
 				C0D300000000000000000201,
 				0BA000000000000000000205 /* Services/VicuServer/VicuTradingClient.swift */,
 				0BA000000000000000000206 /* Services/VicuServer/VicuMarketClient.swift */,
@@ -1329,6 +1332,7 @@
 				C0D300000000000000000105,
 				C0D300000000000000000104,
 				C0D300000000000000000103,
+				C0D3000000000000000001A1,
 				C0D300000000000000000101,
 				0BA000000000000000000105 /* Services/VicuServer/VicuTradingClient.swift in Sources */,
 				0BA000000000000000000106 /* Services/VicuServer/VicuMarketClient.swift in Sources */,

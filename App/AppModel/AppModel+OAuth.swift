@@ -414,6 +414,7 @@ extension AppModel {
         if let deleted {
             purgeScopedCaches(for: deleted, deletingAccount: true)
         }
+        services.configurationStore.removeValue(for: AppConfigurationKeys.Auth.lastSignInEmail)
         await clearLocalSessionState(credentialMessage: nil)
     }
 

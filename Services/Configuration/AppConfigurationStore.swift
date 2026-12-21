@@ -121,6 +121,10 @@ enum AppConfigurationKeys {
             namespace: "auth", name: APIPaths.VicuServer.endpointScoped("email_challenge"), defaultValue: nil
         )
 
+        static let lastSignInEmail = AppConfigurationKey<String>(
+            namespace: "auth", name: APIPaths.VicuServer.endpointScoped("last_sign_in_email"), defaultValue: ""
+        )
+
         static let lastSessionHadPasskey = AppConfigurationKey<Bool>(
             namespace: "auth", name: "last_session_had_passkey.\(APIPaths.VicuServer.resolvedEndpointDisplay)", defaultValue: false
         )
