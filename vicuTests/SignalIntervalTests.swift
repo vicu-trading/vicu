@@ -26,6 +26,18 @@ struct SignalIntervalTests {
     }
 
     @Test
+    func compoundsReturnsAcrossIntervals() throws {
+        let intervals = SignalInterval.intervals(from: [
+            Self.period(.hold, .score, "2026-03-01", "", "88", "88", 1),
+            Self.period(.buy, .score, "2026-02-01", "2026-03-01", "110", "88", 10),
+            Self.period(.hold, .score, "2026-01-10", "2026-02-01", "150", "110", 10),
+            Self.period(.buy, .score, "2026-01-01", "2026-01-10", "100", "150", 5)
+        ])
+        #expect(SignalInterval.compoundedReturn(intervals) == Decimal(string: "0.2"))
+        #expect(SignalInterval.compoundedReturn([]) == nil)
+    }
+
+    @Test
     func marksOnlyTheCurrentSignalAsOngoing() throws {
         let current = Self.period(.buy, .score, "2026-10-26", "", "548.56", "577.74", 39)
         let interval = try #require(SignalInterval.intervals(from: [current]).first)

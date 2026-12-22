@@ -100,7 +100,7 @@ struct SignalPrincipleSection: View {
     }
 }
 
-private struct SignalDisclosureStyle: DisclosureGroupStyle {
+struct SignalDisclosureStyle: DisclosureGroupStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let locale: Locale
@@ -112,9 +112,9 @@ private struct SignalDisclosureStyle: DisclosureGroupStyle {
                     configuration.isExpanded.toggle()
                 }
             } label: {
-                HStack {
+                HStack(spacing: 8) {
                     configuration.label
-                    Spacer(minLength: 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.tertiary)

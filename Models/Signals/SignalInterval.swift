@@ -26,6 +26,12 @@ struct SignalInterval: Identifiable, Hashable, Sendable {
         return direction == .long ? change : -change
     }
 
+    static func compoundedReturn(_ intervals: [SignalInterval]) -> Decimal? {
+        let returns = intervals.compactMap(\.returnFraction)
+        guard !returns.isEmpty else { return nil }
+        return returns.reduce(Decimal(1)) { $0 * max(1 + $1, 0) } - 1
+    }
+
     static func intervals(from history: [SignalPeriod]) -> [SignalInterval] {
         history.enumerated().compactMap { index, period in
             let direction: SignalDirection

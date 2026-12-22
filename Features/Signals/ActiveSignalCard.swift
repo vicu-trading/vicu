@@ -222,6 +222,7 @@ struct ActiveSignalCard: View {
 struct SignalMetric: Identifiable {
     let title: String
     let value: String
+    var tint: Color = .primary
 
     var id: String { title }
 }
@@ -240,6 +241,7 @@ struct SignalMetricGrid: View {
                         .foregroundStyle(.secondary)
                     Text(metric.value)
                         .font(AppTypography.rowValue)
+                        .foregroundStyle(metric.tint)
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)

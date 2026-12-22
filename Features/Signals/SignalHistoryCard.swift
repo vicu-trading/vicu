@@ -5,14 +5,19 @@ struct SignalHistoryCard: View {
     let locale: Locale
     let onSelect: (SignalInterval) -> Void
 
-    private static let maxVisibleIntervals = 12
+    @State private var toggledYears: Set<Int> = []
 
     var body: some View {
         let closed = SignalInterval.intervals(from: signal.history).filter { !$0.isOngoing }
         if !closed.isEmpty {
-            let visible = Array(closed.prefix(Self.maxVisibleIntervals))
-            let largestReturn = visible.compactMap(\.returnFraction).map { abs($0) }.max() ?? 0
-            let showsDirection = visible.contains { $0.direction == .short }
+            let groups = SignalHistoryYear.grouping(closed)
+            let largestReturn = groups
+                .filter { isExpanded($0.year).wrappedValue }
+                .flatMap(\.intervals)
+                .compactMap(\.returnFraction)
+                .map { abs($0) }
+                .max() ?? 0
+            let showsDirection = closed.contains { $0.direction == .short }
 
             VStack(alignment: .leading, spacing: 14) {
                 Text(L10n.Signals.text("history", locale: locale))
@@ -20,23 +25,37 @@ struct SignalHistoryCard: View {
                     .foregroundStyle(.secondary)
                 SignalMetricGrid(metrics: metrics(closed))
                 VStack(spacing: 0) {
-                    ForEach(visible) { interval in
+                    ForEach(groups) { group in
                         AppSheetDivider()
-                        Button {
-                            onSelect(interval)
+                        DisclosureGroup(isExpanded: isExpanded(group.year)) {
+                            VStack(spacing: 0) {
+                                ForEach(group.intervals) { interval in
+                                    if interval.id != group.intervals.first?.id {
+                                        AppSheetDivider()
+                                    }
+                                    Button {
+                                        onSelect(interval)
+                                    } label: {
+                                        SignalIntervalRow(
+                                            interval: interval,
+                                            isWeekly: signal.isWeekly,
+                                            showsDirection: showsDirection,
+                                            largestReturn: largestReturn,
+                                            locale: locale
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.bottom, 8)
                         } label: {
-                            SignalIntervalRow(
-                                interval: interval,
-                                isWeekly: signal.isWeekly,
-                                showsDirection: showsDirection,
-                                largestReturn: largestReturn,
-                                locale: locale
-                            )
+                            yearLabel(group)
                         }
-                        .buttonStyle(.plain)
+                        .disclosureGroupStyle(SignalDisclosureStyle(locale: locale))
                     }
                 }
             }
+            .sensoryFeedback(.selection, trigger: toggledYears)
             .padding(.horizontal, 16)
             .padding(.top, 16)
             .padding(.bottom, 4)
@@ -47,18 +66,52 @@ struct SignalHistoryCard: View {
         }
     }
 
+    private func isExpanded(_ year: Int) -> Binding<Bool> {
+        let isCurrent = year == SignalHistoryYear.current
+        return Binding(
+            get: { isCurrent != toggledYears.contains(year) },
+            set: { expanded in
+                if expanded == isCurrent {
+                    toggledYears.remove(year)
+                } else {
+                    toggledYears.insert(year)
+                }
+            }
+        )
+    }
+
+    private func yearLabel(_ group: SignalHistoryYear) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(group.title(locale: locale))
+                .font(AppTypography.rowMeta.weight(.medium))
+            Text(L10n.Signals.format("history.count", locale: locale, group.intervals.count))
+                .font(AppTypography.detail)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            if let total = SignalInterval.compoundedReturn(group.intervals) {
+                Text(SignalStyle.signedReturn(total))
+                    .font(AppTypography.rowMeta.weight(.medium))
+                    .foregroundStyle(SignalStyle.returnTint(total))
+            }
+        }
+        .monospacedDigit()
+        .accessibilityElement(children: .combine)
+    }
+
     private func metrics(_ closed: [SignalInterval]) -> [SignalMetric] {
         let profitable = closed.filter { ($0.returnFraction ?? 0) > 0 }
-        var result = [
-            SignalMetric(
-                title: L10n.Signals.text("stats.closed", locale: locale),
-                value: L10n.Signals.format("stats.count", locale: locale, closed.count)
-            ),
-            SignalMetric(
-                title: L10n.Signals.text("stats.profitable", locale: locale),
-                value: L10n.Signals.format("stats.count", locale: locale, profitable.count)
-            )
-        ]
+        var result: [SignalMetric] = []
+        if let total = SignalInterval.compoundedReturn(closed) {
+            result.append(SignalMetric(
+                title: L10n.Signals.text("stats.total_return", locale: locale),
+                value: SignalStyle.signedReturn(total),
+                tint: SignalStyle.returnTint(total)
+            ))
+        }
+        result.append(SignalMetric(
+            title: L10n.Signals.text("stats.profitable", locale: locale),
+            value: L10n.Signals.format("stats.ratio", locale: locale, profitable.count, closed.count)
+        ))
         if signal.averageBars > 0 {
             result.append(SignalMetric(
                 title: L10n.Signals.text("stats.average", locale: locale),
@@ -70,6 +123,36 @@ struct SignalHistoryCard: View {
             ))
         }
         return result
+    }
+}
+
+struct SignalHistoryYear: Identifiable, Equatable {
+    let year: Int
+    let intervals: [SignalInterval]
+
+    var id: Int { year }
+
+    static var current: Int {
+        year(of: SignalDateParser.day(of: .now))
+    }
+
+    static func grouping(_ intervals: [SignalInterval]) -> [SignalHistoryYear] {
+        Dictionary(grouping: intervals) { year(of: $0.exitDate ?? $0.entryDate) }
+        .map { SignalHistoryYear(year: $0.key, intervals: $0.value) }
+        .sorted { $0.year > $1.year }
+    }
+
+    func title(locale: Locale) -> String {
+        guard let date = SignalDateParser.parse("\(year)-07-01") else {
+            return String(year)
+        }
+        var style = Date.FormatStyle.dateTime.year().locale(locale)
+        style.timeZone = SignalDateParser.timeZone
+        return date.formatted(style)
+    }
+
+    private static func year(of iso: String) -> Int {
+        Int(iso.prefix(4)) ?? 0
     }
 }
 
@@ -90,6 +173,7 @@ private struct SignalIntervalRow: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(dateRangeText)
                         .font(AppTypography.rowMeta)
+                        .accessibilityLabel(spokenDateRange)
                     Text(detail)
                         .font(AppTypography.detail)
                         .foregroundStyle(.secondary)
@@ -105,6 +189,7 @@ private struct SignalIntervalRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(dateRangeText)
                         .font(AppTypography.rowMeta)
+                        .accessibilityLabel(spokenDateRange)
                     Text(detail)
                         .font(AppTypography.detail)
                         .foregroundStyle(.secondary)
@@ -139,8 +224,16 @@ private struct SignalIntervalRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var dateRangeText: String {
+    private var spokenDateRange: String {
         SignalStyle.dateRange(
+            from: interval.entryDate,
+            to: interval.exitDate ?? interval.entryDate,
+            locale: locale
+        )
+    }
+
+    private var dateRangeText: String {
+        SignalIntervalText.compactDateRange(
             from: interval.entryDate,
             to: interval.exitDate ?? interval.entryDate,
             locale: locale
@@ -175,6 +268,28 @@ private struct SignalIntervalRow: View {
 }
 
 enum SignalIntervalText {
+    static func compactDateRange(from start: String, to end: String, locale: Locale) -> String {
+        let endText = compactDate(end, showsYear: false, locale: locale)
+        guard start != end else { return endText }
+        let crossesYear = start.prefix(4) != end.prefix(4)
+        return "\(compactDate(start, showsYear: crossesYear, locale: locale)) – \(endText)"
+    }
+
+    private static func compactDate(_ iso: String, showsYear: Bool, locale: Locale) -> String {
+        guard let date = SignalDateParser.parse(iso) else { return iso }
+        var style = Date.FormatStyle.dateTime.locale(locale)
+        if locale.language.languageCode == .chinese {
+            style = style.month(.twoDigits).day(.twoDigits)
+        } else {
+            style = style.month(.abbreviated).day()
+        }
+        if showsYear {
+            style = style.year()
+        }
+        style.timeZone = SignalDateParser.timeZone
+        return date.formatted(style)
+    }
+
     static func direction(_ direction: SignalDirection, locale: Locale) -> String {
         L10n.Signals.text("interval.\(direction.rawValue)", locale: locale)
     }

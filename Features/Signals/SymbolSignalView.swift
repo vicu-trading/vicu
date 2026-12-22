@@ -215,6 +215,7 @@ struct SymbolSignalView: View {
                 SignalHistoryCard(signal: current, locale: locale) { interval in
                     showInterval(interval, of: current)
                 }
+                .id(current.horizon)
                 VStack(alignment: .leading, spacing: 8) {
                     SignalPrincipleSection(signal: current, locale: locale)
                         .id(current.horizon)
