@@ -179,6 +179,18 @@ struct SignalIntervalTests {
             analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 95
         )
         #expect(mediumWithSell.ruleSet == .trend)
+
+        for reasons in [[SignalReason(factor: .stretch, positive: false, weight: 28)], []] {
+            let short = SymbolSignal(
+                horizon: .short, isAvailable: true, signalID: "", action: .hold,
+                sinceDate: "", sincePrice: 0, barsHeld: 0, gauge: 0.5, lockRemainingBars: 0,
+                pendingAction: nil, pendingBars: 0, confirmBars: 1, riskLine: nil,
+                isWeakening: false, positionLimit: nil, reasons: reasons,
+                history: [], signalCount: 0, averageBars: 0, windowStartDate: "",
+                analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 100
+            )
+            #expect(short.ruleSet == .dip)
+        }
     }
 
     @Test

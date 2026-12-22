@@ -22930,6 +22930,142 @@
         }
       }
     },
+    "signals.principle.dip.1.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A stock in a long-term uptrend drops sharply while the market also drops but stays above its long-term average."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长期上升趋势中的股票短期急跌，大盘同时急跌但仍在长期均线上方。"
+          }
+        }
+      }
+    },
+    "signals.principle.dip.1.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for a sharp drop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待急跌"
+          }
+        }
+      }
+    },
+    "signals.principle.dip.2.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The buy starts on the close that meets every condition, without waiting for a turn."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收盘时条件同时满足即产生买入，不等待转强。"
+          }
+        }
+      }
+    },
+    "signals.principle.dip.2.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buy on the close"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收盘买入信号"
+          }
+        }
+      }
+    },
+    "signals.principle.dip.3.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The holding period is capped, with no lock period."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持有天数有上限，没有锁定期。"
+          }
+        }
+      }
+    },
+    "signals.principle.dip.3.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold for days"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "短期持有"
+          }
+        }
+      }
+    },
+    "signals.principle.dip.4.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The price bounces, the holding period runs out, or the close falls below the risk line. There are no sell signals."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格反弹、达到最长持有天数，或收盘跌破风控线。没有卖出信号。"
+          }
+        }
+      }
+    },
+    "signals.principle.dip.4.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信号结束"
+          }
+        }
+      }
+    },
     "signals.principle.expanded": {
       "extractionState": "manual",
       "localizations": {

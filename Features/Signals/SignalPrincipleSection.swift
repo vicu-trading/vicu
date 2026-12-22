@@ -1,6 +1,7 @@
 import SwiftUI
 
 enum SignalRuleSet: String {
+    case dip
     case swing
     case trend
 }
@@ -9,18 +10,26 @@ extension SymbolSignal {
     var ruleSet: SignalRuleSet {
         for reason in reasons {
             switch reason.factor {
-            case .stretch, .reversal: return .swing
+            case .reversal: return .swing
+            case .stretch: return horizon == .short ? .dip : .swing
             case .momentum, .volume: return .trend
             case .trend, .relStrength: continue
             }
         }
-        if isWeakening || positionLimit != nil {
+        if isWeakening {
             return .swing
+        }
+        if positionLimit != nil {
+            return horizon == .short ? .dip : .swing
         }
         if action == .sell || pendingAction == .sell || history.contains(where: { $0.action == .sell }) {
             return .trend
         }
-        return horizon == .medium ? .swing : .trend
+        switch horizon {
+        case .short: return .dip
+        case .medium: return .swing
+        case .long: return .trend
+        }
     }
 }
 
