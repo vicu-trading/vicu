@@ -10,6 +10,8 @@
 		0D3000000000000000000106 /* Features/Signals/SymbolSignalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000107 /* Features/Signals/SymbolSignalView.swift */; };
 		0D3000000000000000000114 /* Features/Signals/SignalIntervalSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000115 /* Features/Signals/SignalIntervalSheet.swift */; };
 		0D3000000000000000000112 /* Features/Signals/SignalHistoryCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000113 /* Features/Signals/SignalHistoryCard.swift */; };
+		0D30000000000000000A0114 /* Features/Signals/SignalPrincipleSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D30000000000000000A0115 /* Features/Signals/SignalPrincipleSection.swift */; };
+		0D30000000000000000A0112 /* Features/Signals/ActiveSignalCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D30000000000000000A0113 /* Features/Signals/ActiveSignalCard.swift */; };
 		0D3000000000000000000512 /* Features/Signals/WatchlistBuySignalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000513 /* Features/Signals/WatchlistBuySignalsView.swift */; };
 		0D3000000000000000000104 /* App/AppModel/AppModel+Signals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000105 /* App/AppModel/AppModel+Signals.swift */; };
 		0D3000000000000000000102 /* Services/VicuServer/VicuSignalsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000103 /* Services/VicuServer/VicuSignalsClient.swift */; };
@@ -350,6 +352,8 @@
 		0D3000000000000000000107 /* Features/Signals/SymbolSignalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Signals/SymbolSignalView.swift; sourceTree = "<group>"; };
 		0D3000000000000000000115 /* Features/Signals/SignalIntervalSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Signals/SignalIntervalSheet.swift; sourceTree = "<group>"; };
 		0D3000000000000000000113 /* Features/Signals/SignalHistoryCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Signals/SignalHistoryCard.swift; sourceTree = "<group>"; };
+		0D30000000000000000A0115 /* Features/Signals/SignalPrincipleSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Signals/SignalPrincipleSection.swift; sourceTree = "<group>"; };
+		0D30000000000000000A0113 /* Features/Signals/ActiveSignalCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Signals/ActiveSignalCard.swift; sourceTree = "<group>"; };
 		0D3000000000000000000513 /* Features/Signals/WatchlistBuySignalsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Signals/WatchlistBuySignalsView.swift; sourceTree = "<group>"; };
 		0D3000000000000000000105 /* App/AppModel/AppModel+Signals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppModel/AppModel+Signals.swift"; sourceTree = "<group>"; };
 		0D3000000000000000000103 /* Services/VicuServer/VicuSignalsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuSignalsClient.swift; sourceTree = "<group>"; };
@@ -792,6 +796,8 @@
 				0D3000000000000000000107 /* Features/Signals/SymbolSignalView.swift */,
 				0D3000000000000000000115 /* Features/Signals/SignalIntervalSheet.swift */,
 				0D3000000000000000000113 /* Features/Signals/SignalHistoryCard.swift */,
+				0D30000000000000000A0115 /* Features/Signals/SignalPrincipleSection.swift */,
+				0D30000000000000000A0113 /* Features/Signals/ActiveSignalCard.swift */,
 				0D3000000000000000000513 /* Features/Signals/WatchlistBuySignalsView.swift */,
 				0D3000000000000000000105 /* App/AppModel/AppModel+Signals.swift */,
 				0D3000000000000000000103 /* Services/VicuServer/VicuSignalsClient.swift */,
@@ -1282,6 +1288,8 @@
 				0D3000000000000000000106 /* Features/Signals/SymbolSignalView.swift in Sources */,
 				0D3000000000000000000114 /* Features/Signals/SignalIntervalSheet.swift in Sources */,
 				0D3000000000000000000112 /* Features/Signals/SignalHistoryCard.swift in Sources */,
+				0D30000000000000000A0114 /* Features/Signals/SignalPrincipleSection.swift in Sources */,
+				0D30000000000000000A0112 /* Features/Signals/ActiveSignalCard.swift in Sources */,
 				0D3000000000000000000512 /* Features/Signals/WatchlistBuySignalsView.swift in Sources */,
 				0D3000000000000000000104 /* App/AppModel/AppModel+Signals.swift in Sources */,
 				0D3000000000000000000102 /* Services/VicuServer/VicuSignalsClient.swift in Sources */,

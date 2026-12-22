@@ -8,23 +8,38 @@ struct SignalHistoryCard: View {
     private static let maxVisibleIntervals = 12
 
     var body: some View {
-        let intervals = SignalInterval.intervals(from: signal.history)
-        if !intervals.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                header(intervals)
-                ForEach(Array(intervals.prefix(Self.maxVisibleIntervals).enumerated()), id: \.element.id) { index, interval in
-                    if index > 0 { AppSheetDivider() }
-                    Button {
-                        onSelect(interval)
-                    } label: {
-                        SignalIntervalRow(interval: interval, isWeekly: signal.isWeekly, locale: locale)
+        let closed = SignalInterval.intervals(from: signal.history).filter { !$0.isOngoing }
+        if !closed.isEmpty {
+            let visible = Array(closed.prefix(Self.maxVisibleIntervals))
+            let largestReturn = visible.compactMap(\.returnFraction).map { abs($0) }.max() ?? 0
+            let showsDirection = visible.contains { $0.direction == .short }
+
+            VStack(alignment: .leading, spacing: 14) {
+                Text(L10n.Signals.text("history", locale: locale))
+                    .font(AppTypography.sectionHeader)
+                    .foregroundStyle(.secondary)
+                SignalMetricGrid(metrics: metrics(closed))
+                VStack(spacing: 0) {
+                    ForEach(visible) { interval in
+                        AppSheetDivider()
+                        Button {
+                            onSelect(interval)
+                        } label: {
+                            SignalIntervalRow(
+                                interval: interval,
+                                isWeekly: signal.isWeekly,
+                                showsDirection: showsDirection,
+                                largestReturn: largestReturn,
+                                locale: locale
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 16)
             .padding(.top, 16)
-            .padding(.bottom, 2)
+            .padding(.bottom, 4)
             .background(
                 AppTheme.ColorToken.groupedSurface,
                 in: RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous)
@@ -32,108 +47,130 @@ struct SignalHistoryCard: View {
         }
     }
 
-    private func header(_ intervals: [SignalInterval]) -> some View {
-        let closed = intervals.filter { !$0.isOngoing }
+    private func metrics(_ closed: [SignalInterval]) -> [SignalMetric] {
         let profitable = closed.filter { ($0.returnFraction ?? 0) > 0 }
-        return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(L10n.Signals.text("history", locale: locale))
-                .font(AppTypography.sectionHeader)
-            Spacer(minLength: 0)
-            if !closed.isEmpty {
-                Text(L10n.Signals.format("interval.stats", locale: locale, closed.count, profitable.count))
-                    .font(AppTypography.detail)
-                    .monospacedDigit()
-            }
+        var result = [
+            SignalMetric(
+                title: L10n.Signals.text("stats.closed", locale: locale),
+                value: L10n.Signals.format("stats.count", locale: locale, closed.count)
+            ),
+            SignalMetric(
+                title: L10n.Signals.text("stats.profitable", locale: locale),
+                value: L10n.Signals.format("stats.count", locale: locale, profitable.count)
+            )
+        ]
+        if signal.averageBars > 0 {
+            result.append(SignalMetric(
+                title: L10n.Signals.text("stats.average", locale: locale),
+                value: L10n.Signals.format(
+                    signal.isWeekly ? "history.weeks" : "history.days",
+                    locale: locale,
+                    signal.averageBars
+                )
+            ))
         }
-        .foregroundStyle(.secondary)
+        return result
     }
 }
 
 private struct SignalIntervalRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     let interval: SignalInterval
     let isWeekly: Bool
+    let showsDirection: Bool
+    let largestReturn: Decimal
     let locale: Locale
 
-    @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 28
-    @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 68
-
-    private let dotSize: CGFloat = 9
+    private static let barWidth: CGFloat = 60
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(SignalIntervalText.direction(interval.direction, locale: locale))
-                    .font(AppTypography.rowTitle.weight(.semibold))
-                Text(SignalIntervalText.duration(interval, isWeekly: isWeekly, locale: locale))
-                    .font(AppTypography.detail)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
+        HStack(spacing: 8) {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(dateRangeText)
+                        .font(AppTypography.rowMeta)
+                    Text(detail)
+                        .font(AppTypography.detail)
+                        .foregroundStyle(.secondary)
+                    if let value = interval.returnFraction {
+                        Text(SignalStyle.signedReturn(value))
+                            .font(AppTypography.rowValue)
+                            .foregroundStyle(SignalStyle.returnTint(value))
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(dateRangeText)
+                        .font(AppTypography.rowMeta)
+                    Text(detail)
+                        .font(AppTypography.detail)
+                        .foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
                 if let value = interval.returnFraction {
-                    Text(SignalStyle.signedReturn(value))
-                        .font(AppTypography.rowValue)
-                        .foregroundStyle(SignalStyle.returnTint(value))
-                }
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-            }
-            HStack(spacing: 10) {
-                rail
-                VStack(spacing: 0) {
-                    point(
-                        label: L10n.Signals.action(interval.direction.entryAction, locale: locale),
-                        date: SignalStyle.date(interval.entryDate, locale: locale),
-                        price: interval.entryPrice
-                    )
-                    point(
-                        label: SignalIntervalText.exitLabel(interval, locale: locale),
-                        date: interval.exitDate.map { SignalStyle.date($0, locale: locale) } ?? "",
-                        price: interval.exitPrice
-                    )
+                    VStack(alignment: .trailing, spacing: 5) {
+                        Text(SignalStyle.signedReturn(value))
+                            .font(AppTypography.rowValue)
+                            .fixedSize()
+                        Capsule()
+                            .frame(width: barLength(value), height: 4)
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(SignalStyle.returnTint(value))
+                    .frame(minWidth: Self.barWidth, alignment: .trailing)
                 }
             }
+
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
         }
         .monospacedDigit()
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
-    private var rail: some View {
-        VStack(spacing: 0) {
-            Circle()
-                .fill(SignalStyle.tint(interval.direction.entryAction))
-                .frame(width: dotSize, height: dotSize)
-            Rectangle()
-                .fill(Color(.separator))
-                .frame(width: 1.5, height: max(rowHeight - dotSize, 0))
-            if interval.isOngoing {
-                Circle()
-                    .strokeBorder(.secondary, lineWidth: 1.5)
-                    .frame(width: dotSize, height: dotSize)
-            } else {
-                Circle()
-                    .fill(SignalStyle.tint(interval.direction.exitAction))
-                    .frame(width: dotSize, height: dotSize)
-            }
-        }
-        .accessibilityHidden(true)
+    private var dateRangeText: String {
+        SignalStyle.dateRange(
+            from: interval.entryDate,
+            to: interval.exitDate ?? interval.entryDate,
+            locale: locale
+        )
     }
 
-    private func point(label: String, date: String, price: Decimal) -> some View {
-        HStack(spacing: 8) {
-            Text(label)
-                .frame(width: labelWidth, alignment: .leading)
-            Text(date)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
-            Text(SignalStyle.price(price))
+    private var detail: String {
+        var parts: [String] = []
+        if showsDirection {
+            parts.append(SignalIntervalText.direction(interval.direction, locale: locale))
         }
-        .font(AppTypography.rowMeta)
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
-        .frame(height: rowHeight)
+        if interval.entryPrice > 0, interval.exitPrice > 0 {
+            parts.append(L10n.Signals.format(
+                "history.prices",
+                locale: locale,
+                SignalStyle.price(interval.entryPrice),
+                SignalStyle.price(interval.exitPrice)
+            ))
+        }
+        parts.append(SignalIntervalText.duration(interval, isWeekly: isWeekly, locale: locale))
+        if interval.isStoppedOut {
+            parts.append(L10n.Signals.text("history.stopped", locale: locale))
+        }
+        return parts.joined(separator: L10n.Signals.text("list_separator", locale: locale))
+    }
+
+    private func barLength(_ value: Decimal) -> CGFloat {
+        guard largestReturn > 0 else { return 3 }
+        let ratio = NSDecimalNumber(decimal: abs(value) / largestReturn).doubleValue
+        return max(CGFloat(ratio) * Self.barWidth, 3)
     }
 }
 
@@ -143,10 +180,7 @@ enum SignalIntervalText {
     }
 
     static func duration(_ interval: SignalInterval, isWeekly: Bool, locale: Locale) -> String {
-        if interval.isOngoing {
-            return L10n.Signals.text("history.ongoing", locale: locale)
-        }
-        return L10n.Signals.format(isWeekly ? "history.weeks" : "history.days", locale: locale, interval.bars)
+        L10n.Signals.format(isWeekly ? "history.weeks" : "history.days", locale: locale, interval.bars)
     }
 
     static func exitLabel(_ interval: SignalInterval, locale: Locale) -> String {

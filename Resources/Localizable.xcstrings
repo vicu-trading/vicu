@@ -21845,6 +21845,115 @@
         }
       }
     },
+    "signals.active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生效中"
+          }
+        }
+      }
+    },
+    "signals.active.days": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d day in"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d days in"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已 %d 天"
+          }
+        }
+      }
+    },
+    "signals.active.since.long": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buy on %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@买入"
+          }
+        }
+      }
+    },
+    "signals.active.since.short": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Short on %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@做空"
+          }
+        }
+      }
+    },
+    "signals.active.weeks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d week in"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d weeks in"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已 %d 周"
+          }
+        }
+      }
+    },
     "signals.analysis.conviction": {
       "extractionState": "manual",
       "localizations": {
@@ -21862,23 +21971,6 @@
         }
       }
     },
-    "signals.analysis.invalidation": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What would invalidate it"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "失效条件"
-          }
-        }
-      }
-    },
     "signals.analysis.delayed": {
       "extractionState": "manual",
       "localizations": {
@@ -21892,6 +21984,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "分析仍在生成中。"
+          }
+        }
+      }
+    },
+    "signals.analysis.invalidation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What would invalidate it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失效条件"
           }
         }
       }
@@ -22049,23 +22158,6 @@
         }
       }
     },
-    "signals.change_since": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Change since signal"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "信号以来涨跌"
-          }
-        }
-      }
-    },
     "signals.conviction.high": {
       "extractionState": "manual",
       "localizations": {
@@ -22134,6 +22226,74 @@
         }
       }
     },
+    "signals.distance.risk": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To risk line"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "距风控线"
+          }
+        }
+      }
+    },
+    "signals.distance.support": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To support"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "距支撑位"
+          }
+        }
+      }
+    },
+    "signals.entry_price.long": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buy price"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "买入价"
+          }
+        }
+      }
+    },
+    "signals.entry_price.short": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sell price"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卖出价"
+          }
+        }
+      }
+    },
     "signals.error.title": {
       "extractionState": "manual",
       "localizations": {
@@ -22189,9 +22349,21 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d days"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d days"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -22202,19 +22374,36 @@
         }
       }
     },
-    "signals.history.ongoing": {
+    "signals.history.prices": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ongoing"
+            "value": "%1$@ → %2$@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "进行中"
+            "value": "%1$@ → %2$@"
+          }
+        }
+      }
+    },
+    "signals.history.stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped out"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "止损"
           }
         }
       }
@@ -22223,9 +22412,21 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d weeks"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d week"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%d weeks"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -22270,6 +22471,23 @@
         }
       }
     },
+    "signals.horizon.no_data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N/A"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据不足"
+          }
+        }
+      }
+    },
     "signals.horizon.short": {
       "extractionState": "manual",
       "localizations": {
@@ -22300,6 +22518,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "周期"
+          }
+        }
+      }
+    },
+    "signals.horizon.weakening": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weak"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转弱提醒"
           }
         }
       }
@@ -22508,23 +22743,6 @@
         }
       }
     },
-    "signals.interval.stats": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$d closed, %2$d profitable"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已结束 %1$d 次，盈利 %2$d 次"
-          }
-        }
-      }
-    },
     "signals.interval.stop_sell": {
       "extractionState": "manual",
       "localizations": {
@@ -22610,70 +22828,36 @@
         }
       }
     },
-    "signals.locked": {
+    "signals.list_separator": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Locked for %d more bars"
+            "value": ", "
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "锁定期剩余 %d 根"
+            "value": "，"
           }
         }
       }
     },
-    "signals.locked.days": {
+    "signals.lock_remaining": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Locked for %d more days"
+            "value": "Locked for"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "锁定期剩余 %d 天"
-          }
-        }
-      }
-    },
-    "signals.locked.weeks": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Locked for %d more weeks"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "锁定期剩余 %d 周"
-          }
-        }
-      }
-    },
-    "signals.other_horizons": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Other horizons"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "其他周期"
+            "value": "锁定期剩余"
           }
         }
       }
@@ -22708,6 +22892,346 @@
           "stringUnit": {
             "state": "translated",
             "value": "仓位上限"
+          }
+        }
+      }
+    },
+    "signals.principle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How signals work"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信号如何产生"
+          }
+        }
+      }
+    },
+    "signals.principle.collapsed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapsed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已收起"
+          }
+        }
+      }
+    },
+    "signals.principle.expanded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已展开"
+          }
+        }
+      }
+    },
+    "signals.principle.sources": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What drives the strength now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次强度的主要来源"
+          }
+        }
+      }
+    },
+    "signals.principle.swing.1.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A dip in an uptrend, or a washout outside one."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上升趋势中回调，或非上升趋势中超跌。"
+          }
+        }
+      }
+    },
+    "signals.principle.swing.1.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for a pullback"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待回调"
+          }
+        }
+      }
+    },
+    "signals.principle.swing.2.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The close is back above the short-term average and the previous day’s high."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收盘站上短期均线，且高于前一日最高价。"
+          }
+        }
+      }
+    },
+    "signals.principle.swing.2.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buy on the turn"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转强买入"
+          }
+        }
+      }
+    },
+    "signals.principle.swing.3.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A turn down during this period does not end the buy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "锁定期内不因转弱而结束。"
+          }
+        }
+      }
+    },
+    "signals.principle.swing.3.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock period"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "锁定期"
+          }
+        }
+      }
+    },
+    "signals.principle.swing.4.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The price turns down after overheating or a rally, or closes below the risk line."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "过热或反弹后转弱，或收盘跌破风控线。"
+          }
+        }
+      }
+    },
+    "signals.principle.swing.4.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信号结束"
+          }
+        }
+      }
+    },
+    "signals.principle.trend.1.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trend, momentum, volume and relative strength make up one score."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "趋势、动量、成交量、相对强弱合成评分。"
+          }
+        }
+      }
+    },
+    "signals.principle.trend.1.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Score"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评分"
+          }
+        }
+      }
+    },
+    "signals.principle.trend.2.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The score stays past the buy or sell threshold for several bars in a row."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评分连续多根 K 线达到买入或卖出阈值。"
+          }
+        }
+      }
+    },
+    "signals.principle.trend.2.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认"
+          }
+        }
+      }
+    },
+    "signals.principle.trend.3.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The signal does not reverse during this period, but may return to hold."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "锁定期内不反向，可转为观望。"
+          }
+        }
+      }
+    },
+    "signals.principle.trend.3.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock period"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "锁定期"
+          }
+        }
+      }
+    },
+    "signals.principle.trend.4.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The signal returns to hold as the score fades. A buy that closes below the risk line turns into a sell."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评分回落转观望；买入跌破风控线转卖出。"
+          }
+        }
+      }
+    },
+    "signals.principle.trend.4.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信号结束"
           }
         }
       }
@@ -22916,23 +23440,6 @@
         }
       }
     },
-    "signals.reasons": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Why"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "依据"
-          }
-        }
-      }
-    },
     "signals.retry": {
       "extractionState": "manual",
       "localizations": {
@@ -22967,36 +23474,70 @@
         }
       }
     },
-    "signals.since.days": {
+    "signals.stats.average": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Since %1$@ at %2$@ · %3$d days"
+            "value": "Average held"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 起 · %2$@ · 已 %3$d 天"
+            "value": "平均持有"
           }
         }
       }
     },
-    "signals.since.weeks": {
+    "signals.stats.closed": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Since %1$@ at %2$@ · %3$d weeks"
+            "value": "Closed"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 起 · %2$@ · 已 %3$d 周"
+            "value": "已结束"
+          }
+        }
+      }
+    },
+    "signals.stats.count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d 次"
+          }
+        }
+      }
+    },
+    "signals.stats.profitable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profitable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "盈利"
           }
         }
       }
@@ -23031,40 +23572,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "交易信号"
-          }
-        }
-      }
-    },
-    "signals.trade.buy": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buy"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "买入"
-          }
-        }
-      }
-    },
-    "signals.trade.sell": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sell"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "卖出"
           }
         }
       }
@@ -23150,6 +23657,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂无交易信号"
+          }
+        }
+      }
+    },
+    "signals.view_chart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View chart"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看 K 线"
           }
         }
       }

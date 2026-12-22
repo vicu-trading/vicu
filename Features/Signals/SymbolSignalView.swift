@@ -3,6 +3,7 @@ import SwiftUI
 struct SymbolSignalView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let symbol: String
     let displayName: String
@@ -19,7 +20,7 @@ struct SymbolSignalView: View {
     @State private var analysisPollExhausted = false
     @State private var analysisPollNonce = 0
     @State private var tradeDestination: SignalTradeDestination?
-    @State private var tradeTapCount = 0
+    @State private var scrollChrome = AssetDetailScrollChromeState()
     @State private var intervalSelection: SignalIntervalSelection?
 
     init(
@@ -42,8 +43,7 @@ struct SymbolSignalView: View {
     }
 
     private var availableHorizons: [SignalHorizon] {
-        guard let signals else { return SignalHorizon.allCases }
-        return signals.signals.map(\.horizon)
+        signals?.signals.map(\.horizon) ?? []
     }
 
     private var preferredHorizon: SignalHorizon {
@@ -65,6 +65,24 @@ struct SymbolSignalView: View {
         signals?.signal(for: activeHorizon)
     }
 
+    private var showsTradeBar: Bool {
+        current?.isAvailable == true
+    }
+
+    private func horizonTitle(_ horizon: SignalHorizon) -> String {
+        let name = L10n.Signals.horizon(horizon, locale: locale)
+        guard let signal = signals?.signal(for: horizon) else { return name }
+        let status: String
+        if !signal.isAvailable {
+            status = L10n.Signals.text("horizon.no_data", locale: locale)
+        } else if signal.isWeakening {
+            status = L10n.Signals.text("horizon.weakening", locale: locale)
+        } else {
+            status = L10n.Signals.action(signal.action, locale: locale)
+        }
+        return "\(name) \(status)"
+    }
+
     private var horizonBinding: Binding<String> {
         Binding(
             get: { activeHorizon.rawValue },
@@ -83,7 +101,7 @@ struct SymbolSignalView: View {
                 if availableHorizons.count > 1 {
                     Picker(L10n.Signals.text("horizon.title", locale: locale), selection: horizonBinding) {
                         ForEach(availableHorizons) { item in
-                            Text(L10n.Signals.horizon(item, locale: locale)).tag(item.rawValue)
+                            Text(horizonTitle(item)).tag(item.rawValue)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -94,7 +112,22 @@ struct SymbolSignalView: View {
             }
             .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
             .padding(.top, AppTheme.Spacing.pageTop)
-            .padding(.bottom, 96)
+            .padding(.bottom, AppTheme.Spacing.pageBottom + (showsTradeBar ? 68 : 0))
+        }
+        .onScrollPhaseChange { _, newPhase in
+            scrollChrome.updateScrollPhase(newPhase)
+        }
+        .onScrollGeometryChange(for: AssetDetailScrollMetrics.self) { geometry in
+            AssetDetailScrollMetrics(geometry: geometry)
+        } action: { _, metrics in
+            scrollChrome.update(metrics: metrics)
+        }
+        .onAppear {
+            scrollChrome.reset()
+        }
+        .onChange(of: activeHorizon) { _, _ in
+            analysisPollExhausted = false
+            scrollChrome.reset()
         }
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .navigationTitle(L10n.Signals.text("title", locale: locale))
@@ -111,10 +144,22 @@ struct SymbolSignalView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom) {
-            if let current, current.isAvailable {
-                tradeBar(current)
+        .overlay(alignment: .bottom) {
+            ZStack {
+                if let current, current.isAvailable {
+                    AssetTradeActionBar(
+                        requiresBrokerAccount: app.activeAccountContext == nil,
+                        connectBrokerAccessibilityID: "signals.connectBrokerageButton",
+                        connectBroker: { app.requireBrokerAccount() },
+                        openTrade: { openTrade(current, side: $0) }
+                    )
+                    .modifier(AssetTradeBarPresentationModifier(isVisible: scrollChrome.isTradeBarVisible))
+                }
             }
+            .animation(
+                reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.82),
+                value: showsTradeBar
+            )
         }
         .navigationDestination(item: $tradeDestination) { destination in
             TradeView(
@@ -141,15 +186,22 @@ struct SymbolSignalView: View {
             analysisPollNonce += 1
             await load()
         }
-        .sensoryFeedback(.selection, trigger: tradeTapCount)
     }
 
     @ViewBuilder
     private var content: some View {
         if let current {
             if current.isAvailable {
-                SignalSummaryCard(signal: current, locale: locale)
-                SignalReasonsCard(signal: current, locale: locale)
+                SignalSummaryCard(
+                    signal: current,
+                    showsHorizon: availableHorizons.count == 1,
+                    locale: locale
+                )
+                if let interval = current.activeInterval {
+                    ActiveSignalCard(signal: current, interval: interval, locale: locale) {
+                        showInterval(interval, of: current)
+                    }
+                }
                 SignalAnalysisCard(
                     signal: current,
                     isDelayed: analysisPollExhausted,
@@ -160,21 +212,18 @@ struct SymbolSignalView: View {
                         Task { await load() }
                     }
                 )
-                SignalHorizonsCard(signals: signals?.signals ?? [], selected: activeHorizon, locale: locale) { item in
-                    horizonRaw = item.rawValue
-                }
                 SignalHistoryCard(signal: current, locale: locale) { interval in
-                    intervalSelection = SignalIntervalSelection(
-                        interval: interval,
-                        isWeekly: current.isWeekly,
-                        asOfDate: signals?.asOfDate ?? "",
-                        riskLine: interval.isOngoing ? current.riskLine : nil
-                    )
+                    showInterval(interval, of: current)
                 }
-                Text(L10n.Signals.text("disclaimer", locale: locale))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 8) {
+                    SignalPrincipleSection(signal: current, locale: locale)
+                        .id(current.horizon)
+                    Text(L10n.Signals.text("disclaimer", locale: locale))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 16)
             } else {
                 ContentUnavailableView(
                     L10n.Signals.text("insufficient.title", locale: locale),
@@ -193,11 +242,15 @@ struct SymbolSignalView: View {
             }
         } else if isLoading || signals == nil {
             VStack(spacing: AppTheme.Spacing.section) {
-                SignalSummaryCard(signal: .placeholder(activeHorizon), locale: locale)
-                SignalReasonsCard(signal: .placeholder(activeHorizon), locale: locale)
+                let placeholder = SymbolSignal.placeholder(activeHorizon)
+                SignalSummaryCard(signal: placeholder, showsHorizon: true, locale: locale)
+                if let interval = placeholder.activeInterval {
+                    ActiveSignalCard(signal: placeholder, interval: interval, locale: locale) {}
+                }
             }
             .redacted(reason: .placeholder)
-            .tint(.secondary)
+            .grayscale(1)
+            .disabled(true)
         } else {
             ContentUnavailableView(
                 L10n.Signals.text("unavailable.title", locale: locale),
@@ -207,36 +260,18 @@ struct SymbolSignalView: View {
         }
     }
 
-    private func tradeBar(_ signal: SymbolSignal) -> some View {
-        HStack(spacing: 12) {
-            tradeButton(signal, side: .buy)
-            tradeButton(signal, side: .sell)
-        }
-        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-        .padding(.vertical, 10)
-        .background(.bar)
-    }
-
-    private func tradeButton(_ signal: SymbolSignal, side: OrderSide) -> some View {
-        let tint = side == .buy ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
-        return Button {
-            tradeTapCount += 1
-            openTrade(signal, side: side)
-        } label: {
-            Text(L10n.Signals.text(side == .buy ? "trade.buy" : "trade.sell", locale: locale))
-                .font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 48)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(tint)
-        .buttonBorderShape(.capsule)
+    private func showInterval(_ interval: SignalInterval, of signal: SymbolSignal) {
+        intervalSelection = SignalIntervalSelection(
+            interval: interval,
+            isWeekly: signal.isWeekly,
+            asOfDate: signals?.asOfDate ?? "",
+            riskLine: interval.isOngoing && interval.direction == .long
+                ? signal.riskLine.flatMap { $0 > 0 ? $0 : nil }
+                : nil
+        )
     }
 
     private func openTrade(_ signal: SymbolSignal, side: OrderSide) {
-        guard app.activeAccountContext != nil else {
-            app.requireBrokerAccount()
-            return
-        }
         tradeDestination = SignalTradeDestination(
             symbol: symbol,
             side: side,
@@ -257,6 +292,7 @@ struct SymbolSignalView: View {
     }
 
     private func load() async {
+        loadError = false
         isLoading = true
         defer { isLoading = false }
         do {
@@ -274,8 +310,8 @@ struct SymbolSignalView: View {
     }
 
     private func pollPendingAnalysisIfNeeded() async {
+        analysisPollExhausted = false
         guard current?.analysisState == .pending else {
-            analysisPollExhausted = false
             return
         }
         let delays = [3, 5, 7, 10, 15]
@@ -318,17 +354,24 @@ private struct SignalTradeDestination: Identifiable, Hashable {
 }
 
 private extension SymbolSignal {
+    var activeInterval: SignalInterval? {
+        guard action != .hold else { return nil }
+        return SignalInterval.intervals(from: history).first(where: \.isOngoing)
+    }
+
     static func placeholder(_ horizon: SignalHorizon) -> SymbolSignal {
         SymbolSignal(
-            horizon: horizon, isAvailable: true, signalID: "", action: .hold, sinceDate: "2026-01-01",
-            sincePrice: 100, barsHeld: 10, gauge: 0.5, lockRemainingBars: 0, pendingAction: nil, pendingBars: 0,
-            confirmBars: 0, riskLine: nil, isWeakening: false, positionLimit: nil,
-            reasons: [
-                SignalReason(factor: .trend, positive: true, weight: 40),
-                SignalReason(factor: .momentum, positive: true, weight: 25)
+            horizon: horizon, isAvailable: true, signalID: "", action: .buy, sinceDate: "2026-01-02",
+            sincePrice: 100, barsHeld: 10, gauge: 0.7, lockRemainingBars: 5, pendingAction: nil, pendingBars: 0,
+            confirmBars: 0, riskLine: 90, isWeakening: false, positionLimit: 0.1, reasons: [],
+            history: [
+                SignalPeriod(
+                    action: .buy, trigger: .score, startDate: "2026-01-02", endDate: "",
+                    startPrice: 100, endPrice: 104, bars: 10
+                )
             ],
-            history: [], signalCount: 0, averageBars: 0,
-            windowStartDate: "", analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 100
+            signalCount: 0, averageBars: 0,
+            windowStartDate: "", analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 104
         )
     }
 }
@@ -390,8 +433,8 @@ enum SignalStyle {
         value.formatted(.number.precision(.fractionLength(2)))
     }
 
-    static func percent(_ value: Double) -> String {
-        value.formatted(.percent.precision(.fractionLength(1)).sign(strategy: .always()))
+    static func distance(_ value: Decimal) -> String {
+        value.formatted(.percent.precision(.fractionLength(1)))
     }
 
     static func date(_ iso: String, locale: Locale) -> String {
@@ -442,12 +485,8 @@ enum SignalStyle {
 
 private struct SignalSummaryCard: View {
     let signal: SymbolSignal
+    let showsHorizon: Bool
     let locale: Locale
-
-    private var change: Double? {
-        guard signal.sincePrice > 0, signal.lastClose > 0 else { return nil }
-        return NSDecimalNumber(decimal: (signal.lastClose - signal.sincePrice) / signal.sincePrice).doubleValue
-    }
 
     var body: some View {
         SignalCard(title: nil) {
@@ -459,70 +498,24 @@ private struct SignalSummaryCard: View {
                 Text(SignalStyle.title(signal, locale: locale))
                     .font(.system(.largeTitle, design: .rounded).weight(.semibold))
                     .foregroundStyle(SignalStyle.tint(signal))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
-                Text(L10n.Signals.horizon(signal.horizon, locale: locale))
-                    .font(AppTypography.chip)
-                    .foregroundStyle(.secondary)
-            }
-
-            if !signal.sinceDate.isEmpty {
-                Text(L10n.Signals.format(
-                    signal.isWeekly ? "since.weeks" : "since.days",
-                    locale: locale,
-                    SignalStyle.date(signal.sinceDate, locale: locale),
-                    SignalStyle.price(signal.sincePrice),
-                    signal.barsHeld
-                ))
-                .font(AppTypography.rowMeta)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-            }
-
-            if let change, signal.action != .hold {
-                HStack {
-                    Text(L10n.Signals.text("change_since", locale: locale))
+                if showsHorizon {
+                    Text(L10n.Signals.horizon(signal.horizon, locale: locale))
+                        .font(AppTypography.chip)
                         .foregroundStyle(.secondary)
-                    Spacer()
-                    Text(SignalStyle.percent(change))
-                        .font(AppTypography.rowValue)
-                        .monospacedDigit()
-                        .foregroundStyle(change >= 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative)
                 }
-                .font(AppTypography.rowMeta)
             }
-
-            SignalGauge(value: signal.gauge, locale: locale)
 
             if let status = statusText {
-                Label(status, systemImage: "clock")
+                Text(status)
                     .font(AppTypography.rowMeta)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
 
-            if let risk = signal.riskLine, signal.action == .buy {
-                HStack {
-                    Text(L10n.Signals.text("risk_line", locale: locale))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text(SignalStyle.price(risk))
-                        .font(AppTypography.rowValue)
-                        .monospacedDigit()
-                }
-                .font(AppTypography.rowMeta)
-            }
-
-            if let limit = signal.positionLimit, signal.action == .buy {
-                HStack {
-                    Text(L10n.Signals.text("position_limit", locale: locale))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text(limit.formatted(.percent.precision(.fractionLength(0...1))))
-                        .font(AppTypography.rowValue)
-                        .monospacedDigit()
-                }
-                .font(AppTypography.rowMeta)
-            }
+            SignalGauge(value: signal.gauge, locale: locale)
         }
         .accessibilityElement(children: .combine)
     }
@@ -537,14 +530,12 @@ private struct SignalSummaryCard: View {
                 signal.confirmBars
             )
         }
-        if signal.lockRemainingBars > 0 {
-            return L10n.Signals.format(
-                signal.isWeekly ? "locked.weeks" : "locked.days",
-                locale: locale,
-                signal.lockRemainingBars
-            )
-        }
-        return nil
+        guard signal.action == .hold, !signal.sinceDate.isEmpty else { return nil }
+        return L10n.Signals.format(
+            "interval.since",
+            locale: locale,
+            SignalStyle.date(signal.sinceDate, locale: locale)
+        )
     }
 }
 
@@ -552,56 +543,71 @@ private struct SignalGauge: View {
     let value: Double
     let locale: Locale
 
+    private static let trackHeight: CGFloat = 10
+    private static let markerSize = CGSize(width: 6, height: 18)
+    private static let markerHaloPadding: CGFloat = 2
+
+    private var clampedValue: Double {
+        value.isFinite ? min(max(value, 0), 1) : 0.5
+    }
+
     var body: some View {
-        VStack(spacing: 6) {
+        let clamped = clampedValue
+        let markerOuterWidth = Self.markerSize.width + Self.markerHaloPadding * 2
+        let markerOuterHeight = Self.markerSize.height + Self.markerHaloPadding * 2
+        let halfMarker = markerOuterWidth / 2
+
+        VStack(spacing: 8) {
             GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color(.tertiarySystemFill))
-                    Capsule()
-                        .fill(Color.primary)
-                        .frame(width: 3, height: 14)
-                        .offset(x: max(0, min(proxy.size.width - 3, proxy.size.width * value - 1.5)))
+                let width = proxy.size.width
+                let middle = proxy.size.height / 2
+                let position = clamped * width
+                let center = width / 2
+
+                HStack(spacing: 2) {
+                    Rectangle()
+                        .fill(AppTheme.ColorToken.negative.opacity(0.2))
+                    Rectangle()
+                        .fill(AppTheme.ColorToken.positive.opacity(0.2))
                 }
+                .frame(width: width, height: Self.trackHeight)
+                .overlay {
+                    Rectangle()
+                        .fill(clamped < 0.5 ? AppTheme.ColorToken.negative : AppTheme.ColorToken.positive)
+                        .frame(width: max(abs(position - center) - 1, 0), height: Self.trackHeight)
+                        .position(
+                            x: (position + center + (clamped < 0.5 ? -1 : 1)) / 2,
+                            y: Self.trackHeight / 2
+                        )
+                }
+                .clipShape(Capsule())
+                .position(x: center, y: middle)
+
+                Capsule()
+                    .fill(Color.primary)
+                    .frame(width: Self.markerSize.width, height: Self.markerSize.height)
+                    .padding(Self.markerHaloPadding)
+                    .background(AppTheme.ColorToken.groupedSurface, in: Capsule())
+                    .position(
+                        x: min(max(position, halfMarker), max(width - halfMarker, halfMarker)),
+                        y: middle
+                    )
             }
-            .frame(height: 14)
-            HStack {
+            .frame(height: markerOuterHeight)
+            HStack(spacing: 0) {
                 Text(L10n.Signals.action(.sell, locale: locale))
-                Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text(L10n.Signals.action(.hold, locale: locale))
-                Spacer()
+                    .frame(maxWidth: .infinity)
                 Text(L10n.Signals.action(.buy, locale: locale))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .font(AppTypography.caption)
             .foregroundStyle(.secondary)
         }
         .accessibilityElement()
         .accessibilityLabel(L10n.Signals.text("gauge", locale: locale))
-        .accessibilityValue(value.formatted(.percent.precision(.fractionLength(0))))
-    }
-}
-
-private struct SignalReasonsCard: View {
-    let signal: SymbolSignal
-    let locale: Locale
-
-    var body: some View {
-        if !signal.reasons.isEmpty {
-            SignalCard(title: L10n.Signals.text("reasons", locale: locale)) {
-                ForEach(Array(signal.reasons.enumerated()), id: \.offset) { index, reason in
-                    if index > 0 { AppSheetDivider() }
-                    HStack(spacing: 10) {
-                        Image(systemName: reason.positive ? "plus.circle" : "minus.circle")
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        Text(L10n.Signals.reason(reason, locale: locale))
-                            .font(AppTypography.rowTitle)
-                        Spacer(minLength: 0)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-        }
+        .accessibilityValue(clamped.formatted(.percent.precision(.fractionLength(0))))
     }
 }
 
@@ -679,9 +685,10 @@ private struct SignalAnalysisCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        if !analysis.keyLevels.isEmpty {
+        let levels = analysis.keyLevels.filter { $0.kind != .risk || signal.riskLine == nil }
+        if !levels.isEmpty {
             VStack(spacing: 8) {
-                ForEach(Array(analysis.keyLevels.enumerated()), id: \.offset) { _, level in
+                ForEach(Array(levels.enumerated()), id: \.offset) { _, level in
                     HStack {
                         Text(L10n.Signals.text("level.\(level.kind.rawValue)", locale: locale))
                             .foregroundStyle(.secondary)
@@ -712,43 +719,6 @@ private struct SignalAnalysisCard: View {
                             .font(AppTypography.rowMeta)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                }
-            }
-        }
-    }
-}
-
-private struct SignalHorizonsCard: View {
-    let signals: [SymbolSignal]
-    let selected: SignalHorizon
-    let locale: Locale
-    let select: (SignalHorizon) -> Void
-
-    var body: some View {
-        let others = signals.filter { $0.horizon != selected && $0.isAvailable }
-        if !others.isEmpty {
-            SignalCard(title: L10n.Signals.text("other_horizons", locale: locale)) {
-                ForEach(Array(others.enumerated()), id: \.element.id) { index, item in
-                    if index > 0 { AppSheetDivider() }
-                    Button {
-                        select(item.horizon)
-                    } label: {
-                        HStack {
-                            Text(L10n.Signals.horizon(item.horizon, locale: locale))
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            Text(SignalStyle.title(item, locale: locale))
-                                .foregroundStyle(SignalStyle.tint(item))
-                            Image(systemName: "chevron.right")
-                                .font(.footnote)
-                                .foregroundStyle(.tertiary)
-                                .accessibilityHidden(true)
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .combine)
                 }
             }
         }

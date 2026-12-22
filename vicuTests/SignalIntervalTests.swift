@@ -100,6 +100,97 @@ struct SignalIntervalTests {
         #expect(SignalStyle.date("2024-09-13", locale: Locale(identifier: "zh-Hans")) == "2024年9月13日")
     }
 
+    @Test
+    func priceLadderHandlesBoundaryCasesAndNearestKeyLevels() throws {
+        let zeroEntry = SignalInterval(
+            id: "buy-2026-01-01", direction: .long, entryDate: "2026-01-01",
+            entryPrice: 0, exitDate: nil, exitPrice: 100, bars: 1, isStoppedOut: false
+        )
+        #expect(SignalPriceLadder(interval: zeroEntry, riskLine: 90, keyLevels: []) == nil)
+
+        let flat = SignalInterval(
+            id: "buy-2026-01-01", direction: .long, entryDate: "2026-01-01",
+            entryPrice: 100, exitDate: nil, exitPrice: 100, bars: 0, isStoppedOut: false
+        )
+        let flatLadder = try #require(SignalPriceLadder(interval: flat, riskLine: 0, keyLevels: []))
+        #expect(flatLadder.levels.map(\.kind) == [.entry])
+        #expect(flatLadder.entryPosition == 0.5)
+        #expect(flatLadder.latestPosition == 0.5)
+
+        let tiedRisk = try #require(SignalPriceLadder(interval: flat, riskLine: 100, keyLevels: []))
+        #expect(tiedRisk.levels.map(\.kind) == [.risk, .entry])
+
+        let belowRisk = SignalInterval(
+            id: "buy-2026-01-01", direction: .long, entryDate: "2026-01-01",
+            entryPrice: 100, exitDate: nil, exitPrice: 90, bars: 3, isStoppedOut: false
+        )
+        let belowRiskLadder = try #require(SignalPriceLadder(
+            interval: belowRisk,
+            riskLine: 95,
+            keyLevels: [
+                SignalKeyLevel(kind: .support, price: 80),
+                SignalKeyLevel(kind: .resistance, price: 98),
+                SignalKeyLevel(kind: .resistance, price: 115),
+                SignalKeyLevel(kind: .resistance, price: 130)
+            ]
+        ))
+        #expect(belowRiskLadder.levels.map(\.kind) == [.risk, .entry, .resistance])
+        #expect(belowRiskLadder.levels.last?.price == 115)
+        #expect(belowRiskLadder.latestPosition < belowRiskLadder.levels[0].position)
+
+        let shortSignal = SignalInterval(
+            id: "sell-2026-01-01", direction: .short, entryDate: "2026-01-01",
+            entryPrice: 100, exitDate: nil, exitPrice: 92, bars: 4, isStoppedOut: false
+        )
+        let shortLadder = try #require(SignalPriceLadder(
+            interval: shortSignal,
+            riskLine: nil,
+            keyLevels: [
+                SignalKeyLevel(kind: .support, price: 75),
+                SignalKeyLevel(kind: .support, price: 86),
+                SignalKeyLevel(kind: .resistance, price: 112)
+            ]
+        ))
+        #expect(shortLadder.levels.map(\.kind) == [.support, .entry, .resistance])
+        #expect(shortLadder.levels.first?.price == 86)
+        #expect(shortLadder.latestPosition < shortLadder.entryPosition)
+    }
+
+    @Test
+    func ruleSetInferenceUsesReasonsAndStructuralMarkers() {
+        let base = SymbolSignal(
+            horizon: .short, isAvailable: true, signalID: "", action: .hold,
+            sinceDate: "", sincePrice: 0, barsHeld: 0, gauge: 0.5, lockRemainingBars: 0,
+            pendingAction: nil, pendingBars: 0, confirmBars: 0, riskLine: nil,
+            isWeakening: true, positionLimit: nil,
+            reasons: [SignalReason(factor: .trend, positive: false, weight: 60)],
+            history: [], signalCount: 0, averageBars: 0, windowStartDate: "",
+            analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 100
+        )
+        #expect(base.ruleSet == .swing)
+
+        let mediumWithSell = SymbolSignal(
+            horizon: .medium, isAvailable: true, signalID: "", action: .hold,
+            sinceDate: "", sincePrice: 0, barsHeld: 0, gauge: 0.5, lockRemainingBars: 0,
+            pendingAction: nil, pendingBars: 0, confirmBars: 0, riskLine: nil,
+            isWeakening: false, positionLimit: nil, reasons: [],
+            history: [Self.period(.sell, .score, "2026-01-02", "2026-01-10", "100", "95", 6)],
+            signalCount: 1, averageBars: 6, windowStartDate: "",
+            analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 95
+        )
+        #expect(mediumWithSell.ruleSet == .trend)
+    }
+
+    @Test
+    func englishDurationsUseSingularForOne() {
+        let en = Locale(identifier: "en")
+        #expect(L10n.Signals.format("active.days", locale: en, 1) == "1 day in")
+        #expect(L10n.Signals.format("active.days", locale: en, 3) == "3 days in")
+        #expect(L10n.Signals.format("active.weeks", locale: en, 1) == "1 week in")
+        #expect(L10n.Signals.format("history.days", locale: en, 1) == "1 day")
+        #expect(L10n.Signals.format("history.weeks", locale: en, 1) == "1 week")
+    }
+
     private static func period(
         _ action: SignalAction,
         _ trigger: SignalTrigger,

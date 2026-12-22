@@ -355,7 +355,6 @@ struct AssetDetailTradeBarContainer: View {
         ZStack {
             if store.canShowTradeActions {
                 AssetDetailTradeBar(
-                    symbol: store.symbol,
                     supportsNews: supportsNews,
                     supportsOptions: store.supportsOptions,
                     showOrders: showOrders,
@@ -365,27 +364,39 @@ struct AssetDetailTradeBarContainer: View {
                     connectBroker: connectBroker,
                     openTrade: openTrade
                 )
-                .offset(y: isVisible ? 0 : 104)
-                .scaleEffect(isVisible ? 1 : 0.90, anchor: .bottom)
-                .opacity(isVisible ? 1 : 0)
-                .allowsHitTesting(isVisible)
-                .accessibilityHidden(!isVisible)
-                .transition(
-                    .asymmetric(
-                        insertion: .move(edge: .bottom)
-                            .combined(with: .opacity)
-                            .combined(with: .scale(scale: 0.92, anchor: .bottom)),
-                        removal: .move(edge: .bottom).combined(with: .opacity)
-                    )
-                )
+                .modifier(AssetTradeBarPresentationModifier(isVisible: isVisible))
             }
         }
         .animation(.spring(response: 0.38, dampingFraction: 0.82), value: store.canShowTradeActions)
     }
 }
 
+struct AssetTradeBarPresentationModifier: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let isVisible: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .offset(y: isVisible || reduceMotion ? 0 : 104)
+            .scaleEffect(isVisible || reduceMotion ? 1 : 0.90, anchor: .bottom)
+            .opacity(isVisible ? 1 : 0)
+            .allowsHitTesting(isVisible)
+            .accessibilityHidden(!isVisible)
+            .transition(
+                reduceMotion
+                    ? .opacity
+                    : .asymmetric(
+                        insertion: .move(edge: .bottom)
+                            .combined(with: .opacity)
+                            .combined(with: .scale(scale: 0.92, anchor: .bottom)),
+                        removal: .move(edge: .bottom).combined(with: .opacity)
+                    )
+            )
+    }
+}
+
 private struct AssetDetailTradeBar: View {
-    let symbol: String
     let supportsNews: Bool
     let supportsOptions: Bool
     let showOrders: () -> Void
@@ -394,6 +405,31 @@ private struct AssetDetailTradeBar: View {
     let requiresBrokerAccount: Bool
     let connectBroker: () -> Void
     let openTrade: (OrderSide) -> Void
+
+    var body: some View {
+        AssetTradeActionBar(
+            requiresBrokerAccount: requiresBrokerAccount,
+            connectBroker: connectBroker,
+            openTrade: openTrade
+        ) { usesGlass in
+            AssetTradeMoreButton(
+                supportsNews: requiresBrokerAccount || supportsNews,
+                supportsOptions: supportsOptions,
+                usesGlass: usesGlass,
+                showOrders: showOrders,
+                showNews: showNews,
+                showOptions: showOptions
+            )
+        }
+    }
+}
+
+struct AssetTradeActionBar<Leading: View>: View {
+    let requiresBrokerAccount: Bool
+    var connectBrokerAccessibilityID: String = "assetDetail.connectBrokerageButton"
+    let connectBroker: () -> Void
+    let openTrade: (OrderSide) -> Void
+    @ViewBuilder let leading: (Bool) -> Leading
 
     var body: some View {
         tradeContent
@@ -413,31 +449,43 @@ private struct AssetDetailTradeBar: View {
         }
     }
 
-    @ViewBuilder
     private func content(usesGlass: Bool) -> some View {
         HStack(spacing: 12) {
-            AssetTradeMoreButton(
-                supportsNews: requiresBrokerAccount || supportsNews,
-                supportsOptions: supportsOptions,
-                usesGlass: usesGlass,
-                showOrders: showOrders,
-                showNews: showNews,
-                showOptions: showOptions
-            )
+            leading(usesGlass)
 
             if requiresBrokerAccount {
-                AssetConnectBrokerButton(usesGlass: usesGlass, connectBroker: connectBroker)
-                    .frame(maxWidth: .infinity)
+                AssetConnectBrokerButton(
+                    usesGlass: usesGlass,
+                    accessibilityID: connectBrokerAccessibilityID,
+                    connectBroker: connectBroker
+                )
+                .frame(maxWidth: .infinity)
             } else {
-                AssetTradePrimaryGroup(symbol: symbol, usesGlass: usesGlass, openTrade: openTrade)
+                AssetTradePrimaryGroup(usesGlass: usesGlass, openTrade: openTrade)
                     .frame(maxWidth: .infinity)
             }
         }
     }
 }
 
+extension AssetTradeActionBar where Leading == EmptyView {
+    init(
+        requiresBrokerAccount: Bool,
+        connectBrokerAccessibilityID: String = "assetDetail.connectBrokerageButton",
+        connectBroker: @escaping () -> Void,
+        openTrade: @escaping (OrderSide) -> Void
+    ) {
+        self.init(
+            requiresBrokerAccount: requiresBrokerAccount,
+            connectBrokerAccessibilityID: connectBrokerAccessibilityID,
+            connectBroker: connectBroker,
+            openTrade: openTrade,
+            leading: { _ in EmptyView() }
+        )
+    }
+}
+
 private struct AssetTradePrimaryGroup: View {
-    let symbol: String
     let usesGlass: Bool
     let openTrade: (OrderSide) -> Void
 

@@ -23,6 +23,7 @@ struct SignalIntervalSheet: View {
     @State private var isScrubbing = false
 
     private static let chartHeight: CGFloat = 250
+    private static let riskLineBarSpan: Double = 4
 
     private var interval: SignalInterval { selection.interval }
 
@@ -239,7 +240,8 @@ struct SignalIntervalSheet: View {
         ]
         let risk = selection.riskLine.map { NSDecimalNumber(decimal: $0).doubleValue }
         if let risk, let riskLine = selection.riskLine {
-            levels.append(.init(price: risk, startX: entryX, label: SignalStyle.price(riskLine), tone: .warning))
+            let riskStartX = max(entryX, exitX - Self.riskLineBarSpan)
+            levels.append(.init(price: risk, startX: riskStartX, label: SignalStyle.price(riskLine), tone: .warning))
         }
         var markers = [marker(interval.direction.entryAction, at: chart.entryIndex, price: interval.entryPrice, in: chart)]
         if !interval.isOngoing {
