@@ -12,6 +12,7 @@ struct AppServices: Sendable {
     let vicuTheme: any VicuThemeServicing
     let vicuCompany: any VicuCompanyServicing
     let vicuMarketIntelligence: any VicuMarketIntelligenceServicing
+    let vicuSignals: any VicuSignalsServicing
     let vicuAssistant: any VicuAssistantServicing
     let vicuMarketStream: any VicuMarketStreaming
     let vicuSessionStore: any VicuSessionStoring
@@ -41,6 +42,7 @@ struct AppServices: Sendable {
         vicuTheme: (any VicuThemeServicing)? = nil,
         vicuCompany: (any VicuCompanyServicing)? = nil,
         vicuMarketIntelligence: (any VicuMarketIntelligenceServicing)? = nil,
+        vicuSignals: (any VicuSignalsServicing)? = nil,
         vicuAssistant: (any VicuAssistantServicing)? = nil,
         vicuMarketStream: any VicuMarketStreaming = NoopVicuMarketStreamClient(),
         vicuSessionStore: any VicuSessionStoring = InMemoryVicuSessionStore(),
@@ -109,6 +111,7 @@ struct AppServices: Sendable {
         self.vicuTheme = resolvedVicuTheme
         self.vicuCompany = vicuCompany ?? VicuCompanyClient(connect: connectTransport)
         self.vicuMarketIntelligence = resolvedVicuMarketIntelligence
+        self.vicuSignals = vicuSignals ?? VicuSignalsClient(connect: connectTransport)
         self.vicuAssistant = vicuAssistant ?? VicuAssistantClient(connect: connectTransport)
         self.vicuMarketStream = vicuMarketStream
         self.vicuSessionStore = vicuSessionStore

@@ -11,6 +11,11 @@ struct TradeContext: Sendable {
     let activeSession: MarketSessionKind?
 }
 
+struct TradeSignalSeed: Sendable, Hashable {
+    let limitPrice: Decimal
+    let timeInForce: TimeInForce
+}
+
 struct TradeSeedContext: Sendable {
     let account: AlpacaAccount?
     let asset: AlpacaAsset?
@@ -18,6 +23,7 @@ struct TradeSeedContext: Sendable {
     let latestQuote: AlpacaRealtimeQuote?
     let latestTrade: AlpacaRealtimeTrade?
     let feed: AlpacaMarketDataFeed
+    let signal: TradeSignalSeed?
 
     init(
         account: AlpacaAccount? = nil,
@@ -25,8 +31,10 @@ struct TradeSeedContext: Sendable {
         position: Holding? = nil,
         latestQuote: AlpacaRealtimeQuote? = nil,
         latestTrade: AlpacaRealtimeTrade? = nil,
-        feed: AlpacaMarketDataFeed = .iex
+        feed: AlpacaMarketDataFeed = .iex,
+        signal: TradeSignalSeed? = nil
     ) {
+        self.signal = signal
         self.account = account
         self.asset = asset
         self.position = position
@@ -235,6 +243,13 @@ final class TradeStore {
         draft.side = side
         draft.orderType = orderType
         draft.extendedHours = supportsExtendedHoursTrading ? (extendedHours ?? false) : false
+        if let signal = seed?.signal, signal.limitPrice > 0 {
+            draft.orderType = .limit
+            draft.extendedHours = false
+            draft.timeInForce = signal.timeInForce
+            let scale = precision.normalized().priceDecimals(for: signal.limitPrice, category: .stock)
+            draft.limitPriceText = AppPrecision.plainDecimalString(AppPrecision.truncate(signal.limitPrice, scale: scale), scale: scale)
+        }
         feed = seed?.feed ?? .iex
         optimisticAccount = seed?.account
         optimisticAsset = seed?.asset

@@ -15,6 +15,7 @@ struct AssetDetailView: View {
     @State private var positionSharePayload: AssetPositionSharePayload?
     @State private var tradeDestination: AssetTradeDestination?
     @State private var showsStockInsightDetail = false
+    @State private var showsSignals = false
     @State private var insightRefreshToken = 0
 
     init(symbol: String) {
@@ -71,6 +72,16 @@ struct AssetDetailView: View {
             }
 
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if store.asset?.assetClass == "us_equity" {
+                    Button {
+                        showsSignals = true
+                    } label: {
+                        Image(systemName: "waveform.path.ecg")
+                            .foregroundStyle(.primary)
+                    }
+                    .accessibilityLabel(L10n.Signals.text("toolbar", locale: app.appLanguage.locale))
+                }
+
                 AssetDetailShareToolbarButton(
                     isPreparingShare: isPreparingAssetShare,
                     action: prepareAssetShare
@@ -104,6 +115,14 @@ struct AssetDetailView: View {
                 side: destination.side,
                 seed: destination.seed,
                 onSubmittedOrder: showSubmittedOrder(_:)
+            )
+        }
+        .navigationDestination(isPresented: $showsSignals) {
+            SymbolSignalView(
+                symbol: store.symbol,
+                displayName: store.displayName,
+                livePrice: store.currentPrice,
+                onTrade: openSignalTrade
             )
         }
         .navigationDestination(isPresented: $showsStockInsightDetail) {
@@ -214,6 +233,26 @@ struct AssetDetailView: View {
                 showsTradeMarkers: app.showsChartTradeMarkers
             )
         }
+    }
+
+    private func openSignalTrade(_ side: OrderSide, _ signal: TradeSignalSeed) {
+        guard app.activeAccountContext != nil else {
+            app.requireBrokerAccount()
+            return
+        }
+        tradeDestination = AssetTradeDestination(
+            symbol: store.symbol,
+            side: side,
+            seed: TradeSeedContext(
+                account: app.portfolio.account,
+                asset: store.asset,
+                position: store.position,
+                latestQuote: store.quote,
+                latestTrade: store.latestTrade,
+                feed: store.feed,
+                signal: signal
+            )
+        )
     }
 
     private func openTrade(_ side: OrderSide) {

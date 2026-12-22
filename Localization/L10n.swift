@@ -1015,6 +1015,29 @@ enum L10n {
         static func languageSimplifiedChineseText(locale: Locale) -> String { L10n.string("settings.language.simplified_chinese", locale: locale) }
     }
 
+    enum Signals {
+        static func text(_ key: String, locale: Locale) -> String {
+            L10n.string("signals.\(key)", locale: locale)
+        }
+
+        static func format(_ key: String, locale: Locale, _ arguments: CVarArg...) -> String {
+            let resolvedLocale = AppLocale.resolvedLocale(for: locale)
+            return String(format: text(key, locale: resolvedLocale), locale: resolvedLocale, arguments: arguments)
+        }
+
+        static func horizon(_ horizon: SignalHorizon, locale: Locale) -> String {
+            text("horizon.\(horizon.rawValue)", locale: locale)
+        }
+
+        static func action(_ action: SignalAction, locale: Locale) -> String {
+            text("action.\(action.rawValue)", locale: locale)
+        }
+
+        static func reason(_ reason: SignalReason, locale: Locale) -> String {
+            text("reason.\(reason.factor.rawValue).\(reason.positive ? "up" : "down")", locale: locale)
+        }
+    }
+
     enum Chart {
         static var sectionTitle: LocalizedStringKey { "chart.section_title" }
         static var line: LocalizedStringKey { "chart.style.line" }
