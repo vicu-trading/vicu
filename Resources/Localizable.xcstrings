@@ -22965,13 +22965,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A stock in a long-term uptrend drops sharply while the market also drops but stays above its long-term average."
+            "value": "A stock falls on a day the market closes below its 5-day average, with no earnings due in the next two weeks. Covers members of the S&P 500 and Nasdaq-100."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "长期上升趋势中的股票短期急跌，大盘同时急跌但仍在长期均线上方。"
+            "value": "大盘收于 5 日均线下方，股票当日下跌，且未来两周没有财报。覆盖标普 500 与纳指 100 成分股。"
           }
         }
       }
@@ -22982,13 +22982,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wait for a sharp drop"
+            "value": "Wait for a pullback"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "等待急跌"
+            "value": "等待回落"
           }
         }
       }
@@ -22999,13 +22999,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The buy starts on the close that meets every condition, without waiting for a turn."
+            "value": "The signal starts on the close that meets every condition. Keep each stock within 7% of the account."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "收盘时条件同时满足即产生买入，不等待转强。"
+            "value": "收盘时条件同时满足即产生信号。单只股票不超过账户的 7%。"
           }
         }
       }
@@ -23016,13 +23016,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buy on the close"
+            "value": "Buy at the next open"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "收盘买入信号"
+            "value": "次日开盘买入"
           }
         }
       }
@@ -23033,13 +23033,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The holding period is capped, with no lock period."
+            "value": "Place it 5% below the opening price of the day you buy. An overnight gap can still cost more."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "持有天数有上限，没有锁定期。"
+            "value": "止损价为买入当日开盘价下方 5%。隔夜跳空时亏损可能更大。"
           }
         }
       }
@@ -23050,13 +23050,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hold for days"
+            "value": "Set a stop order"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "短期持有"
+            "value": "设置止损单"
           }
         }
       }
@@ -23067,13 +23067,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The price bounces, the holding period runs out, or the close falls below the risk line. There are no sell signals."
+            "value": "The price recovers, ten trading days pass, earnings approach, or the stop is hit. There are no sell signals."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "价格反弹、达到最长持有天数，或收盘跌破风控线。没有卖出信号。"
+            "value": "价格回升、持有满 10 个交易日、财报临近，或触及止损。没有卖出信号。"
           }
         }
       }
