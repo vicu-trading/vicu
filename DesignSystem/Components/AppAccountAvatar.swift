@@ -25,7 +25,7 @@ struct AppAccountAvatar: View {
                 )
 
             VicuBrandMark()
-                .frame(width: iconSize * 0.64, height: iconSize * 0.64)
+                .frame(width: iconSize * 0.78, height: iconSize * 0.78)
         }
         .frame(width: iconSize, height: iconSize)
         .clipShape(Circle())
@@ -41,52 +41,24 @@ struct AppAccountAvatar: View {
 }
 
 struct VicuBrandMark: View {
+    var dipProgress: CGFloat = 1
+    var rallyProgress: CGFloat = 1
+
     var body: some View {
-        Canvas { context, canvasSize in
-            let side = min(canvasSize.width, canvasSize.height)
-            let originX = (canvasSize.width - side) / 2
-            let originY = (canvasSize.height - side) / 2
-
-            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-                CGPoint(x: originX + x * side, y: originY + y * side)
-            }
-
-            let lineWidth = side * 0.255
-            let strokeStyle = StrokeStyle(lineWidth: lineWidth, lineCap: .round)
-
-            let topLeft = point(0.20, 0.22)
-            let bottom = point(0.50, 0.78)
-            let topRight = point(0.80, 0.22)
-
-            var leftPath = Path()
-            leftPath.move(to: topLeft)
-            leftPath.addLine(to: bottom)
-
-            let dipGradient = GraphicsContext.Shading.linearGradient(
-                Gradient(colors: [
-                    Color(red: 1.0, green: 0.271, blue: 0.227),
-                    Color(red: 0.882, green: 0.114, blue: 0.282)
-                ]),
-                startPoint: topLeft,
-                endPoint: bottom
-            )
-            context.stroke(leftPath, with: dipGradient, style: strokeStyle)
-
-            var rightPath = Path()
-            rightPath.move(to: bottom)
-            rightPath.addLine(to: topRight)
-
-            let rallyGradient = GraphicsContext.Shading.linearGradient(
-                Gradient(colors: [
-                    Color(red: 0.204, green: 0.827, blue: 0.600).opacity(0.92),
-                    Color(red: 0.063, green: 0.725, blue: 0.506).opacity(0.90),
-                    Color(red: 0.020, green: 0.588, blue: 0.412).opacity(0.92)
-                ]),
-                startPoint: topRight,
-                endPoint: bottom
-            )
-            context.stroke(rightPath, with: rallyGradient, style: strokeStyle)
+        ZStack {
+            layer("VicuDip", progress: dipProgress, anchor: .top)
+            layer("VicuRally", progress: rallyProgress, anchor: .bottom)
         }
+        .scaleEffect(1.25)
         .accessibilityHidden(true)
+    }
+
+    private func layer(_ name: String, progress: CGFloat, anchor: UnitPoint) -> some View {
+        Image(name)
+            .resizable()
+            .scaledToFit()
+            .mask {
+                Rectangle().scaleEffect(x: 1, y: progress, anchor: anchor)
+            }
     }
 }

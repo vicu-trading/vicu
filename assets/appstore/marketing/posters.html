@@ -90,7 +90,28 @@
     height: 2109px;
     border-radius: 150px;
   }
-  .phone::before { /* Dynamic Island */
+  .hero .phone::after {
+    content: "";
+    position: absolute;
+    left: 20px;
+    top: 143px;
+    width: 970px;
+    height: 1180px;
+    background: white url("../../brand/vicu-logo.svg") center / 1212px auto no-repeat;
+    filter: brightness(0.8);
+    border-radius: 7px 7px 0 0;
+  }
+  .poster:is([data-p="2"], [data-p="3"]) .phone::after {
+    content: "";
+    position: absolute;
+    right: 71px;
+    top: 170px;
+    width: 100px;
+    height: 100px;
+    background: url("../../brand/vicu-logo.svg") center / 100% no-repeat, linear-gradient(#fafbfd, #ecf0f6);
+    border-radius: 50%;
+  }
+  .phone::before {
     content: "";
     position: absolute;
     left: 50%;

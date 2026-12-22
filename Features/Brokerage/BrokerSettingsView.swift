@@ -149,129 +149,32 @@ struct BrokerOnboardingView: View {
 }
 
 private struct OnboardingHeroMark: View {
-    private static let visualBottom: CGFloat = 489
-
-    private static let designWidth: CGFloat = 500
-    private static let topLeft = CGPoint(x: 86, y: 120)
-    private static let bottom = CGPoint(x: 250, y: 420)
-    private static let topRight = CGPoint(x: 414, y: 120)
-    private static let lineWidth: CGFloat = 137.5
-
-    private let unit: CGFloat
-
-    init(size: CGSize) {
-        unit = max(0, min(size.width / Self.designWidth, size.height / Self.visualBottom))
-    }
+    let size: CGSize
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dipProgress: CGFloat = 0
     @State private var rallyProgress: CGFloat = 0
 
     var body: some View {
-        let size = CGSize(width: Self.designWidth * unit, height: Self.visualBottom * unit)
-        let style = StrokeStyle(lineWidth: Self.lineWidth * unit, lineCap: .round)
-
-        ZStack {
-            bar(from: Self.topLeft, to: Self.bottom)
-                .trim(from: 0, to: dipProgress)
-                .stroke(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 1.0, green: 0.271, blue: 0.227),
-                            Color(red: 0.882, green: 0.114, blue: 0.282)
-                        ],
-                        startPoint: unitPoint(Self.topLeft),
-                        endPoint: unitPoint(Self.bottom)
-                    ),
-                    style: style
-                )
-
-            rallyBar
-        }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onAppear {
-            guard dipProgress == 0 else { return }
-            if reduceMotion {
-                dipProgress = 1
-                rallyProgress = 1
-            } else {
-                withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.55).delay(0.1)) {
+        let side = max(0, min(size.width, size.height))
+        VicuBrandMark(dipProgress: dipProgress, rallyProgress: rallyProgress)
+            .frame(width: side, height: side)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onAppear {
+                guard dipProgress == 0 else { return }
+                if reduceMotion {
                     dipProgress = 1
-                }
-                withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.7).delay(0.6)) {
                     rallyProgress = 1
+                } else {
+                    withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.55).delay(0.1)) {
+                        dipProgress = 1
+                    }
+                    withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.7).delay(0.6)) {
+                        rallyProgress = 1
+                    }
                 }
             }
-        }
-    }
-
-    private func bar(from start: CGPoint, to end: CGPoint) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: start.x * unit, y: start.y * unit))
-        path.addLine(to: CGPoint(x: end.x * unit, y: end.y * unit))
-        return path
-    }
-
-    @ViewBuilder
-    private var rallyBar: some View {
-        let shape = OnboardingMarkBar(
-            start: scaled(Self.bottom),
-            end: scaled(Self.topRight),
-            lineWidth: Self.lineWidth * unit,
-            progress: rallyProgress
-        )
-        if #available(iOS 26.0, *) {
-            Color.clear
-                .glassEffect(
-                    .regular.tint(Color(red: 0.063, green: 0.725, blue: 0.506).opacity(0.78)),
-                    in: shape
-                )
-        } else {
-            shape.fill(
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.020, green: 0.588, blue: 0.412).opacity(0.92),
-                        Color(red: 0.063, green: 0.725, blue: 0.506).opacity(0.90),
-                        Color(red: 0.204, green: 0.827, blue: 0.600).opacity(0.92)
-                    ],
-                    startPoint: unitPoint(Self.bottom),
-                    endPoint: unitPoint(Self.topRight)
-                )
-            )
-        }
-    }
-
-    private func scaled(_ point: CGPoint) -> CGPoint {
-        CGPoint(x: point.x * unit, y: point.y * unit)
-    }
-
-    private func unitPoint(_ point: CGPoint) -> UnitPoint {
-        UnitPoint(x: point.x / Self.designWidth, y: point.y / Self.visualBottom)
-    }
-}
-
-private struct OnboardingMarkBar: Shape {
-    let start: CGPoint
-    let end: CGPoint
-    let lineWidth: CGFloat
-    var progress: CGFloat
-
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        guard progress > 0 else { return Path() }
-        var line = Path()
-        line.move(to: start)
-        line.addLine(to: CGPoint(
-            x: start.x + (end.x - start.x) * progress,
-            y: start.y + (end.y - start.y) * progress
-        ))
-        return line.strokedPath(StrokeStyle(lineWidth: lineWidth, lineCap: .round))
     }
 }
 

@@ -352,9 +352,8 @@ struct ShareCardFooter: View {
     var body: some View {
         HStack(alignment: .center) {
             HStack(spacing: 7) {
-                Circle()
-                    .fill(AppTheme.ColorToken.brand)
-                    .frame(width: 8, height: 8)
+                VicuBrandMark()
+                    .frame(width: 19, height: 19)
 
                 Text(verbatim: "@Vicu")
                     .font(.system(size: 17, weight: .black, design: .rounded))

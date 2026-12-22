@@ -336,7 +336,7 @@ private struct NotificationBannerPreviewCard: View {
                     endPoint: .bottom
                 )
                 VicuBrandMark()
-                    .frame(width: 24, height: 24)
+                    .frame(width: 30, height: 30)
             }
             .frame(width: 38, height: 38)
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
