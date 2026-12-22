@@ -142,6 +142,9 @@ final class AppModel: AssetDetailServicing {
     var hasLoadedInvestmentThemes = false
     var investmentThemesError: String?
     var themeDetailRecords: [String: ThemeDetailRecord] = [:]
+    var themeHistoryBySlug: [String: ThemeHistory] = [:]
+    var followedThemeSlugs: Set<String> = AppModel.loadFollowedThemeSlugs()
+    var pendingThemeSlug: String?
     var cloudMarketPulse: CloudMarketPulse?
     var cloudMarketPulseUpdatedAt: Date?
     var cloudMarketTemperature: CloudMarketTemperature?
@@ -170,6 +173,7 @@ final class AppModel: AssetDetailServicing {
     @ObservationIgnored var themeCatalogRefreshRequestedFor: [String]?
     @ObservationIgnored var themeDetailRefreshRequestedFor: [String: [String]] = [:]
     @ObservationIgnored var themeDetailFetchedAtBySlug: [String: Date] = [:]
+    @ObservationIgnored var themeHistoryFetchedAtBySlug: [String: Date] = [:]
     @ObservationIgnored var inFlightThemeDetailTasks: [String: Task<InvestmentThemeDetail, Error>] = [:]
     @ObservationIgnored var inFlightStockInsightTasks: [String: Task<StockInsightFetch, Error>] = [:]
     @ObservationIgnored var inFlightMarketPulseTask: Task<CloudMarketPulse?, Error>?

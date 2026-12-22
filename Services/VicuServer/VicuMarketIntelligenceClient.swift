@@ -107,10 +107,11 @@ struct CloudMarketPulseDTO: Decodable, Sendable {
     let marketReadEn: String?
     let marketReadZh: String?
     let divergences: [MarketPulseThemeNoteDTO]
+    let themeFlows: [MarketPulseThemeFlowDTO]
 
     enum CodingKeys: String, CodingKey {
         case slot, headlineEn, headlineZh, indices, inflows, outflows, leaders, laggards, news, watchEn, watchZh
-        case marketReadEn, marketReadZh, divergences
+        case marketReadEn, marketReadZh, divergences, themeFlows
         case sessionDateIso
         case risingThemes
         case totalThemes
@@ -149,6 +150,7 @@ struct CloudMarketPulseDTO: Decodable, Sendable {
         self.marketReadEn = try? c.decode(String.self, forKey: .marketReadEn)
         self.marketReadZh = try? c.decode(String.self, forKey: .marketReadZh)
         self.divergences = (try? c.decode([MarketPulseThemeNoteDTO].self, forKey: .divergences)) ?? []
+        self.themeFlows = (try? c.decode([MarketPulseThemeFlowDTO].self, forKey: .themeFlows)) ?? []
     }
 
     func toDomain() -> CloudMarketPulse {
@@ -180,7 +182,8 @@ struct CloudMarketPulseDTO: Decodable, Sendable {
             watchZh: watchZh,
             marketReadEn: marketReadEn,
             marketReadZh: marketReadZh,
-            divergences: divergences.compactMap { $0.toDomain() }
+            divergences: divergences.compactMap { $0.toDomain() },
+            themeFlows: themeFlows.compactMap { $0.toDomain() }
         )
     }
 }

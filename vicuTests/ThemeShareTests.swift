@@ -68,14 +68,15 @@ struct ThemeShareTests {
     }
 
     private func theme(
+        slug: String = "mega-cap",
         name: String = "Mega Cap",
         nameZh: String = "超大市值",
         quote: ThemeQuoteSummary? = nil,
         heat: ThemeHeat? = ThemeHeat(score: 88, rank: 1, sessionDateISO: "2026-12-07", change5DPercent: 3.4, change20DPercent: 8.2)
     ) -> InvestmentTheme {
         InvestmentTheme(
-            id: "mega-cap",
-            slug: "mega-cap",
+            id: slug,
+            slug: slug,
             name: name,
             nameZh: nameZh,
             memberCount: 10,
@@ -388,5 +389,127 @@ struct ThemeShareTests {
         #expect(ThemeShareSession.resolve(priceAsOf: twoPM, capturedAt: twoPM, intervals: earlyClose) == .afterHours)
         let noon = try date("2026-12-24T17:00:00Z")
         #expect(ThemeShareSession.resolve(priceAsOf: noon, capturedAt: twoPM, intervals: earlyClose) == .closed)
+    }
+
+    @Test
+    func priorSessionBriefAndBalancedWeightsWorkAsExpected() {
+        let zh = Locale(identifier: "zh-Hans")
+        let prior = brief(sessionDateISO: "2026-12-04", driverZh: "上一交易日简评")
+        let payload = ThemeSharePayload(
+            theme: theme(quote: quoteSummary(sessionDateISO: "2026-12-07")),
+            quote: quoteSummary(sessionDateISO: "2026-12-07"),
+            members: [member("NVDA", 1.0), member("AMD", 15.0), member("MSFT", 0.5)],
+            cloudBrief: prior,
+            locale: zh,
+            heldSymbols: ["nvda"],
+            netInflow: 125_000_000
+        )
+
+        #expect(payload.hasAnyBrief)
+        #expect(payload.hasMatchedHoldings)
+        #expect(payload.resolvedBrief(locale: zh, allowPriorSession: false) == nil)
+        let allowed = payload.resolvedBrief(locale: zh, allowPriorSession: true)
+        #expect(allowed?.headline == "上一交易日简评")
+        #expect(allowed?.isFromPriorSession == true)
+        #expect(allowed?.sessionDateISO == "2026-12-04")
+        #expect(ThemeSharePayload.formattedCompactFlow(125_000_000) == "+$125.0M")
+        #expect(ThemeSharePayload.formattedCompactFlow(-1_500_000_000) == "-$1.50B")
+        #expect(ThemeSharePayload.formattedCompactFlow(999_990_000) == "+$1.00B")
+        #expect(ThemeSharePayload.formattedCompactFlow(-999_960) == "-$1.0M")
+        #expect(ThemeSharePayload.formattedCompactFlow(0) == "$0")
+
+        let balancedTiles = payload.resolvedTiles(showingBrief: false, sizingMode: .balanced)
+        #expect(balancedTiles.map(\.label) == ["NVDA", "AMD", "MSFT"])
+        #expect(balancedTiles[0].isHeld == true)
+        let balancedWeights = ThemeSharePayload.weights(for: balancedTiles, sizingMode: .balanced)
+        #expect(balancedWeights.count == 3)
+        #expect(balancedWeights[0] >= balancedWeights[1])
+        #expect(balancedWeights[1] >= balancedWeights[2])
+    }
+
+    @Test
+    func rotationSplitsThemesBySignWithoutOverlap() {
+        let mixed = ThemeRotationSharePayload(
+            themes: [
+                theme(slug: "a", quote: quoteSummary(changePercent: 1.0)),
+                theme(slug: "b", quote: quoteSummary(changePercent: 3.0)),
+                theme(slug: "c", quote: quoteSummary(changePercent: 0)),
+                theme(slug: "d", quote: quoteSummary(changePercent: -2.0))
+            ],
+            temperatureScore: nil
+        )
+        #expect(mixed.leaders.map(\.slug) == ["b", "a"])
+        #expect(mixed.laggards.map(\.slug) == ["d"])
+
+        let falling = ThemeRotationSharePayload(
+            themes: (1...10).map { theme(slug: "t\($0)", quote: quoteSummary(changePercent: -Double($0))) },
+            temperatureScore: nil
+        )
+        #expect(falling.leaders.isEmpty)
+        #expect(falling.laggards.first?.slug == "t10")
+        #expect(falling.laggards.count == 8)
+    }
+
+    @Test
+    @MainActor
+    func landscapeOptionsAndRotationPosterRenderExpectedSizes() {
+        let zh = Locale(identifier: "zh-Hans")
+        let summary = quoteSummary()
+        let heat = ThemeHeat(
+            score: 88,
+            rank: 1,
+            sessionDateISO: "2026-12-07",
+            change5DPercent: 3.4,
+            change20DPercent: 8.2,
+            excess5DPercent: 2.1,
+            excess20DPercent: 5.0,
+            breadthRatio: 0.78,
+            relativeVolume: 1.32
+        )
+        let payload = ThemeSharePayload(
+            theme: theme(quote: summary, heat: heat),
+            quote: summary,
+            members: [member("NVDA", 2.4), member("AAPL", -1.1), member("MSFT", 1.2)],
+            cloudBrief: brief(sessionDateISO: "2026-12-07"),
+            locale: zh,
+            heldSymbols: ["NVDA"],
+            netInflow: 48_000_000
+        )
+
+        let landscapeOptions = ThemeShareOptions(
+            appearance: .dark,
+            format: .landscape,
+            sizingMode: .balanced,
+            showsBrief: true,
+            showsHoldings: true,
+            showsQRCode: true
+        )
+        let landscape = ThemeShareSheet.makeRenderedImage(
+            payload: payload,
+            options: landscapeOptions,
+            locale: zh,
+            colorScheme: .light
+        )
+        #expect(landscape != nil)
+        #expect(landscape?.image.size == CGSize(width: 960, height: 540))
+        #expect(landscape?.image.scale == 2.0)
+
+        let rotationPayload = ThemeRotationSharePayload(
+            themes: [
+                theme(slug: "ai", name: "AI", nameZh: "AI 算力", quote: quoteSummary(changePercent: 3.2), heat: heat),
+                theme(slug: "energy", name: "Energy", nameZh: "能源", quote: quoteSummary(changePercent: -1.8), heat: heat)
+            ],
+            temperatureScore: 68
+        )
+        let rotation = ThemeRotationShareSheet.makeRenderedImage(
+            payload: rotationPayload,
+            appearance: .light,
+            showsQRCode: true,
+            locale: zh,
+            colorScheme: .dark
+        )
+        #expect(rotation != nil)
+        #expect(rotation?.image.size == CGSize(width: 600, height: 800))
+        #expect(rotation?.image.scale == 2.0)
     }
 }

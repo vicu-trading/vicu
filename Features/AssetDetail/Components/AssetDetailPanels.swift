@@ -5,6 +5,7 @@ struct AssetDetailMarketDataContent: View {
     let insightRefreshToken: Int
     let showOptions: () -> Void
     let showInsightDetail: () -> Void
+    var openTheme: ((InvestmentTheme) -> Void)? = nil
     let sharePosition: (Holding) -> Void
 
     @Environment(AppModel.self) private var app
@@ -40,11 +41,16 @@ struct AssetDetailMarketDataContent: View {
                         openDetail: showInsightDetail
                     )
                 }
+                AssetThemesPanel(symbol: store.symbol, openTheme: openTheme)
                 AssetAboutPanel(store: store, showOptions: showOptions)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .task(id: InsightTaskID(symbol: store.symbol, isEligible: isInsightEligible, refreshToken: insightRefreshToken)) {
                 await runInsightLoop()
+            }
+            .task(id: app.canBrowseMarkets) {
+                guard app.canBrowseMarkets, app.investmentThemes.isEmpty else { return }
+                _ = try? await app.fetchInvestmentThemes()
             }
         }
     }
@@ -67,6 +73,63 @@ struct AssetDetailMarketDataContent: View {
             forceRefresh: insightRefreshToken > 0
         ) { pending in
             isAwaitingInsight = pending
+        }
+    }
+}
+
+private struct AssetThemesPanel: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.locale) private var locale
+    let symbol: String
+    let openTheme: ((InvestmentTheme) -> Void)?
+
+    var body: some View {
+        let matched = app.themes(containingSymbol: symbol)
+        if !matched.isEmpty, let openTheme {
+            panel(themes: matched, openTheme: openTheme)
+        }
+    }
+
+    private func panel(themes: [InvestmentTheme], openTheme: @escaping (InvestmentTheme) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L10n.string("asset_detail.themes_title", locale: locale))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(themes) { theme in
+                        Button {
+                            openTheme(theme)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(theme.localizedName(locale: locale))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+
+                                if let quote = theme.quote {
+                                    Text(AppFormatter.signedPercent(quote.changeFraction))
+                                        .font(.caption.weight(.bold).monospacedDigit())
+                                        .foregroundStyle(quote.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(
+                                AppTheme.ColorToken.groupedSurface,
+                                in: Capsule()
+                            )
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .padding(.vertical, -6)
         }
     }
 }

@@ -282,6 +282,7 @@ struct MarketsView: View {
             InvestmentThemesSection(
                 themes: app.investmentThemes,
                 heldCountBySlug: heldCountByThemeSlug,
+                followedSlugs: app.followedThemeSlugs,
                 isLoading: app.isLoadingInvestmentThemes,
                 hasLoadedThemes: app.hasLoadedInvestmentThemes,
                 errorMessage: app.investmentThemesError,
@@ -436,7 +437,8 @@ struct MarketsView: View {
             guard !Task.isCancelled else {
                 return
             }
-            async let themesTask: Void = (!app.isThemeQuotesLive || app.shouldRefreshLiveThemeCatalog())
+            let needsThemeRefresh = !app.isThemeQuotesLive || app.shouldRefreshLiveThemeCatalog()
+            async let themesTask: Void = needsThemeRefresh
                 ? loadInvestmentThemes(forceRefresh: true)
                 : ()
             async let pulseTask: Void = app.fetchCloudMarketPulse()

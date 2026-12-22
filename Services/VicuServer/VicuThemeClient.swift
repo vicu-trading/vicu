@@ -4,6 +4,13 @@ import OSLog
 protocol VicuThemeServicing: Sendable {
     func fetchThemes() async throws -> InvestmentThemeList
     func fetchThemeDetail(slug: String) async throws -> InvestmentThemeDetail
+    func fetchThemeHistory(slug: String, days: Int) async throws -> ThemeHistory
+}
+
+extension VicuThemeServicing {
+    func fetchThemeHistory(slug: String, days: Int) async throws -> ThemeHistory {
+        ThemeHistory(slug: slug, benchmarkSymbol: "SPY", points: [])
+    }
 }
 
 struct VicuThemeClient: VicuThemeServicing {
@@ -53,6 +60,21 @@ struct VicuThemeClient: VicuThemeServicing {
             quotesVersion: response.quotesVersion
         )
     }
+
+    func fetchThemeHistory(slug: String, days: Int) async throws -> ThemeHistory {
+        let normalizedSlug = slug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalizedSlug.isEmpty else {
+            throw APIClientError.invalidURL
+        }
+        let clampedDays = max(0, min(days, 180))
+        let response: GetThemeHistoryResponseDTO = try await connect.post(
+            path: APIPaths.VicuServer.Themes.getThemeHistory,
+            body: GetThemeHistoryRequestDTO(slug: normalizedSlug, days: clampedDays),
+            auth: .optionalSession,
+            retryPolicy: .onStaleConnection
+        )
+        return response.toDomain(fallbackSlug: normalizedSlug)
+    }
 }
 
 struct NoopVicuThemeClient: VicuThemeServicing {
@@ -66,6 +88,86 @@ private struct EmptyThemesRequestDTO: Encodable, Sendable {}
 
 private struct GetThemeRequestDTO: Encodable, Sendable {
     let slug: String
+}
+
+private struct GetThemeHistoryRequestDTO: Encodable, Sendable {
+    let slug: String
+    let days: Int
+}
+
+struct GetThemeHistoryResponseDTO: Decodable, Sendable {
+    let slug: String?
+    let benchmarkSymbol: String?
+    let points: [ThemeHistoryPointDTO]
+
+    enum CodingKeys: String, CodingKey {
+        case slug
+        case benchmarkSymbol
+        case points
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.slug = VicuProtoJSON.nonEmptyString(try? container.decode(String.self, forKey: .slug))
+        self.benchmarkSymbol = VicuProtoJSON.nonEmptyString(try? container.decode(String.self, forKey: .benchmarkSymbol))
+        self.points = (try? container.decode([ThemeHistoryPointDTO].self, forKey: .points)) ?? []
+    }
+
+    func toDomain(fallbackSlug: String) -> ThemeHistory {
+        ThemeHistory(
+            slug: slug ?? fallbackSlug,
+            benchmarkSymbol: benchmarkSymbol ?? "SPY",
+            points: points.compactMap { $0.toDomain() }
+        )
+    }
+}
+
+struct ThemeHistoryPointDTO: Decodable, Sendable {
+    let sessionDateIso: String?
+    let change1dPercent: Double
+    let cumulativeReturnPercent: Double
+    let benchmarkCumulativeReturnPercent: Double?
+    let score: Double
+    let rank: Int
+    let breadthRatio: Double
+    let relativeVolume: Double
+
+    enum CodingKeys: String, CodingKey {
+        case sessionDateIso
+        case change1dPercent
+        case cumulativeReturnPercent
+        case benchmarkCumulativeReturnPercent
+        case score
+        case rank
+        case breadthRatio
+        case relativeVolume
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.sessionDateIso = VicuProtoJSON.nonEmptyString(try? container.decode(String.self, forKey: .sessionDateIso))
+        self.change1dPercent = container.decodeProtoDoubleIfPresent(forKey: .change1dPercent) ?? 0
+        self.cumulativeReturnPercent = container.decodeProtoDoubleIfPresent(forKey: .cumulativeReturnPercent) ?? 0
+        self.benchmarkCumulativeReturnPercent = container.decodeProtoDoubleIfPresent(forKey: .benchmarkCumulativeReturnPercent)
+        self.score = container.decodeProtoDoubleIfPresent(forKey: .score) ?? 0
+        self.rank = (try? container.decode(Int.self, forKey: .rank)) ?? 0
+        self.breadthRatio = container.decodeProtoDoubleIfPresent(forKey: .breadthRatio) ?? 0
+        self.relativeVolume = container.decodeProtoDoubleIfPresent(forKey: .relativeVolume) ?? 0
+    }
+
+    func toDomain() -> ThemeHistoryPoint? {
+        guard let sessionDateIso else { return nil }
+        return ThemeHistoryPoint(
+            sessionDateISO: sessionDateIso,
+            change1DPercent: change1dPercent,
+            cumulativeReturnPercent: cumulativeReturnPercent,
+            benchmarkCumulativeReturnPercent: benchmarkCumulativeReturnPercent,
+            score: score,
+            rank: rank,
+            breadthRatio: breadthRatio,
+            relativeVolume: relativeVolume
+        )
+    }
 }
 
 struct ListThemesResponseDTO: Decodable, Sendable {
@@ -169,6 +271,10 @@ struct ThemeHeatDTO: Decodable, Sendable {
     let sessionDateIso: String?
     let change5dPercent: Double
     let change20dPercent: Double
+    let excess5dPercent: Double?
+    let excess20dPercent: Double?
+    let breadthRatio: Double?
+    let relativeVolume: Double?
 
     enum CodingKeys: String, CodingKey {
         case score
@@ -176,6 +282,10 @@ struct ThemeHeatDTO: Decodable, Sendable {
         case sessionDateIso
         case change5dPercent
         case change20dPercent
+        case excess5dPercent
+        case excess20dPercent
+        case breadthRatio
+        case relativeVolume
     }
 
     init(from decoder: Decoder) throws {
@@ -185,6 +295,12 @@ struct ThemeHeatDTO: Decodable, Sendable {
         self.sessionDateIso = VicuProtoJSON.nonEmptyString(try? container.decode(String.self, forKey: .sessionDateIso))
         self.change5dPercent = container.decodeProtoDoubleIfPresent(forKey: .change5dPercent) ?? 0
         self.change20dPercent = container.decodeProtoDoubleIfPresent(forKey: .change20dPercent) ?? 0
+        let relativeVolume = container.decodeProtoDoubleIfPresent(forKey: .relativeVolume)
+        let omittedValue: Double? = relativeVolume == nil ? nil : 0
+        self.relativeVolume = relativeVolume
+        self.excess5dPercent = container.decodeProtoDoubleIfPresent(forKey: .excess5dPercent) ?? omittedValue
+        self.excess20dPercent = container.decodeProtoDoubleIfPresent(forKey: .excess20dPercent) ?? omittedValue
+        self.breadthRatio = container.decodeProtoDoubleIfPresent(forKey: .breadthRatio) ?? omittedValue
     }
 
     func toDomain() -> ThemeHeat? {
@@ -194,7 +310,11 @@ struct ThemeHeatDTO: Decodable, Sendable {
             rank: rank,
             sessionDateISO: sessionDateIso,
             change5DPercent: change5dPercent,
-            change20DPercent: change20dPercent
+            change20DPercent: change20dPercent,
+            excess5DPercent: excess5dPercent,
+            excess20DPercent: excess20dPercent,
+            breadthRatio: breadthRatio,
+            relativeVolume: relativeVolume
         )
     }
 }

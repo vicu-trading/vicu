@@ -58,6 +58,7 @@ private struct RootView: View {
     @State private var displayedSelectedTab: AppTab?
     @State private var ordersNavigationPath: [OrdersRoute] = []
     @State private var marketsNavigationPath: [MarketsRoute] = []
+    @State private var marketsStackID = UUID()
 
     private var root: some View {
         @Bindable var app = app
@@ -171,9 +172,14 @@ private struct RootView: View {
         brokerPresentation
         .onChange(of: NavigationResetKey(owner: app.vicuSession?.userID, scope: app.pageCacheScopeID)) { old, new in
             ordersNavigationPath = []
-            if old.owner == new.owner, new.owner != nil, case .asset(let symbol) = marketsNavigationPath.last {
-                marketsNavigationPath = [.asset(symbol: symbol)]
-            } else {
+            guard old.owner == new.owner, new.owner != nil, let current = marketsNavigationPath.last else {
+                marketsNavigationPath = []
+                return
+            }
+            switch current {
+            case .asset, .theme:
+                marketsNavigationPath = [current]
+            case .search, .buySignals:
                 marketsNavigationPath = []
             }
         }
@@ -243,6 +249,7 @@ private struct RootView: View {
                 NavigationStack(path: $marketsNavigationPath) {
                     MarketsView(navigationPath: $marketsNavigationPath)
                 }
+                .id(marketsStackID)
                 .tint(.accentColor)
             }
 
@@ -296,6 +303,12 @@ private struct RootView: View {
         .onChange(of: app.pendingOrderDetailRequest) { _, request in
             openPendingOrderDetail(request)
         }
+        .task {
+            openPendingTheme(app.pendingThemeSlug)
+        }
+        .onChange(of: app.pendingThemeSlug) { _, slug in
+            openPendingTheme(slug)
+        }
     }
 
     private static let tabIconSwapDelay: Duration = .milliseconds(260)
@@ -314,6 +327,20 @@ private struct RootView: View {
         }
         ordersNavigationPath = [.orderDetail(request)]
         app.consumeOrderDetailRequest(request)
+    }
+
+    private func openPendingTheme(_ slug: String?) {
+        guard let slug else {
+            return
+        }
+        app.pendingThemeSlug = nil
+        if app.selectedTab != .markets {
+            app.selectedTab = .markets
+        }
+        let resolvedTheme = app.investmentThemes.first(where: { $0.slug == slug })
+            ?? InvestmentTheme(id: slug, slug: slug, name: slug)
+        marketsNavigationPath = [.theme(ThemeNavigationDestination(theme: resolvedTheme))]
+        marketsStackID = UUID()
     }
 }
 

@@ -6,5 +6,6 @@ struct VicuLiveActivitiesBundle: WidgetBundle {
     var body: some Widget {
         OrderActivityWidget()
         SessionActivityWidget()
+        HotThemesWidget()
     }
 }

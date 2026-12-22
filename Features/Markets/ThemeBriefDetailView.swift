@@ -7,6 +7,8 @@ struct ThemeBriefDetailView: View {
     let slug: String
     let themeName: String
 
+    @State private var isSharePresented = false
+
     private var brief: ThemeBriefSnapshot? {
         app.cloudThemeBriefsBySlug[slug]?.toBriefSnapshot(locale: locale)
     }
@@ -80,6 +82,29 @@ struct ThemeBriefDetailView: View {
         .navigationTitle(L10n.Markets.themeBriefTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    isSharePresented = true
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .foregroundStyle(.primary)
+                }
+                .disabled(brief == nil)
+                .accessibilityLabel(L10n.Common.share)
+            }
+        }
+        .sheet(isPresented: $isSharePresented) {
+            if let brief {
+                ThemeBriefShareSheet(
+                    slug: slug,
+                    themeName: themeName,
+                    brief: brief
+                )
+                .presentationDetents([.height(720)])
+                .presentationDragIndicator(.visible)
+            }
+        }
         .refreshable {
             await app.fetchCloudThemeBrief(slug: slug, forceRefresh: true)
         }
@@ -277,5 +302,235 @@ struct ThemeBriefSourceRow: View {
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+struct ThemeBriefShareSheet: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.locale) private var locale
+
+    let slug: String
+    let themeName: String
+    let brief: ThemeBriefSnapshot
+
+    @State private var appearance: ThemeShareAppearance = .system
+    @State private var showsQRCode = true
+
+    private var shareURL: URL? {
+        VicuDeepLink.webThemeURL(slug: slug, locale: locale)
+    }
+
+    private var renderTriggerID: String {
+        "\(slug)-\(brief.headline)-\(locale.identifier)-\(colorScheme)-\(appearance.rawValue)-\(showsQRCode)"
+    }
+
+    var body: some View {
+        SharePosterSheet(
+            title: L10n.Markets.themeBriefTitle,
+            previewAccessibility: L10n.ThemeShare.previewAccessibility,
+            sharePreviewTitle: L10n.ThemeShare.sharePreviewTitle(name: themeName, locale: locale),
+            aspectRatio: 3.0 / 4.0,
+            contentMaxWidth: 370,
+            topPadding: 12,
+            renderTriggerID: renderTriggerID,
+            copyURL: shareURL,
+            render: {
+                Self.makeRenderedImage(
+                    slug: slug,
+                    themeName: themeName,
+                    brief: brief,
+                    appearance: appearance,
+                    showsQRCode: showsQRCode,
+                    locale: locale,
+                    colorScheme: colorScheme
+                )
+            },
+            toolbarActions: { isSavingImage in
+                Menu {
+                    ThemeShareAppearancePicker(selection: $appearance)
+
+                    Section {
+                        ThemeShareQRCodeToggle(isOn: $showsQRCode)
+                    }
+                } label: {
+                    ThemeShareOptionsLabel()
+                }
+                .tint(.primary)
+                .disabled(isSavingImage)
+            }
+        )
+        .sensoryFeedback(.selection, trigger: renderTriggerID)
+    }
+
+    @MainActor
+    static func makeRenderedImage(
+        slug: String,
+        themeName: String,
+        brief: ThemeBriefSnapshot,
+        appearance: ThemeShareAppearance = .system,
+        showsQRCode: Bool = true,
+        locale: Locale,
+        colorScheme: ColorScheme
+    ) -> AssetRenderedShareImage? {
+        let size = ThemeShareFormat.portrait.renderSize
+        let content = ThemeBriefShareCard(
+            slug: slug,
+            themeName: themeName,
+            brief: brief,
+            showsQRCode: showsQRCode,
+            locale: locale
+        )
+        .frame(width: size.width, height: size.height)
+        .environment(\.colorScheme, appearance.resolvedColorScheme(system: colorScheme))
+        .environment(\.locale, locale)
+
+        let renderer = ImageRenderer(content: content)
+        renderer.proposedSize = ProposedViewSize(size)
+        renderer.scale = 2.0
+        return renderer.uiImage.flatMap(AssetRenderedShareImage.init(image:))
+    }
+}
+
+private struct ThemeBriefShareCard: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let slug: String
+    let themeName: String
+    let brief: ThemeBriefSnapshot
+    let showsQRCode: Bool
+    let locale: Locale
+
+    private var style: ShareCardStyle {
+        ShareCardStyle(colorScheme: colorScheme)
+    }
+
+    private var accentTint: Color {
+        guard let change = brief.changePercent else { return AppTheme.ColorToken.brand }
+        return switch ThemeSharePayload.direction(for: change) {
+        case .positive: AppTheme.ColorToken.positive
+        case .negative: AppTheme.ColorToken.negative
+        case .neutral: style.secondaryText
+        }
+    }
+
+    private struct Density {
+        let analysisLines: Int
+        let pointLines: Int
+        let watchLines: Int
+    }
+
+    private static let densities = [
+        Density(analysisLines: 6, pointLines: 3, watchLines: 3),
+        Density(analysisLines: 4, pointLines: 2, watchLines: 2),
+        Density(analysisLines: 3, pointLines: 2, watchLines: 0)
+    ]
+
+    var body: some View {
+        ZStack {
+            ShareCardBackground(accentTint: accentTint, style: style)
+
+            ViewThatFits(in: .vertical) {
+                ForEach(Array(Self.densities.enumerated()), id: \.offset) { _, density in
+                    content(density)
+                }
+            }
+            .padding(36)
+        }
+    }
+
+    private func content(_ density: Density) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: AppIcon.Intelligence.copilot)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color("AccentColor"))
+                Text(L10n.string("markets.theme.brief_title", locale: locale))
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundStyle(style.secondaryText)
+
+                Spacer(minLength: 8)
+
+                if let change = brief.changePercent {
+                    Text(ThemeSharePayload.formattedPercent(change))
+                        .font(.system(size: 16, weight: .black, design: .rounded).monospacedDigit())
+                        .foregroundStyle(accentTint)
+                }
+            }
+
+            Text(themeName)
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .foregroundStyle(style.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.top, 14)
+
+            Text(brief.headline)
+                .font(.system(size: 28, weight: .black, design: .rounded))
+                .foregroundStyle(style.primaryText)
+                .lineSpacing(3)
+                .lineLimit(3)
+                .minimumScaleFactor(0.8)
+                .padding(.top, 6)
+
+            if let analysis = brief.analysis {
+                Text(analysis)
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .foregroundStyle(style.secondaryText)
+                    .lineSpacing(4)
+                    .lineLimit(density.analysisLines)
+                    .padding(.top, 14)
+            }
+
+            if !brief.points.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(brief.points.prefix(3).enumerated()), id: \.offset) { _, point in
+                        HStack(alignment: .top, spacing: 10) {
+                            Circle()
+                                .fill(accentTint)
+                                .frame(width: 6, height: 6)
+                                .padding(.top, 7)
+                            Text(point)
+                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                .foregroundStyle(style.primaryText)
+                                .lineSpacing(3)
+                                .lineLimit(density.pointLines)
+                        }
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(style.metricBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(style.metricBorder, lineWidth: 1)
+                }
+                .padding(.top, 16)
+            }
+
+            if density.watchLines > 0, let watch = brief.watch {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(L10n.string("markets.theme.brief_section_watch", locale: locale))
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(style.metricTitleText)
+                    Text(watch)
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundStyle(style.secondaryText)
+                        .lineLimit(density.watchLines)
+                        .lineSpacing(3)
+                }
+                .padding(.top, 14)
+            }
+
+            Spacer(minLength: 14)
+
+            ShareCardFooter(
+                timestampText: ThemeSharePayload.sessionDateText(
+                    iso: nil,
+                    locale: locale,
+                    now: brief.generatedAt ?? .now
+                ),
+                style: style,
+                qrURL: showsQRCode ? VicuDeepLink.webThemeURL(slug: slug, locale: locale) : nil
+            )
+        }
     }
 }

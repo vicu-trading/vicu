@@ -14,6 +14,7 @@ struct MarketDynamicsDetailView: View {
 
     @State private var selectedSegment: Segment = .insights
     @State private var segmentFeedbackTrigger = 0
+    @State private var rotationSharePayload: ThemeRotationSharePayload?
 
     private var pulse: CloudMarketPulse? { app.cloudMarketPulse }
     private var temperature: CloudMarketTemperature? { app.cloudMarketTemperature }
@@ -105,6 +106,26 @@ struct MarketDynamicsDetailView: View {
         .navigationTitle(L10n.Markets.dynamicsTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    rotationSharePayload = ThemeRotationSharePayload(
+                        themes: app.investmentThemes,
+                        temperatureScore: temperature?.score
+                    )
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .foregroundStyle(.primary)
+                }
+                .disabled(!app.investmentThemes.contains { $0.quote != nil })
+                .accessibilityLabel(L10n.Common.share)
+            }
+        }
+        .sheet(item: $rotationSharePayload) { payload in
+            ThemeRotationShareSheet(payload: payload)
+                .presentationDetents([.height(720)])
+                .presentationDragIndicator(.visible)
+        }
         .onAppear {
             syncSelectedSegmentToAvailableData()
         }

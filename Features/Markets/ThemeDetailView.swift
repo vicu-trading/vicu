@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ThemeDetailView: View {
     @Environment(AppModel.self) private var app
+    @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -10,11 +11,15 @@ struct ThemeDetailView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var memberSort: ThemeMemberSort = .editorial
-    @State private var isCopilotPresented = false
+    @State private var memberFilter: ThemeMemberFilter = .all
+    @State private var memberLayout: ThemeMemberLayout = .list
+    @State private var assistantLaunch: AssistantLaunch?
     @State private var sharePayload: ThemeSharePayload?
     @State private var isBriefDetailPresented = false
     @State private var selectedSymbolDestination: String?
     @State private var isAwaitingCloudBrief = true
+    @State private var buySignalSymbols: Set<String> = []
+    @State private var isSavingWatchlist = false
 
     init(theme: InvestmentTheme) {
         self.initialTheme = theme
@@ -32,6 +37,14 @@ struct ThemeDetailView: View {
         app.resolvedThemeQuote(for: initialTheme.slug, fallback: initialTheme.quote)
     }
 
+    private var activeHistory: ThemeHistory? {
+        app.themeHistoryBySlug[initialTheme.slug.lowercased()]
+    }
+
+    private var activeNetInflow: Double? {
+        app.themeNetInflow(for: initialTheme.slug)
+    }
+
     private var heldSymbolsSet: Set<String> {
         Set(app.portfolio.positions.map { $0.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() })
     }
@@ -46,20 +59,65 @@ struct ThemeDetailView: View {
         return exposures.first
     }
 
-    private var sortedMembers: [ThemeMember] {
+    private var memberSymbolsSignature: String {
+        (detail?.members ?? []).map(\.symbol).joined(separator: ",")
+    }
+
+    private var visibleMembers: [ThemeMember] {
         guard let members = detail?.members else { return [] }
+        let held = heldSymbolsSet
+        let filtered: [ThemeMember]
+        switch activeMemberFilter {
+        case .all:
+            filtered = members
+        case .held:
+            filtered = members.filter { held.contains($0.symbol.uppercased()) }
+        case .buySignals:
+            filtered = members.filter { buySignalSymbols.contains($0.symbol.uppercased()) }
+        }
+
         switch memberSort {
         case .editorial:
-            return members
+            return filtered
         case .gainers:
-            return members.sorted {
+            return filtered.sorted {
                 ($0.quote?.changePercent ?? -.infinity) > ($1.quote?.changePercent ?? -.infinity)
             }
         case .losers:
-            return members.sorted {
+            return filtered.sorted {
                 ($0.quote?.changePercent ?? .infinity) < ($1.quote?.changePercent ?? .infinity)
             }
         }
+    }
+
+    private var activeMemberFilter: ThemeMemberFilter {
+        switch memberFilter {
+        case .held where !hasHeldMembers: .all
+        case .buySignals where !hasBuySignalMembers: .all
+        default: memberFilter
+        }
+    }
+
+    private var navigationTitle: String {
+        let isUnresolvedLink = detail == nil && activeTheme.name == activeTheme.slug
+        return isUnresolvedLink
+            ? L10n.string("markets.themes.title", locale: locale)
+            : activeTheme.localizedName(locale: locale)
+    }
+
+    private var isFollowing: Bool {
+        app.isFollowingTheme(initialTheme.slug)
+    }
+
+    private var hasHeldMembers: Bool {
+        guard let members = detail?.members else { return false }
+        let held = heldSymbolsSet
+        return members.contains { held.contains($0.symbol.uppercased()) }
+    }
+
+    private var hasBuySignalMembers: Bool {
+        guard let members = detail?.members else { return false }
+        return members.contains { buySignalSymbols.contains($0.symbol.uppercased()) }
     }
 
     var body: some View {
@@ -67,9 +125,13 @@ struct ThemeDetailView: View {
             LazyVStack(alignment: .leading, spacing: 16) {
                 heroSummaryCard
 
+                if let history = activeHistory, history.points.count >= 2 {
+                    ThemePerformanceChartCard(history: history)
+                }
+
                 if let detail {
                     aiThemeBriefCard(detail: detail)
-                    membersSection(members: sortedMembers)
+                    membersSection(members: visibleMembers, totalCount: detail.members.count)
                 } else if isLoading {
                     membersSkeletonCard
                 } else if let errorMessage {
@@ -91,28 +153,48 @@ struct ThemeDetailView: View {
             .padding(.bottom, AppTheme.Spacing.pageBottom)
         }
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
-        .navigationTitle(activeTheme.localizedName(locale: locale))
+        .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
-                    sharePayload = makeSharePayload()
+                    app.toggleFollowTheme(initialTheme.slug)
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
+                    Image(systemName: isFollowing ? "star.fill" : "star")
+                        .foregroundStyle(isFollowing ? AppTheme.ColorToken.brandText : .primary)
                 }
-                .disabled(detail == nil || activeQuote == nil)
-                .accessibilityLabel(L10n.Common.share)
-            }
+                .tint(.primary)
+                .disabled(detail == nil && errorMessage != nil && !isFollowing)
+                .sensoryFeedback(.selection, trigger: isFollowing)
+                .accessibilityLabel(L10n.string(isFollowing ? "markets.theme.unfollow" : "markets.theme.follow", locale: locale))
 
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    guard app.requireRegisteredAccount() else { return }
-                    isCopilotPresented = true
+                Menu {
+                    Button {
+                        sharePayload = makeSharePayload()
+                    } label: {
+                        Label(L10n.Common.share, systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(detail == nil || activeQuote == nil)
+
+                    Button {
+                        Task { await saveThemeAsWatchlist() }
+                    } label: {
+                        Label(L10n.string("markets.theme.save_watchlist", locale: locale), systemImage: "plus.square.on.square")
+                    }
+                    .disabled(detail == nil || isSavingWatchlist)
+
+                    Button {
+                        askAssistant(.theme(slug: initialTheme.slug, name: activeTheme.localizedName(locale: locale)))
+                    } label: {
+                        Label(L10n.Assistant.title, systemImage: AppIcon.Intelligence.copilot)
+                    }
                 } label: {
-                    Image(systemName: AppIcon.Intelligence.copilot)
+                    Image(systemName: "ellipsis")
+                        .foregroundStyle(.primary)
                 }
-                .accessibilityLabel(L10n.Assistant.title)
+                .tint(.primary)
+                .accessibilityLabel(L10n.AssetDetailMore.actions(locale: locale))
             }
         }
         .navigationDestination(item: $selectedSymbolDestination) { symbol in
@@ -126,13 +208,9 @@ struct ThemeDetailView: View {
                 .presentationDetents([.height(720)])
                 .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $isCopilotPresented) {
-            VicuAssistantSheet(
-                launch: AssistantLaunch(
-                    scope: .theme(slug: initialTheme.slug, name: activeTheme.localizedName(locale: locale))
-                )
-            ) { destination in
-                isCopilotPresented = false
+        .sheet(item: $assistantLaunch) { launch in
+            VicuAssistantSheet(launch: launch) { destination in
+                assistantLaunch = nil
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(220))
                     if case .asset(let symbol) = destination {
@@ -147,9 +225,14 @@ struct ThemeDetailView: View {
             }
             async let briefLoop: Void = runThemeBriefRefreshLoop(slug: initialTheme.slug)
             async let themeFrames: Void = app.followThemeDetail(slug: initialTheme.slug)
+            async let historyLoad: ThemeHistory? = app.fetchThemeHistory(slug: initialTheme.slug, days: ThemeHistoryRange.requestedSessions)
             await loadDetail(forceRefresh: false)
+            _ = await historyLoad
             await briefLoop
             await themeFrames
+        }
+        .task(id: memberSymbolsSignature) {
+            await loadBuySignalsForMembers()
         }
         .onChange(of: detail == nil) { _, isMissing in
             if isMissing, !isLoading {
@@ -158,19 +241,23 @@ struct ThemeDetailView: View {
         }
         .refreshable {
             async let briefLoad: CloudThemeBrief? = app.fetchCloudThemeBrief(slug: initialTheme.slug, forceRefresh: true)
+            async let historyLoad: ThemeHistory? = app.fetchThemeHistory(slug: initialTheme.slug, days: ThemeHistoryRange.requestedSessions, forceRefresh: true)
             await loadDetail(forceRefresh: true)
-            _ = await briefLoad
+            _ = await (briefLoad, historyLoad)
+            await loadBuySignalsForMembers()
         }
     }
 
     private func heatRow(_ heat: ThemeHeat) -> some View {
         let rankValue = L10n.format("markets.themes.heat.rank_format", locale: locale, heat.rank)
         let change5DValue = AppFormatter.signedPercent(heat.change5DFraction)
-        let change5DTint = heat.is5DPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+        let change5DTint = ThemeChangeTone.color(percent: heat.change5DPercent)
         let change20DValue = AppFormatter.signedPercent(heat.change20DFraction)
-        let change20DTint = heat.is20DPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+        let change20DTint = ThemeChangeTone.color(percent: heat.change20DPercent)
 
-        return VStack(alignment: .leading, spacing: 6) {
+        let extraStats = extraHeatStats(heat)
+
+        return VStack(alignment: .leading, spacing: 8) {
             Divider()
                 .opacity(0.5)
 
@@ -179,12 +266,23 @@ struct ThemeDetailView: View {
                     heatStatRow(title: L10n.Markets.themeHeatRank, value: rankValue, tint: .primary)
                     heatStatRow(title: L10n.Markets.themeHeatChange5D, value: change5DValue, tint: change5DTint)
                     heatStatRow(title: L10n.Markets.themeHeatChange20D, value: change20DValue, tint: change20DTint)
+                    ForEach(extraStats) { stat in
+                        heatStatRow(title: LocalizedStringKey(stat.key), value: stat.value, tint: stat.tint)
+                    }
                 }
             } else {
                 HStack(alignment: .bottom, spacing: 12) {
                     heatStat(title: L10n.Markets.themeHeatRank, value: rankValue, tint: .primary)
                     heatStat(title: L10n.Markets.themeHeatChange5D, value: change5DValue, tint: change5DTint)
                     heatStat(title: L10n.Markets.themeHeatChange20D, value: change20DValue, tint: change20DTint)
+                }
+            }
+
+            if !extraStats.isEmpty && !dynamicTypeSize.isAccessibilitySize {
+                HStack(alignment: .bottom, spacing: 12) {
+                    ForEach(extraStats) { stat in
+                        heatStat(title: LocalizedStringKey(stat.key), value: stat.value, tint: stat.tint)
+                    }
                 }
             }
 
@@ -195,6 +293,44 @@ struct ThemeDetailView: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func extraHeatStats(_ heat: ThemeHeat) -> [ThemeHeatStat] {
+        var stats: [ThemeHeatStat] = []
+        if let excess = heat.excess5DPercent, excess.isFinite {
+            stats.append(ThemeHeatStat(
+                key: "markets.theme.excess_5d_short",
+                value: ThemeSharePayload.formattedPercent(excess),
+                tint: ThemeChangeTone.color(percent: excess)
+            ))
+        }
+        if let breadth = heat.breadthRatio, breadth.isFinite {
+            stats.append(ThemeHeatStat(
+                key: "markets.theme.above_ma20",
+                value: String(format: "%.0f%%", breadth * 100),
+                tint: .primary
+            ))
+        }
+        if let volume = heat.relativeVolume, volume.isFinite, volume > 0 {
+            stats.append(ThemeHeatStat(
+                key: "markets.theme.rel_volume",
+                value: String(format: "%.2fx", volume),
+                tint: .primary
+            ))
+        }
+        if let netInflow = activeNetInflow {
+            stats.append(ThemeHeatStat(
+                key: "markets.theme.net_inflow",
+                value: ThemeSharePayload.formattedCompactFlow(netInflow),
+                tint: ThemeChangeTone.color(percent: netInflow)
+            ))
+        }
+        return stats
+    }
+
+    private func askAssistant(_ scope: AssistantScope) {
+        guard app.requireRegisteredAccount() else { return }
+        assistantLaunch = AssistantLaunch(scope: scope)
     }
 
     private func heatStat(title: LocalizedStringKey, value: String, tint: Color) -> some View {
@@ -261,6 +397,16 @@ struct ThemeDetailView: View {
 
             if let heat = activeTheme.heat {
                 heatRow(heat)
+            } else if let netInflow = activeNetInflow {
+                HStack {
+                    Text(L10n.string("markets.theme.net_inflow", locale: locale))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(ThemeSharePayload.formattedCompactFlow(netInflow))
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(ThemeChangeTone.color(percent: netInflow))
+                }
             }
 
             let description = activeTheme.localizedDescription(locale: locale)
@@ -438,44 +584,101 @@ struct ThemeDetailView: View {
         .sensoryFeedback(.selection, trigger: memberSort)
     }
 
-    private func membersSection(members: [ThemeMember]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    membersTitle(count: members.count)
-                    Spacer(minLength: 8)
-                    memberSortPicker.fixedSize()
-                }
+    private func membersSection(members: [ThemeMember], totalCount: Int) -> some View {
+        let held = heldSymbolsSet
+        let canShowHeatmap = members.contains { $0.quote != nil }
+        let layout = canShowHeatmap ? memberLayout : .list
 
-                VStack(alignment: .leading, spacing: 8) {
-                    membersTitle(count: members.count)
-                    memberSortPicker
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                membersTitle(count: activeMemberFilter == .all ? totalCount : members.count)
+                Spacer(minLength: 8)
+
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        memberLayout = memberLayout == .list ? .heatmap : .list
+                    }
+                } label: {
+                    Image(systemName: layout == .list ? "square.grid.2x2" : "list.bullet")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 34, height: 30)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .disabled(!canShowHeatmap)
+                .padding(.vertical, -7)
+                .sensoryFeedback(.selection, trigger: memberLayout)
+                .accessibilityLabel(L10n.string(layout == .list ? "markets.theme.layout_heatmap" : "markets.theme.layout_list", locale: locale))
             }
 
-            VStack(spacing: 0) {
-                ForEach(Array(members.enumerated()), id: \.element.id) { index, member in
-                    ThemeMemberRow(
-                        member: member,
-                        isHeld: heldSymbolsSet.contains(member.symbol)
-                    )
-
-                    if index < members.count - 1 {
-                        Divider()
-                            .padding(.leading, 64)
-                            .opacity(0.6)
+            if hasHeldMembers || hasBuySignalMembers {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        filterPill(.all, title: L10n.string("markets.themes.filter_all", locale: locale))
+                        if hasHeldMembers {
+                            filterPill(.held, title: L10n.string("markets.theme.filter_held", locale: locale))
+                        }
+                        if hasBuySignalMembers {
+                            filterPill(.buySignals, title: L10n.string("markets.theme.filter_buy_signals", locale: locale))
+                        }
                     }
                 }
+                .padding(.vertical, -8)
+                .sensoryFeedback(.selection, trigger: memberFilter)
             }
-            .background(
-                AppTheme.ColorToken.groupedSurface,
-                in: RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous)
-            )
+
+            if layout == .list {
+                memberSortPicker
+
+                VStack(spacing: 0) {
+                    ForEach(Array(members.enumerated()), id: \.element.id) { index, member in
+                        ThemeMemberRow(
+                            member: member,
+                            isHeld: held.contains(member.symbol.uppercased()),
+                            hasBuySignal: buySignalSymbols.contains(member.symbol.uppercased()),
+                            onAddToWatchlist: {
+                                Task { await addSymbolToDefaultWatchlist(member.symbol) }
+                            },
+                            onAskAI: {
+                                askAssistant(.stock(symbol: member.symbol))
+                            }
+                        )
+
+                        if index < members.count - 1 {
+                            Divider()
+                                .padding(.leading, 64)
+                                .opacity(0.6)
+                        }
+                    }
+                }
+                .background(
+                    AppTheme.ColorToken.groupedSurface,
+                    in: RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous)
+                )
+            } else {
+                InteractiveThemeHeatmap(
+                    members: members,
+                    heldSymbols: held,
+                    buySignalSymbols: buySignalSymbols,
+                    onSelectSymbol: { symbol in
+                        selectedSymbolDestination = symbol
+                    }
+                )
+            }
 
             Text(L10n.Markets.themeAlpacaVerifiedFootnote)
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
                 .padding(.horizontal, 4)
+        }
+    }
+
+    private func filterPill(_ filter: ThemeMemberFilter, title: String) -> some View {
+        ThemeFilterPill(title: title, isSelected: activeMemberFilter == filter) {
+            memberFilter = filter
         }
     }
 
@@ -532,7 +735,9 @@ struct ThemeDetailView: View {
             locale: locale,
             sessionIntervals: app.cachedMarketOverview.map {
                 MarketSessionSchedule.intervals(from: $0.calendar, overnightDays: $0.overnightCalendar)
-            } ?? []
+            } ?? [],
+            heldSymbols: heldSymbolsSet,
+            netInflow: activeNetInflow
         )
     }
 
@@ -562,10 +767,87 @@ struct ThemeDetailView: View {
             return
         } catch {
             if detail == nil {
-                errorMessage = error.localizedDescription
+                let isMissing = (error as? VicuServerError)?.statusCode == 404
+                errorMessage = isMissing
+                    ? L10n.string("markets.theme.not_found", locale: locale)
+                    : APIErrorDisplayMessage.message(for: error, locale: locale)
             }
         }
     }
+
+    private func loadBuySignalsForMembers() async {
+        let symbols = (detail?.members ?? []).map(\.symbol)
+        guard !symbols.isEmpty else {
+            buySignalSymbols = []
+            return
+        }
+        var found: Set<String> = []
+        var unresolved: Set<String> = []
+        let chunkSize = 50
+        var start = 0
+        while start < symbols.count && !Task.isCancelled {
+            let end = min(start + chunkSize, symbols.count)
+            let batch = Array(symbols[start..<end])
+            if let list = try? await app.fetchBuySignals(symbols: batch) {
+                found.formUnion(list.signals.map { $0.symbol.uppercased() })
+                unresolved.formUnion(list.unavailableSymbols.map { $0.uppercased() })
+            } else {
+                unresolved.formUnion(batch.map { $0.uppercased() })
+            }
+            start = end
+        }
+        if !Task.isCancelled {
+            buySignalSymbols = found.union(buySignalSymbols.intersection(unresolved))
+        }
+    }
+
+    private func saveThemeAsWatchlist() async {
+        guard let detail, !isSavingWatchlist else { return }
+        guard app.requireRegisteredAccount() else { return }
+        isSavingWatchlist = true
+        defer { isSavingWatchlist = false }
+
+        let symbols = detail.members.map(\.symbol)
+        let themeName = activeTheme.localizedName(locale: locale)
+        let groupName = WatchlistSymbolParser.normalizedName(themeName)
+        let store = app.watchlistsStore
+        await store.load(app: app, forceReload: false)
+
+        do {
+            if let existing = store.watchlists.first(where: {
+                $0.displayName(locale: locale).caseInsensitiveCompare(groupName) == .orderedSame
+            }) {
+                _ = try await store.addSymbols(symbols, to: existing.id, app: app)
+            } else {
+                _ = try await store.create(name: themeName, symbols: symbols, app: app)
+            }
+            toastCenter.show(L10n.string("markets.theme.watchlist_saved", locale: locale))
+        } catch {
+            toastCenter.showError(error, locale: locale)
+        }
+    }
+
+    private func addSymbolToDefaultWatchlist(_ symbol: String) async {
+        await app.watchlistsStore.load(app: app, forceReload: false)
+        guard let defaultList = app.watchlistsStore.defaultWatchlist else {
+            toastCenter.showErrorMessage(L10n.string("markets.theme.watchlist_unavailable", locale: locale))
+            return
+        }
+        do {
+            _ = try await app.watchlistsStore.addSymbols([symbol], to: defaultList.id, app: app)
+            toastCenter.show(L10n.string("markets.theme.watchlist_saved", locale: locale))
+        } catch {
+            toastCenter.showError(error, locale: locale)
+        }
+    }
+}
+
+private struct ThemeHeatStat: Identifiable {
+    let key: String
+    let value: String
+    let tint: Color
+
+    var id: String { key }
 }
 
 private enum ThemeMemberSort: String, CaseIterable, Identifiable {
@@ -576,9 +858,27 @@ private enum ThemeMemberSort: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+private enum ThemeMemberFilter: String, CaseIterable, Identifiable {
+    case all
+    case held
+    case buySignals
+
+    var id: String { rawValue }
+}
+
+private enum ThemeMemberLayout: String {
+    case list
+    case heatmap
+}
+
 private struct ThemeMemberRow: View {
     let member: ThemeMember
     let isHeld: Bool
+    let hasBuySignal: Bool
+    let onAddToWatchlist: () -> Void
+    let onAskAI: () -> Void
+
+    @Environment(\.locale) private var locale
 
     var body: some View {
         NavigationLink {
@@ -607,6 +907,15 @@ private struct ThemeMemberRow: View {
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 1.5)
                                 .background(AppTheme.ColorToken.brand.opacity(0.12), in: Capsule())
+                        }
+
+                        if hasBuySignal {
+                            Text(L10n.string("markets.theme.buy_signal_badge", locale: locale))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(AppTheme.ColorToken.positive)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(AppTheme.ColorToken.positive.opacity(0.12), in: Capsule())
                         }
                     }
 
@@ -644,6 +953,14 @@ private struct ThemeMemberRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button(action: onAddToWatchlist) {
+                Label(L10n.string("markets.theme.add_to_watchlist", locale: locale), systemImage: "star")
+            }
+            Button(action: onAskAI) {
+                Label(L10n.Assistant.title, systemImage: AppIcon.Intelligence.copilot)
+            }
+        }
         .accessibilityElement(children: .combine)
     }
 

@@ -52,11 +52,36 @@ struct ThemeHeat: Codable, Equatable, Hashable, Sendable {
     let sessionDateISO: String?
     let change5DPercent: Double
     let change20DPercent: Double
+    var excess5DPercent: Double? = nil
+    var excess20DPercent: Double? = nil
+    var breadthRatio: Double? = nil
+    var relativeVolume: Double? = nil
 
     var change5DFraction: Double { change5DPercent / 100.0 }
     var change20DFraction: Double { change20DPercent / 100.0 }
+    var excess5DFraction: Double? { excess5DPercent.map { $0 / 100.0 } }
+    var excess20DFraction: Double? { excess20DPercent.map { $0 / 100.0 } }
     var is5DPositive: Bool { change5DPercent >= 0 }
     var is20DPositive: Bool { change20DPercent >= 0 }
+}
+
+struct ThemeHistoryPoint: Codable, Equatable, Hashable, Identifiable, Sendable {
+    let sessionDateISO: String
+    let change1DPercent: Double
+    let cumulativeReturnPercent: Double
+    let benchmarkCumulativeReturnPercent: Double?
+    let score: Double
+    let rank: Int
+    let breadthRatio: Double
+    let relativeVolume: Double
+
+    var id: String { sessionDateISO }
+}
+
+struct ThemeHistory: Codable, Equatable, Hashable, Sendable {
+    let slug: String
+    let benchmarkSymbol: String
+    let points: [ThemeHistoryPoint]
 }
 
 struct InvestmentTheme: Codable, Equatable, Hashable, Identifiable, Sendable {
@@ -235,6 +260,7 @@ struct ThemeQuotesFrame: Equatable, Sendable {
 }
 
 enum ThemeShelfSort: String, CaseIterable, Identifiable, Sendable {
+    case following
     case gainers
     case losers
     case hot
@@ -246,6 +272,8 @@ enum ThemeDirectorySort: String, CaseIterable, Identifiable, Sendable {
     case hot
     case gainers
     case losers
+    case change5D
+    case change20D
     case breadth
 
     var id: String { rawValue }
@@ -342,6 +370,22 @@ struct CloudMarketPulse: Codable, Equatable, Sendable {
     var marketReadEn: String?
     var marketReadZh: String?
     var divergences: [MarketPulseThemeNote]?
+    var themeFlows: [MarketPulseThemeFlow]? = nil
+
+    func netInflow(forSlug slug: String) -> Double? {
+        let normalized = slug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalized.isEmpty else { return nil }
+        if let flow = themeFlows?.first(where: { $0.slug.lowercased() == normalized }) {
+            return flow.netInflow
+        }
+        if let flow = inflows?.first(where: { $0.slug.lowercased() == normalized }) {
+            return flow.netInflow
+        }
+        if let flow = outflows?.first(where: { $0.slug.lowercased() == normalized }) {
+            return flow.netInflow
+        }
+        return nil
+    }
 
     func localizedMarketRead(locale: Locale) -> String? {
         MarketPulseText.pick(zh: marketReadZh ?? "", en: marketReadEn ?? "", isZh: AppLocale.resolvedIdentifier(for: locale).hasPrefix("zh"))

@@ -71,6 +71,9 @@
 		0D1000000000000000000300 /* Features/Markets/ThemeBriefDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D1000000000000000000301 /* Features/Markets/ThemeBriefDetailView.swift */; };
 		0D1000000000000000000702 /* DesignSystem/Charts/Treemap/SquarifiedTreemapLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D1000000000000000000703 /* DesignSystem/Charts/Treemap/SquarifiedTreemapLayout.swift */; };
 		0D1000000000000000000700 /* Features/Markets/ThemeShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D1000000000000000000701 /* Features/Markets/ThemeShareSheet.swift */; };
+		0D9900000000000000000001 /* Features/Markets/ThemeRotationShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D9900000000000000000002 /* Features/Markets/ThemeRotationShareSheet.swift */; };
+		0D9900000000000000000003 /* Features/Markets/Components/ThemePerformanceChartCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D9900000000000000000004 /* Features/Markets/Components/ThemePerformanceChartCard.swift */; };
+		0D9900000000000000000005 /* Features/Markets/Components/InteractiveThemeHeatmap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D9900000000000000000006 /* Features/Markets/Components/InteractiveThemeHeatmap.swift */; };
 		0D1000000000000000000500 /* Features/Markets/MarketDynamicsDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D1000000000000000000501 /* Features/Markets/MarketDynamicsDetailView.swift */; };
 		0D1000000000000000000600 /* Features/Markets/MarketTemperatureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D1000000000000000000601 /* Features/Markets/MarketTemperatureView.swift */; };
 		0D1000000000000000000400 /* Models/Markets/StockInsight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D1000000000000000000401 /* Models/Markets/StockInsight.swift */; };
@@ -269,6 +272,8 @@
 		0B4A0000000000000000000B /* Widgets/VicuLiveActivitiesBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B2A0000000000000000000B /* Widgets/VicuLiveActivitiesBundle.swift */; };
 		0B4A0000000000000000000C /* Widgets/OrderActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B2A0000000000000000000C /* Widgets/OrderActivityWidget.swift */; };
 		0B4A0000000000000000000D /* Widgets/SessionActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B2A0000000000000000000D /* Widgets/SessionActivityWidget.swift */; };
+		0D9900000000000000000011 /* Widgets/Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0D9900000000000000000012 /* Widgets/Localizable.xcstrings */; };
+		0D9900000000000000000007 /* Widgets/HotThemesWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D9900000000000000000008 /* Widgets/HotThemesWidget.swift */; };
 		0B5A0000000000000000000E /* vicuTests/LiveActivityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B2A0000000000000000000E /* vicuTests/LiveActivityTests.swift */; };
 		0B9A00000000000000000001 /* Services/Signing/DeviceKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B8A00000000000000000001 /* Services/Signing/DeviceKeyStore.swift */; };
 		0B9A00000000000000000002 /* Services/Signing/RequestSigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B8A00000000000000000002 /* Services/Signing/RequestSigner.swift */; };
@@ -413,6 +418,9 @@
 		0D1000000000000000000301 /* Features/Markets/ThemeBriefDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Markets/ThemeBriefDetailView.swift; sourceTree = "<group>"; };
 		0D1000000000000000000703 /* DesignSystem/Charts/Treemap/SquarifiedTreemapLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Charts/Treemap/SquarifiedTreemapLayout.swift; sourceTree = "<group>"; };
 		0D1000000000000000000701 /* Features/Markets/ThemeShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Markets/ThemeShareSheet.swift; sourceTree = "<group>"; };
+		0D9900000000000000000002 /* Features/Markets/ThemeRotationShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Markets/ThemeRotationShareSheet.swift; sourceTree = "<group>"; };
+		0D9900000000000000000004 /* Features/Markets/Components/ThemePerformanceChartCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Markets/Components/ThemePerformanceChartCard.swift; sourceTree = "<group>"; };
+		0D9900000000000000000006 /* Features/Markets/Components/InteractiveThemeHeatmap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Markets/Components/InteractiveThemeHeatmap.swift; sourceTree = "<group>"; };
 		0D1000000000000000000501 /* Features/Markets/MarketDynamicsDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Markets/MarketDynamicsDetailView.swift; sourceTree = "<group>"; };
 		0D1000000000000000000601 /* Features/Markets/MarketTemperatureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Markets/MarketTemperatureView.swift; sourceTree = "<group>"; };
 		0D1000000000000000000401 /* Models/Markets/StockInsight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/Markets/StockInsight.swift; sourceTree = "<group>"; };
@@ -605,6 +613,8 @@
 		0B2A0000000000000000000B /* Widgets/VicuLiveActivitiesBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets/VicuLiveActivitiesBundle.swift; sourceTree = "<group>"; };
 		0B2A0000000000000000000C /* Widgets/OrderActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets/OrderActivityWidget.swift; sourceTree = "<group>"; };
 		0B2A0000000000000000000D /* Widgets/SessionActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets/SessionActivityWidget.swift; sourceTree = "<group>"; };
+		0D9900000000000000000012 /* Widgets/Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Widgets/Localizable.xcstrings; sourceTree = "<group>"; };
+		0D9900000000000000000008 /* Widgets/HotThemesWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widgets/HotThemesWidget.swift; sourceTree = "<group>"; };
 		0B2A0000000000000000000E /* vicuTests/LiveActivityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/LiveActivityTests.swift; sourceTree = "<group>"; };
 		0B8A00000000000000000001 /* Services/Signing/DeviceKeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Signing/DeviceKeyStore.swift; sourceTree = "<group>"; };
 		0B8A00000000000000000002 /* Services/Signing/RequestSigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Signing/RequestSigner.swift; sourceTree = "<group>"; };
@@ -788,6 +798,9 @@
 				0D1000000000000000000301 /* Features/Markets/ThemeBriefDetailView.swift */,
 				0D1000000000000000000703 /* DesignSystem/Charts/Treemap/SquarifiedTreemapLayout.swift */,
 				0D1000000000000000000701 /* Features/Markets/ThemeShareSheet.swift */,
+				0D9900000000000000000002 /* Features/Markets/ThemeRotationShareSheet.swift */,
+				0D9900000000000000000004 /* Features/Markets/Components/ThemePerformanceChartCard.swift */,
+				0D9900000000000000000006 /* Features/Markets/Components/InteractiveThemeHeatmap.swift */,
 				0D1000000000000000000501 /* Features/Markets/MarketDynamicsDetailView.swift */,
 				0D1000000000000000000601 /* Features/Markets/MarketTemperatureView.swift */,
 				0D1000000000000000000401 /* Models/Markets/StockInsight.swift */,
@@ -837,6 +850,8 @@
 				0B2A0000000000000000000B /* Widgets/VicuLiveActivitiesBundle.swift */,
 				0B2A0000000000000000000C /* Widgets/OrderActivityWidget.swift */,
 				0B2A0000000000000000000D /* Widgets/SessionActivityWidget.swift */,
+				0D9900000000000000000008 /* Widgets/HotThemesWidget.swift */,
+				0D9900000000000000000012 /* Widgets/Localizable.xcstrings */,
 				0B2A0000000000000000000E /* vicuTests/LiveActivityTests.swift */,
 				0B0000000000000000000204 /* Widgets/VicuLiveActivities-Info.plist */,
 				0A0000000000000000000218 /* Features/Brokerage/BrokerSettingsView.swift */,
@@ -1153,6 +1168,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0B0000000000000000000120 /* Resources/Assets.xcassets in Resources */,
+				0D9900000000000000000011 /* Widgets/Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1280,6 +1296,9 @@
 				0D1000000000000000000300 /* Features/Markets/ThemeBriefDetailView.swift in Sources */,
 				0D1000000000000000000702 /* DesignSystem/Charts/Treemap/SquarifiedTreemapLayout.swift in Sources */,
 				0D1000000000000000000700 /* Features/Markets/ThemeShareSheet.swift in Sources */,
+				0D9900000000000000000001 /* Features/Markets/ThemeRotationShareSheet.swift in Sources */,
+				0D9900000000000000000003 /* Features/Markets/Components/ThemePerformanceChartCard.swift in Sources */,
+				0D9900000000000000000005 /* Features/Markets/Components/InteractiveThemeHeatmap.swift in Sources */,
 				0D1000000000000000000500 /* Features/Markets/MarketDynamicsDetailView.swift in Sources */,
 				0D1000000000000000000600 /* Features/Markets/MarketTemperatureView.swift in Sources */,
 				0D1000000000000000000400 /* Models/Markets/StockInsight.swift in Sources */,
@@ -1473,6 +1492,7 @@
 				0B4A0000000000000000000B /* Widgets/VicuLiveActivitiesBundle.swift in Sources */,
 				0B4A0000000000000000000C /* Widgets/OrderActivityWidget.swift in Sources */,
 				0B4A0000000000000000000D /* Widgets/SessionActivityWidget.swift in Sources */,
+				0D9900000000000000000007 /* Widgets/HotThemesWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

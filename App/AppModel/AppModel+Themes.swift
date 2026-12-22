@@ -288,6 +288,73 @@ extension AppModel {
         themeDetailRefreshRequestedFor[normalized] = nil
     }
 
+    static let followedThemeSlugsKey = "themes.followed_slugs"
+    static let themeHistoryFreshTTL: TimeInterval = 5 * 60
+
+    static func loadFollowedThemeSlugs(defaults: UserDefaults = .standard) -> Set<String> {
+        let stored = defaults.stringArray(forKey: followedThemeSlugsKey) ?? []
+        return Set(stored.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
+    }
+
+    func isFollowingTheme(_ slug: String) -> Bool {
+        followedThemeSlugs.contains(normalizedThemeSlug(slug))
+    }
+
+    func toggleFollowTheme(_ slug: String, defaults: UserDefaults = .standard) {
+        let normalized = normalizedThemeSlug(slug)
+        guard !normalized.isEmpty else { return }
+        if followedThemeSlugs.contains(normalized) {
+            followedThemeSlugs.remove(normalized)
+        } else {
+            followedThemeSlugs.insert(normalized)
+        }
+        defaults.set(Array(followedThemeSlugs).sorted(), forKey: Self.followedThemeSlugsKey)
+    }
+
+    func themes(containingSymbol symbol: String) -> [InvestmentTheme] {
+        let normalized = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !normalized.isEmpty else { return [] }
+        let details = themeDetailsBySlug
+        return investmentThemes.filter { theme in
+            if theme.previewSymbols.contains(normalized) {
+                return true
+            }
+            if let members = details[theme.slug]?.members,
+               members.contains(where: { $0.symbol.uppercased() == normalized }) {
+                return true
+            }
+            return false
+        }
+    }
+
+    func themeNetInflow(for slug: String) -> Double? {
+        cloudMarketPulse?.netInflow(forSlug: slug)
+    }
+
+    @discardableResult
+    func fetchThemeHistory(slug: String, days: Int = 60, forceRefresh: Bool = false) async -> ThemeHistory? {
+        let normalized = normalizedThemeSlug(slug)
+        guard !normalized.isEmpty else { return nil }
+        if !forceRefresh,
+           let cached = themeHistoryBySlug[normalized],
+           let fetchedAt = themeHistoryFetchedAtBySlug[normalized],
+           Date().timeIntervalSince(fetchedAt) < Self.themeHistoryFreshTTL {
+            return cached
+        }
+        let generation = marketIntelGeneration
+        do {
+            let fetched = try await services.vicuTheme.fetchThemeHistory(slug: normalized, days: days)
+            guard marketIntelGeneration == generation else { return fetched }
+            themeHistoryBySlug[normalized] = fetched
+            themeHistoryFetchedAtBySlug[normalized] = Date()
+            return fetched
+        } catch where error.isRequestCancellation {
+            return nil
+        } catch {
+            return themeHistoryBySlug[normalized]
+        }
+    }
+
     func applyThemeQuotesFrame(_ frame: ThemeQuotesFrame) {
         storeThemeQuotes(frame.themes.map { ($0.slug, $0.quote) }, version: frame.version)
 
@@ -499,6 +566,8 @@ extension AppModel {
         investmentThemesError = nil
         themeDetailRecords = [:]
         themeDetailFetchedAtBySlug = [:]
+        themeHistoryBySlug = [:]
+        themeHistoryFetchedAtBySlug = [:]
         themeCatalogRefreshRequestedFor = nil
         themeDetailRefreshRequestedFor = [:]
         cloudMarketPulse = nil

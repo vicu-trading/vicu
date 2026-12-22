@@ -1,3 +1,4 @@
+import CoreImage.CIFilterBuiltins
 import CoreTransferable
 import Photos
 import SwiftUI
@@ -345,12 +346,53 @@ struct ShareCardBackground: View {
     }
 }
 
+enum ShareQRCodeRenderer {
+    private static let context = CIContext()
+
+    static func moduleImage(for url: URL) -> CGImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(url.absoluteString.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage else { return nil }
+        return context.createCGImage(output, from: output.extent)
+    }
+
+    static func moduleSide(moduleCount: Int, size: CGFloat, displayScale: CGFloat) -> CGFloat {
+        guard moduleCount > 0, displayScale > 0 else { return 0 }
+        let modulesWithQuietZone = CGFloat(moduleCount + 4)
+        return (size * displayScale / modulesWithQuietZone).rounded(.down) / displayScale
+    }
+}
+
+struct ShareQRCodeView: View {
+    let url: URL
+    var size: CGFloat = 60
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        if let image = ShareQRCodeRenderer.moduleImage(for: url) {
+            let side = ShareQRCodeRenderer.moduleSide(
+                moduleCount: image.width,
+                size: size,
+                displayScale: displayScale
+            ) * CGFloat(image.width)
+            Image(decorative: image, scale: 1)
+                .interpolation(.none)
+                .resizable()
+                .frame(width: side, height: side)
+                .frame(width: size, height: size)
+                .background(.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+    }
+}
+
 struct ShareCardFooter: View {
     let timestampText: String
     let style: ShareCardStyle
+    var qrURL: URL? = nil
 
     var body: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: 12) {
             HStack(spacing: 7) {
                 VicuBrandMark()
                     .frame(width: 19, height: 19)
@@ -366,6 +408,10 @@ struct ShareCardFooter: View {
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
                 .foregroundStyle(style.tertiaryText)
                 .lineLimit(1)
+
+            if let qrURL {
+                ShareQRCodeView(url: qrURL)
+            }
         }
     }
 }
@@ -399,7 +445,7 @@ struct ShareCardMetricColumn: View {
     }
 }
 
-struct SharePosterSheet<Header: View>: View {
+struct SharePosterSheet<Header: View, ToolbarActions: View>: View {
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.locale) private var locale
 
@@ -410,14 +456,18 @@ struct SharePosterSheet<Header: View>: View {
     let contentMaxWidth: CGFloat
     let topPadding: CGFloat
     let renderTriggerID: String
+    let copyURL: URL?
     let render: @MainActor () -> AssetRenderedShareImage?
     @ViewBuilder let header: (_ isSavingImage: Bool) -> Header
+    @ViewBuilder let toolbarActions: (_ isSavingImage: Bool) -> ToolbarActions
 
     @State private var renderedImage: AssetRenderedShareImage?
     @State private var hasRenderFailed = false
     @State private var renderAttempt = 0
     @State private var isSavingImage = false
     @State private var didSaveImage = false
+    @State private var copiedLinkCount = 0
+    @State private var showsCopiedLink = false
     @State private var saveAlert: AssetShareSaveAlert?
 
     init(
@@ -428,8 +478,10 @@ struct SharePosterSheet<Header: View>: View {
         contentMaxWidth: CGFloat = 370,
         topPadding: CGFloat = 12,
         renderTriggerID: String,
+        copyURL: URL? = nil,
         render: @escaping @MainActor () -> AssetRenderedShareImage?,
-        @ViewBuilder header: @escaping (_ isSavingImage: Bool) -> Header
+        @ViewBuilder header: @escaping (_ isSavingImage: Bool) -> Header,
+        @ViewBuilder toolbarActions: @escaping (_ isSavingImage: Bool) -> ToolbarActions
     ) {
         self.title = title
         self.previewAccessibility = previewAccessibility
@@ -438,8 +490,10 @@ struct SharePosterSheet<Header: View>: View {
         self.contentMaxWidth = contentMaxWidth
         self.topPadding = topPadding
         self.renderTriggerID = renderTriggerID
+        self.copyURL = copyURL
         self.render = render
         self.header = header
+        self.toolbarActions = toolbarActions
     }
 
     init(
@@ -450,7 +504,36 @@ struct SharePosterSheet<Header: View>: View {
         contentMaxWidth: CGFloat = 370,
         topPadding: CGFloat = 12,
         renderTriggerID: String,
-        render: @escaping @MainActor () -> AssetRenderedShareImage?
+        copyURL: URL? = nil,
+        render: @escaping @MainActor () -> AssetRenderedShareImage?,
+        @ViewBuilder header: @escaping (_ isSavingImage: Bool) -> Header
+    ) where ToolbarActions == EmptyView {
+        self.init(
+            title: title,
+            previewAccessibility: previewAccessibility,
+            sharePreviewTitle: sharePreviewTitle,
+            aspectRatio: aspectRatio,
+            contentMaxWidth: contentMaxWidth,
+            topPadding: topPadding,
+            renderTriggerID: renderTriggerID,
+            copyURL: copyURL,
+            render: render,
+            header: header,
+            toolbarActions: { _ in EmptyView() }
+        )
+    }
+
+    init(
+        title: LocalizedStringKey,
+        previewAccessibility: LocalizedStringKey,
+        sharePreviewTitle: String,
+        aspectRatio: CGFloat,
+        contentMaxWidth: CGFloat = 370,
+        topPadding: CGFloat = 12,
+        renderTriggerID: String,
+        copyURL: URL? = nil,
+        render: @escaping @MainActor () -> AssetRenderedShareImage?,
+        @ViewBuilder toolbarActions: @escaping (_ isSavingImage: Bool) -> ToolbarActions
     ) where Header == EmptyView {
         self.init(
             title: title,
@@ -460,8 +543,36 @@ struct SharePosterSheet<Header: View>: View {
             contentMaxWidth: contentMaxWidth,
             topPadding: topPadding,
             renderTriggerID: renderTriggerID,
+            copyURL: copyURL,
             render: render,
-            header: { _ in EmptyView() }
+            header: { _ in EmptyView() },
+            toolbarActions: toolbarActions
+        )
+    }
+
+    init(
+        title: LocalizedStringKey,
+        previewAccessibility: LocalizedStringKey,
+        sharePreviewTitle: String,
+        aspectRatio: CGFloat,
+        contentMaxWidth: CGFloat = 370,
+        topPadding: CGFloat = 12,
+        renderTriggerID: String,
+        copyURL: URL? = nil,
+        render: @escaping @MainActor () -> AssetRenderedShareImage?
+    ) where Header == EmptyView, ToolbarActions == EmptyView {
+        self.init(
+            title: title,
+            previewAccessibility: previewAccessibility,
+            sharePreviewTitle: sharePreviewTitle,
+            aspectRatio: aspectRatio,
+            contentMaxWidth: contentMaxWidth,
+            topPadding: topPadding,
+            renderTriggerID: renderTriggerID,
+            copyURL: copyURL,
+            render: render,
+            header: { _ in EmptyView() },
+            toolbarActions: { _ in EmptyView() }
         )
     }
 
@@ -515,6 +626,29 @@ struct SharePosterSheet<Header: View>: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if copyURL != nil || ToolbarActions.self != EmptyView.self {
+                    ToolbarItemGroup(placement: .topBarLeading) {
+                        if let copyURL {
+                            Button {
+                                UIPasteboard.general.string = copyURL.absoluteString
+                                copiedLinkCount += 1
+                                showsCopiedLink = true
+                                AccessibilityNotification.Announcement(
+                                    L10n.string("theme_share.link_copied", locale: locale)
+                                ).post()
+                            } label: {
+                                Image(systemName: showsCopiedLink ? "checkmark" : "link")
+                                    .foregroundStyle(.primary)
+                                    .contentTransition(.symbolEffect(.replace))
+                            }
+                            .tint(.primary)
+                            .accessibilityLabel(L10n.string("theme_share.copy_link", locale: locale))
+                        }
+                        if ToolbarActions.self != EmptyView.self {
+                            toolbarActions(isSavingImage)
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     AppSheetCloseButton()
                 }
@@ -522,6 +656,13 @@ struct SharePosterSheet<Header: View>: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .presentationBackground(.thinMaterial)
             .sensoryFeedback(.success, trigger: didSaveImage) { _, saved in saved }
+            .sensoryFeedback(.success, trigger: copiedLinkCount)
+            .task(id: copiedLinkCount) {
+                guard showsCopiedLink else { return }
+                try? await Task.sleep(for: .seconds(1.6))
+                guard !Task.isCancelled else { return }
+                showsCopiedLink = false
+            }
         }
     }
 

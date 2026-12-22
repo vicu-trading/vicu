@@ -16,6 +16,7 @@ struct AssetDetailView: View {
     @State private var tradeDestination: AssetTradeDestination?
     @State private var showsStockInsightDetail = false
     @State private var showsSignals = false
+    @State private var selectedThemeDestination: ThemeNavigationDestination?
     @State private var symbolSignals: SymbolSignals?
     @AppStorage("signals.selected_horizon") private var signalHorizonRaw = SignalHorizon.medium.rawValue
     @State private var insightRefreshToken = 0
@@ -43,6 +44,9 @@ struct AssetDetailView: View {
                     insightRefreshToken: insightRefreshToken,
                     showOptions: { showsOptions = true },
                     showInsightDetail: { showsStockInsightDetail = true },
+                    openTheme: { theme in
+                        selectedThemeDestination = ThemeNavigationDestination(theme: theme)
+                    },
                     sharePosition: { position in
                         positionSharePayload = AssetPositionSharePayload(
                             symbol: store.symbol,
@@ -147,6 +151,9 @@ struct AssetDetailView: View {
                 symbol: store.symbol,
                 displayName: store.displayName
             )
+        }
+        .navigationDestination(item: $selectedThemeDestination) { destination in
+            ThemeDetailView(theme: destination.theme)
         }
         .onAppear {
             store.setShowsTradeMarkers(app.showsChartTradeMarkers)

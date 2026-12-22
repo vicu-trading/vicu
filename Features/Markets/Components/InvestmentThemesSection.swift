@@ -33,9 +33,38 @@ struct ThemeBreadthBar: View {
     }
 }
 
+struct ThemeFilterPill: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.15), action)
+        } label: {
+            Text(verbatim: title)
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundStyle(isSelected ? Color(.systemBackground) : .secondary)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 12)
+                .frame(minHeight: 28)
+                .background(
+                    isSelected ? Color.primary : Color(.tertiarySystemFill),
+                    in: Capsule()
+                )
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 struct InvestmentThemesSection: View {
     let themes: [InvestmentTheme]
     let heldCountBySlug: [String: Int]
+    var followedSlugs: Set<String> = []
     let isLoading: Bool
     let hasLoadedThemes: Bool
     let errorMessage: String?
@@ -76,9 +105,20 @@ struct InvestmentThemesSection: View {
         }
     }
 
+    private var availableSorts: [ThemeShelfSort] {
+        followedSlugs.isEmpty ? [.gainers, .losers, .hot] : ThemeShelfSort.allCases
+    }
+
+    private var activeSort: ThemeShelfSort {
+        availableSorts.contains(sort) ? sort : .gainers
+    }
+
     private var displayedThemes: [InvestmentTheme] {
         let sorted: [InvestmentTheme]
-        switch sort {
+        switch activeSort {
+        case .following:
+            let followed = themes.filter { followedSlugs.contains($0.slug) }
+            sorted = followed.isEmpty ? themes : followed
         case .gainers:
             sorted = themes.sorted {
                 ($0.quote?.changePercent ?? -.infinity) > ($1.quote?.changePercent ?? -.infinity)
@@ -135,8 +175,8 @@ struct InvestmentThemesSection: View {
 
     private var sortChips: some View {
         HStack(spacing: 2) {
-            ForEach(ThemeShelfSort.allCases) { option in
-                let isSelected = sort == option
+            ForEach(availableSorts) { option in
+                let isSelected = activeSort == option
                 Button {
                     withAnimation(.easeOut(duration: 0.15)) {
                         sort = option
@@ -183,6 +223,8 @@ struct InvestmentThemesSection: View {
 
     private func sortTitle(for option: ThemeShelfSort) -> LocalizedStringKey {
         switch option {
+        case .following:
+            "markets.themes.filter_following"
         case .gainers:
             L10n.Markets.themesSortGainers
         case .losers:

@@ -1303,7 +1303,9 @@ struct InvestmentThemesTests {
             })
             .disposed(by: bag)
 
-        try await Task.sleep(for: .milliseconds(50))
+        for _ in 0..<60 where !statuses.contains(where: { if case .reconnecting = $0 { true } else { false } }) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
         #expect(statuses.contains(where: { if case .reconnecting = $0 { return true }; return false }))
 
         client.reset()
@@ -1317,7 +1319,9 @@ struct InvestmentThemesTests {
                 }
             })
             .disposed(by: bag)
-        try await Task.sleep(for: .milliseconds(50))
+        for _ in 0..<60 where statuses.count <= beforeCount + 1 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
         #expect(statuses.count > beforeCount + 1)
     }
 
@@ -1415,6 +1419,151 @@ struct InvestmentThemesTests {
         #expect(L10n.format("markets.themes.heat.rank_format", locale: zh, 2) == "第 2 名")
         #expect(L10n.format("markets.themes.heat.as_of_close_format", locale: en, "2026-12-07") == "As of 2026-12-07 close")
         #expect(L10n.format("markets.themes.heat.as_of_close_format", locale: zh, "2026-12-07") == "截至 2026-12-07 收盘")
+    }
+
+    @Test
+    func themeHeatAndHistoryDTODecodeExtendedFields() throws {
+        let heatJSON = """
+        {
+          "score": 84.5,
+          "rank": 2,
+          "sessionDateIso": "2026-12-07",
+          "change5dPercent": 4.2,
+          "change20dPercent": 11.3,
+          "excess5dPercent": 2.9,
+          "excess20dPercent": 6.4,
+          "breadthRatio": 0.75,
+          "relativeVolume": 1.35
+        }
+        """
+        let heatDTO = try JSONDecoder().decode(ThemeHeatDTO.self, from: Data(heatJSON.utf8))
+        let heat = try #require(heatDTO.toDomain())
+        #expect(heat.excess5DPercent == 2.9)
+        #expect(heat.excess20DPercent == 6.4)
+        #expect(heat.breadthRatio == 0.75)
+        #expect(heat.relativeVolume == 1.35)
+
+        let historyJSON = """
+        {
+          "slug": "optical-modules",
+          "benchmarkSymbol": "SPY",
+          "points": [
+            {
+              "sessionDateIso": "2026-12-01",
+              "change1dPercent": 1.5,
+              "cumulativeReturnPercent": 0.0,
+              "benchmarkCumulativeReturnPercent": 0.0,
+              "score": 60.0,
+              "rank": 4,
+              "breadthRatio": 0.5,
+              "relativeVolume": 1.1
+            },
+            {
+              "sessionDateIso": "2026-12-02",
+              "change1dPercent": 2.0,
+              "cumulativeReturnPercent": 2.0,
+              "benchmarkCumulativeReturnPercent": 0.5,
+              "score": 72.0,
+              "rank": 2,
+              "breadthRatio": 0.75,
+              "relativeVolume": 1.3
+            }
+          ]
+        }
+        """
+        let historyDTO = try JSONDecoder().decode(GetThemeHistoryResponseDTO.self, from: Data(historyJSON.utf8))
+        let history = historyDTO.toDomain(fallbackSlug: "fallback")
+        #expect(history.slug == "optical-modules")
+        #expect(history.benchmarkSymbol == "SPY")
+        #expect(history.points.count == 2)
+        #expect(history.points[1].cumulativeReturnPercent == 2.0)
+        #expect(history.points[1].benchmarkCumulativeReturnPercent == 0.5)
+    }
+
+    @Test
+    func themeHeatTreatsOmittedZeroesAsZeroOnlyWhenExtendedFieldsExist() throws {
+        let extended = try JSONDecoder().decode(ThemeHeatDTO.self, from: Data(#"{"score":50,"rank":3,"relativeVolume":1.1}"#.utf8))
+        let extendedHeat = try #require(extended.toDomain())
+        #expect(extendedHeat.excess5DPercent == 0)
+        #expect(extendedHeat.breadthRatio == 0)
+
+        let legacy = try JSONDecoder().decode(ThemeHeatDTO.self, from: Data(#"{"score":50,"rank":3}"#.utf8))
+        let legacyHeat = try #require(legacy.toDomain())
+        #expect(legacyHeat.excess5DPercent == nil)
+        #expect(legacyHeat.breadthRatio == nil)
+    }
+
+    @Test
+    func historyRangesAndRankTicksFollowAvailableData() {
+        #expect(ThemeHistoryRange.available(pointCount: 6) == [.oneWeek])
+        #expect(ThemeHistoryRange.available(pointCount: 7) == [.oneWeek, .oneMonth])
+        #expect(ThemeHistoryRange.available(pointCount: 21) == [.oneWeek, .oneMonth])
+        #expect(ThemeHistoryRange.available(pointCount: 22) == ThemeHistoryRange.allCases)
+        #expect(ThemeRankAxis.ticks(ranks: [4, 2, 9]) == [-2, -5, -9])
+        #expect(ThemeRankAxis.ticks(ranks: [1, 1]) == [-1])
+        #expect(ThemeRankAxis.ticks(ranks: []).isEmpty)
+    }
+
+    @Test
+    func marketPulseNetInflowPrefersFullThemeFlowsAndFallsBack() {
+        let pulse = CloudMarketPulse(
+            sessionDateISO: "2026-12-07",
+            risingThemes: 5,
+            totalThemes: 8,
+            summaryEn: "",
+            summaryZh: "",
+            leadingSlug: "ai",
+            laggingSlug: "crypto",
+            suggestedPromptsEn: [],
+            suggestedPromptsZh: [],
+            generatedAt: nil,
+            inflows: [MarketPulseThemeFlow(slug: "inflow-only", netInflow: 100)],
+            outflows: [MarketPulseThemeFlow(slug: "outflow-only", netInflow: -50)],
+            themeFlows: [MarketPulseThemeFlow(slug: "mid-pack", netInflow: 25)]
+        )
+        #expect(pulse.netInflow(forSlug: "MID-PACK") == 25)
+        #expect(pulse.netInflow(forSlug: "inflow-only") == 100)
+        #expect(pulse.netInflow(forSlug: "outflow-only") == -50)
+        #expect(pulse.netInflow(forSlug: "unknown") == nil)
+    }
+
+    @Test
+    func deepLinksParseThemeSchemeAndUniversalLinks() {
+        #expect(VicuDeepLink.destination(for: URL(string: "vicu://themes/optical-modules")!) == .theme(slug: "optical-modules"))
+        #expect(VicuDeepLink.destination(for: URL(string: "vicu://theme/ai-infra")!) == .theme(slug: "ai-infra"))
+        #expect(VicuDeepLink.destination(for: URL(string: "https://vicu.trading/themes/optical-modules")!) == .theme(slug: "optical-modules"))
+        #expect(VicuDeepLink.destination(for: URL(string: "https://vicu.trading/zh/themes/semiconductors")!) == .theme(slug: "semiconductors"))
+        #expect(VicuDeepLink.destination(for: URL(string: "https://vicu.trading/themes/BAD_SLUG!")!) == nil)
+        #expect(VicuDeepLink.webThemeURL(slug: "ai-infra", locale: Locale(identifier: "zh-Hans"))?.absoluteString == "https://vicu.trading/zh/themes/ai-infra")
+        #expect(VicuDeepLink.webThemeURL(slug: "ai-infra", locale: Locale(identifier: "en"))?.absoluteString == "https://vicu.trading/themes/ai-infra")
+    }
+
+    @Test
+    @MainActor
+    func appModelReverseMatchesThemesAndPersistsFollowToggle() {
+        let suiteName = "vicu.themes.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let services = AppServices.testing(
+            vicuTheme: ThemeServiceStub(list: InvestmentThemeList(themes: [], quotesVersion: 0)),
+            pageCache: MemoryPageCacheStore()
+        )
+        let app = AppModel(services: services)
+        app.themeCatalog = [
+            InvestmentTheme(id: "1", slug: "ai", name: "AI", previewSymbols: ["NVDA", "AMD"]),
+            InvestmentTheme(id: "2", slug: "mobile", name: "Mobile", previewSymbols: ["AAPL"])
+        ]
+        #expect(app.themes(containingSymbol: "nvda").map { $0.slug } == ["ai"])
+        #expect(app.themes(containingSymbol: "TSLA").isEmpty)
+
+        app.followedThemeSlugs = []
+        app.toggleFollowTheme("ai", defaults: defaults)
+        #expect(app.isFollowingTheme("AI") == true)
+        #expect(AppModel.loadFollowedThemeSlugs(defaults: defaults) == ["ai"])
+        app.toggleFollowTheme("ai", defaults: defaults)
+        #expect(app.isFollowingTheme("ai") == false)
+        #expect(AppModel.loadFollowedThemeSlugs(defaults: defaults).isEmpty)
     }
 }
 

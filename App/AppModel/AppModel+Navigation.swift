@@ -137,6 +137,12 @@ extension AppModel {
             } else {
                 openOrderDetail(orderID: orderID, symbol: symbol)
             }
+        case .theme(let slug):
+            if !isOAuthAuthorizing {
+                dismissNonAuthModalSheets()
+            }
+            selectedTab = .markets
+            pendingThemeSlug = slug
         }
 
         return true

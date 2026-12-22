@@ -7,6 +7,59 @@ enum ThemeShareMoveDirection: Equatable {
     case negative
 }
 
+enum ThemeShareAppearance: String, CaseIterable, Identifiable, Sendable {
+    case system
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    func resolvedColorScheme(system: ColorScheme) -> ColorScheme {
+        switch self {
+        case .system: system
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
+enum ThemeShareFormat: String, CaseIterable, Identifiable, Sendable {
+    case portrait
+    case landscape
+
+    var id: String { rawValue }
+
+    var aspectRatio: CGFloat {
+        switch self {
+        case .portrait: 3.0 / 4.0
+        case .landscape: 16.0 / 9.0
+        }
+    }
+
+    var renderSize: CGSize {
+        switch self {
+        case .portrait: CGSize(width: 600, height: 800)
+        case .landscape: CGSize(width: 960, height: 540)
+        }
+    }
+}
+
+enum ThemeShareSizingMode: String, CaseIterable, Identifiable, Sendable {
+    case byMove
+    case balanced
+
+    var id: String { rawValue }
+}
+
+struct ThemeShareOptions: Equatable, Sendable {
+    var appearance: ThemeShareAppearance = .system
+    var format: ThemeShareFormat = .portrait
+    var sizingMode: ThemeShareSizingMode = .byMove
+    var showsBrief: Bool = true
+    var showsHoldings: Bool = false
+    var showsQRCode: Bool = true
+}
+
 enum ThemeShareSession: Equatable {
     case preMarket
     case regular
@@ -69,6 +122,7 @@ enum ThemeShareSession: Equatable {
 struct ThemeShareTile: Identifiable, Equatable {
     let label: String
     let changePercent: Double?
+    var isHeld: Bool = false
 
     var id: String { label }
 }
@@ -78,6 +132,8 @@ struct ThemeSharePayload: Identifiable {
         let headline: String
         let analysis: String?
         let slot: ThemeBriefSlot?
+        var sessionDateISO: String? = nil
+        var isFromPriorSession: Bool = false
     }
 
     static let maximumTileCount = 24
@@ -87,6 +143,8 @@ struct ThemeSharePayload: Identifiable {
     let id = UUID()
     let capturedAt: Date
     private let theme: InvestmentTheme
+    private let members: [ThemeMember]
+    let slug: String
     let themeName: String
     let quote: ThemeQuoteSummary?
     let heat: ThemeHeat?
@@ -94,6 +152,8 @@ struct ThemeSharePayload: Identifiable {
     let brief: Brief?
     let tiles: [ThemeShareTile]
     let session: ThemeShareSession?
+    let heldSymbols: Set<String>
+    let netInflow: Double?
 
     init(
         theme: InvestmentTheme,
@@ -102,7 +162,9 @@ struct ThemeSharePayload: Identifiable {
         cloudBrief: CloudThemeBrief?,
         locale: Locale,
         sessionIntervals: [MarketSessionInterval] = [],
-        capturedAt: Date = .now
+        capturedAt: Date = .now,
+        heldSymbols: Set<String> = [],
+        netInflow: Double? = nil
     ) {
         self.capturedAt = capturedAt
         session = ThemeShareSession.resolve(
@@ -111,14 +173,34 @@ struct ThemeSharePayload: Identifiable {
             intervals: sessionIntervals
         )
         self.theme = theme.withQuote(nil)
+        self.members = members
+        slug = theme.slug
         themeName = theme.localizedName(locale: locale)
         self.quote = quote
         heat = theme.heat
         self.cloudBrief = cloudBrief
+        let resolvedHeld = Set(heldSymbols.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() })
+        self.heldSymbols = resolvedHeld
+        self.netInflow = netInflow
         let resolvedBrief = Self.brief(from: cloudBrief, quoteSessionDateISO: quote?.sessionDateISO, locale: locale)
         brief = resolvedBrief
         let tileLimit = resolvedBrief == nil ? Self.maximumTileCount : Self.compactMaximumTileCount
-        tiles = Self.tiles(members: members, limit: tileLimit)
+        tiles = Self.tiles(members: members, limit: tileLimit, heldSymbols: resolvedHeld)
+    }
+
+    var hasAnyBrief: Bool {
+        guard let cloudBrief else { return false }
+        return !cloudBrief.driverZh.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !cloudBrief.driverEn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var hasMatchedHoldings: Bool {
+        guard !heldSymbols.isEmpty else { return false }
+        return members.contains { heldSymbols.contains($0.symbol.uppercased()) }
+    }
+
+    func hasCurrentSessionBrief(locale: Locale) -> Bool {
+        brief(locale: locale) != nil
     }
 
     func themeName(locale: Locale) -> String {
@@ -127,6 +209,27 @@ struct ThemeSharePayload: Identifiable {
 
     func brief(locale: Locale) -> Brief? {
         Self.brief(from: cloudBrief, quoteSessionDateISO: quote?.sessionDateISO, locale: locale)
+    }
+
+    func resolvedBrief(locale: Locale, allowPriorSession: Bool) -> Brief? {
+        if let current = brief(locale: locale) {
+            return current
+        }
+        guard allowPriorSession, let cloudBrief else { return nil }
+        let snapshot = cloudBrief.toBriefSnapshot(locale: locale)
+        guard !snapshot.headline.isEmpty else { return nil }
+        return Brief(
+            headline: snapshot.headline,
+            analysis: snapshot.analysis,
+            slot: snapshot.slot,
+            sessionDateISO: cloudBrief.sessionDateISO,
+            isFromPriorSession: true
+        )
+    }
+
+    func resolvedTiles(showingBrief: Bool, sizingMode: ThemeShareSizingMode) -> [ThemeShareTile] {
+        let limit = showingBrief ? Self.compactMaximumTileCount : Self.maximumTileCount
+        return Self.tiles(members: members, limit: limit, heldSymbols: heldSymbols, sizingMode: sizingMode)
     }
 
     static func normalizedPercent(_ changePercent: Double) -> Double {
@@ -166,6 +269,26 @@ struct ThemeSharePayload: Identifiable {
         return AppFormatter.signedPercent(normalized / 100)
     }
 
+    static func formattedCompactFlow(_ value: Double) -> String {
+        guard value.isFinite else { return AppFormatter.placeholder }
+        let units: [(divisor: Double, suffix: String, decimals: Int)] = [
+            (1_000_000_000, "B", 2),
+            (1_000_000, "M", 1),
+            (1_000, "K", 0),
+            (1, "", 0)
+        ]
+        let magnitude = abs(value)
+        for unit in units {
+            let precision = pow(10, Double(unit.decimals))
+            let scaled = (magnitude / unit.divisor * precision).rounded() / precision
+            if scaled >= 1 {
+                let sign = value > 0 ? "+" : "-"
+                return "\(sign)$" + String(format: "%.\(unit.decimals)f", scaled) + unit.suffix
+            }
+        }
+        return "$0"
+    }
+
     static func brief(
         from cloudBrief: CloudThemeBrief?,
         quoteSessionDateISO: String?,
@@ -184,25 +307,55 @@ struct ThemeSharePayload: Identifiable {
             return nil
         }
 
-        return Brief(headline: snapshot.headline, analysis: snapshot.analysis, slot: snapshot.slot)
+        return Brief(
+            headline: snapshot.headline,
+            analysis: snapshot.analysis,
+            slot: snapshot.slot,
+            sessionDateISO: briefDate,
+            isFromPriorSession: false
+        )
     }
 
-    static func tiles(members: [ThemeMember], limit: Int) -> [ThemeShareTile] {
-        let quoted = members
-            .compactMap { member -> ThemeShareTile? in
+    static func tiles(
+        members: [ThemeMember],
+        limit: Int,
+        heldSymbols: Set<String> = [],
+        sizingMode: ThemeShareSizingMode = .byMove
+    ) -> [ThemeShareTile] {
+        let quoted: [ThemeShareTile]
+        switch sizingMode {
+        case .byMove:
+            quoted = members
+                .compactMap { member -> ThemeShareTile? in
+                    guard let quote = member.quote, quote.changePercent.isFinite else {
+                        return nil
+                    }
+                    return ThemeShareTile(
+                        label: member.symbol,
+                        changePercent: quote.changePercent,
+                        isHeld: heldSymbols.contains(member.symbol.uppercased())
+                    )
+                }
+                .sorted { lhs, rhs in
+                    let lhsMove = abs(lhs.changePercent ?? 0)
+                    let rhsMove = abs(rhs.changePercent ?? 0)
+                    if lhsMove == rhsMove {
+                        return lhs.label < rhs.label
+                    }
+                    return lhsMove > rhsMove
+                }
+        case .balanced:
+            quoted = members.compactMap { member -> ThemeShareTile? in
                 guard let quote = member.quote, quote.changePercent.isFinite else {
                     return nil
                 }
-                return ThemeShareTile(label: member.symbol, changePercent: quote.changePercent)
+                return ThemeShareTile(
+                    label: member.symbol,
+                    changePercent: quote.changePercent,
+                    isHeld: heldSymbols.contains(member.symbol.uppercased())
+                )
             }
-            .sorted { lhs, rhs in
-                let lhsMove = abs(lhs.changePercent ?? 0)
-                let rhsMove = abs(rhs.changePercent ?? 0)
-                if lhsMove == rhsMove {
-                    return lhs.label < rhs.label
-                }
-                return lhsMove > rhsMove
-            }
+        }
 
         let cap = max(limit, 2)
         guard quoted.count > cap else {
@@ -221,16 +374,29 @@ struct ThemeSharePayload: Identifiable {
         tiles.compactMap(\.changePercent).filter(\.isFinite).map(abs).max() ?? 0
     }
 
-    static func weights(for tiles: [ThemeShareTile]) -> [Double] {
-        let largest = largestMove(in: tiles)
-        guard largest > 0 else {
-            return tiles.map { _ in 1 }
-        }
+    static func weights(for tiles: [ThemeShareTile], sizingMode: ThemeShareSizingMode = .byMove) -> [Double] {
+        switch sizingMode {
+        case .byMove:
+            let largest = largestMove(in: tiles)
+            guard largest > 0 else {
+                return tiles.map { _ in 1 }
+            }
 
-        let floor = largest * minimumWeightShare
-        return tiles.map { tile in
-            let move = tile.changePercent.flatMap { $0.isFinite ? abs($0) : nil } ?? 0
-            return max(move, floor)
+            let floor = largest * minimumWeightShare
+            return tiles.map { tile in
+                let move = tile.changePercent.flatMap { $0.isFinite ? abs($0) : nil } ?? 0
+                return max(move, floor)
+            }
+        case .balanced:
+            let count = tiles.count
+            guard count > 0 else { return [] }
+            return tiles.enumerated().map { index, tile in
+                if tile.changePercent == nil {
+                    return 0.65
+                }
+                let decay = 1.0 - (Double(index) / Double(max(count, 1))) * 0.48
+                return max(decay, 0.52)
+            }
         }
     }
 
@@ -270,22 +436,140 @@ struct ThemeSharePayload: Identifiable {
     }
 }
 
+struct ThemeShareAppearancePicker: View {
+    @Environment(\.locale) private var locale
+    @Binding var selection: ThemeShareAppearance
+
+    var body: some View {
+        Picker(selection: $selection) {
+            Text(L10n.string("theme_share.appearance.system", locale: locale)).tag(ThemeShareAppearance.system)
+            Text(L10n.string("theme_share.appearance.light", locale: locale)).tag(ThemeShareAppearance.light)
+            Text(L10n.string("theme_share.appearance.dark", locale: locale)).tag(ThemeShareAppearance.dark)
+        } label: {
+            Label(L10n.string("theme_share.menu.appearance", locale: locale), systemImage: "circle.lefthalf.filled")
+        }
+        .pickerStyle(.menu)
+    }
+}
+
+struct ThemeShareQRCodeToggle: View {
+    @Environment(\.locale) private var locale
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            Label(L10n.string("theme_share.toggle.qr", locale: locale), systemImage: "qrcode")
+        }
+        .menuActionDismissBehavior(.disabled)
+    }
+}
+
+struct ThemeShareOptionsLabel: View {
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        Image(systemName: "slider.horizontal.3")
+            .foregroundStyle(.primary)
+            .accessibilityLabel(L10n.string("theme_share.menu.options", locale: locale))
+    }
+}
+
 struct ThemeShareSheet: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
     let payload: ThemeSharePayload
+
+    @State private var options: ThemeShareOptions
+
+    init(payload: ThemeSharePayload) {
+        self.payload = payload
+        _options = State(
+            initialValue: ThemeShareOptions(
+                appearance: .system,
+                format: .portrait,
+                sizingMode: .byMove,
+                showsBrief: payload.brief != nil,
+                showsHoldings: false,
+                showsQRCode: true
+            )
+        )
+    }
+
+    private var shareURL: URL? {
+        VicuDeepLink.webThemeURL(slug: payload.slug, locale: locale)
+    }
+
+    private var renderTriggerID: String {
+        "\(payload.id)-\(locale.identifier)-\(colorScheme)-\(options.appearance.rawValue)-\(options.format.rawValue)-\(options.sizingMode.rawValue)-\(options.showsBrief)-\(options.showsHoldings)-\(options.showsQRCode)"
+    }
 
     var body: some View {
         SharePosterSheet(
             title: L10n.ThemeShare.title,
             previewAccessibility: L10n.ThemeShare.previewAccessibility,
             sharePreviewTitle: L10n.ThemeShare.sharePreviewTitle(name: payload.themeName(locale: locale), locale: locale),
-            aspectRatio: 3.0 / 4.0,
-            renderTriggerID: "\(payload.id)-\(locale.identifier)-\(colorScheme)",
+            aspectRatio: options.format.aspectRatio,
+            contentMaxWidth: options.format == .landscape ? 420 : 370,
+            topPadding: 12,
+            renderTriggerID: renderTriggerID,
+            copyURL: shareURL,
             render: {
-                Self.makeRenderedImage(payload: payload, locale: locale, colorScheme: colorScheme)
+                Self.makeRenderedImage(
+                    payload: payload,
+                    options: options,
+                    locale: locale,
+                    colorScheme: colorScheme
+                )
+            },
+            toolbarActions: { isSavingImage in
+                optionsMenu
+                    .disabled(isSavingImage)
             }
         )
+        .sensoryFeedback(.selection, trigger: renderTriggerID)
+    }
+
+    private var optionsMenu: some View {
+        Menu {
+            ThemeShareAppearancePicker(selection: $options.appearance)
+
+            Picker(selection: $options.format) {
+                Text(verbatim: "3:4").tag(ThemeShareFormat.portrait)
+                Text(verbatim: "16:9").tag(ThemeShareFormat.landscape)
+            } label: {
+                Label(L10n.string("theme_share.menu.format", locale: locale), systemImage: "aspectratio")
+            }
+            .pickerStyle(.menu)
+
+            Picker(selection: $options.sizingMode) {
+                Text(L10n.string("theme_share.sizing.by_move", locale: locale)).tag(ThemeShareSizingMode.byMove)
+                Text(L10n.string("theme_share.sizing.balanced", locale: locale)).tag(ThemeShareSizingMode.balanced)
+            } label: {
+                Label(L10n.string("theme_share.menu.sizing", locale: locale), systemImage: "square.grid.2x2")
+            }
+            .pickerStyle(.menu)
+
+            Section {
+                if payload.hasAnyBrief {
+                    Toggle(isOn: $options.showsBrief) {
+                        Label(L10n.string("theme_share.toggle.brief", locale: locale), systemImage: AppIcon.Intelligence.copilot)
+                    }
+                    .menuActionDismissBehavior(.disabled)
+                }
+
+                if payload.hasMatchedHoldings {
+                    Toggle(isOn: $options.showsHoldings) {
+                        Label(L10n.string("theme_share.toggle.holdings", locale: locale), systemImage: "briefcase")
+                    }
+                    .menuActionDismissBehavior(.disabled)
+                }
+
+                ThemeShareQRCodeToggle(isOn: $options.showsQRCode)
+            }
+        } label: {
+            ThemeShareOptionsLabel()
+        }
+        .tint(.primary)
     }
 
     @MainActor
@@ -294,13 +578,33 @@ struct ThemeShareSheet: View {
         locale: Locale,
         colorScheme: ColorScheme
     ) -> AssetRenderedShareImage? {
-        let content = ThemeShareCard(payload: payload, locale: locale)
-            .frame(width: 600, height: 800)
-            .environment(\.colorScheme, colorScheme)
+        let options = ThemeShareOptions(
+            appearance: .system,
+            format: .portrait,
+            sizingMode: .byMove,
+            showsBrief: payload.brief(locale: locale) != nil,
+            showsHoldings: false,
+            showsQRCode: false
+        )
+        return makeRenderedImage(payload: payload, options: options, locale: locale, colorScheme: colorScheme)
+    }
+
+    @MainActor
+    static func makeRenderedImage(
+        payload: ThemeSharePayload,
+        options: ThemeShareOptions,
+        locale: Locale,
+        colorScheme: ColorScheme
+    ) -> AssetRenderedShareImage? {
+        let resolvedScheme = options.appearance.resolvedColorScheme(system: colorScheme)
+        let size = options.format.renderSize
+        let content = ThemeShareCard(payload: payload, options: options, locale: locale)
+            .frame(width: size.width, height: size.height)
+            .environment(\.colorScheme, resolvedScheme)
             .environment(\.locale, locale)
 
         let renderer = ImageRenderer(content: content)
-        renderer.proposedSize = ProposedViewSize(width: 600, height: 800)
+        renderer.proposedSize = ProposedViewSize(width: size.width, height: size.height)
         renderer.scale = 2.0
         return renderer.uiImage.flatMap(AssetRenderedShareImage.init(image:))
     }
@@ -309,6 +613,7 @@ struct ThemeShareSheet: View {
 private struct ThemeShareCard: View {
     @Environment(\.colorScheme) private var colorScheme
     let payload: ThemeSharePayload
+    let options: ThemeShareOptions
     let locale: Locale
 
     private var style: ShareCardStyle {
@@ -327,81 +632,191 @@ private struct ThemeShareCard: View {
         tint(for: ThemeSharePayload.direction(for: payload.quote?.changePercent), neutralTint: style.secondaryText)
     }
 
+    private var activeBrief: ThemeSharePayload.Brief? {
+        guard options.showsBrief else { return nil }
+        return payload.resolvedBrief(locale: locale, allowPriorSession: true)
+    }
+
+    private var activeTiles: [ThemeShareTile] {
+        payload.resolvedTiles(showingBrief: activeBrief != nil, sizingMode: options.sizingMode)
+    }
+
+    private var qrURL: URL? {
+        options.showsQRCode ? VicuDeepLink.webThemeURL(slug: payload.slug, locale: locale) : nil
+    }
+
     var body: some View {
         ZStack {
             ShareCardBackground(accentTint: changeTint, style: style)
 
-            VStack(alignment: .leading, spacing: 0) {
-                Text(payload.themeName(locale: locale))
-                    .font(.system(size: 32, weight: .black, design: .rounded))
-                    .foregroundStyle(style.primaryText)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.65)
-                    .fixedSize(horizontal: false, vertical: true)
+            if options.format == .landscape {
+                landscapeContent
+            } else {
+                portraitContent
+            }
+        }
+    }
 
-                HStack(alignment: .center, spacing: 14) {
-                    Text(ThemeSharePayload.formattedPercent(payload.quote?.changePercent))
-                        .font(.system(size: 68, weight: .black, design: .rounded))
-                        .monospacedDigit()
-                        .tracking(-1.5)
-                        .foregroundStyle(changeTint)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.55)
+    private var portraitContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(payload.themeName(locale: locale))
+                .font(.system(size: 32, weight: .black, design: .rounded))
+                .foregroundStyle(style.primaryText)
+                .lineLimit(2)
+                .minimumScaleFactor(0.65)
+                .fixedSize(horizontal: false, vertical: true)
 
-                    if let session = payload.session {
-                        Text(L10n.ThemeShare.session(session, locale: locale))
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
-                            .foregroundStyle(style.secondaryText)
-                            .lineLimit(1)
-                            .padding(.horizontal, 13)
-                            .frame(height: 32)
-                            .background(style.pillBackground, in: Capsule())
-                            .overlay {
-                                Capsule()
-                                    .strokeBorder(style.metricBorder, lineWidth: 1)
-                            }
-                            .fixedSize()
+            heroPercentRow(fontSize: 68)
+                .padding(.top, 10)
+
+            if let quote = payload.quote {
+                breadth(quote)
+                    .padding(.top, 12)
+            }
+
+            if payload.heat != nil || payload.netInflow != nil {
+                heatStrip
+                    .padding(.top, 16)
+            }
+
+            if let brief = activeBrief {
+                briefCard(brief)
+                    .padding(.top, 14)
+            }
+
+            if activeTiles.isEmpty {
+                Spacer(minLength: 14)
+            } else {
+                ThemeShareHeatmap(
+                    tiles: activeTiles,
+                    sizingMode: options.sizingMode,
+                    showsHoldings: options.showsHoldings,
+                    colorScheme: colorScheme
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .padding(.top, 16)
+                .padding(.bottom, 16)
+            }
+
+            ShareCardFooter(
+                timestampText: ThemeSharePayload.sessionDateText(
+                    iso: payload.quote?.sessionDateISO,
+                    locale: locale,
+                    now: payload.capturedAt
+                ),
+                style: style,
+                qrURL: qrURL
+            )
+        }
+        .padding(36)
+    }
+
+    private var landscapeContent: some View {
+        VStack(spacing: 16) {
+            HStack(alignment: .top, spacing: 26) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(payload.themeName(locale: locale))
+                        .font(.system(size: 28, weight: .black, design: .rounded))
+                        .foregroundStyle(style.primaryText)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.65)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    heroPercentRow(fontSize: 56)
+                        .padding(.top, 8)
+
+                    if let quote = payload.quote {
+                        breadth(quote)
+                            .padding(.top, 10)
+                    }
+
+                    if payload.heat != nil || payload.netInflow != nil {
+                        heatStrip
+                            .padding(.top, 14)
+                    }
+
+                    if let brief = activeBrief {
+                        ViewThatFits(in: .vertical) {
+                            briefCard(brief, compact: true)
+                            briefCard(brief, compact: true, showsAnalysis: false)
+                        }
+                        .padding(.top, 12)
                     }
 
                     Spacer(minLength: 0)
                 }
-                .padding(.top, 10)
+                .frame(maxWidth: activeTiles.isEmpty ? .infinity : 390, alignment: .leading)
 
-                if let quote = payload.quote {
-                    breadth(quote)
-                        .padding(.top, 12)
+                if !activeTiles.isEmpty {
+                    ThemeShareHeatmap(
+                        tiles: activeTiles,
+                        sizingMode: options.sizingMode,
+                        showsHoldings: options.showsHoldings,
+                        colorScheme: colorScheme
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
-
-                if let heat = payload.heat {
-                    heatStrip(heat)
-                        .padding(.top, 16)
-                }
-
-                if let brief = payload.brief(locale: locale) {
-                    briefCard(brief)
-                        .padding(.top, 14)
-                }
-
-                if payload.tiles.isEmpty {
-                    Spacer(minLength: 14)
-                } else {
-                    ThemeShareHeatmap(tiles: payload.tiles, colorScheme: colorScheme)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .padding(.top, 16)
-                        .padding(.bottom, 16)
-                }
-
-                ShareCardFooter(
-                    timestampText: ThemeSharePayload.sessionDateText(
-                        iso: payload.quote?.sessionDateISO,
-                        locale: locale,
-                        now: payload.capturedAt
-                    ),
-                    style: style
-                )
             }
-            .padding(36)
+            .frame(maxHeight: .infinity)
+
+            ShareCardFooter(
+                timestampText: ThemeSharePayload.sessionDateText(
+                    iso: payload.quote?.sessionDateISO,
+                    locale: locale,
+                    now: payload.capturedAt
+                ),
+                style: style,
+                qrURL: qrURL
+            )
+        }
+        .padding(32)
+    }
+
+    private func heroPercentRow(fontSize: CGFloat) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            Text(ThemeSharePayload.formattedPercent(payload.quote?.changePercent))
+                .font(.system(size: fontSize, weight: .black, design: .rounded))
+                .monospacedDigit()
+                .tracking(-1.5)
+                .foregroundStyle(changeTint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.52)
+
+            VStack(alignment: .leading, spacing: 6) {
+                if let rank = payload.heat?.rank, rank > 0 {
+                    Text(L10n.format("markets.themes.heat.rank_format", locale: locale, rank))
+                        .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(style.primaryText)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(style.pillBackground, in: Capsule())
+                        .overlay {
+                            Capsule()
+                                .strokeBorder(style.metricBorder, lineWidth: 1)
+                        }
+                        .fixedSize()
+                }
+
+                if let session = payload.session {
+                    Text(L10n.ThemeShare.session(session, locale: locale))
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(style.secondaryText)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(style.pillBackground, in: Capsule())
+                        .overlay {
+                            Capsule()
+                                .strokeBorder(style.metricBorder, lineWidth: 1)
+                        }
+                        .fixedSize()
+                }
+            }
+
+            Spacer(minLength: 0)
         }
     }
 
@@ -425,23 +840,45 @@ private struct ThemeShareCard: View {
         }
     }
 
-    private func heatStrip(_ heat: ThemeHeat) -> some View {
+    private var heatStrip: some View {
         HStack(spacing: 0) {
-            ShareCardMetricColumn(
-                title: L10n.string("markets.themes.heat.change_5d", locale: locale),
-                value: ThemeSharePayload.formattedPercent(heat.change5DPercent),
-                valueTint: tint(for: ThemeSharePayload.direction(for: heat.change5DPercent), neutralTint: style.primaryText),
-                style: style
-            )
+            if let heat = payload.heat {
+                ShareCardMetricColumn(
+                    title: L10n.string("markets.themes.heat.change_5d", locale: locale),
+                    value: ThemeSharePayload.formattedPercent(heat.change5DPercent),
+                    valueTint: tint(for: ThemeSharePayload.direction(for: heat.change5DPercent), neutralTint: style.primaryText),
+                    style: style
+                )
 
-            metricDivider
+                metricDivider
 
-            ShareCardMetricColumn(
-                title: L10n.string("markets.themes.heat.change_20d", locale: locale),
-                value: ThemeSharePayload.formattedPercent(heat.change20DPercent),
-                valueTint: tint(for: ThemeSharePayload.direction(for: heat.change20DPercent), neutralTint: style.primaryText),
-                style: style
-            )
+                ShareCardMetricColumn(
+                    title: L10n.string("markets.themes.heat.change_20d", locale: locale),
+                    value: ThemeSharePayload.formattedPercent(heat.change20DPercent),
+                    valueTint: tint(for: ThemeSharePayload.direction(for: heat.change20DPercent), neutralTint: style.primaryText),
+                    style: style
+                )
+            }
+
+            if let netInflow = payload.netInflow {
+                if payload.heat != nil {
+                    metricDivider
+                }
+                ShareCardMetricColumn(
+                    title: L10n.string("markets.theme.net_inflow", locale: locale),
+                    value: ThemeSharePayload.formattedCompactFlow(netInflow),
+                    valueTint: netInflow > 0 ? AppTheme.ColorToken.positive : (netInflow < 0 ? AppTheme.ColorToken.negative : style.primaryText),
+                    style: style
+                )
+            } else if let excess5D = payload.heat?.excess5DPercent {
+                metricDivider
+                ShareCardMetricColumn(
+                    title: L10n.string("markets.theme.excess_5d_short", locale: locale),
+                    value: ThemeSharePayload.formattedPercent(excess5D),
+                    valueTint: tint(for: ThemeSharePayload.direction(for: excess5D), neutralTint: style.primaryText),
+                    style: style
+                )
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
         .background(style.metricBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -458,7 +895,7 @@ private struct ThemeShareCard: View {
             .padding(.vertical, 12)
     }
 
-    private func briefCard(_ brief: ThemeSharePayload.Brief) -> some View {
+    private func briefCard(_ brief: ThemeSharePayload.Brief, compact: Bool = false, showsAnalysis: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) {
                 Image(systemName: AppIcon.Intelligence.copilot)
@@ -467,29 +904,37 @@ private struct ThemeShareCard: View {
                 Text(briefLabel(slot: brief.slot))
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .lineLimit(1)
+
+                if brief.isFromPriorSession, let dateISO = brief.sessionDateISO {
+                    Spacer(minLength: 6)
+                    Text(dateISO)
+                        .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(style.tertiaryText)
+                        .lineLimit(1)
+                }
             }
             .foregroundStyle(style.metricTitleText)
 
             Text(brief.headline)
-                .font(.system(size: 18, weight: .heavy, design: .rounded))
+                .font(.system(size: compact ? 15 : 18, weight: .heavy, design: .rounded))
                 .foregroundStyle(style.primaryText)
                 .lineLimit(2)
                 .minimumScaleFactor(0.85)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
 
-            if let analysis = brief.analysis {
+            if showsAnalysis, let analysis = brief.analysis {
                 Text(analysis)
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .font(.system(size: compact ? 12 : 14, weight: .medium, design: .rounded))
                     .foregroundStyle(style.secondaryText)
-                    .lineSpacing(3)
-                    .lineLimit(3)
+                    .lineSpacing(compact ? 2 : 3)
+                    .lineLimit(compact ? 2 : 3)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 5)
             }
         }
-        .padding(.vertical, 14)
-        .padding(.horizontal, 16)
+        .padding(.vertical, compact ? 12 : 14)
+        .padding(.horizontal, compact ? 14 : 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(style.metricBackground, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
@@ -555,12 +1000,14 @@ private struct ThemeShareHeatmap: View {
     private static let minimumSymbolOnlyFontSize: CGFloat = 9
 
     let tiles: [ThemeShareTile]
+    let sizingMode: ThemeShareSizingMode
+    let showsHoldings: Bool
     let colorScheme: ColorScheme
 
     var body: some View {
         Canvas { context, size in
             let rects = SquarifiedTreemapLayout.rects(
-                weights: ThemeSharePayload.weights(for: tiles),
+                weights: ThemeSharePayload.weights(for: tiles, sizingMode: sizingMode),
                 in: size
             )
             let smallestMove = ThemeSharePayload.smallestMove(in: tiles)
@@ -591,6 +1038,21 @@ private struct ThemeShareHeatmap: View {
                 }
             }
             context.stroke(separators, with: .color(palette.separator), lineWidth: 1)
+
+            if showsHoldings {
+                for (tile, rect) in cells where tile.isHeld {
+                    let inset = rect.insetBy(dx: 2.5, dy: 2.5)
+                    if inset.width > 8 && inset.height > 8 {
+                        context.stroke(
+                            Path(roundedRect: inset, cornerRadius: 4),
+                            with: .color(Color.white.opacity(0.92)),
+                            lineWidth: 2
+                        )
+                        let dotRect = CGRect(x: inset.maxX - 9, y: inset.minY + 4, width: 5, height: 5)
+                        context.fill(Path(ellipseIn: dotRect), with: .color(.white))
+                    }
+                }
+            }
 
             for (tile, rect) in cells {
                 drawLabel(for: tile, in: rect, context: &context)
