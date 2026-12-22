@@ -13,6 +13,7 @@ struct AppServices: Sendable {
     let vicuCompany: any VicuCompanyServicing
     let vicuMarketIntelligence: any VicuMarketIntelligenceServicing
     let vicuSignals: any VicuSignalsServicing
+    let vicuNotifications: any VicuNotificationsServicing
     let vicuAssistant: any VicuAssistantServicing
     let vicuMarketStream: any VicuMarketStreaming
     let vicuSessionStore: any VicuSessionStoring
@@ -29,6 +30,7 @@ struct AppServices: Sendable {
     let watchlists: any WatchlistsServicing
     let trade: any TradeServicing
     let appNotifier: any AppNotifying
+    let pushRegistrar: any PushRegistering
     let configurationStore: any AppConfigurationStoring
     let pageCache: any PageCacheStoring
 
@@ -43,6 +45,7 @@ struct AppServices: Sendable {
         vicuCompany: (any VicuCompanyServicing)? = nil,
         vicuMarketIntelligence: (any VicuMarketIntelligenceServicing)? = nil,
         vicuSignals: (any VicuSignalsServicing)? = nil,
+        vicuNotifications: (any VicuNotificationsServicing)? = nil,
         vicuAssistant: (any VicuAssistantServicing)? = nil,
         vicuMarketStream: any VicuMarketStreaming = NoopVicuMarketStreamClient(),
         vicuSessionStore: any VicuSessionStoring = InMemoryVicuSessionStore(),
@@ -59,6 +62,7 @@ struct AppServices: Sendable {
         watchlists: (any WatchlistsServicing)? = nil,
         trade: (any TradeServicing)? = nil,
         appNotifier: any AppNotifying = AppNotificationCenter.shared,
+        pushRegistrar: any PushRegistering = NoopPushRegistrar(),
         configurationStore: any AppConfigurationStoring = AppConfigurationStoreFactory.live(),
         pageCache: any PageCacheStoring = PageCacheStoreFactory.live(),
         connect: VicuConnectTransport? = nil
@@ -112,6 +116,7 @@ struct AppServices: Sendable {
         self.vicuCompany = vicuCompany ?? VicuCompanyClient(connect: connectTransport)
         self.vicuMarketIntelligence = resolvedVicuMarketIntelligence
         self.vicuSignals = vicuSignals ?? VicuSignalsClient(connect: connectTransport)
+        self.vicuNotifications = vicuNotifications ?? VicuNotificationsClient(connect: connectTransport)
         self.vicuAssistant = vicuAssistant ?? VicuAssistantClient(connect: connectTransport)
         self.vicuMarketStream = vicuMarketStream
         self.vicuSessionStore = vicuSessionStore
@@ -128,6 +133,7 @@ struct AppServices: Sendable {
         self.watchlists = watchlists ?? WatchlistsService(connect: connectTransport)
         self.trade = trade ?? TradeService(broker: resolvedBroker)
         self.appNotifier = appNotifier
+        self.pushRegistrar = pushRegistrar
         self.configurationStore = configurationStore
         self.pageCache = pageCache
     }
@@ -151,7 +157,8 @@ struct AppServices: Sendable {
             deviceKeyStore: deviceKeyStore,
             signer: signer,
             sessionCoordinator: sessionCoordinator,
-            oauthCoordinator: AlpacaOAuthCoordinator()
+            oauthCoordinator: AlpacaOAuthCoordinator(),
+            pushRegistrar: ApplicationPushRegistrar.shared
         )
     }
 }

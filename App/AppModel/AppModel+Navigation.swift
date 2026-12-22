@@ -19,6 +19,12 @@ struct OrderDetailNavigationRequest: Equatable, Hashable, Identifiable, Sendable
     }
 }
 
+struct SignalNavigationRequest: Hashable, Identifiable, Sendable {
+    let id = UUID()
+    let symbol: String?
+    let horizon: SignalHorizon
+}
+
 enum PendingLaunchRoute {
     case deepLink(URL)
     case notification(AppNotificationRoute)
@@ -58,6 +64,26 @@ extension AppModel {
 
         pendingOrderDetailRequest = request
         selectedTab = .orders
+    }
+
+    func openSignals(symbol: String?, horizon: SignalHorizon) {
+        guard canBrowseMarkets, vicuSession?.ready == true else { return }
+        let normalized: String?
+        if let symbol {
+            let value = normalizedMarketSymbol(symbol)
+            guard !value.isEmpty else { return }
+            normalized = value
+        } else {
+            normalized = nil
+        }
+        dismissNonAuthModalSheets()
+        pendingSignalRequest = SignalNavigationRequest(symbol: normalized, horizon: horizon)
+        selectedTab = .markets
+    }
+
+    func consumeSignalRequest(_ request: SignalNavigationRequest) {
+        guard pendingSignalRequest?.id == request.id else { return }
+        pendingSignalRequest = nil
     }
 
     func consumeOrdersListRequest(_ request: OrdersListRequest) {
@@ -166,6 +192,10 @@ extension AppModel {
                 }
             }
             openOrderDetail(orderID: orderID, symbol: symbol)
+        case .signal(let symbol, let horizon):
+            openSignals(symbol: symbol, horizon: horizon)
+        case .watchlistSignals(let horizon):
+            openSignals(symbol: nil, horizon: horizon)
         }
     }
 }

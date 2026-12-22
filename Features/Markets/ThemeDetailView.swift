@@ -788,7 +788,7 @@ struct ThemeDetailView: View {
         while start < symbols.count && !Task.isCancelled {
             let end = min(start + chunkSize, symbols.count)
             let batch = Array(symbols[start..<end])
-            if let list = try? await app.fetchBuySignals(symbols: batch) {
+            if let list = try? await app.fetchBuySignals(symbols: batch, horizon: .medium) {
                 found.formUnion(list.signals.map { $0.symbol.uppercased() })
                 unresolved.formUnion(list.unavailableSymbols.map { $0.uppercased() })
             } else {

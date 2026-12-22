@@ -158,6 +158,13 @@ enum APIPaths {
             static let listBuySignals = "vicu.app.v1.SignalService/ListBuySignals"
         }
 
+        enum Notifications {
+            static let registerPushDevice = "vicu.app.v1.NotificationService/RegisterPushDevice"
+            static let unregisterPushDevice = "vicu.app.v1.NotificationService/UnregisterPushDevice"
+            static let getPreferences = "vicu.app.v1.NotificationService/GetNotificationPreferences"
+            static let updatePreferences = "vicu.app.v1.NotificationService/UpdateNotificationPreferences"
+        }
+
         enum Assistant {
             static let getAssistantConfig = "vicu.app.v1.AssistantService/GetAssistantConfig"
             static let streamAnswer = "vicu.app.v1.AssistantService/StreamAnswer"

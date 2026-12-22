@@ -390,6 +390,7 @@ extension AppModel {
         }
         if deletingAccount {
             services.configurationStore.removeValue(for: AppConfigurationKeys.Watchlists.pendingLegacyWatchlists(userID: session.userID))
+            services.configurationStore.removeValue(for: AppConfigurationKeys.Notifications.signalAlerts(userID: session.userID))
             rememberPasskeyLogin(for: nil)
         }
     }
@@ -400,6 +401,7 @@ extension AppModel {
         defer { isSigningOut = false }
         lastGuestRenewalAttemptAt = nil
         let exiting = vicuSession
+        await signalAlerts.prepareForSignOut()
         await services.vicuAuth.logout()
         if let exiting {
             purgeScopedCaches(for: exiting, deletingAccount: false)
@@ -548,7 +550,11 @@ extension AppModel {
                 await self?.refreshBrokerPrecisions()
             }
         }
-        isCredentialBootstrapComplete = true
+        if isCredentialBootstrapComplete {
+            signalAlerts.sessionDidChange()
+        } else {
+            isCredentialBootstrapComplete = true
+        }
         brokerConnectPrompt = nil
         lastGuestRenewalAttemptAt = nil
         if previousSession?.userID != updatedSession.userID, previousSession?.isGuest != true {
@@ -594,6 +600,8 @@ extension AppModel {
         resetInvestmentThemesState()
         recomputeActiveAccountContext()
         await resetActiveSessionState()
+        otherAccountHoldings = [:]
+        signalAlerts.sessionDidChange()
         credentialsStatus = .missing
         if let message {
             setCredentialMessage(message)

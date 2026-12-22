@@ -19,6 +19,7 @@ extension AppModel {
         await liveActivities.stop()
         pendingOrdersListRequest = nil
         pendingOrderDetailRequest = nil
+        pendingSignalRequest = nil
         pendingCancellationOrderID = nil
         pendingLaunchRoute = nil
         connectionDiagnostics = nil

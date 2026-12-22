@@ -1,11 +1,48 @@
 import SwiftUI
 
 struct AssetIdentityHeader: View {
+    @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
     let store: AssetDetailStore
+    let signals: SymbolSignals?
+    let openSignal: (SignalHint) -> Void
     @State private var showsMarketStatusSheet = false
 
+    private var hint: SignalHint? {
+        app.signalHint(symbol: store.symbol, signals: signals, livePrice: store.currentPrice)
+    }
+
+    private var hintCandidate: SignalHint? {
+        app.signalHintCandidate(signals: signals, livePrice: store.currentPrice)
+    }
+
+    private var companyNameLabel: some View {
+        AppMarqueeText(
+            store.displayName,
+            font: .title2.weight(.semibold),
+            foregroundColor: .primary
+        )
+    }
+
+    private func hintCapsule(_ hint: SignalHint) -> some View {
+        SignalHintCapsule(
+            hint: hint,
+            open: { openSignal(hint) },
+            dismiss: { app.dismissSignalHint(hint) }
+        )
+    }
+
+    private var hintHoldingsTaskID: String {
+        let connected = (app.vicuSession?.connections ?? [])
+            .filter(\.oauthConnected)
+            .map(\.id)
+            .sorted()
+            .joined(separator: ",")
+        return "\(hintCandidate?.signalID ?? "none")-\(app.pageCacheScopeID ?? "none")-\(connected)"
+    }
+
     var body: some View {
+        let hint = hint
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .center, spacing: 7) {
                 Text(verbatim: store.symbol)
@@ -43,13 +80,33 @@ struct AssetIdentityHeader: View {
             .foregroundStyle(.secondary)
             .lineLimit(1)
 
-            AppMarqueeText(
-                store.displayName,
-                font: .title2.weight(.semibold),
-                foregroundColor: .primary
-            )
+            Group {
+                if let hint {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            companyNameLabel
+                                .frame(minWidth: 120, maxWidth: .infinity, alignment: .leading)
+                            hintCapsule(hint)
+                                .padding(.vertical, -10)
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            companyNameLabel
+                            hintCapsule(hint)
+                                .padding(.vertical, -6)
+                        }
+                    }
+                    .transition(.opacity)
+                } else {
+                    companyNameLabel
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: hint)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: hintHoldingsTaskID) {
+            guard hintCandidate != nil else { return }
+            await app.keepOtherAccountHoldingsFresh()
+        }
         .sheet(isPresented: $showsMarketStatusSheet) {
             if let status = store.marketDataStatus {
                 AssetMarketDataStatusSheet(

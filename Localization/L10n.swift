@@ -1185,6 +1185,9 @@ enum L10n {
         static var footer: LocalizedStringKey { "notifications.footer" }
         static var preview: LocalizedStringKey { "notifications.preview" }
         static var permissionDenied: LocalizedStringKey { "notifications.permission_denied" }
+        static var signalAlerts: LocalizedStringKey { "notifications.signal_alerts" }
+        static var signalAlertsShort: LocalizedStringKey { "notifications.signal_alerts.short" }
+        static var signalAlertsPermissionTitle: LocalizedStringKey { "notifications.signal_alerts.permission_title" }
     }
 
     enum API {

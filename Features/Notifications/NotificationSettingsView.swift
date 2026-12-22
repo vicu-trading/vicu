@@ -5,7 +5,10 @@ import UserNotifications
 
 struct NotificationSettingsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(AppToastCenter.self) private var toastCenter
+    @Environment(\.scenePhase) private var scenePhase
     @State private var notificationAuthStatus: UNAuthorizationStatus = .authorized
+    @State private var showsPermissionAlert = false
     @State private var liveActivitiesAvailable = true
 
     var body: some View {
@@ -31,6 +34,10 @@ struct NotificationSettingsView: View {
                 .disabled(!app.notificationPreferences.isEnabled)
                 .opacity(app.notificationPreferences.isEnabled ? 1 : 0.55)
 
+                if app.vicuSession?.ready == true {
+                    signalAlertRows
+                }
+
                 #if DEBUG
                 NavigationLink {
                     NotificationPreviewView()
@@ -51,11 +58,11 @@ struct NotificationSettingsView: View {
                             }
                             .foregroundStyle(AppTheme.ColorToken.warning)
 
-                            Button(L10n.AssetPositionShare.openSettings(locale: app.appLanguage.locale)) {
-                                if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
-                                    UIApplication.shared.open(settingsURL)
-                                }
-                            }
+                            Button(
+                                L10n.AssetPositionShare.openSettings(locale: app.appLanguage.locale),
+                                action: openSystemSettings
+                            )
+                            .frame(minHeight: 44)
                             .font(.footnote.weight(.semibold))
                             .tint(AppTheme.ColorToken.brandText)
                         }
@@ -117,9 +124,84 @@ struct NotificationSettingsView: View {
             }
         }
         .tint(.green)
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await refreshPermissions()
+        }
         .task {
-            notificationAuthStatus = await app.services.appNotifier.authorizationStatus()
-            liveActivitiesAvailable = ActivityAuthorizationInfo().areActivitiesEnabled
+            await app.signalAlerts.load()
+        }
+        .onDisappear {
+            app.signalAlerts.abandonEnabling()
+        }
+        .sensoryFeedback(.selection, trigger: app.signalAlerts.preferences)
+        .alert(L10n.NotificationSettings.signalAlertsPermissionTitle, isPresented: $showsPermissionAlert) {
+            Button(L10n.AssetPositionShare.openSettings(locale: app.appLanguage.locale), action: openSystemSettings)
+            Button("acct.cancel", role: .cancel) {
+                app.signalAlerts.abandonEnabling()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var signalAlertRows: some View {
+        let alerts = app.signalAlerts
+        let isAllowed = app.notificationPreferences.isEnabled
+
+        Toggle(isOn: Binding(get: { alerts.isActive }, set: setSignalAlerts)) {
+            AppSettingsRow(
+                title: L10n.NotificationSettings.signalAlerts,
+                systemImage: AppIcon.Settings.signalMarkers,
+                badgeColor: .green
+            )
+        }
+        .disabled(!isAllowed || alerts.isUpdating)
+        .opacity(isAllowed ? 1 : 0.55)
+        .accessibilityIdentifier("notifications.signalAlerts")
+
+        if alerts.isActive {
+            Toggle(isOn: Binding(get: { alerts.preferences.includesShortSignals }, set: setShortSignals)) {
+                AppSettingsRow(
+                    title: L10n.NotificationSettings.signalAlertsShort,
+                    systemImage: "bolt.fill",
+                    badgeColor: .orange
+                )
+            }
+            .disabled(!isAllowed || alerts.isUpdating)
+            .opacity(isAllowed ? 1 : 0.55)
+        }
+    }
+
+    private func setSignalAlerts(_ isEnabled: Bool) {
+        Task {
+            do {
+                let change = try await app.signalAlerts.setEnabled(isEnabled)
+                showsPermissionAlert = change == .needsSystemSettings
+            } catch {
+                toastCenter.showError(error, locale: app.appLanguage.locale)
+            }
+            await refreshPermissions()
+        }
+    }
+
+    private func setShortSignals(_ includesShortSignals: Bool) {
+        Task {
+            do {
+                try await app.signalAlerts.setIncludesShortSignals(includesShortSignals)
+            } catch {
+                toastCenter.showError(error, locale: app.appLanguage.locale)
+            }
+        }
+    }
+
+    private func refreshPermissions() async {
+        notificationAuthStatus = await app.services.appNotifier.authorizationStatus()
+        liveActivitiesAvailable = ActivityAuthorizationInfo().areActivitiesEnabled
+    }
+
+    private func openSystemSettings() {
+        if let settingsURL = URL(string: UIApplication.openNotificationSettingsURLString) {
+            UIApplication.shared.open(settingsURL)
         }
     }
 }
@@ -128,5 +210,6 @@ struct NotificationSettingsView: View {
     NavigationStack {
         NotificationSettingsView()
             .environment(AppModel())
+            .environment(AppToastCenter())
     }
 }

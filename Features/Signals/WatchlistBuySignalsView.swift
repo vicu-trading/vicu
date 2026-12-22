@@ -6,16 +6,23 @@ struct WatchlistBuySignalsView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
+    @State private var horizon: SignalHorizon
     @State private var result: BuySignalList?
     @State private var loadFailed = false
     @State private var retryCount = 0
+
+    init(store: WatchlistsStore, initialHorizon: SignalHorizon, openAsset: @escaping (String) -> Void) {
+        self.store = store
+        self.openAsset = openAsset
+        _horizon = State(initialValue: initialHorizon)
+    }
 
     private var symbols: [String] {
         WatchlistSymbolParser.quotableEquitySymbols(from: store.watchlists.flatMap(\.symbols))
     }
 
     private var loadTaskID: String {
-        "\(app.pageCacheScopeID ?? "none")-\(retryCount)-\(symbols.sorted().joined(separator: ","))"
+        "\(app.pageCacheScopeID ?? "none")-\(horizon.rawValue)-\(retryCount)-\(symbols.sorted().joined(separator: ","))"
     }
 
     private var heldSymbols: Set<String> {
@@ -24,6 +31,16 @@ struct WatchlistBuySignalsView: View {
 
     var body: some View {
         List {
+            Section {
+                Picker(L10n.Signals.text("horizon.title", locale: locale), selection: $horizon) {
+                    ForEach([SignalHorizon.short, .medium]) { item in
+                        Text(L10n.Signals.horizon(item, locale: locale)).tag(item)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
             if let result {
                 if !result.unavailableSymbols.isEmpty {
                     Section {
@@ -53,7 +70,12 @@ struct WatchlistBuySignalsView: View {
         .refreshable {
             await load()
         }
+        .onChange(of: horizon) { _, _ in
+            result = nil
+            loadFailed = false
+        }
         .sensoryFeedback(.selection, trigger: retryCount)
+        .sensoryFeedback(.selection, trigger: horizon)
     }
 
     @ViewBuilder
@@ -127,20 +149,31 @@ struct WatchlistBuySignalsView: View {
     }
 
     private func load() async {
+        if symbols.isEmpty {
+            await store.load(app: app)
+            guard !Task.isCancelled else { return }
+        }
         let requested = symbols
+        let requestedHorizon = horizon
         guard !requested.isEmpty else {
-            result = BuySignalList(signals: [], unavailableSymbols: [])
+            if store.hasLoadedOnce {
+                result = BuySignalList(signals: [], unavailableSymbols: [])
+                loadFailed = false
+            } else {
+                loadFailed = true
+            }
             return
         }
         do {
-            let fetched = try await app.fetchBuySignals(symbols: requested)
-            guard !Task.isCancelled else { return }
+            let fetched = try await app.fetchBuySignals(symbols: requested, horizon: requestedHorizon)
+            guard !Task.isCancelled, requestedHorizon == horizon, requested == symbols else { return }
             result = fetched
             loadFailed = false
             await store.loadCompanyNames(for: fetched.signals.map(\.symbol), app: app)
         } catch where error.isRequestCancellation {
             return
         } catch {
+            guard requestedHorizon == horizon, requested == symbols else { return }
             loadFailed = true
         }
     }

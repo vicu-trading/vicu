@@ -20,6 +20,8 @@ struct AssetDetailView: View {
     @State private var symbolSignals: SymbolSignals?
     @AppStorage("signals.selected_horizon") private var signalHorizonRaw = SignalHorizon.medium.rawValue
     @State private var insightRefreshToken = 0
+    @State private var signalsHorizon: SignalHorizon?
+    @State private var opensSignalsOnAppear: Bool
 
     private func applySignalMarkers() {
         let selected = SignalHorizon(rawValue: signalHorizonRaw) ?? .medium
@@ -30,14 +32,23 @@ struct AssetDetailView: View {
         store.setSignalPeriods(periods)
     }
 
-    init(symbol: String) {
+    init(symbol: String, opensSignals horizon: SignalHorizon? = nil) {
         _store = State(initialValue: AssetDetailStore(symbol: symbol))
+        _signalsHorizon = State(initialValue: horizon)
+        _opensSignalsOnAppear = State(initialValue: horizon != nil)
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                AssetIdentityHeader(store: store)
+                AssetIdentityHeader(
+                    store: store,
+                    signals: symbolSignals,
+                    openSignal: { hint in
+                        app.dismissSignalHint(hint)
+                        showSignals(horizon: hint.horizon)
+                    }
+                )
 
                 AssetDetailMarketDataContent(
                     store: store,
@@ -89,7 +100,7 @@ struct AssetDetailView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if store.asset?.assetClass == "us_equity" {
                     Button {
-                        showsSignals = true
+                        showSignals()
                     } label: {
                         Image(systemName: "waveform.path.ecg")
                             .foregroundStyle(.primary)
@@ -138,6 +149,7 @@ struct AssetDetailView: View {
                 displayName: store.displayName,
                 livePrice: store.currentPrice,
                 initialSignals: symbolSignals,
+                initialHorizon: signalsHorizon,
                 makeTradeSeed: makeSignalTradeSeed(_:),
                 onSubmittedOrder: showSubmittedOrder(_:),
                 onSignalsUpdated: { updated in
@@ -159,6 +171,10 @@ struct AssetDetailView: View {
             store.setShowsTradeMarkers(app.showsChartTradeMarkers)
             store.setShowsSignalMarkers(app.showsChartSignalMarkers)
             store.start(service: app)
+            if opensSignalsOnAppear {
+                opensSignalsOnAppear = false
+                showsSignals = true
+            }
         }
         .task(id: store.asset?.assetClass == "us_equity") {
             guard store.asset?.assetClass == "us_equity", symbolSignals == nil else { return }
@@ -234,6 +250,11 @@ struct AssetDetailView: View {
     }
 
     private static let newsSheetCompactFraction = 0.67
+
+    private func showSignals(horizon: SignalHorizon? = nil) {
+        signalsHorizon = horizon
+        showsSignals = true
+    }
 
     private func showSubmittedOrder(_: AlpacaOrder) {
         tradeDestination = nil

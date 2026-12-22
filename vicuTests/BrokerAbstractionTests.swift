@@ -2128,7 +2128,9 @@ extension AppServices {
         appNotifier: any AppNotifying = NoopAppNotificationCenter(),
         configurationStore: (any AppConfigurationStoring)? = nil,
         pageCache: (any PageCacheStoring)? = nil,
-        brokerage: (any BrokerageServicing)? = nil
+        brokerage: (any BrokerageServicing)? = nil,
+        vicuNotifications: any VicuNotificationsServicing = NoopVicuNotificationsClient(),
+        pushRegistrar: any PushRegistering = NoopPushRegistrar()
     ) -> AppServices {
         let resolvedSigner = signer ?? sessionCoordinator?.signer ?? VicuRequestSigner(keyStore: deviceKeyStore)
         let resolvedCoordinator = sessionCoordinator ?? VicuSessionCoordinator(
@@ -2147,6 +2149,7 @@ extension AppServices {
             vicuTheme: vicuTheme ?? NoopVicuThemeClient(),
             vicuCompany: vicuCompany ?? OfflineVicuCompanyClient(),
             vicuMarketIntelligence: vicuMarketIntelligence ?? NoopVicuMarketIntelligenceClient(),
+            vicuNotifications: vicuNotifications,
             vicuAssistant: vicuAssistant ?? NoopVicuAssistantClient(),
             vicuMarketStream: vicuMarketStream,
             vicuSessionStore: vicuSessionStore,
@@ -2163,6 +2166,7 @@ extension AppServices {
             watchlists: watchlists ?? StubWatchlistsService(failure: APIClientError.emptyResponse),
             trade: trade,
             appNotifier: appNotifier,
+            pushRegistrar: pushRegistrar,
             configurationStore: configurationStore ?? MemoryAppConfigurationStore(),
             pageCache: pageCache ?? MemoryPageCacheStore(),
             connect: VicuConnectTransport(
@@ -5282,6 +5286,7 @@ private final class RecordingNotifier: AppNotifying, @unchecked Sendable {
 
     func prepare(locale: Locale) async {}
     func authorizationStatus() async -> UNAuthorizationStatus { .denied }
+    func requestAuthorization() async -> Bool { false }
     func notify(event: AlpacaActivityEvent, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async {}
     func notify(orderSubmitted order: AlpacaOrder, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async {
         lock.withLock { recorded.append(identityID) }

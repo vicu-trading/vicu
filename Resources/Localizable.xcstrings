@@ -11999,6 +11999,57 @@
         }
       }
     },
+    "notifications.signal_alerts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watchlist buy signals"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自选股买入信号"
+          }
+        }
+      }
+    },
+    "notifications.signal_alerts.permission_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow notifications in iOS Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 iOS「设置」中允许通知"
+          }
+        }
+      }
+    },
+    "notifications.signal_alerts.short": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include Swing signals"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含短线信号"
+          }
+        }
+      }
+    },
     "notifications.title": {
       "localizations": {
         "en": {
@@ -18116,6 +18167,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法生成图片"
+          }
+        }
+      }
+    },
+    "signals.hint.dismiss": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss signal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭信号提示"
+          }
+        }
+      }
+    },
+    "signals.hint.medium": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trend buy signal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中线买入信号"
+          }
+        }
+      }
+    },
+    "signals.hint.short": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swing buy signal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "短线买入信号"
           }
         }
       }

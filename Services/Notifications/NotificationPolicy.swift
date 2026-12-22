@@ -106,4 +106,5 @@ enum NotificationPolicy {
     }
 
     static let accountThreadIdentifier = "vicu.account"
+    static let signalThreadIdentifier = "vicu.signals"
 }

@@ -4,6 +4,7 @@ import SwiftUI
 enum MarketsRoute: Hashable {
     case search
     case asset(symbol: String)
+    case signals(SignalNavigationRequest)
     case buySignals
     case theme(ThemeNavigationDestination)
 }
@@ -110,6 +111,14 @@ struct MarketsView: View {
         )
     }
 
+    private func buySignalsList(horizon: SignalHorizon) -> some View {
+        WatchlistBuySignalsView(
+            store: app.watchlistsStore,
+            initialHorizon: horizon,
+            openAsset: { symbol in navigationPath.append(.asset(symbol: symbol)) }
+        )
+    }
+
     private var showsWatchlist: Bool {
         segment == .watchlist
     }
@@ -142,11 +151,17 @@ struct MarketsView: View {
                 MarketSearchView(store: searchStore, navigationPath: $navigationPath)
             case .asset(let symbol):
                 AssetDetailView(symbol: symbol)
+            case .signals(let request):
+                Group {
+                    if let symbol = request.symbol {
+                        AssetDetailView(symbol: symbol, opensSignals: request.horizon)
+                    } else {
+                        buySignalsList(horizon: request.horizon)
+                    }
+                }
+                .id(request.id)
             case .buySignals:
-                WatchlistBuySignalsView(
-                    store: app.watchlistsStore,
-                    openAsset: { symbol in navigationPath.append(.asset(symbol: symbol)) }
-                )
+                buySignalsList(horizon: .medium)
             case .theme(let destination):
                 ThemeDetailView(theme: destination.theme)
             }

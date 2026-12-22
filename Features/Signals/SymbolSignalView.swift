@@ -14,6 +14,7 @@ struct SymbolSignalView: View {
     let onSignalsUpdated: ((SymbolSignals) -> Void)?
 
     @AppStorage("signals.selected_horizon") private var horizonRaw = SignalHorizon.medium.rawValue
+    @State private var requestedHorizon: SignalHorizon?
     @State private var signals: SymbolSignals?
     @State private var loadError = false
     @State private var isLoading = false
@@ -28,6 +29,7 @@ struct SymbolSignalView: View {
         displayName: String,
         livePrice: Double?,
         initialSignals: SymbolSignals? = nil,
+        initialHorizon: SignalHorizon? = nil,
         makeTradeSeed: @escaping (TradeSignalSeed) -> TradeSeedContext,
         onSubmittedOrder: @escaping (AlpacaOrder) -> Void,
         onSignalsUpdated: ((SymbolSignals) -> Void)? = nil
@@ -40,6 +42,7 @@ struct SymbolSignalView: View {
         self.onSubmittedOrder = onSubmittedOrder
         self.onSignalsUpdated = onSignalsUpdated
         _signals = State(initialValue: initialSignals)
+        _requestedHorizon = State(initialValue: initialHorizon)
     }
 
     private var availableHorizons: [SignalHorizon] {
@@ -47,7 +50,7 @@ struct SymbolSignalView: View {
     }
 
     private var preferredHorizon: SignalHorizon {
-        SignalHorizon(rawValue: horizonRaw) ?? .medium
+        requestedHorizon ?? SignalHorizon(rawValue: horizonRaw) ?? .medium
     }
 
     private var activeHorizon: SignalHorizon {
@@ -86,7 +89,10 @@ struct SymbolSignalView: View {
     private var horizonBinding: Binding<String> {
         Binding(
             get: { activeHorizon.rawValue },
-            set: { horizonRaw = $0 }
+            set: {
+                requestedHorizon = nil
+                horizonRaw = $0
+            }
         )
     }
 

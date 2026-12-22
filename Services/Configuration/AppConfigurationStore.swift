@@ -101,6 +101,19 @@ enum AppConfigurationKeys {
             name: AppNotificationPreferences.storageKey,
             defaultValue: .default
         )
+        static let pushRegisteredUserID = AppConfigurationKey<String>(
+            namespace: "notifications",
+            name: "pushRegisteredUserID",
+            defaultValue: ""
+        )
+
+        static func signalAlerts(userID: String) -> AppConfigurationKey<SignalAlertPreferences> {
+            AppConfigurationKey(
+                namespace: "notifications",
+                name: "signalAlerts.\(userID)",
+                defaultValue: SignalAlertPreferences()
+            )
+        }
     }
 
     enum LiveActivities {
@@ -143,6 +156,14 @@ enum AppConfigurationKeys {
             namespace: "auth",
             name: "did_cleanup_retired_api_keys",
             defaultValue: false
+        )
+    }
+
+    enum Signals {
+        static let dismissedHintIDs = AppConfigurationKey<[String]>(
+            namespace: "signals",
+            name: "dismissedHintIDs",
+            defaultValue: []
         )
     }
 

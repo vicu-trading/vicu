@@ -8,11 +8,16 @@ enum AppNotificationKind: Sendable {
 
 enum AppNotificationRoute: Equatable, Sendable {
     case orderDetail(orderID: String, symbol: String?, identityID: String? = nil)
+    case signal(symbol: String, horizon: SignalHorizon)
+    case watchlistSignals(horizon: SignalHorizon)
 
     static func route(
         categoryIdentifier: String,
         userInfo: [AnyHashable: Any]
     ) -> AppNotificationRoute? {
+        if let remote = userInfo["vicu"] as? [AnyHashable: Any] {
+            return remoteRoute(remote)
+        }
         guard let orderID = stringValue(for: "order_id", in: userInfo) else {
             return nil
         }
@@ -29,6 +34,20 @@ enum AppNotificationRoute: Equatable, Sendable {
                 return nil
             }
             return .orderDetail(orderID: orderID, symbol: symbol, identityID: identityID)
+        default:
+            return nil
+        }
+    }
+
+    private static func remoteRoute(_ payload: [AnyHashable: Any]) -> AppNotificationRoute? {
+        guard let horizon = stringValue(for: "horizon", in: payload).flatMap(SignalHorizon.init(rawValue:)) else {
+            return nil
+        }
+        switch stringValue(for: "type", in: payload) {
+        case "signal":
+            return stringValue(for: "symbol", in: payload).map { .signal(symbol: $0, horizon: horizon) }
+        case "signals":
+            return .watchlistSignals(horizon: horizon)
         default:
             return nil
         }

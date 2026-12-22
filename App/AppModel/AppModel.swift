@@ -8,6 +8,7 @@ final class AppModel: AssetDetailServicing {
     var selectedTab: AppTab = .home
     var pendingOrdersListRequest: OrdersListRequest?
     var pendingOrderDetailRequest: OrderDetailNavigationRequest?
+    var pendingSignalRequest: SignalNavigationRequest?
     var environment: TradeEnvironment = .live {
         didSet {
             services.configurationStore.setValue(environment, for: AppConfigurationKeys.App.tradeEnvironment)
@@ -16,7 +17,10 @@ final class AppModel: AssetDetailServicing {
     var hasCredentials = false
     var isCredentialBootstrapComplete = false {
         didSet {
-            if !oldValue, isCredentialBootstrapComplete { openPendingLaunchRoute() }
+            if !oldValue, isCredentialBootstrapComplete {
+                openPendingLaunchRoute()
+                signalAlerts.sessionDidChange()
+            }
         }
     }
     @ObservationIgnored var pendingLaunchRoute: PendingLaunchRoute?
@@ -79,11 +83,13 @@ final class AppModel: AssetDetailServicing {
     var appLanguage: AppLanguage = .system {
         didSet {
             services.configurationStore.setValue(appLanguage, for: AppConfigurationKeys.App.appLanguage)
+            signalAlerts.syncDevice()
         }
     }
     var notificationPreferences: AppNotificationPreferences = .default {
         didSet {
             notificationPreferences.save(to: services.configurationStore)
+            if oldValue.isEnabled != notificationPreferences.isEnabled { signalAlerts.syncDevice() }
         }
     }
     var liveActivitySettings: LiveActivitySettings = .default {
@@ -122,6 +128,12 @@ final class AppModel: AssetDetailServicing {
                 showsChartSignalMarkers,
                 for: AppConfigurationKeys.Chart.showsSignalMarkers
             )
+        }
+    }
+    var otherAccountHoldings: [String: OtherAccountHoldings] = [:]
+    var dismissedSignalHintIDs: [String] = [] {
+        didSet {
+            services.configurationStore.setValue(dismissedSignalHintIDs, for: AppConfigurationKeys.Signals.dismissedHintIDs)
         }
     }
     var allowsFractionalShares = true {
@@ -190,6 +202,7 @@ final class AppModel: AssetDetailServicing {
     @ObservationIgnored var resolvedCompanyNameCache: [String: String] = [:]
     @ObservationIgnored var credentialOperationGeneration = 0
     @ObservationIgnored lazy var liveActivities: LiveActivityCoordinator = LiveActivityCoordinator(app: self)
+    @ObservationIgnored lazy var signalAlerts: SignalAlertsCoordinator = SignalAlertsCoordinator(app: self)
 
     init(services: AppServices = .live) {
         self.services = services
@@ -202,6 +215,7 @@ final class AppModel: AssetDetailServicing {
         self.isLogoDevEnabled = configurationStore.value(for: AppConfigurationKeys.Integrations.isLogoDevEnabled)
         self.showsChartTradeMarkers = configurationStore.value(for: AppConfigurationKeys.Chart.showsTradeMarkers)
         self.showsChartSignalMarkers = configurationStore.value(for: AppConfigurationKeys.Chart.showsSignalMarkers)
+        self.dismissedSignalHintIDs = configurationStore.value(for: AppConfigurationKeys.Signals.dismissedHintIDs)
         self.allowsFractionalShares = configurationStore.value(for: AppConfigurationKeys.Trading.allowsFractionalShares)
         self.brokerPrecisions = Self.loadBrokerPrecisions(from: configurationStore)
         self.notificationPreferences = AppNotificationPreferences.load(from: configurationStore)

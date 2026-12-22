@@ -4,6 +4,7 @@ import UserNotifications
 protocol AppNotifying: Sendable {
     func prepare(locale: Locale) async
     func authorizationStatus() async -> UNAuthorizationStatus
+    func requestAuthorization() async -> Bool
     func notify(event: AlpacaActivityEvent, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async
     func notify(orderSubmitted order: AlpacaOrder, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async
     func notify(tradeEvent event: AlpacaTradeEvent, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async
@@ -17,6 +18,7 @@ final class AppNotificationCenter: NSObject, AppNotifying, UNUserNotificationCen
     private var hasPrepared = false
     private var lastPreparedLocaleIdentifier: String?
     private var responseHandler: (@MainActor (AppNotificationRoute) -> Void)?
+    @MainActor private var pendingRoute: AppNotificationRoute?
 
     init(center: UNUserNotificationCenter = .current()) {
         self.center = center
@@ -32,6 +34,19 @@ final class AppNotificationCenter: NSObject, AppNotifying, UNUserNotificationCen
     func setResponseHandler(_ handler: (@MainActor (AppNotificationRoute) -> Void)?) {
         responseHandler = handler
         installDelegate()
+        if let handler, let route = pendingRoute {
+            pendingRoute = nil
+            handler(route)
+        }
+    }
+
+    @MainActor
+    func dispatchRoute(_ route: AppNotificationRoute) {
+        if let responseHandler {
+            responseHandler(route)
+        } else {
+            pendingRoute = route
+        }
     }
 
     func prepare(locale: Locale) async {
@@ -158,7 +173,8 @@ final class AppNotificationCenter: NSObject, AppNotifying, UNUserNotificationCen
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([.banner, .list, .sound])
+        let content = notification.request.content
+        completionHandler(content.threadIdentifier == NotificationPolicy.signalThreadIdentifier ? [.list] : [.banner, .list, .sound])
     }
 
     func userNotificationCenter(
@@ -179,7 +195,7 @@ final class AppNotificationCenter: NSObject, AppNotifying, UNUserNotificationCen
         }
 
         Task { @MainActor in
-            responseHandler?(route)
+            self.dispatchRoute(route)
         }
         completionHandler()
     }
@@ -199,7 +215,7 @@ final class AppNotificationCenter: NSObject, AppNotifying, UNUserNotificationCen
         }
     }
 
-    private func requestAuthorization() async -> Bool {
+    func requestAuthorization() async -> Bool {
         await withCheckedContinuation { continuation in
             center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
                 continuation.resume(returning: granted)
@@ -223,6 +239,7 @@ final class AppNotificationCenter: NSObject, AppNotifying, UNUserNotificationCen
 struct NoopAppNotificationCenter: AppNotifying {
     func prepare(locale: Locale) async {}
     func authorizationStatus() async -> UNAuthorizationStatus { .denied }
+    func requestAuthorization() async -> Bool { false }
     func notify(event: AlpacaActivityEvent, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async {}
     func notify(orderSubmitted order: AlpacaOrder, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async {}
     func notify(tradeEvent event: AlpacaTradeEvent, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async {}

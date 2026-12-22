@@ -24,6 +24,7 @@ struct UnitTestHostApp: App {
 #endif
 
 struct VicuApp: App {
+    @UIApplicationDelegateAdaptor(VicuAppDelegate.self) private var appDelegate
     @State private var appModel = AppModel()
     @State private var toastCenter = AppToastCenter()
 
@@ -53,6 +54,7 @@ struct VicuApp: App {
 
 private struct RootView: View {
     @Environment(AppModel.self) private var app
+    @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var displayedSelectedTab: AppTab?
@@ -177,7 +179,7 @@ private struct RootView: View {
                 return
             }
             switch current {
-            case .asset, .theme:
+            case .asset, .theme, .signals:
                 marketsNavigationPath = [current]
             case .search, .buySignals:
                 marketsNavigationPath = []
@@ -202,6 +204,15 @@ private struct RootView: View {
                 app.services.vicuMarketStream.setSuspended(false)
                 if app.isCredentialBootstrapComplete && !app.isOAuthAuthorizing {
                     Task { await app.refreshAuthProviders() }
+                }
+                if app.isCredentialBootstrapComplete {
+                    Task {
+                        do {
+                            try await app.signalAlerts.sceneDidBecomeActive()
+                        } catch {
+                            toastCenter.showError(error, locale: app.appLanguage.locale)
+                        }
+                    }
                 }
                 Task { @MainActor in
                     if app.isCredentialBootstrapComplete {
@@ -309,9 +320,22 @@ private struct RootView: View {
         .onChange(of: app.pendingThemeSlug) { _, slug in
             openPendingTheme(slug)
         }
+        .task {
+            openPendingSignals(app.pendingSignalRequest)
+        }
+        .onChange(of: app.pendingSignalRequest) { _, request in
+            openPendingSignals(request)
+        }
     }
 
     private static let tabIconSwapDelay: Duration = .milliseconds(260)
+
+    private func openPendingSignals(_ request: SignalNavigationRequest?) {
+        guard let request else { return }
+        app.selectedTab = .markets
+        marketsNavigationPath = [.signals(request)]
+        app.consumeSignalRequest(request)
+    }
 
     private func openPendingOrderDetail(_ request: OrderDetailNavigationRequest?) {
         guard let request else {
