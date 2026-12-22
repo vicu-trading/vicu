@@ -58,8 +58,10 @@ struct SettingsView: View {
                 } footer: {
                     Text(L10n.Settings.fractionalSharesFooter)
                 }
+            }
 
-                Section {
+            Section {
+                if !app.isGuestSession {
                     Toggle(isOn: $app.showsChartTradeMarkers) {
                         AppSettingsRow(
                             title: L10n.Chart.tradeMarkers,
@@ -68,11 +70,20 @@ struct SettingsView: View {
                         )
                     }
                     .tint(.green)
-                } header: {
-                    Text(L10n.Chart.sectionTitle)
-                } footer: {
-                    Text(L10n.Chart.tradeMarkersFooter)
                 }
+
+                Toggle(isOn: $app.showsChartSignalMarkers) {
+                    AppSettingsRow(
+                        title: L10n.Chart.signalMarkers,
+                        systemImage: AppIcon.Settings.signalMarkers,
+                        badgeColor: .green
+                    )
+                }
+                .tint(.green)
+            } header: {
+                Text(L10n.Chart.sectionTitle)
+            } footer: {
+                Text(app.isGuestSession ? L10n.Chart.signalMarkersFooter : L10n.Chart.markersFooter)
             }
 
             Section {

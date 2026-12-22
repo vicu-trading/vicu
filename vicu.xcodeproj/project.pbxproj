@@ -238,6 +238,7 @@
 		0A0F80000000000000000110 /* DesignSystem/Charts/Engine/FinancialChartTradeMarkerLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0F80000000000000000210 /* DesignSystem/Charts/Engine/FinancialChartTradeMarkerLayout.swift */; };
 		0A0F80000000000000000111 /* DesignSystem/Charts/Rendering/FinancialChartTradeMarkerRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0F80000000000000000211 /* DesignSystem/Charts/Rendering/FinancialChartTradeMarkerRenderer.swift */; };
 		0A0F80000000000000000112 /* Features/AssetDetail/Chart/AssetTradeMarkerMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0F80000000000000000212 /* Features/AssetDetail/Chart/AssetTradeMarkerMapper.swift */; };
+		0D3000000000000000000108 /* Features/AssetDetail/Chart/AssetSignalMarkerMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000109 /* Features/AssetDetail/Chart/AssetSignalMarkerMapper.swift */; };
 		0C0F80000000000000000101 /* vicuTests/FinancialChartEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C0F80000000000000000201 /* FinancialChartEngineTests.swift */; };
 		0AC0000000000000000C0002 /* Resources/AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 0AC0000000000000000C0001 /* Resources/AppIcon.icon */; };
 		0AC0000000000000000C0006 /* Resources/AppIconDev.icon in Resources */ = {isa = PBXBuildFile; fileRef = 0AC0000000000000000C0005 /* Resources/AppIconDev.icon */; };
@@ -569,6 +570,7 @@
 		0A0F80000000000000000210 /* DesignSystem/Charts/Engine/FinancialChartTradeMarkerLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Charts/Engine/FinancialChartTradeMarkerLayout.swift; sourceTree = "<group>"; };
 		0A0F80000000000000000211 /* DesignSystem/Charts/Rendering/FinancialChartTradeMarkerRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Charts/Rendering/FinancialChartTradeMarkerRenderer.swift; sourceTree = "<group>"; };
 		0A0F80000000000000000212 /* Features/AssetDetail/Chart/AssetTradeMarkerMapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/AssetDetail/Chart/AssetTradeMarkerMapper.swift; sourceTree = "<group>"; };
+		0D3000000000000000000109 /* Features/AssetDetail/Chart/AssetSignalMarkerMapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/AssetDetail/Chart/AssetSignalMarkerMapper.swift; sourceTree = "<group>"; };
 		0C0F80000000000000000201 /* FinancialChartEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/FinancialChartEngineTests.swift; sourceTree = "<group>"; };
 		0AC0000000000000000C0001 /* Resources/AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Resources/AppIcon.icon; sourceTree = "<group>"; };
 		0AC0000000000000000C0005 /* Resources/AppIconDev.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Resources/AppIconDev.icon; sourceTree = "<group>"; };
@@ -886,6 +888,7 @@
 				0A0F80000000000000000210 /* DesignSystem/Charts/Engine/FinancialChartTradeMarkerLayout.swift */,
 				0A0F80000000000000000211 /* DesignSystem/Charts/Rendering/FinancialChartTradeMarkerRenderer.swift */,
 				0A0F80000000000000000212 /* Features/AssetDetail/Chart/AssetTradeMarkerMapper.swift */,
+				0D3000000000000000000109 /* Features/AssetDetail/Chart/AssetSignalMarkerMapper.swift */,
 				0A90A90A90A90A90A90A9002 /* DesignSystem/Components/QuoteSizeRatioBar.swift */,
 				0A90A90A90A90A90A90A9012 /* DesignSystem/Components/OrderPriceEditorCard.swift */,
 				0A91A91A91A91A91A91A9102 /* DesignSystem/Components/AppMarqueeText.swift */,
@@ -1344,6 +1347,7 @@
 				0A0F80000000000000000110 /* DesignSystem/Charts/Engine/FinancialChartTradeMarkerLayout.swift in Sources */,
 				0A0F80000000000000000111 /* DesignSystem/Charts/Rendering/FinancialChartTradeMarkerRenderer.swift in Sources */,
 				0A0F80000000000000000112 /* Features/AssetDetail/Chart/AssetTradeMarkerMapper.swift in Sources */,
+				0D3000000000000000000108 /* Features/AssetDetail/Chart/AssetSignalMarkerMapper.swift in Sources */,
 				0A90A90A90A90A90A90A9001 /* DesignSystem/Components/QuoteSizeRatioBar.swift in Sources */,
 				0A90A90A90A90A90A90A9011 /* DesignSystem/Components/OrderPriceEditorCard.swift in Sources */,
 				0A90A90A90A90A90A90A9013 /* Features/Orders/OrderModificationSheet.swift in Sources */,

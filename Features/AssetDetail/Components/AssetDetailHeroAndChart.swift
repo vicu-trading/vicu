@@ -362,7 +362,7 @@ private struct AssetChartSection: View {
                     range: store.selectedRange,
                     isLive: store.isOneDayLive,
                     usesMutedHistoricalTintWhenNotLive: true,
-                    tradeMarkers: store.chartTradeMarkers,
+                    tradeMarkers: store.chartDisplayMarkers,
                     selection: $chartSelection,
                     isScrubbing: $isChartScrubbing
                 )
@@ -403,7 +403,13 @@ private struct AssetChartSection: View {
                             : Binding(
                                 get: { app.showsChartTradeMarkers },
                                 set: { app.showsChartTradeMarkers = $0 }
+                            ),
+                        showsSignalMarkers: store.asset?.assetClass == "us_equity"
+                            ? Binding(
+                                get: { app.showsChartSignalMarkers },
+                                set: { app.showsChartSignalMarkers = $0 }
                             )
+                            : nil
                     )
                 }
                 .opacity(isChartScrubbing ? 0 : 1)

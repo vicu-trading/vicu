@@ -35,8 +35,16 @@ final class AssetDetailStore {
     }
     var previousDailyBar: AlpacaMarketBar?
     var position: Holding?
-    var chartRenderModels: AssetChartRenderModels = .empty
-    private(set) var chartTradeMarkers: AssetChartTradeMarkerSet = .empty
+    var chartRenderModels: AssetChartRenderModels = .empty {
+        didSet { recomputeChartSignalMarkers() }
+    }
+    private(set) var chartTradeMarkers: AssetChartTradeMarkerSet = .empty {
+        didSet { refreshChartDisplayMarkers() }
+    }
+    private(set) var chartDisplayMarkers: AssetChartTradeMarkerSet = .empty
+    @ObservationIgnored private var showsSignalMarkers = true
+    @ObservationIgnored private var signalExecutions: [AssetTradeExecution] = []
+    @ObservationIgnored private var chartSignalMarkers: AssetChartTradeMarkerSet = .empty
     var currentTradeExecutions: [AssetTradeExecution] { tradeExecutions }
     var tradingStatus: AlpacaRealtimeTradingStatus?
     var connectionStatus: AssetRealtimeConnectionStatus = .disconnected
@@ -653,6 +661,50 @@ final class AssetDetailStore {
         }
     }
 
+    func setShowsSignalMarkers(_ enabled: Bool) {
+        guard showsSignalMarkers != enabled else { return }
+        showsSignalMarkers = enabled
+        recomputeChartSignalMarkers()
+    }
+
+    func setSignalPeriods(_ periods: [SignalPeriod]) {
+        let next = AssetSignalMarkerMapper.executions(from: periods, symbol: symbol)
+        guard next != signalExecutions else { return }
+        signalExecutions = next
+        recomputeChartSignalMarkers()
+    }
+
+    private func recomputeChartSignalMarkers() {
+        guard showsSignalMarkers, !signalExecutions.isEmpty, AssetSignalMarkerMapper.supportsRange(selectedRange) else {
+            if !chartSignalMarkers.isEmpty {
+                chartSignalMarkers = .empty
+                refreshChartDisplayMarkers()
+            }
+            return
+        }
+        let points = chartRenderModels.model(for: effectiveChartMode).financialPoints
+        let next = AssetSignalMarkerMapper.markers(executions: signalExecutions, onto: points, range: selectedRange)
+        guard next != chartSignalMarkers else { return }
+        chartSignalMarkers = next
+        refreshChartDisplayMarkers()
+    }
+
+    private func refreshChartDisplayMarkers() {
+        let next: AssetChartTradeMarkerSet
+        if chartSignalMarkers.isEmpty {
+            next = chartTradeMarkers
+        } else if chartTradeMarkers.isEmpty {
+            next = chartSignalMarkers
+        } else {
+            next = AssetChartTradeMarkerSet(
+                markers: (chartTradeMarkers.markers + chartSignalMarkers.markers).sorted { $0.x < $1.x }
+            )
+        }
+        if chartDisplayMarkers != next {
+            chartDisplayMarkers = next
+        }
+    }
+
     private func recomputeChartTradeMarkers() {
         guard showsTradeMarkers, !tradeExecutions.isEmpty else {
             if !chartTradeMarkers.isEmpty {
@@ -696,7 +748,13 @@ final class AssetDetailStore {
             isLoadingChart = false
             errorMessage = nil
             recomputeChartTradeMarkers()
+            recomputeChartSignalMarkers()
             return
+        }
+
+        if !chartSignalMarkers.isEmpty {
+            chartSignalMarkers = .empty
+            refreshChartDisplayMarkers()
         }
 
         isLoadingChart = true

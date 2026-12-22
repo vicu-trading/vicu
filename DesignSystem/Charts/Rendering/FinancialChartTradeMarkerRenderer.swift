@@ -134,6 +134,9 @@ enum FinancialChartTradeMarkerRenderer {
             var badgeCutouts = Path()
             var buyBadges = Path()
             var sellBadges = Path()
+            var buySignalRings = Path()
+            var sellSignalRings = Path()
+            var signalFaces = Path()
             var pipCutouts = Path()
             var buyPips = Path()
             var sellPips = Path()
@@ -186,7 +189,15 @@ enum FinancialChartTradeMarkerRenderer {
                     width: badgeRadius * 2,
                     height: badgeRadius * 2
                 )
-                if marker.side == .buy {
+                if marker.isSignal {
+                    let ringRect = badgeRect.insetBy(dx: 0.75 * s, dy: 0.75 * s)
+                    signalFaces.addEllipse(in: badgeRect)
+                    if marker.side == .buy {
+                        buySignalRings.addEllipse(in: ringRect)
+                    } else {
+                        sellSignalRings.addEllipse(in: ringRect)
+                    }
+                } else if marker.side == .buy {
                     hasBuy = true
                     buyBadges.addEllipse(in: badgeRect)
                 } else {
@@ -238,6 +249,16 @@ enum FinancialChartTradeMarkerRenderer {
             if !sellBadges.isEmpty {
                 ctx.fill(sellBadges, with: .color(style.negativeColor))
             }
+            if !signalFaces.isEmpty {
+                ctx.fill(signalFaces, with: .color(resolvedCutoutColor))
+            }
+            let ringStyle = StrokeStyle(lineWidth: 1.5 * s)
+            if !buySignalRings.isEmpty {
+                ctx.stroke(buySignalRings, with: .color(style.positiveColor), style: ringStyle)
+            }
+            if !sellSignalRings.isEmpty {
+                ctx.stroke(sellSignalRings, with: .color(style.negativeColor), style: ringStyle)
+            }
 
             let glyphFont = Font.system(size: 8.6 * s, weight: .heavy, design: .rounded)
             let buyGlyph = hasBuy
@@ -247,9 +268,21 @@ enum FinancialChartTradeMarkerRenderer {
                 ? ctx.resolve(Text(verbatim: "S").font(glyphFont).foregroundStyle(Color.white))
                 : nil
 
+            let hasSignals = markers.contains(where: \.isSignal)
+            let buySignalGlyph = hasSignals
+                ? ctx.resolve(Text(verbatim: "B").font(glyphFont).foregroundStyle(style.positiveColor))
+                : nil
+            let sellSignalGlyph = hasSignals
+                ? ctx.resolve(Text(verbatim: "S").font(glyphFont).foregroundStyle(style.negativeColor))
+                : nil
+
             for marker in markers {
                 let glyphPoint = CGPoint(x: marker.badgeCenter.x, y: marker.badgeCenter.y + 0.15 * s)
-                if marker.side == .buy, let buyGlyph {
+                if marker.isSignal {
+                    if let glyph = marker.side == .buy ? buySignalGlyph : sellSignalGlyph {
+                        ctx.draw(glyph, at: glyphPoint, anchor: .center)
+                    }
+                } else if marker.side == .buy, let buyGlyph {
                     ctx.draw(buyGlyph, at: glyphPoint, anchor: .center)
                 } else if marker.side == .sell, let sellGlyph {
                     ctx.draw(sellGlyph, at: glyphPoint, anchor: .center)

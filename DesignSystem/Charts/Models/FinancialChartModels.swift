@@ -285,14 +285,16 @@ struct FinancialChartTradeMarker: Identifiable, Equatable, Hashable, Sendable {
     let barClose: Double
     let barHigh: Double
     let barLow: Double
+    var isSignal = false
 }
 
 struct FinancialChartPlacedTradeMarker: Equatable, Sendable {
     let side: FinancialChartTradeSide
     let anchorPoint: CGPoint
-    let badgeCenter: CGPoint
+    var badgeCenter: CGPoint
     let isBelowAnchor: Bool
     let clusterCount: Int
+    var isSignal = false
 }
 
 struct FinancialChartSeries: Equatable, Sendable {
@@ -374,6 +376,7 @@ struct FinancialChartSeries: Equatable, Sendable {
             hasher.combine(marker.averagePrice)
             hasher.combine(marker.totalQuantity)
             hasher.combine(marker.fillCount)
+            hasher.combine(marker.isSignal)
         }
         return hasher.finalize()
     }

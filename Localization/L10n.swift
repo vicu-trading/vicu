@@ -1045,6 +1045,9 @@ enum L10n {
         static var optionsAccessibility: LocalizedStringKey { "chart.options.accessibility" }
         static var tradeMarkers: LocalizedStringKey { "chart.trade_markers.title" }
         static var tradeMarkersFooter: LocalizedStringKey { "chart.trade_markers.footer" }
+        static var signalMarkers: LocalizedStringKey { "chart.signal_markers.title" }
+        static var signalMarkersFooter: LocalizedStringKey { "chart.signal_markers.footer" }
+        static var markersFooter: LocalizedStringKey { "chart.markers.footer" }
 
         static func rangeToday(locale: Locale = .current) -> String {
             L10n.string("chart.range.today", locale: locale)

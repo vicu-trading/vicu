@@ -16,7 +16,18 @@ struct AssetDetailView: View {
     @State private var tradeDestination: AssetTradeDestination?
     @State private var showsStockInsightDetail = false
     @State private var showsSignals = false
+    @State private var symbolSignals: SymbolSignals?
+    @AppStorage("signals.selected_horizon") private var signalHorizonRaw = SignalHorizon.medium.rawValue
     @State private var insightRefreshToken = 0
+
+    private func applySignalMarkers() {
+        let selected = SignalHorizon(rawValue: signalHorizonRaw) ?? .medium
+        let resolved = symbolSignals?.signal(for: selected)
+            ?? symbolSignals?.signal(for: .medium)
+            ?? symbolSignals?.signals.first
+        let periods = resolved.flatMap { $0.isAvailable ? $0.history : nil } ?? []
+        store.setSignalPeriods(periods)
+    }
 
     init(symbol: String) {
         _store = State(initialValue: AssetDetailStore(symbol: symbol))
@@ -122,7 +133,13 @@ struct AssetDetailView: View {
                 symbol: store.symbol,
                 displayName: store.displayName,
                 livePrice: store.currentPrice,
-                onTrade: openSignalTrade
+                initialSignals: symbolSignals,
+                makeTradeSeed: makeSignalTradeSeed(_:),
+                onSubmittedOrder: showSubmittedOrder(_:),
+                onSignalsUpdated: { updated in
+                    symbolSignals = updated
+                    applySignalMarkers()
+                }
             )
         }
         .navigationDestination(isPresented: $showsStockInsightDetail) {
@@ -133,10 +150,22 @@ struct AssetDetailView: View {
         }
         .onAppear {
             store.setShowsTradeMarkers(app.showsChartTradeMarkers)
+            store.setShowsSignalMarkers(app.showsChartSignalMarkers)
             store.start(service: app)
+        }
+        .task(id: store.asset?.assetClass == "us_equity") {
+            guard store.asset?.assetClass == "us_equity", symbolSignals == nil else { return }
+            symbolSignals = try? await app.fetchSymbolSignals(symbol: store.symbol)
+            applySignalMarkers()
+        }
+        .onChange(of: signalHorizonRaw) { _, _ in
+            applySignalMarkers()
         }
         .onChange(of: app.showsChartTradeMarkers) { _, isEnabled in
             store.setShowsTradeMarkers(isEnabled)
+        }
+        .onChange(of: app.showsChartSignalMarkers) { _, isEnabled in
+            store.setShowsSignalMarkers(isEnabled)
         }
         .onChange(of: app.pageCacheScopeID) { oldScope, newScope in
             if oldScope != newScope, app.canBrowseMarkets {
@@ -147,11 +176,18 @@ struct AssetDetailView: View {
             showErrorMessage(message)
         }
         .refreshable {
-            let shouldRefreshInsight = store.asset?.assetClass == "us_equity"
-            async let insightRefresh: StockInsightFetch? = shouldRefreshInsight
+            let isUSEquity = store.asset?.assetClass == "us_equity"
+            async let insightRefresh: StockInsightFetch? = isUSEquity
                 ? app.fetchStockInsight(symbol: store.symbol, forceRefresh: true)
                 : nil
+            async let signalsRefresh: SymbolSignals? = isUSEquity
+                ? (try? await app.fetchSymbolSignals(symbol: store.symbol))
+                : nil
             await store.refresh(service: app)
+            if let refreshedSignals = await signalsRefresh {
+                symbolSignals = refreshedSignals
+                applySignalMarkers()
+            }
             if let fetch = await insightRefresh,
                StockInsightRefreshPolicy.shouldPoll(after: fetch, attempts: 0) {
                 insightRefreshToken += 1
@@ -235,23 +271,15 @@ struct AssetDetailView: View {
         }
     }
 
-    private func openSignalTrade(_ side: OrderSide, _ signal: TradeSignalSeed) {
-        guard app.activeAccountContext != nil else {
-            app.requireBrokerAccount()
-            return
-        }
-        tradeDestination = AssetTradeDestination(
-            symbol: store.symbol,
-            side: side,
-            seed: TradeSeedContext(
-                account: app.portfolio.account,
-                asset: store.asset,
-                position: store.position,
-                latestQuote: store.quote,
-                latestTrade: store.latestTrade,
-                feed: store.feed,
-                signal: signal
-            )
+    private func makeSignalTradeSeed(_ signal: TradeSignalSeed) -> TradeSeedContext {
+        TradeSeedContext(
+            account: app.portfolio.account,
+            asset: store.asset,
+            position: store.position,
+            latestQuote: store.quote,
+            latestTrade: store.latestTrade,
+            feed: store.feed,
+            signal: signal
         )
     }
 

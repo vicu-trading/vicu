@@ -59,6 +59,12 @@ enum AppConfigurationKeys {
             name: "shows_trade_markers",
             defaultValue: true
         )
+
+        static let showsSignalMarkers = AppConfigurationKey<Bool>(
+            namespace: "chart",
+            name: "shows_signal_markers",
+            defaultValue: true
+        )
     }
 
     enum Trading {

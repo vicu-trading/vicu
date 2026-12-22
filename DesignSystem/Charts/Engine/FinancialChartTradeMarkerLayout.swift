@@ -15,6 +15,54 @@ enum FinancialChartTradeMarkerLayout {
         coordinateSystem: FinancialChartCoordinateSystem,
         scale: CGFloat = 1.0
     ) -> [FinancialChartPlacedTradeMarker] {
+        guard markers.contains(where: \.isSignal) else {
+            return placeGroup(markers: markers, displayPoints: displayPoints, kind: kind, coordinateSystem: coordinateSystem, scale: scale)
+        }
+        let fills = placeGroup(markers: markers.filter { !$0.isSignal }, displayPoints: displayPoints, kind: kind, coordinateSystem: coordinateSystem, scale: scale)
+        var signals = placeGroup(markers: markers.filter(\.isSignal), displayPoints: displayPoints, kind: kind, coordinateSystem: coordinateSystem, scale: scale)
+        let resolvedScale = max(scale, 0.5)
+        let step = (badgeDiameter + 3) * resolvedScale
+        let halfBadge = (badgeDiameter * resolvedScale) * 0.5
+        let topLimit = max(coordinateSystem.plotRect.minY - 8.0 * resolvedScale, halfBadge + 2.0)
+        let bottomLimit = min(coordinateSystem.plotRect.maxY + 4.0 * resolvedScale, coordinateSystem.canvasSize.height - halfBadge - 2.0)
+
+        var occupied = fills
+        occupied.reserveCapacity(fills.count + signals.count)
+
+        for index in signals.indices {
+            signals[index].isSignal = true
+            let center = signals[index].badgeCenter
+            let overlaps: (CGPoint) -> Bool = { candidate in
+                occupied.contains {
+                    abs($0.badgeCenter.x - candidate.x) < step && abs($0.badgeCenter.y - candidate.y) < step
+                }
+            }
+            if overlaps(center) {
+                let primaryDir: CGFloat = signals[index].isBelowAnchor ? 1 : -1
+                let candidates = [
+                    CGPoint(x: center.x, y: center.y + primaryDir * step),
+                    CGPoint(x: center.x, y: center.y - primaryDir * step),
+                    CGPoint(x: center.x, y: center.y + primaryDir * step * 2),
+                    CGPoint(x: center.x, y: center.y - primaryDir * step * 2)
+                ]
+                if let resolved = candidates.first(where: { $0.y >= topLimit && $0.y <= bottomLimit && !overlaps($0) }) {
+                    signals[index].badgeCenter = resolved
+                } else {
+                    signals[index].badgeCenter.y = min(max(center.y + primaryDir * step, topLimit), bottomLimit)
+                }
+            }
+            occupied.append(signals[index])
+        }
+        return signals + fills
+    }
+
+    private static func placeGroup(
+        markers: [FinancialChartTradeMarker],
+        displayPoints: [FinancialChartPoint],
+        kind: FinancialChartKind,
+        coordinateSystem: FinancialChartCoordinateSystem,
+        scale: CGFloat
+    ) -> [FinancialChartPlacedTradeMarker] {
         guard !markers.isEmpty, !displayPoints.isEmpty else {
             return []
         }

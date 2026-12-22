@@ -84,6 +84,7 @@ enum AppIcon {
         static let language = "globe"
         static let fractionalShares = "divide.circle.fill"
         static let tradeMarkers = "arrow.up.arrow.down.circle.fill"
+        static let signalMarkers = "waveform.path.ecg"
         static let logoDev = "photo.on.rectangle.angled"
         static let apiKey = "key.horizontal.fill"
         static let oauth = "person.badge.shield.checkmark.fill"

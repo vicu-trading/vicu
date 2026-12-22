@@ -301,13 +301,14 @@ struct AssetChartModePicker: View {
     @Binding var selection: AssetChartMode
     var supportsCandles = true
     var showsTradeMarkers: Binding<Bool>? = nil
+    var showsSignalMarkers: Binding<Bool>? = nil
 
     private var displayedMode: AssetChartMode {
         supportsCandles ? selection : .line
     }
 
     var body: some View {
-        if supportsCandles || showsTradeMarkers != nil {
+        if supportsCandles || showsTradeMarkers != nil || showsSignalMarkers != nil {
             Menu {
                 if supportsCandles {
                     Section {
@@ -325,10 +326,17 @@ struct AssetChartModePicker: View {
                     }
                 }
 
-                if let showsTradeMarkers {
+                if showsTradeMarkers != nil || showsSignalMarkers != nil {
                     Section {
-                        Toggle(isOn: showsTradeMarkers) {
-                            Label(L10n.Chart.tradeMarkers, systemImage: "arrow.up.arrow.down.circle")
+                        if let showsTradeMarkers {
+                            Toggle(isOn: showsTradeMarkers) {
+                                Label(L10n.Chart.tradeMarkers, systemImage: "arrow.up.arrow.down.circle")
+                            }
+                        }
+                        if let showsSignalMarkers {
+                            Toggle(isOn: showsSignalMarkers) {
+                                Label(L10n.Chart.signalMarkers, systemImage: "waveform.path.ecg")
+                            }
                         }
                     }
                 }
@@ -340,7 +348,7 @@ struct AssetChartModePicker: View {
                         .frame(width: 34, height: 32)
                         .contentShape(Capsule())
 
-                    if showsTradeMarkers?.wrappedValue == true {
+                    if showsTradeMarkers?.wrappedValue == true || showsSignalMarkers?.wrappedValue == true {
                         Circle()
                             .fill(AppTheme.ColorToken.positive)
                             .frame(width: 5, height: 5)

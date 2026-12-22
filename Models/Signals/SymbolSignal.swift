@@ -131,3 +131,20 @@ struct SymbolSignals: Sendable, Hashable {
         signals.first { $0.horizon == horizon }
     }
 }
+
+enum SignalDateParser {
+    private static let nyTimeZone = TimeZone(identifier: "America/New_York") ?? TimeZone(secondsFromGMT: -5 * 3600) ?? .gmt
+
+    static func parse(_ iso: String) -> Date? {
+        let parts = iso.split(separator: "-")
+        guard parts.count == 3,
+              let year = Int(parts[0]),
+              let month = Int(parts[1]),
+              let day = Int(parts[2]) else {
+            return nil
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = nyTimeZone
+        return calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))
+    }
+}

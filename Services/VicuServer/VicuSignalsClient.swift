@@ -81,9 +81,9 @@ private struct SymbolSignalDTO: Decodable, Sendable {
             sinceDate: sinceDate ?? "",
             sincePrice: SignalWire.decimal(sincePrice),
             barsHeld: barsHeld ?? 0,
-            gauge: min(max(gauge ?? 0.5, 0), 1),
+            gauge: min(max(gauge ?? 0, 0), 1),
             lockRemainingBars: lockRemainingBars ?? 0,
-            pendingAction: pending == .hold ? nil : pending,
+            pendingAction: pending,
             pendingBars: pendingBars ?? 0,
             confirmBars: confirmBars ?? 0,
             riskLine: (riskLine ?? 0) > 0 ? SignalWire.decimal(riskLine) : nil,
@@ -188,7 +188,7 @@ private struct SignalAnalysisDTO: Decodable, Sendable {
             invalidation: invalidation?.toDomain() ?? SignalBilingualText(en: "", zh: ""),
             keyLevels: (keyLevels ?? []).compactMap { $0.toDomain() },
             conviction: conviction,
-            generatedAt: generatedAt.flatMap { ISO8601DateFormatter.signalTimestamp.date(from: $0) }
+            generatedAt: generatedAt.flatMap { SignalWire.timestamp($0) }
         )
     }
 }
@@ -212,16 +212,31 @@ private enum SignalWire {
         }
     }
 
+    private static let posixLocale = Locale(identifier: "en_US_POSIX")
+
     static func decimal(_ value: Double?) -> Decimal {
         guard let value, value.isFinite else { return 0 }
-        return Decimal(string: String(format: "%.4f", value)) ?? 0
+        return Decimal(string: String(format: "%.4f", locale: posixLocale, value)) ?? 0
+    }
+
+    static func timestamp(_ raw: String) -> Date? {
+        if let date = ISO8601DateFormatter.signalTimestampFractional.date(from: raw) {
+            return date
+        }
+        return ISO8601DateFormatter.signalTimestampWhole.date(from: raw)
     }
 }
 
 private extension ISO8601DateFormatter {
-    nonisolated(unsafe) static let signalTimestamp: ISO8601DateFormatter = {
+    nonisolated(unsafe) static let signalTimestampFractional: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    nonisolated(unsafe) static let signalTimestampWhole: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
         return formatter
     }()
 }

@@ -116,6 +116,14 @@ final class AppModel: AssetDetailServicing {
             )
         }
     }
+    var showsChartSignalMarkers = true {
+        didSet {
+            services.configurationStore.setValue(
+                showsChartSignalMarkers,
+                for: AppConfigurationKeys.Chart.showsSignalMarkers
+            )
+        }
+    }
     var allowsFractionalShares = true {
         didSet {
             services.configurationStore.setValue(
@@ -189,6 +197,7 @@ final class AppModel: AssetDetailServicing {
         self.logoDevAPIKey = configurationStore.value(for: AppConfigurationKeys.Integrations.logoDevAPIKey)
         self.isLogoDevEnabled = configurationStore.value(for: AppConfigurationKeys.Integrations.isLogoDevEnabled)
         self.showsChartTradeMarkers = configurationStore.value(for: AppConfigurationKeys.Chart.showsTradeMarkers)
+        self.showsChartSignalMarkers = configurationStore.value(for: AppConfigurationKeys.Chart.showsSignalMarkers)
         self.allowsFractionalShares = configurationStore.value(for: AppConfigurationKeys.Trading.allowsFractionalShares)
         self.brokerPrecisions = Self.loadBrokerPrecisions(from: configurationStore)
         self.notificationPreferences = AppNotificationPreferences.load(from: configurationStore)

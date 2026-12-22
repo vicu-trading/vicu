@@ -6308,6 +6308,57 @@
         }
       }
     },
+    "chart.markers.footer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show buy and sell execution markers and trading signal markers on price charts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在价格图表中显示买卖成交标记和交易信号标记。"
+          }
+        }
+      }
+    },
+    "chart.signal_markers.footer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show trading signal markers on US equity price charts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在美股价格图表中显示交易信号标记。"
+          }
+        }
+      }
+    },
+    "chart.signal_markers.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal Markers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信号标记"
+          }
+        }
+      }
+    },
     "chart.trade_markers.footer": {
       "extractionState": "manual",
       "localizations": {
@@ -21811,6 +21862,23 @@
         }
       }
     },
+    "signals.analysis.delayed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still generating the analysis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分析仍在生成中。"
+          }
+        }
+      }
+    },
     "signals.analysis.pending": {
       "extractionState": "manual",
       "localizations": {
@@ -22083,6 +22151,57 @@
         }
       }
     },
+    "signals.history.stats.count_only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Since %1$@: %2$d signals"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 以来共 %2$d 次信号"
+          }
+        }
+      }
+    },
+    "signals.history.stats.days": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Since %1$@: %2$d signals, held %3$d days on average"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 以来共 %2$d 次信号，平均持续 %3$d 天"
+          }
+        }
+      }
+    },
+    "signals.history.stats.weeks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Since %1$@: %2$d signals, held %3$d weeks on average"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 以来共 %2$d 次信号，平均持续 %3$d 周"
+          }
+        }
+      }
+    },
     "signals.history.stop": {
       "extractionState": "manual",
       "localizations": {
@@ -22283,6 +22402,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "锁定期剩余 %d 根"
+          }
+        }
+      }
+    },
+    "signals.locked.days": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked for %d more days"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "锁定期剩余 %d 天"
+          }
+        }
+      }
+    },
+    "signals.locked.weeks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked for %d more weeks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "锁定期剩余 %d 周"
           }
         }
       }
@@ -22606,6 +22759,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "卖出"
+          }
+        }
+      }
+    },
+    "signals.unavailable.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trading signals are not enabled right now."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交易信号暂未开启。"
+          }
+        }
+      }
+    },
+    "signals.unavailable.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signals unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无交易信号"
           }
         }
       }
