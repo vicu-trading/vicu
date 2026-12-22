@@ -282,20 +282,13 @@ struct SymbolSignalView: View {
         tradeDestination = SignalTradeDestination(
             symbol: symbol,
             side: side,
-            seed: makeTradeSeed(seed(for: signal))
+            seed: makeTradeSeed(signal.tradeSeed(side: side, livePrice: livePriceDecimal))
         )
     }
 
-    private func seed(for signal: SymbolSignal) -> TradeSignalSeed {
-        let posix = Locale(identifier: "en_US_POSIX")
-        let live = livePrice.flatMap { value -> Decimal? in
-            guard value.isFinite, value > 0 else { return nil }
-            return Decimal(string: String(format: "%.4f", locale: posix, value))
-        }
-        return TradeSignalSeed(
-            limitPrice: live ?? signal.lastClose,
-            timeInForce: signal.horizon == .short ? .day : .gtc
-        )
+    private var livePriceDecimal: Decimal? {
+        guard let livePrice, livePrice.isFinite, livePrice > 0 else { return nil }
+        return Decimal(string: String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), livePrice))
     }
 
     private func load() async {
@@ -370,7 +363,7 @@ private extension SymbolSignal {
         SymbolSignal(
             horizon: horizon, isAvailable: true, signalID: "", action: .buy, sinceDate: "2026-01-02",
             sincePrice: 100, barsHeld: 10, gauge: 0.7, lockRemainingBars: 5, pendingAction: nil, pendingBars: 0,
-            confirmBars: 0, riskLine: 90, isWeakening: false, positionLimit: 0.1, reasons: [],
+            confirmBars: 0, riskLine: 90, isWeakening: false, positionLimit: 0.1, entryLimitPrice: nil, reasons: [],
             history: [
                 SignalPeriod(
                     action: .buy, trigger: .score, startDate: "2026-01-02", endDate: "",

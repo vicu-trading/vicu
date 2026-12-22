@@ -22362,6 +22362,23 @@
         }
       }
     },
+    "signals.entry_limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested limit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "参考限价"
+          }
+        }
+      }
+    },
     "signals.entry_price.long": {
       "extractionState": "manual",
       "localizations": {
@@ -23067,13 +23084,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A stock falls on a day the market closes below its 5-day average, with no earnings due in the next two weeks. Covers members of the S&P 500 and Nasdaq-100."
+            "value": "A volatile stock in a strong long-term uptrend falls sharply without a large gap down, on a day the market has also dropped but holds above its long-term average. No earnings are due within two trading days, and no poor reaction to earnings came in the last two."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "大盘收于 5 日均线下方，股票当日下跌，且未来两周没有财报。覆盖标普 500 与纳指 100 成分股。"
+            "value": "波动充足、长期上升趋势较强的股票短期急跌，且当日没有大幅跳空低开；大盘同时急跌，但仍在长期均线上方。财报前 2 个交易日内，以及财报后股价大跌的 2 个交易日内，不产生信号。"
           }
         }
       }
@@ -23084,13 +23101,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wait for a pullback"
+            "value": "Wait for a sharp dip"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "等待回落"
+            "value": "等待急跌"
           }
         }
       }
@@ -23101,13 +23118,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The signal starts on the close that meets every condition. Keep each stock within 7% of the account."
+            "value": "The signal starts on the close that meets every condition. The suggested limit is 0.2 ATR below that close and is for the next trading day only. In about four in ten signals the price does not fall back to it and the order is not filled."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "收盘时条件同时满足即产生信号。单只股票不超过账户的 7%。"
+            "value": "收盘时条件同时满足即产生信号。参考限价比信号日收盘价低 0.2 倍 ATR（近期日均波幅），仅次日有效；约四成信号次日不会回落到这个价格，限价单不会成交。"
           }
         }
       }
@@ -23118,13 +23135,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buy at the next open"
+            "value": "Buy the next day at a limit"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "次日开盘买入"
+            "value": "次日限价买入"
           }
         }
       }
@@ -23135,13 +23152,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Place it 5% below the opening price of the day you buy. An overnight gap can still cost more."
+            "value": "The risk line stays 5 ATR below the signal close. The more volatile the stock, the lower the position limit, which is never above 10% of the account."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "止损价为买入当日开盘价下方 5%。隔夜跳空时亏损可能更大。"
+            "value": "风控线固定在信号日收盘价下方 5 倍 ATR。波动越大，仓位上限越低，单只股票不超过账户的 10%。"
           }
         }
       }
@@ -23152,13 +23169,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Set a stop order"
+            "value": "Risk line and position limit"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设置止损单"
+            "value": "风控线与仓位上限"
           }
         }
       }
@@ -23169,13 +23186,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The price recovers, ten trading days pass, earnings approach, or the stop is hit. There are no sell signals."
+            "value": "The price rebounds, ten trading days pass, an earnings report approaches, or the close falls below the risk line. There are no sell signals."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "价格回升、持有满 10 个交易日、财报临近，或触及止损。没有卖出信号。"
+            "value": "价格反弹、持有满 10 个交易日、财报临近，或收盘跌破风控线。没有卖出信号。"
           }
         }
       }

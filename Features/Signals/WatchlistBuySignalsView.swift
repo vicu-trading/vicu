@@ -245,7 +245,7 @@ private extension BuySignal {
     static let placeholders: [BuySignal] = (0..<6).map { index in
         BuySignal(
             symbol: "SYM\(index)", sinceDate: "2026-01-01", sincePrice: 100, barsHeld: 10, isWeekly: false,
-            lastClose: 100, asOfDate: "2026-01-01", trendStrength: 0, trend: .rising
+            lastClose: 100, asOfDate: "2026-01-01", trendStrength: 0, trend: .rising, entryLimitPrice: nil
         )
     }
 }

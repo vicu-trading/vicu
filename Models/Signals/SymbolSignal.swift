@@ -108,6 +108,7 @@ struct SymbolSignal: Sendable, Hashable, Identifiable {
     let riskLine: Decimal?
     let isWeakening: Bool
     let positionLimit: Double?
+    let entryLimitPrice: Decimal?
     let reasons: [SignalReason]
     let history: [SignalPeriod]
     let signalCount: Int
@@ -119,6 +120,18 @@ struct SymbolSignal: Sendable, Hashable, Identifiable {
     let lastClose: Decimal
 
     var id: String { horizon.rawValue }
+
+    var nextSessionEntryLimit: Decimal? {
+        guard action == .buy, barsHeld == 0, let entryLimitPrice, entryLimitPrice > 0 else { return nil }
+        return entryLimitPrice
+    }
+
+    func tradeSeed(side: OrderSide, livePrice: Decimal?) -> TradeSignalSeed {
+        TradeSignalSeed(
+            limitPrice: (side == .buy ? nextSessionEntryLimit : nil) ?? livePrice ?? lastClose,
+            timeInForce: horizon == .short ? .day : .gtc
+        )
+    }
 }
 
 struct SymbolSignals: Sendable, Hashable {
@@ -147,6 +160,7 @@ struct BuySignal: Sendable, Hashable, Identifiable {
     let asOfDate: String
     let trendStrength: Double
     let trend: SignalTrend?
+    let entryLimitPrice: Decimal?
 
     var id: String { symbol }
 

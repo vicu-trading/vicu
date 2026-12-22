@@ -185,6 +185,12 @@ struct ActiveSignalCard: View {
 
     private var metrics: [SignalMetric] {
         var result: [SignalMetric] = []
+        if interval.direction == .long, let entryLimit = signal.nextSessionEntryLimit {
+            result.append(SignalMetric(
+                title: L10n.Signals.text("entry_limit", locale: locale),
+                value: SignalStyle.price(entryLimit)
+            ))
+        }
         let latest = interval.exitPrice
         if latest > 0 {
             if let riskLine {
@@ -241,6 +247,7 @@ struct SignalMetricGrid: View {
                         .foregroundStyle(.secondary)
                     Text(metric.value)
                         .font(AppTypography.rowValue)
+                        .monospacedDigit()
                         .foregroundStyle(metric.tint)
                 }
                 .lineLimit(1)

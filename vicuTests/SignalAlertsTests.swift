@@ -261,7 +261,7 @@ final class SignalAlertsTests: XCTestCase {
             horizon: horizon, isAvailable: true, signalID: "sig-\(horizon.rawValue)", action: action,
             sinceDate: "2026-12-18", sincePrice: 100, barsHeld: barsHeld, gauge: 0.7, lockRemainingBars: 0,
             pendingAction: nil, pendingBars: 0, confirmBars: 0, riskLine: 90, isWeakening: false, positionLimit: nil,
-            reasons: [], history: [], signalCount: 0, averageBars: 0, windowStartDate: "",
+            entryLimitPrice: nil, reasons: [], history: [], signalCount: 0, averageBars: 0, windowStartDate: "",
             analysisState: .unavailable, analysis: nil, isWeekly: isWeekly, lastClose: 104
         )
     }

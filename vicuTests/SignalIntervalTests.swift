@@ -174,7 +174,7 @@ struct SignalIntervalTests {
             horizon: .short, isAvailable: true, signalID: "", action: .hold,
             sinceDate: "", sincePrice: 0, barsHeld: 0, gauge: 0.5, lockRemainingBars: 0,
             pendingAction: nil, pendingBars: 0, confirmBars: 0, riskLine: nil,
-            isWeakening: true, positionLimit: nil,
+            isWeakening: true, positionLimit: nil, entryLimitPrice: nil,
             reasons: [SignalReason(factor: .trend, positive: false, weight: 60)],
             history: [], signalCount: 0, averageBars: 0, windowStartDate: "",
             analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 100
@@ -185,7 +185,7 @@ struct SignalIntervalTests {
             horizon: .medium, isAvailable: true, signalID: "", action: .hold,
             sinceDate: "", sincePrice: 0, barsHeld: 0, gauge: 0.5, lockRemainingBars: 0,
             pendingAction: nil, pendingBars: 0, confirmBars: 0, riskLine: nil,
-            isWeakening: false, positionLimit: nil, reasons: [],
+            isWeakening: false, positionLimit: nil, entryLimitPrice: nil, reasons: [],
             history: [Self.period(.sell, .score, "2026-01-02", "2026-01-10", "100", "95", 6)],
             signalCount: 1, averageBars: 6, windowStartDate: "",
             analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 95
@@ -197,7 +197,7 @@ struct SignalIntervalTests {
                 horizon: .short, isAvailable: true, signalID: "", action: .hold,
                 sinceDate: "", sincePrice: 0, barsHeld: 0, gauge: 0.5, lockRemainingBars: 0,
                 pendingAction: nil, pendingBars: 0, confirmBars: 1, riskLine: nil,
-                isWeakening: false, positionLimit: nil, reasons: reasons,
+                isWeakening: false, positionLimit: nil, entryLimitPrice: nil, reasons: reasons,
                 history: [], signalCount: 0, averageBars: 0, windowStartDate: "",
                 analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 100
             )
@@ -213,6 +213,55 @@ struct SignalIntervalTests {
         #expect(L10n.Signals.format("active.weeks", locale: en, 1) == "1 week in")
         #expect(L10n.Signals.format("history.days", locale: en, 1) == "1 day")
         #expect(L10n.Signals.format("history.weeks", locale: en, 1) == "1 week")
+    }
+
+    @Test
+    func dipV2EntryLimitAndPrincipleCopyAreLocalized() {
+        let en = Locale(identifier: "en")
+        let zh = Locale(identifier: "zh-Hans")
+        #expect(L10n.Signals.text("entry_limit", locale: en) == "Suggested limit")
+        #expect(L10n.Signals.text("entry_limit", locale: zh) == "参考限价")
+        #expect(L10n.Signals.text("principle.dip.2.body", locale: en).contains("0.2 ATR"))
+        #expect(L10n.Signals.text("principle.dip.2.body", locale: zh).contains("0.2 倍 ATR"))
+        #expect(L10n.Signals.text("principle.dip.3.body", locale: en).contains("5 ATR"))
+        #expect(L10n.Signals.text("principle.dip.3.body", locale: zh).contains("5 倍 ATR"))
+    }
+
+    @Test
+    func entryLimitAppliesOnlyToBuyingInTheNextSession() {
+        let live = Decimal(string: "101.25")
+        let limit = Decimal(string: "98.42")
+        let fresh = Self.shortSignal(barsHeld: 0, entryLimitPrice: limit)
+        #expect(fresh.nextSessionEntryLimit == limit)
+        #expect(fresh.tradeSeed(side: .buy, livePrice: live).limitPrice == limit)
+        #expect(fresh.tradeSeed(side: .buy, livePrice: live).timeInForce == .day)
+        #expect(fresh.tradeSeed(side: .sell, livePrice: live).limitPrice == live)
+        #expect(fresh.tradeSeed(side: .sell, livePrice: nil).limitPrice == 100)
+
+        let held = Self.shortSignal(barsHeld: 1, entryLimitPrice: limit)
+        #expect(held.nextSessionEntryLimit == nil)
+        #expect(held.tradeSeed(side: .buy, livePrice: live).limitPrice == live)
+
+        let ended = Self.shortSignal(action: .hold, barsHeld: 0, entryLimitPrice: limit)
+        #expect(ended.nextSessionEntryLimit == nil)
+
+        let withoutLimit = Self.shortSignal(barsHeld: 0, entryLimitPrice: nil)
+        #expect(withoutLimit.tradeSeed(side: .buy, livePrice: nil).limitPrice == 100)
+    }
+
+    private static func shortSignal(
+        action: SignalAction = .buy,
+        barsHeld: Int,
+        entryLimitPrice: Decimal?
+    ) -> SymbolSignal {
+        SymbolSignal(
+            horizon: .short, isAvailable: true, signalID: "", action: action,
+            sinceDate: "2026-12-22", sincePrice: 100, barsHeld: barsHeld, gauge: 0.5, lockRemainingBars: 0,
+            pendingAction: nil, pendingBars: 0, confirmBars: 0, riskLine: 90,
+            isWeakening: false, positionLimit: 0.1, entryLimitPrice: entryLimitPrice, reasons: [],
+            history: [], signalCount: 0, averageBars: 0, windowStartDate: "",
+            analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 100
+        )
     }
 
     private static func period(
