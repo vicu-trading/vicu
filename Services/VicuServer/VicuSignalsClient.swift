@@ -2,9 +2,12 @@ import Foundation
 
 protocol VicuSignalsServicing: Sendable {
     func fetchSymbolSignals(symbol: String) async throws -> SymbolSignals
+    func fetchBuySignals(symbols: [String], horizon: SignalHorizon) async throws -> BuySignalList
 }
 
 struct VicuSignalsClient: VicuSignalsServicing {
+    private static let buySignalsBatchSize = 50
+
     let connect: VicuConnectTransport
 
     func fetchSymbolSignals(symbol: String) async throws -> SymbolSignals {
@@ -17,11 +20,80 @@ struct VicuSignalsClient: VicuSignalsServicing {
         )
         return response.toDomain(fallbackSymbol: normalized)
     }
+
+    func fetchBuySignals(symbols: [String], horizon: SignalHorizon) async throws -> BuySignalList {
+        var parts: [BuySignalList] = []
+        for start in stride(from: 0, to: symbols.count, by: Self.buySignalsBatchSize) {
+            let batch = Array(symbols[start..<min(start + Self.buySignalsBatchSize, symbols.count)])
+            let response: ListBuySignalsResponseDTO = try await connect.post(
+                path: APIPaths.VicuServer.Signals.listBuySignals,
+                body: ListBuySignalsRequestDTO(symbols: batch, horizon: SignalWire.name(horizon)),
+                auth: .requiredAppSession,
+                retryPolicy: .onStaleConnection
+            )
+            parts.append(response.toDomain())
+        }
+        return .merging(parts)
+    }
 }
 
 struct NoopVicuSignalsClient: VicuSignalsServicing {
     func fetchSymbolSignals(symbol: String) async throws -> SymbolSignals {
         SymbolSignals(symbol: symbol, asOfDate: "", signals: [])
+    }
+
+    func fetchBuySignals(symbols: [String], horizon: SignalHorizon) async throws -> BuySignalList {
+        BuySignalList(signals: [], unavailableSymbols: [])
+    }
+}
+
+private struct ListBuySignalsRequestDTO: Encodable, Sendable {
+    let symbols: [String]
+    let horizon: String
+}
+
+private struct ListBuySignalsResponseDTO: Decodable, Sendable {
+    let signals: [BuySignalDTO]?
+    let unavailableSymbols: [String]?
+
+    func toDomain() -> BuySignalList {
+        BuySignalList(
+            signals: (signals ?? []).compactMap { $0.toDomain() },
+            unavailableSymbols: unavailableSymbols ?? []
+        )
+    }
+}
+
+private struct BuySignalDTO: Decodable, Sendable {
+    let symbol: String?
+    let sinceDate: String?
+    let sincePrice: Double?
+    let barsHeld: Int?
+    let weekly: Bool?
+    let lastClose: Double?
+    let asOfDate: String?
+    let trendStrength: Double?
+    let trend: String?
+
+    func toDomain() -> BuySignal? {
+        guard let symbol, !symbol.isEmpty else { return nil }
+        let trend: SignalTrend? = switch self.trend {
+        case "SIGNAL_TREND_STRONG": .strong
+        case "SIGNAL_TREND_RISING": .rising
+        case "SIGNAL_TREND_FALLING": .falling
+        default: nil
+        }
+        return BuySignal(
+            symbol: symbol,
+            sinceDate: sinceDate ?? "",
+            sincePrice: SignalWire.decimal(sincePrice),
+            barsHeld: barsHeld ?? 0,
+            isWeekly: weekly ?? false,
+            lastClose: SignalWire.decimal(lastClose),
+            asOfDate: asOfDate ?? "",
+            trendStrength: trendStrength ?? 0,
+            trend: trend
+        )
     }
 }
 
@@ -57,6 +129,8 @@ private struct SymbolSignalDTO: Decodable, Sendable {
     let pendingBars: Int?
     let confirmBars: Int?
     let riskLine: Double?
+    let weakening: Bool?
+    let positionLimit: Double?
     let reasons: [SignalReasonDTO]?
     let history: [SignalPeriodDTO]?
     let stats: SignalStatsDTO?
@@ -87,6 +161,8 @@ private struct SymbolSignalDTO: Decodable, Sendable {
             pendingBars: pendingBars ?? 0,
             confirmBars: confirmBars ?? 0,
             riskLine: (riskLine ?? 0) > 0 ? SignalWire.decimal(riskLine) : nil,
+            isWeakening: weakening ?? false,
+            positionLimit: positionLimit.flatMap { $0 > 0 ? min($0, 1) : nil },
             reasons: (reasons ?? []).compactMap { $0.toDomain() },
             history: (history ?? []).compactMap { $0.toDomain() },
             signalCount: stats?.signalCount ?? 0,
@@ -194,6 +270,14 @@ private struct SignalAnalysisDTO: Decodable, Sendable {
 }
 
 private enum SignalWire {
+    static func name(_ horizon: SignalHorizon) -> String {
+        switch horizon {
+        case .short: "SIGNAL_HORIZON_SHORT"
+        case .medium: "SIGNAL_HORIZON_MEDIUM"
+        case .long: "SIGNAL_HORIZON_LONG"
+        }
+    }
+
     static func horizon(_ raw: String?) -> SignalHorizon? {
         switch raw {
         case "SIGNAL_HORIZON_SHORT": .short

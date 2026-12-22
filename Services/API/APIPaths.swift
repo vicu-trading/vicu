@@ -154,6 +154,7 @@ enum APIPaths {
 
         enum Signals {
             static let getSymbolSignals = "vicu.app.v1.SignalService/GetSymbolSignals"
+            static let listBuySignals = "vicu.app.v1.SignalService/ListBuySignals"
         }
 
         enum Assistant {

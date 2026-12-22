@@ -285,6 +285,7 @@ struct FinancialChartView: View {
             kind: series.kind,
             displayPoints: displayPoints,
             placedTradeMarkers: placedTradeMarkers,
+            annotations: series.annotations,
             coordinateSystem: coordinateSystem,
             ySolution: ySolution,
             maxVolume: maxVolume,
@@ -469,11 +470,13 @@ struct FinancialChartView: View {
             isScrubbing = true
             scrubAxisDates = coordinateSystem.axisDates(in: lookupPoints, count: 5)
             Self.feedbackGenerator.prepare()
-            let targetDimOpacity = colorScheme == .dark
-                ? Self.scrubbedTrailingOpacityDark
-                : Self.scrubbedTrailingOpacityLight
-            withAnimation(.easeOut(duration: 0.14)) {
-                trailingDimOpacity = targetDimOpacity
+            if series.annotations.emphasizedRange == nil {
+                let targetDimOpacity = colorScheme == .dark
+                    ? Self.scrubbedTrailingOpacityDark
+                    : Self.scrubbedTrailingOpacityLight
+                withAnimation(.easeOut(duration: 0.14)) {
+                    trailingDimOpacity = targetDimOpacity
+                }
             }
         } else if scrubAxisDates.isEmpty {
             scrubAxisDates = coordinateSystem.axisDates(in: lookupPoints, count: 5)

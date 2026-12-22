@@ -20,6 +20,7 @@ struct SymbolSignalView: View {
     @State private var analysisPollNonce = 0
     @State private var tradeDestination: SignalTradeDestination?
     @State private var tradeTapCount = 0
+    @State private var intervalSelection: SignalIntervalSelection?
 
     init(
         symbol: String,
@@ -126,6 +127,9 @@ struct SymbolSignalView: View {
                 }
             )
         }
+        .sheet(item: $intervalSelection) { selection in
+            SignalIntervalSheet(symbol: symbol, selection: selection)
+        }
         .task(id: symbol) {
             await load()
         }
@@ -159,7 +163,14 @@ struct SymbolSignalView: View {
                 SignalHorizonsCard(signals: signals?.signals ?? [], selected: activeHorizon, locale: locale) { item in
                     horizonRaw = item.rawValue
                 }
-                SignalHistoryCard(signal: current, locale: locale)
+                SignalHistoryCard(signal: current, locale: locale) { interval in
+                    intervalSelection = SignalIntervalSelection(
+                        interval: interval,
+                        isWeekly: current.isWeekly,
+                        asOfDate: signals?.asOfDate ?? "",
+                        riskLine: interval.isOngoing ? current.riskLine : nil
+                    )
+                }
                 Text(L10n.Signals.text("disclaimer", locale: locale))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -311,7 +322,7 @@ private extension SymbolSignal {
         SymbolSignal(
             horizon: horizon, isAvailable: true, signalID: "", action: .hold, sinceDate: "2026-01-01",
             sincePrice: 100, barsHeld: 10, gauge: 0.5, lockRemainingBars: 0, pendingAction: nil, pendingBars: 0,
-            confirmBars: 0, riskLine: nil,
+            confirmBars: 0, riskLine: nil, isWeakening: false, positionLimit: nil,
             reasons: [
                 SignalReason(factor: .trend, positive: true, weight: 40),
                 SignalReason(factor: .momentum, positive: true, weight: 25)
@@ -322,7 +333,7 @@ private extension SymbolSignal {
     }
 }
 
-private struct SignalCard<Content: View>: View {
+struct SignalCard<Content: View>: View {
     let title: String?
     @ViewBuilder let content: Content
 
@@ -361,6 +372,20 @@ enum SignalStyle {
         }
     }
 
+    static func tint(_ signal: SymbolSignal) -> Color {
+        signal.isWeakening ? AppTheme.ColorToken.warning : tint(signal.action)
+    }
+
+    static func symbol(_ signal: SymbolSignal) -> String {
+        signal.isWeakening ? "exclamationmark.circle.fill" : symbol(signal.action)
+    }
+
+    static func title(_ signal: SymbolSignal, locale: Locale) -> String {
+        signal.isWeakening
+            ? L10n.Signals.text("action.weakening", locale: locale)
+            : L10n.Signals.action(signal.action, locale: locale)
+    }
+
     static func price(_ value: Decimal) -> String {
         value.formatted(.number.precision(.fractionLength(2)))
     }
@@ -371,7 +396,47 @@ enum SignalStyle {
 
     static func date(_ iso: String, locale: Locale) -> String {
         guard let date = SignalDateParser.parse(iso) else { return iso }
-        return date.formatted(.dateTime.year().month(.abbreviated).day().locale(locale))
+        var style = Date.FormatStyle.dateTime.year().month(.abbreviated).day().locale(locale)
+        style.timeZone = SignalDateParser.timeZone
+        return date.formatted(style)
+    }
+
+    static func shortDate(_ iso: String, locale: Locale) -> String {
+        guard let date = SignalDateParser.parse(iso) else { return iso }
+        var style = Date.FormatStyle.dateTime.month(.defaultDigits).day().locale(locale)
+        style.timeZone = SignalDateParser.timeZone
+        return date.formatted(style)
+    }
+
+    static func dateRange(from start: String, to end: String, locale: Locale) -> String {
+        guard start != end,
+              let from = SignalDateParser.parse(start),
+              let to = SignalDateParser.parse(end),
+              from < to else { return date(end, locale: locale) }
+        let style = Date.IntervalFormatStyle(
+            date: .abbreviated,
+            time: .omitted,
+            locale: locale,
+            timeZone: SignalDateParser.timeZone
+        )
+        return (from..<to).formatted(style)
+    }
+
+    static func signedReturn(_ value: Decimal) -> String {
+        roundedReturn(value).formatted(.percent.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false)))
+    }
+
+    static func returnTint(_ value: Decimal) -> Color {
+        let rounded = roundedReturn(value)
+        if rounded == 0 { return .primary }
+        return rounded > 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+    }
+
+    private static func roundedReturn(_ value: Decimal) -> Decimal {
+        var source = value
+        var result = Decimal()
+        NSDecimalRound(&result, &source, 3, .plain)
+        return result
     }
 }
 
@@ -387,13 +452,13 @@ private struct SignalSummaryCard: View {
     var body: some View {
         SignalCard(title: nil) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Image(systemName: SignalStyle.symbol(signal.action))
+                Image(systemName: SignalStyle.symbol(signal))
                     .font(.title2)
-                    .foregroundStyle(SignalStyle.tint(signal.action))
+                    .foregroundStyle(SignalStyle.tint(signal))
                     .accessibilityHidden(true)
-                Text(L10n.Signals.action(signal.action, locale: locale))
+                Text(SignalStyle.title(signal, locale: locale))
                     .font(.system(.largeTitle, design: .rounded).weight(.semibold))
-                    .foregroundStyle(SignalStyle.tint(signal.action))
+                    .foregroundStyle(SignalStyle.tint(signal))
                 Spacer(minLength: 0)
                 Text(L10n.Signals.horizon(signal.horizon, locale: locale))
                     .font(AppTypography.chip)
@@ -441,6 +506,18 @@ private struct SignalSummaryCard: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Text(SignalStyle.price(risk))
+                        .font(AppTypography.rowValue)
+                        .monospacedDigit()
+                }
+                .font(AppTypography.rowMeta)
+            }
+
+            if let limit = signal.positionLimit, signal.action == .buy {
+                HStack {
+                    Text(L10n.Signals.text("position_limit", locale: locale))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(limit.formatted(.percent.precision(.fractionLength(0...1))))
                         .font(AppTypography.rowValue)
                         .monospacedDigit()
                 }
@@ -660,8 +737,8 @@ private struct SignalHorizonsCard: View {
                             Text(L10n.Signals.horizon(item.horizon, locale: locale))
                                 .foregroundStyle(.primary)
                             Spacer()
-                            Text(L10n.Signals.action(item.action, locale: locale))
-                                .foregroundStyle(SignalStyle.tint(item.action))
+                            Text(SignalStyle.title(item, locale: locale))
+                                .foregroundStyle(SignalStyle.tint(item))
                             Image(systemName: "chevron.right")
                                 .font(.footnote)
                                 .foregroundStyle(.tertiary)
@@ -675,85 +752,5 @@ private struct SignalHorizonsCard: View {
                 }
             }
         }
-    }
-}
-
-private struct SignalHistoryCard: View {
-    let signal: SymbolSignal
-    let locale: Locale
-
-    var body: some View {
-        let periods = signal.history.filter { $0.action != .hold }
-        if !periods.isEmpty {
-            SignalCard(title: L10n.Signals.text("history", locale: locale)) {
-                if signal.signalCount > 0, !signal.windowStartDate.isEmpty {
-                    Text(statsText)
-                        .font(AppTypography.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-                ForEach(Array(periods.prefix(12).enumerated()), id: \.element.id) { index, period in
-                    if index > 0 { AppSheetDivider() }
-                    row(period)
-                }
-            }
-        }
-    }
-
-    private var statsText: String {
-        let start = SignalStyle.date(signal.windowStartDate, locale: locale)
-        if signal.averageBars > 0 {
-            return L10n.Signals.format(
-                signal.isWeekly ? "history.stats.weeks" : "history.stats.days",
-                locale: locale,
-                start,
-                signal.signalCount,
-                signal.averageBars
-            )
-        }
-        return L10n.Signals.format(
-            "history.stats.count_only",
-            locale: locale,
-            start,
-            signal.signalCount
-        )
-    }
-
-    private func row(_ period: SignalPeriod) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(L10n.Signals.action(period.action, locale: locale))
-                .font(AppTypography.rowTitle.weight(.semibold))
-                .foregroundStyle(SignalStyle.tint(period.action))
-                .frame(width: 44, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(SignalStyle.date(period.startDate, locale: locale))
-                    .font(AppTypography.rowMeta)
-                Text(periodMeta(period))
-                    .font(AppTypography.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .monospacedDigit()
-            Spacer(minLength: 0)
-            if let change = period.changeFraction {
-                Text(SignalStyle.percent(change))
-                    .font(AppTypography.rowValue)
-                    .monospacedDigit()
-                    .foregroundStyle(change >= 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func periodMeta(_ period: SignalPeriod) -> String {
-        var parts = [SignalStyle.price(period.startPrice)]
-        if period.isOngoing {
-            parts.append(L10n.Signals.text("history.ongoing", locale: locale))
-        } else {
-            parts.append(L10n.Signals.format(signal.isWeekly ? "history.weeks" : "history.days", locale: locale, period.bars))
-        }
-        if period.trigger == .stop {
-            parts.append(L10n.Signals.text("history.stop", locale: locale))
-        }
-        return parts.joined(separator: " · ")
     }
 }

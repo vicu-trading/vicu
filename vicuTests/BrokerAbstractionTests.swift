@@ -1851,6 +1851,7 @@ private struct StubVicuMarketService: VicuMarketServicing {
     }
     func fetchStockSnapshot(symbol: String) async throws -> AlpacaStockSnapshot? { nil }
     func fetchLatestStockBar(symbol: String) async throws -> AlpacaMarketBar? { nil }
+    func fetchDailyBars(symbol: String, from startDate: Date, to endDate: Date) async throws -> [AlpacaMarketBar] { [] }
     func fetchOptionChain(symbol: String, type: AlpacaOptionContractType?, expirationDate: String?, limit: Int, pageToken: String?) async throws -> AlpacaOptionChainPage {
         AlpacaOptionChainPage(snapshots: [], nextPageToken: nil)
     }
@@ -1898,6 +1899,7 @@ private struct ConfigurableVicuMarketService: VicuMarketServicing {
     }
     func fetchStockSnapshot(symbol: String) async throws -> AlpacaStockSnapshot? { stockSnapshot }
     func fetchLatestStockBar(symbol: String) async throws -> AlpacaMarketBar? { nil }
+    func fetchDailyBars(symbol: String, from startDate: Date, to endDate: Date) async throws -> [AlpacaMarketBar] { [] }
     func fetchOptionChain(symbol: String, type: AlpacaOptionContractType?, expirationDate: String?, limit: Int, pageToken: String?) async throws -> AlpacaOptionChainPage {
         AlpacaOptionChainPage(snapshots: [], nextPageToken: nil)
     }

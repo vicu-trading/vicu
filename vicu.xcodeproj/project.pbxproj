@@ -8,9 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		0D3000000000000000000106 /* Features/Signals/SymbolSignalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000107 /* Features/Signals/SymbolSignalView.swift */; };
+		0D3000000000000000000114 /* Features/Signals/SignalIntervalSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000115 /* Features/Signals/SignalIntervalSheet.swift */; };
+		0D3000000000000000000112 /* Features/Signals/SignalHistoryCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000113 /* Features/Signals/SignalHistoryCard.swift */; };
+		0D3000000000000000000512 /* Features/Signals/WatchlistBuySignalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000513 /* Features/Signals/WatchlistBuySignalsView.swift */; };
 		0D3000000000000000000104 /* App/AppModel/AppModel+Signals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000105 /* App/AppModel/AppModel+Signals.swift */; };
 		0D3000000000000000000102 /* Services/VicuServer/VicuSignalsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000103 /* Services/VicuServer/VicuSignalsClient.swift */; };
 		0D3000000000000000000100 /* Models/Signals/SymbolSignal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000101 /* Models/Signals/SymbolSignal.swift */; };
+		0D3000000000000000000110 /* Models/Signals/SignalInterval.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000111 /* Models/Signals/SignalInterval.swift */; };
 		0A0000000000000000000101 /* VicuApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000201 /* VicuApp.swift */; };
 		0A0000000000000000000102 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000202 /* AppModel.swift */; };
 		0A0000000000000000000103 /* Models/Navigation/AppTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000203 /* Models/Navigation/AppTab.swift */; };
@@ -33,6 +37,7 @@
 		0C0F90000000000000000101 /* vicuTests/PortfolioIntelligenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C0F90000000000000000201 /* PortfolioIntelligenceTests.swift */; };
 		0D2000000000000000000105 /* vicuTests/VicuAssistantTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D2000000000000000000205 /* VicuAssistantTests.swift */; };
 		0D100000000000000000010B /* vicuTests/InvestmentThemesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D100000000000000000020B /* InvestmentThemesTests.swift */; };
+		0D3000000000000000000116 /* vicuTests/SignalIntervalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000117 /* SignalIntervalTests.swift */; };
 		0D1000000000000000000704 /* vicuTests/ThemeShareTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D1000000000000000000705 /* ThemeShareTests.swift */; };
 		0C0FA1000000000000000101 /* vicuTests/MarketSearchEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C0FA1000000000000000201 /* MarketSearchEngineTests.swift */; };
 		0C0FA1999900000000000101 /* vicuTests/WatchlistsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C0FA1999900000000000201 /* WatchlistsStoreTests.swift */; };
@@ -343,9 +348,13 @@
 
 /* Begin PBXFileReference section */
 		0D3000000000000000000107 /* Features/Signals/SymbolSignalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Signals/SymbolSignalView.swift; sourceTree = "<group>"; };
+		0D3000000000000000000115 /* Features/Signals/SignalIntervalSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Signals/SignalIntervalSheet.swift; sourceTree = "<group>"; };
+		0D3000000000000000000113 /* Features/Signals/SignalHistoryCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Signals/SignalHistoryCard.swift; sourceTree = "<group>"; };
+		0D3000000000000000000513 /* Features/Signals/WatchlistBuySignalsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Signals/WatchlistBuySignalsView.swift; sourceTree = "<group>"; };
 		0D3000000000000000000105 /* App/AppModel/AppModel+Signals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppModel/AppModel+Signals.swift"; sourceTree = "<group>"; };
 		0D3000000000000000000103 /* Services/VicuServer/VicuSignalsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuSignalsClient.swift; sourceTree = "<group>"; };
 		0D3000000000000000000101 /* Models/Signals/SymbolSignal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/Signals/SymbolSignal.swift; sourceTree = "<group>"; };
+		0D3000000000000000000111 /* Models/Signals/SignalInterval.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/Signals/SignalInterval.swift; sourceTree = "<group>"; };
 		0A0000000000000000000201 /* VicuApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VicuApp.swift; sourceTree = "<group>"; };
 		0A0000000000000000000202 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		0A0000000000000000000203 /* Models/Navigation/AppTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/Navigation/AppTab.swift; sourceTree = "<group>"; };
@@ -368,6 +377,7 @@
 		0C0F90000000000000000201 /* PortfolioIntelligenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/PortfolioIntelligenceTests.swift; sourceTree = "<group>"; };
 		0D2000000000000000000205 /* VicuAssistantTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/VicuAssistantTests.swift; sourceTree = "<group>"; };
 		0D100000000000000000020B /* InvestmentThemesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/InvestmentThemesTests.swift; sourceTree = "<group>"; };
+		0D3000000000000000000117 /* SignalIntervalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/SignalIntervalTests.swift; sourceTree = "<group>"; };
 		0D1000000000000000000705 /* ThemeShareTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/ThemeShareTests.swift; sourceTree = "<group>"; };
 		0C0FA1000000000000000201 /* MarketSearchEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/MarketSearchEngineTests.swift; sourceTree = "<group>"; };
 		0C0FA1999900000000000201 /* WatchlistsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/WatchlistsStoreTests.swift; sourceTree = "<group>"; };
@@ -713,6 +723,7 @@
 				0C0F90000000000000000201 /* PortfolioIntelligenceTests.swift */,
 				0D2000000000000000000205 /* VicuAssistantTests.swift */,
 				0D100000000000000000020B /* InvestmentThemesTests.swift */,
+				0D3000000000000000000117 /* SignalIntervalTests.swift */,
 				0D1000000000000000000705 /* ThemeShareTests.swift */,
 				0C0FA1000000000000000201 /* MarketSearchEngineTests.swift */,
 				0C0FA1999900000000000201 /* WatchlistsStoreTests.swift */,
@@ -779,9 +790,13 @@
 				0D1000000000000000000403 /* Features/AssetDetail/Components/AssetInsightPanel.swift */,
 				0D1000000000000000000405 /* Features/AssetDetail/StockInsightDetailView.swift */,
 				0D3000000000000000000107 /* Features/Signals/SymbolSignalView.swift */,
+				0D3000000000000000000115 /* Features/Signals/SignalIntervalSheet.swift */,
+				0D3000000000000000000113 /* Features/Signals/SignalHistoryCard.swift */,
+				0D3000000000000000000513 /* Features/Signals/WatchlistBuySignalsView.swift */,
 				0D3000000000000000000105 /* App/AppModel/AppModel+Signals.swift */,
 				0D3000000000000000000103 /* Services/VicuServer/VicuSignalsClient.swift */,
 				0D3000000000000000000101 /* Models/Signals/SymbolSignal.swift */,
+				0D3000000000000000000111 /* Models/Signals/SignalInterval.swift */,
 				0A0F60000000000000000203 /* Features/Markets/MarketIndexProxyPanel.swift */,
 				0A0FA0000000000000000201 /* Features/Search/MarketSearchEngine.swift */,
 				0A0FA0000000000000000202 /* Features/Search/MarketSearchStore.swift */,
@@ -1265,9 +1280,13 @@
 				0D1000000000000000000402 /* Features/AssetDetail/Components/AssetInsightPanel.swift in Sources */,
 				0D1000000000000000000404 /* Features/AssetDetail/StockInsightDetailView.swift in Sources */,
 				0D3000000000000000000106 /* Features/Signals/SymbolSignalView.swift in Sources */,
+				0D3000000000000000000114 /* Features/Signals/SignalIntervalSheet.swift in Sources */,
+				0D3000000000000000000112 /* Features/Signals/SignalHistoryCard.swift in Sources */,
+				0D3000000000000000000512 /* Features/Signals/WatchlistBuySignalsView.swift in Sources */,
 				0D3000000000000000000104 /* App/AppModel/AppModel+Signals.swift in Sources */,
 				0D3000000000000000000102 /* Services/VicuServer/VicuSignalsClient.swift in Sources */,
 				0D3000000000000000000100 /* Models/Signals/SymbolSignal.swift in Sources */,
+				0D3000000000000000000110 /* Models/Signals/SignalInterval.swift in Sources */,
 				0A0F60000000000000000103 /* Features/Markets/MarketIndexProxyPanel.swift in Sources */,
 				0A0FA0000000000000000101 /* Features/Search/MarketSearchEngine.swift in Sources */,
 				0A0FA0000000000000000102 /* Features/Search/MarketSearchStore.swift in Sources */,
@@ -1462,6 +1481,7 @@
 				0C0F90000000000000000101 /* vicuTests/PortfolioIntelligenceTests.swift in Sources */,
 				0D2000000000000000000105 /* vicuTests/VicuAssistantTests.swift in Sources */,
 				0D100000000000000000010B /* vicuTests/InvestmentThemesTests.swift in Sources */,
+				0D3000000000000000000116 /* vicuTests/SignalIntervalTests.swift in Sources */,
 				0D1000000000000000000704 /* vicuTests/ThemeShareTests.swift in Sources */,
 				0C0FA1000000000000000101 /* vicuTests/MarketSearchEngineTests.swift in Sources */,
 				0C0FA1999900000000000101 /* vicuTests/WatchlistsStoreTests.swift in Sources */,

@@ -297,6 +297,31 @@ struct FinancialChartPlacedTradeMarker: Equatable, Sendable {
     var isSignal = false
 }
 
+struct FinancialChartAnnotations: Hashable, Sendable {
+    enum Tone: Hashable, Sendable {
+        case neutral
+        case warning
+    }
+
+    struct PriceLevel: Hashable, Sendable {
+        let price: Double
+        let startX: Double
+        let label: String
+        let tone: Tone
+    }
+
+    struct AxisMark: Hashable, Sendable {
+        let x: Double
+        let label: String
+    }
+
+    let emphasizedRange: ClosedRange<Double>?
+    let priceLevels: [PriceLevel]
+    let axisMarks: [AxisMark]
+
+    static let none = FinancialChartAnnotations(emphasizedRange: nil, priceLevels: [], axisMarks: [])
+}
+
 struct FinancialChartSeries: Equatable, Sendable {
     let id: Int
     let kind: FinancialChartKind
@@ -306,6 +331,7 @@ struct FinancialChartSeries: Equatable, Sendable {
     let yScaleConfig: FinancialChartYScaleConfig
     let allowsZoomAndPan: Bool
     let tradeMarkers: [FinancialChartTradeMarker]
+    let annotations: FinancialChartAnnotations
 
     static let empty = FinancialChartSeries(
         id: 0,
@@ -328,7 +354,8 @@ struct FinancialChartSeries: Equatable, Sendable {
         yScaleConfig: FinancialChartYScaleConfig = .financialPrice,
         allowsZoomAndPan: Bool = false,
         tradeMarkers: [FinancialChartTradeMarker] = [],
-        tradeMarkersDigest: Int? = nil
+        tradeMarkersDigest: Int? = nil,
+        annotations: FinancialChartAnnotations = .none
     ) {
         self.kind = kind
         self.points = points
@@ -337,6 +364,7 @@ struct FinancialChartSeries: Equatable, Sendable {
         self.yScaleConfig = yScaleConfig
         self.allowsZoomAndPan = allowsZoomAndPan
         self.tradeMarkers = tradeMarkers
+        self.annotations = annotations
         let resolvedMarkersDigest = tradeMarkersDigest ?? Self.tradeMarkersDigest(for: tradeMarkers)
         self.id = id ?? Self.computeDigest(
             kind: kind,
@@ -344,7 +372,8 @@ struct FinancialChartSeries: Equatable, Sendable {
             xDomain: self.xDomain,
             baselinePolicy: baselinePolicy,
             yScaleConfig: yScaleConfig,
-            tradeMarkersDigest: resolvedMarkersDigest
+            tradeMarkersDigest: resolvedMarkersDigest,
+            annotations: annotations
         )
     }
 
@@ -394,7 +423,8 @@ struct FinancialChartSeries: Equatable, Sendable {
         xDomain: ClosedRange<Double>,
         baselinePolicy: FinancialChartBaselinePolicy,
         yScaleConfig: FinancialChartYScaleConfig,
-        tradeMarkersDigest: Int
+        tradeMarkersDigest: Int,
+        annotations: FinancialChartAnnotations
     ) -> Int {
         var hasher = Hasher()
         hasher.combine(kind)
@@ -404,6 +434,7 @@ struct FinancialChartSeries: Equatable, Sendable {
         hasher.combine(baselinePolicy)
         hasher.combine(yScaleConfig)
         hasher.combine(tradeMarkersDigest)
+        hasher.combine(annotations)
         return hasher.finalize()
     }
 }

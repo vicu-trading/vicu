@@ -6,6 +6,7 @@ struct FinancialChartRenderSnapshot: Equatable, Sendable {
     let kind: FinancialChartKind
     let displayPoints: [FinancialChartPoint]
     let placedTradeMarkers: [FinancialChartPlacedTradeMarker]
+    let annotations: FinancialChartAnnotations
     let coordinateSystem: FinancialChartCoordinateSystem
     let ySolution: FinancialChartYAxisSolution
     let maxVolume: Double
@@ -30,7 +31,8 @@ struct FinancialChartRenderSnapshot: Equatable, Sendable {
             lhs.displayPoints.count == rhs.displayPoints.count &&
             lhs.displayPoints.first == rhs.displayPoints.first &&
             lhs.displayPoints.last == rhs.displayPoints.last &&
-            lhs.placedTradeMarkers == rhs.placedTradeMarkers
+            lhs.placedTradeMarkers == rhs.placedTradeMarkers &&
+            lhs.annotations == rhs.annotations
     }
 }
 
@@ -73,6 +75,13 @@ struct FinancialChartBaseCanvas: View, Equatable {
                 return
             }
 
+            if !snapshot.annotations.priceLevels.isEmpty {
+                drawPriceLevels(context: &context, coords: coords)
+            }
+            if !snapshot.annotations.axisMarks.isEmpty {
+                drawAxisMarks(context: &context, coords: coords)
+            }
+
             switch snapshot.kind {
             case .line:
                 let screenPoints = snapshot.displayPoints.map { coords.point(forX: $0.x, price: $0.close) }
@@ -99,7 +108,18 @@ struct FinancialChartBaseCanvas: View, Equatable {
                     isDarkMode: isDarkMode
                 )
             case .candles:
-                drawCandles(context: &context, coords: coords, style: style)
+                if let range = snapshot.annotations.emphasizedRange {
+                    let emphasized = snapshot.displayPoints.filter { range.contains($0.x) }
+                    let surrounding = snapshot.displayPoints.filter { !range.contains($0.x) }
+                    var surroundingContext = context
+                    surroundingContext.opacity = Self.surroundingCandleOpacity
+                    surroundingContext.drawLayer { layer in
+                        drawCandles(surrounding, context: &layer, coords: coords, style: style)
+                    }
+                    drawCandles(emphasized, context: &context, coords: coords, style: style)
+                } else {
+                    drawCandles(snapshot.displayPoints, context: &context, coords: coords, style: style)
+                }
                 if style.showsHighLowCallouts {
                     drawCandleExtremaLabels(context: &context, coords: coords)
                 }
@@ -159,7 +179,65 @@ struct FinancialChartBaseCanvas: View, Equatable {
         )
     }
 
+    private static let surroundingCandleOpacity: Double = 0.3
+    private static let priceLabelSpacing: CGFloat = 13
+    private static let axisMarkSpacing: CGFloat = 44
+
+    private func drawPriceLevels(
+        context: inout GraphicsContext,
+        coords: FinancialChartCoordinateSystem
+    ) {
+        let font = Font.system(size: 11, weight: .medium).monospacedDigit()
+        var previousLabelY: CGFloat?
+        let levels = snapshot.annotations.priceLevels.sorted { $0.price > $1.price }
+        for level in levels {
+            let y = coords.y(for: level.price)
+            guard y >= coords.plotRect.minY, y <= coords.plotRect.maxY else { continue }
+            var path = Path()
+            path.move(to: CGPoint(x: coords.x(for: level.startX), y: y))
+            path.addLine(to: CGPoint(x: coords.plotRect.maxX, y: y))
+            context.stroke(
+                path,
+                with: .color(level.tone == .warning ? AppTheme.ColorToken.warning : Color(.secondaryLabel)),
+                style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [4, 4])
+            )
+            let labelY = previousLabelY.map { max(y, $0 + Self.priceLabelSpacing) } ?? y
+            context.draw(
+                Text(level.label)
+                    .font(font)
+                    .foregroundStyle(level.tone == .warning ? AppTheme.ColorToken.warning : Color.primary),
+                at: CGPoint(x: coords.canvasSize.width, y: labelY),
+                anchor: .trailing
+            )
+            previousLabelY = labelY
+        }
+    }
+
+    private func drawAxisMarks(
+        context: inout GraphicsContext,
+        coords: FinancialChartCoordinateSystem
+    ) {
+        let marks = snapshot.annotations.axisMarks
+        let positions = marks.map { coords.x(for: $0.x) }
+        let isCrowded = zip(positions, positions.dropFirst()).contains { $1 - $0 < Self.axisMarkSpacing }
+        for (index, mark) in marks.enumerated() {
+            let anchor: UnitPoint = if isCrowded {
+                index == 0 ? .bottomTrailing : .bottomLeading
+            } else {
+                .bottom
+            }
+            context.draw(
+                Text(mark.label)
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.secondary),
+                at: CGPoint(x: positions[index], y: coords.canvasSize.height),
+                anchor: anchor
+            )
+        }
+    }
+
     private func drawCandles(
+        _ points: [FinancialChartPoint],
         context: inout GraphicsContext,
         coords: FinancialChartCoordinateSystem,
         style: FinancialChartStyle
@@ -173,7 +251,7 @@ struct FinancialChartBaseCanvas: View, Equatable {
         var bullishBodies = Path()
         var bearishBodies = Path()
 
-        for point in snapshot.displayPoints {
+        for point in points {
             let centerX = coords.x(for: point.x)
             let highY = coords.y(for: point.high)
             let lowY = coords.y(for: point.low)

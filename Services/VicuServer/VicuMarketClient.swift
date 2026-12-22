@@ -19,6 +19,7 @@ protocol VicuMarketServicing: Sendable {
     func fetchAssetMarketData(symbol: String, range: AssetChartRange) async throws -> VicuAssetMarketData
     func fetchStockSnapshot(symbol: String) async throws -> AlpacaStockSnapshot?
     func fetchLatestStockBar(symbol: String) async throws -> AlpacaMarketBar?
+    func fetchDailyBars(symbol: String, from startDate: Date, to endDate: Date) async throws -> [AlpacaMarketBar]
     func fetchOptionChain(
         symbol: String,
         type: AlpacaOptionContractType?,
@@ -443,24 +444,40 @@ struct VicuMarketClient: VicuMarketServicing {
             ("CANDLESTICK_PERIOD_DAY", 260, VicuProtoJSON.formatTimestamp(range.startDate(now: now)))
         }
 
+        return try await fetchCandlesticks(GetCandlesticksRequestDTO(
+            symbol: symbol,
+            period: period,
+            adjustType: "ADJUST_TYPE_FORWARD",
+            count: startDate == nil ? count : nil,
+            startDate: startDate,
+            endDate: startDate != nil ? VicuProtoJSON.formatTimestamp(now) : nil,
+            tradeSession: range == .oneDay ? "CANDLESTICK_TRADE_SESSION_ALL" : "CANDLESTICK_TRADE_SESSION_REGULAR"
+        ))
+    }
+
+    func fetchDailyBars(symbol: String, from startDate: Date, to endDate: Date) async throws -> [AlpacaMarketBar] {
+        try await fetchCandlesticks(GetCandlesticksRequestDTO(
+            symbol: Self.normalizedSymbol(symbol),
+            period: "CANDLESTICK_PERIOD_DAY",
+            adjustType: "ADJUST_TYPE_FORWARD",
+            count: nil,
+            startDate: VicuProtoJSON.formatTimestamp(startDate),
+            endDate: VicuProtoJSON.formatTimestamp(endDate),
+            tradeSession: "CANDLESTICK_TRADE_SESSION_REGULAR"
+        ))
+    }
+
+    private func fetchCandlesticks(_ request: GetCandlesticksRequestDTO) async throws -> [AlpacaMarketBar] {
         let response: GetCandlesticksResponseDTO = try await connect.post(
             path: APIPaths.VicuServer.Market.getCandlesticks,
-            body: GetCandlesticksRequestDTO(
-                symbol: symbol,
-                period: period,
-                adjustType: "ADJUST_TYPE_FORWARD",
-                count: startDate == nil ? count : nil,
-                startDate: startDate,
-                endDate: startDate != nil ? VicuProtoJSON.formatTimestamp(now) : nil,
-                tradeSession: range == .oneDay ? "CANDLESTICK_TRADE_SESSION_ALL" : "CANDLESTICK_TRADE_SESSION_REGULAR"
-            ),
+            body: request,
             auth: .requiredAppSession,
             retryPolicy: .onStaleConnection
         )
 
         return response.candlesticks.map { candle in
             AlpacaMarketBar(
-                symbol: symbol,
+                symbol: request.symbol,
                 open: candle.open,
                 high: candle.high,
                 low: candle.low,

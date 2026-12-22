@@ -4,6 +4,7 @@ import SwiftUI
 enum MarketsRoute: Hashable {
     case search
     case asset(symbol: String)
+    case buySignals
     case theme(ThemeNavigationDestination)
 }
 
@@ -121,7 +122,8 @@ struct MarketsView: View {
                     isEditingBinding: $isEditingWatchlist,
                     isVisible: navigationPath.isEmpty && app.selectedTab == .markets,
                     openAsset: { symbol in navigationPath.append(.asset(symbol: symbol)) },
-                    openSearch: { navigationPath.append(.search) }
+                    openSearch: { navigationPath.append(.search) },
+                    openBuySignals: { navigationPath.append(.buySignals) }
                 )
             } else {
                 discoverLayout
@@ -140,6 +142,11 @@ struct MarketsView: View {
                 MarketSearchView(store: searchStore, navigationPath: $navigationPath)
             case .asset(let symbol):
                 AssetDetailView(symbol: symbol)
+            case .buySignals:
+                WatchlistBuySignalsView(
+                    store: app.watchlistsStore,
+                    openAsset: { symbol in navigationPath.append(.asset(symbol: symbol)) }
+                )
             case .theme(let destination):
                 ThemeDetailView(theme: destination.theme)
             }

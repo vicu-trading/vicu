@@ -6,6 +6,7 @@ struct WatchlistsView: View {
     let isVisible: Bool
     let openAsset: (String) -> Void
     let openSearch: () -> Void
+    let openBuySignals: () -> Void
 
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
@@ -26,13 +27,15 @@ struct WatchlistsView: View {
         isEditingBinding: Binding<Bool> = .constant(false),
         isVisible: Bool = true,
         openAsset: @escaping (String) -> Void,
-        openSearch: @escaping () -> Void
+        openSearch: @escaping () -> Void,
+        openBuySignals: @escaping () -> Void
     ) {
         self.store = store
         self._isEditingBinding = isEditingBinding
         self.isVisible = isVisible
         self.openAsset = openAsset
         self.openSearch = openSearch
+        self.openBuySignals = openBuySignals
     }
 
     private var selectedWatchlist: UserWatchlist? {
@@ -174,11 +177,17 @@ struct WatchlistsView: View {
                     .fontWeight(.semibold)
             }
         } else {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItemGroup(placement: .topBarLeading) {
                 Button(action: openSearch) {
                     Image(systemName: "magnifyingglass")
                 }
                 .accessibilityLabel(L10n.Markets.searchTitle)
+
+                Button(action: openBuySignals) {
+                    Image(systemName: "waveform.path.ecg")
+                }
+                .accessibilityLabel(L10n.Signals.text("buys.title", locale: locale))
+                .disabled(store.needsInitialLoad || store.allSymbols.isEmpty)
             }
 
             ToolbarItemGroup(placement: .topBarTrailing) {

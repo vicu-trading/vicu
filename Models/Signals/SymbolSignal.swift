@@ -24,6 +24,8 @@ enum SignalFactor: String, Sendable, Hashable {
     case momentum
     case volume
     case relStrength = "rel_strength"
+    case stretch
+    case reversal
 }
 
 enum SignalAnalysisState: Sendable, Hashable {
@@ -73,11 +75,6 @@ struct SignalPeriod: Sendable, Hashable, Identifiable {
     var id: String { "\(action.rawValue)-\(startDate)" }
 
     var isOngoing: Bool { endDate.isEmpty }
-
-    var changeFraction: Double? {
-        guard startPrice > 0, endPrice > 0 else { return nil }
-        return NSDecimalNumber(decimal: (endPrice - startPrice) / startPrice).doubleValue
-    }
 }
 
 struct SignalKeyLevel: Sendable, Hashable {
@@ -109,6 +106,8 @@ struct SymbolSignal: Sendable, Hashable, Identifiable {
     let pendingBars: Int
     let confirmBars: Int
     let riskLine: Decimal?
+    let isWeakening: Bool
+    let positionLimit: Double?
     let reasons: [SignalReason]
     let history: [SignalPeriod]
     let signalCount: Int
@@ -132,8 +131,47 @@ struct SymbolSignals: Sendable, Hashable {
     }
 }
 
+enum SignalTrend: String, Sendable, Hashable {
+    case strong
+    case rising
+    case falling
+}
+
+struct BuySignal: Sendable, Hashable, Identifiable {
+    let symbol: String
+    let sinceDate: String
+    let sincePrice: Decimal
+    let barsHeld: Int
+    let isWeekly: Bool
+    let lastClose: Decimal
+    let asOfDate: String
+    let trendStrength: Double
+    let trend: SignalTrend?
+
+    var id: String { symbol }
+
+    var changeSinceStart: Decimal? {
+        guard sincePrice > 0, lastClose > 0 else { return nil }
+        return (lastClose - sincePrice) / sincePrice
+    }
+}
+
+struct BuySignalList: Sendable, Hashable {
+    let signals: [BuySignal]
+    let unavailableSymbols: [String]
+
+    static func merging(_ parts: [BuySignalList]) -> BuySignalList {
+        BuySignalList(
+            signals: parts.flatMap(\.signals).sorted {
+                $0.trendStrength == $1.trendStrength ? $0.symbol < $1.symbol : $0.trendStrength > $1.trendStrength
+            },
+            unavailableSymbols: parts.flatMap(\.unavailableSymbols)
+        )
+    }
+}
+
 enum SignalDateParser {
-    private static let nyTimeZone = TimeZone(identifier: "America/New_York") ?? TimeZone(secondsFromGMT: -5 * 3600) ?? .gmt
+    static let timeZone = TimeZone(identifier: "America/New_York") ?? TimeZone(secondsFromGMT: -5 * 3600) ?? .gmt
 
     static func parse(_ iso: String) -> Date? {
         let parts = iso.split(separator: "-")
@@ -143,8 +181,17 @@ enum SignalDateParser {
               let day = Int(parts[2]) else {
             return nil
         }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = nyTimeZone
         return calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))
     }
+
+    static func day(of date: Date) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    private static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }()
 }
