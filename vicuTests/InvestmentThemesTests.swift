@@ -1,5 +1,4 @@
 import Foundation
-import RxSwift
 import Testing
 @testable import vicu
 
@@ -730,11 +729,10 @@ struct InvestmentThemesTests {
             driversEn: nil, driversZh: nil, valuationEn: nil, valuationZh: nil, levelsEn: nil, levelsZh: nil,
             metrics: nil, sources: nil, generatedAt: nil
         ).toDomain())
-        #expect(StockInsightRefreshPolicy.shouldPoll(after: .pending, attempts: 0))
-        #expect(StockInsightRefreshPolicy.shouldPoll(after: .ready(insight, refreshing: true), attempts: 3))
-        #expect(!StockInsightRefreshPolicy.shouldPoll(after: .ready(insight, refreshing: false), attempts: 0))
-        #expect(!StockInsightRefreshPolicy.shouldPoll(after: .unavailable, attempts: 0))
-        #expect(!StockInsightRefreshPolicy.shouldPoll(after: .pending, attempts: StockInsightRefreshPolicy.pollLimit))
+        #expect(StockInsightFetch.pending.isGenerating)
+        #expect(StockInsightFetch.ready(insight, refreshing: true).isGenerating)
+        #expect(!StockInsightFetch.ready(insight, refreshing: false).isGenerating)
+        #expect(!StockInsightFetch.unavailable.isGenerating)
     }
 
     @Test
@@ -1173,7 +1171,7 @@ struct InvestmentThemesTests {
         #expect(frame.members.first?.quote?.previousClose == 100)
         #expect(frame.members.first?.quote?.priceAsOf == Date(timeIntervalSince1970: 1_764_864_000))
         #expect(frame.members.last?.quote == nil)
-        #expect(ThemeDetailFrame.topicName(slug: "quantum") == "theme:quantum")
+        #expect(RealtimeTopic.theme(slug: "quantum").name == "theme:quantum")
 
         let removed = try ThemeDetailFrameDTO.decode(Data(#"{"version":2,"full":true,"slug":"quantum","removed":true}"#.utf8))
         #expect(removed.removed)
@@ -1226,7 +1224,7 @@ struct InvestmentThemesTests {
 
     @Test @MainActor
     func appModelFollowThemeQuotesLifecycleAndRetryOnCatalogFetchFailure() async throws {
-        let stream = StubVicuMarketStreamClient()
+        let realtime = StubRealtimeClient()
         let themeService = FailingThenSucceedingThemeService(
             list: InvestmentThemeList(
                 themes: [InvestmentTheme(id: "1", slug: "quantum", name: "Quantum", quote: nil)],
@@ -1235,7 +1233,7 @@ struct InvestmentThemesTests {
         )
         let services = AppServices.testing(
             vicuTheme: themeService,
-            vicuMarketStream: stream
+            realtime: realtime
         )
         let app = AppModel(services: services)
         app.activateTestAccount(environment: .paper)
@@ -1243,86 +1241,34 @@ struct InvestmentThemesTests {
 
         let follower1 = Task { await app.followThemeQuotes() }
         let follower2 = Task { await app.followThemeQuotes() }
-        await Task.yield()
-        #expect(stream.activeTopicSubscribers == 1)
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(realtime.consumerCount == 2)
+        realtime.emit(.subscribed(.topic("themes")))
 
         let fullFrame = Data(#"{"version":5,"full":true,"themes":[{"id":"2","slug":"robotics"}]}"#.utf8)
-        stream.subject.onNext(.frame(fullFrame))
+        realtime.emit(.frame(fullFrame))
         await Task.yield()
         try await Task.sleep(for: .milliseconds(30))
         #expect(app.isThemeQuotesLive)
 
         #expect(themeService.listCallCount == 2)
-        stream.subject.onNext(.frame(fullFrame))
+        realtime.emit(.frame(fullFrame))
         await Task.yield()
         try await Task.sleep(for: .milliseconds(30))
         #expect(themeService.listCallCount == 3)
 
-        stream.subject.onNext(.connection(.disconnected))
-        await Task.yield()
+        realtime.emit(.state(.waiting(.lost(""))))
+        try await Task.sleep(for: .milliseconds(30))
         #expect(!app.isThemeQuotesLive)
 
         follower1.cancel()
         await follower1.value
-        #expect(stream.activeTopicSubscribers == 1)
+        #expect(realtime.consumerCount == 1)
 
         follower2.cancel()
         await follower2.value
-        #expect(stream.activeTopicSubscribers == 0)
+        #expect(realtime.consumerCount == 0)
         #expect(!app.isThemeQuotesLive)
-    }
-
-    @Test
-    func vicuMarketStreamClientClearsReceiveLoopOnUnauthenticatedAndBroadcastsDisconnectedOnReset() async throws {
-        let keyStore = InMemoryDeviceKeyStore()
-        try keyStore.generatePendingKey().commit()
-        let signer = VicuRequestSigner(keyStore: keyStore, clock: VicuSigningClock(nowProvider: Date.init))
-        let transport = NoopAPITransport()
-        let sessionStore = InMemoryVicuSessionStore(initialSession: nil)
-        let coordinator = VicuSessionCoordinator(
-            sessionStore: sessionStore,
-            signer: signer,
-            transport: transport,
-            baseURL: URL(string: "https://api.vicu.trading")!
-        )
-        let connect = VicuConnectTransport(
-            baseURL: URL(string: "https://api.vicu.trading")!,
-            transport: transport,
-            signer: signer,
-            sessionCoordinator: coordinator
-        )
-        let client = VicuMarketStreamClient(connect: connect)
-
-        var statuses: [AssetRealtimeConnectionStatus] = []
-        let bag = DisposeBag()
-        client.topic("themes")
-            .subscribe(onNext: { event in
-                if case .connection(let status) = event {
-                    statuses.append(status)
-                }
-            })
-            .disposed(by: bag)
-
-        for _ in 0..<60 where !statuses.contains(where: { if case .reconnecting = $0 { true } else { false } }) {
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        #expect(statuses.contains(where: { if case .reconnecting = $0 { return true }; return false }))
-
-        client.reset()
-        #expect(statuses.contains(.disconnected))
-
-        let beforeCount = statuses.count
-        client.topic("themes")
-            .subscribe(onNext: { event in
-                if case .connection(let status) = event {
-                    statuses.append(status)
-                }
-            })
-            .disposed(by: bag)
-        for _ in 0..<60 where statuses.count <= beforeCount + 1 {
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        #expect(statuses.count > beforeCount + 1)
     }
 
     @Test @MainActor
@@ -1564,33 +1510,6 @@ struct InvestmentThemesTests {
         app.toggleFollowTheme("ai", defaults: defaults)
         #expect(app.isFollowingTheme("ai") == false)
         #expect(AppModel.loadFollowedThemeSlugs(defaults: defaults).isEmpty)
-    }
-}
-
-private final class StubVicuMarketStreamClient: VicuMarketStreaming, @unchecked Sendable {
-    let subject = PublishSubject<VicuMarketTopicEvent>()
-    private let lock = NSLock()
-    private(set) var activeTopicSubscribers = 0
-    private(set) var resetCount = 0
-
-    func stream(symbol: String, includeDepth: Bool) -> Observable<AssetRealtimeEvent> {
-        Observable.empty()
-    }
-
-    func topic(_ name: String) -> Observable<VicuMarketTopicEvent> {
-        Observable.create { [weak self] observer in
-            self?.lock.withLock { self?.activeTopicSubscribers += 1 }
-            let sub = self?.subject.subscribe(observer)
-            return Disposables.create { [weak self] in
-                sub?.dispose()
-                self?.lock.withLock { self?.activeTopicSubscribers -= 1 }
-            }
-        }
-    }
-
-    func reset() {
-        lock.withLock { resetCount += 1 }
-        subject.onNext(.connection(.disconnected))
     }
 }
 

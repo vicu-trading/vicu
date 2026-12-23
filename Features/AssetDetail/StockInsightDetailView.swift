@@ -7,6 +7,7 @@ struct StockInsightDetailView: View {
     let symbol: String
     let displayName: String
 
+    @State private var insightRefreshToken = 0
     @State private var assistantLaunch: AssistantLaunch?
 
     private var insight: StockInsightSnapshot? {
@@ -64,7 +65,7 @@ struct StockInsightDetailView: View {
                 } actions: {
                     Button(L10n.Markets.retry) {
                         Task {
-                            await app.pollStockInsight(symbol: symbol, forceRefresh: true)
+                            await app.followStockInsight(symbol: symbol, forceRefresh: true)
                         }
                     }
                     .buttonStyle(.bordered)
@@ -92,13 +93,15 @@ struct StockInsightDetailView: View {
                 assistantLaunch = nil
             }
         }
-        .task(id: normalizedSymbol) {
+        .task(id: "\(normalizedSymbol)-\(insightRefreshToken)") {
             if app.stockInsight(for: symbol) == nil || app.isStockInsightRefreshing(for: symbol) {
-                await app.pollStockInsight(symbol: symbol, forceRefresh: true)
+                await app.followStockInsight(symbol: symbol, forceRefresh: true)
             }
         }
         .refreshable {
-            await app.pollStockInsight(symbol: symbol, forceRefresh: true)
+            if await app.fetchStockInsight(symbol: symbol, forceRefresh: true).isGenerating {
+                insightRefreshToken += 1
+            }
         }
     }
 

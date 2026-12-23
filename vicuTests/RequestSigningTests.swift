@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import RxSwift
 import XCTest
 @testable import vicu
 
@@ -1049,65 +1048,6 @@ final class StaleConnectionRetryTests: XCTestCase {
         XCTAssertFalse(keyStore.hasStoredKey)
     }
 
-    func testMarketStreamRefreshesTheSessionWhenTheServerEndsTheConnection() {
-        let needsRefresh = VicuMarketStreamClient.needsSessionRefresh
-        XCTAssertTrue(needsRefresh(101, .policyViolation))
-        XCTAssertTrue(needsRefresh(401, .invalid))
-        XCTAssertFalse(needsRefresh(101, .goingAway))
-        XCTAssertFalse(needsRefresh(101, .abnormalClosure))
-        XCTAssertFalse(needsRefresh(503, .invalid))
-        XCTAssertFalse(needsRefresh(nil, nil))
-    }
-
-    func testMarketStreamStaysSuspendedAcrossResetAndReconnectsOnResume() async throws {
-        let keyStore = InMemoryDeviceKeyStore()
-        try keyStore.generatePendingKey().commit()
-        let signer = VicuRequestSigner(keyStore: keyStore)
-        let transport = ScriptedTransport(outcomes: [])
-        let coordinator = VicuSessionCoordinator(
-            sessionStore: InMemoryVicuSessionStore(initialSession: nil),
-            signer: signer,
-            transport: transport,
-            staleConnectionRetryDelays: []
-        )
-        let connect = VicuConnectTransport(
-            transport: transport,
-            signer: signer,
-            sessionCoordinator: coordinator,
-            staleConnectionRetryDelays: []
-        )
-        let client = VicuMarketStreamClient(connect: connect)
-        let recorder = ConnectionStatusRecorder()
-
-        client.setSuspended(true)
-        client.reset()
-        let subscription = client.stream(symbol: "AAPL").subscribe(onNext: { event in
-            if case .connection(let status) = event {
-                recorder.append(status)
-            }
-        })
-        defer { subscription.dispose() }
-
-        try await Task.sleep(nanoseconds: 300_000_000)
-        XCTAssertEqual(recorder.statuses, [.connecting])
-
-        client.setSuspended(false)
-        let expectedReconnect = AssetRealtimeConnectionStatus.reconnecting(
-            VicuServerError.unauthenticatedSession.localizedDescription
-        )
-        let deadline = Date().addingTimeInterval(5)
-        while !recorder.statuses.contains(expectedReconnect), Date() < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
-        XCTAssertEqual(recorder.statuses, [.connecting, .connecting, expectedReconnect])
-
-        client.setSuspended(true)
-        client.setSuspended(true)
-        XCTAssertEqual(recorder.statuses.last, .disconnected)
-        let requestCount = await transport.requests.count
-        XCTAssertEqual(requestCount, 0)
-    }
-
     func testSaveSessionResetsSecureEnclaveFailureTrackerAndWebSocketUpgradeEscalates() async throws {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let keyStore = FlakySecureEnclaveKeyStore()
@@ -1581,19 +1521,6 @@ private final class LockedCounter: @unchecked Sendable {
 
     func increment() {
         lock.withLock { count += 1 }
-    }
-}
-
-private final class ConnectionStatusRecorder: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: [AssetRealtimeConnectionStatus] = []
-
-    var statuses: [AssetRealtimeConnectionStatus] {
-        lock.withLock { storage }
-    }
-
-    func append(_ status: AssetRealtimeConnectionStatus) {
-        lock.withLock { storage.append(status) }
     }
 }
 

@@ -76,26 +76,11 @@ enum StockInsightFetch: Equatable, Sendable {
     case ready(CloudStockInsight, refreshing: Bool)
     case pending
     case unavailable
-}
 
-enum StockInsightRefreshPolicy {
-    static let pollInterval: TimeInterval = 4
-    static let livePollInterval: TimeInterval = 30
-    static let pollLimit = 12
-
-    static func topicName(symbol: String) -> String {
-        "insight:\(symbol)"
-    }
-
-    static func shouldPoll(after fetch: StockInsightFetch, attempts: Int) -> Bool {
-        guard attempts < pollLimit else { return false }
-        switch fetch {
-        case .pending:
-            return true
-        case let .ready(_, refreshing):
-            return refreshing
-        case .unavailable:
-            return false
+    var isGenerating: Bool {
+        switch self {
+        case .pending, .ready(_, refreshing: true): true
+        case .unavailable, .ready(_, refreshing: false): false
         }
     }
 }

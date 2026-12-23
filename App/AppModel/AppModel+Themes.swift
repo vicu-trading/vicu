@@ -1,5 +1,4 @@
 import Foundation
-import RxSwift
 
 extension AppModel {
     var investmentThemes: [InvestmentTheme] {
@@ -27,7 +26,7 @@ extension AppModel {
     }
 
     var isThemeQuotesLive: Bool {
-        liveTopics.contains(ThemeQuotesFrame.topicName)
+        liveThemeQuoteFollowers > 0
     }
 
     private func composedDetail(_ record: ThemeDetailRecord) -> InvestmentThemeDetail {
@@ -433,119 +432,29 @@ extension AppModel {
         }
     }
 
-    static let themePollInterval: Duration = .seconds(20)
-
     func followThemeQuotes() async {
-        await followTopic(.themeList)
+        var isLive = false
+        defer { if isLive { liveThemeQuoteFollowers -= 1 } }
+        for await update in LiveUpdates(topic: .themes, realtime: services.realtime) {
+            update.frames.forEach(applyThemeQuotesFrame)
+            let nowLive = update.isLive && (isLive || !update.frames.isEmpty)
+            if nowLive != isLive {
+                isLive = nowLive
+                liveThemeQuoteFollowers += nowLive ? 1 : -1
+            }
+        }
     }
 
     func followThemeDetail(slug: String) async {
         let normalized = normalizedThemeSlug(slug)
         guard !normalized.isEmpty else { return }
-        let topic = MarketTopic.themeDetail(slug: normalized)
-        async let follow: Void = followTopic(topic)
-        while !Task.isCancelled {
-            do {
-                try await Task.sleep(for: Self.themePollInterval)
-            } catch {
-                break
-            }
-            if !liveTopics.contains(topic.name) {
-                _ = try? await fetchInvestmentThemeDetail(slug: normalized, forceRefresh: true)
-            }
-        }
-        await follow
-    }
-
-    private func followTopic(_ topic: MarketTopic) async {
-        guard !Task.isCancelled else { return }
-        let name = topic.name
-        let follow: TopicFollow
-        if let existing = topicFollows[name] {
-            follow = existing
-        } else {
-            follow = TopicFollow(topic: topic)
-            topicFollows[name] = follow
-        }
-        follow.count += 1
-        if follow.subscription == nil, marketContext != nil {
-            startTopicSubscription(follow)
-        }
-        defer {
-            follow.count -= 1
-            if follow.count == 0 {
-                follow.subscription?.dispose()
-                follow.subscription = nil
-                if topicFollows[name] === follow {
-                    topicFollows[name] = nil
-                }
-                liveTopics.remove(name)
-            }
-        }
-        while !Task.isCancelled {
-            do {
-                try await Task.sleep(for: .seconds(3_600))
-            } catch {
-                break
-            }
-        }
-    }
-
-    private func startTopicSubscription(_ follow: TopicFollow) {
-        let topic = follow.topic
-        follow.subscription?.dispose()
-        follow.subscription = services.vicuMarketStream.topic(topic.name)
-            .observe(on: MainScheduler.instance)
-            .subscribe(onNext: { [weak self] event in
-                MainActor.assumeIsolated {
-                    self?.handleTopicEvent(event, topic: topic)
-                }
-            })
-    }
-
-    func stopAllTopicSubscriptions() {
-        for follow in topicFollows.values {
-            follow.subscription?.dispose()
-            follow.subscription = nil
-        }
-        liveTopics.removeAll()
-    }
-
-    func restartActiveTopicSubscriptionsIfNeeded() {
-        guard !topicFollows.isEmpty else { return }
-        stopAllTopicSubscriptions()
-        guard marketContext != nil else { return }
-        for follow in topicFollows.values where follow.count > 0 {
-            startTopicSubscription(follow)
-        }
-    }
-
-    private func handleTopicEvent(_ event: VicuMarketTopicEvent, topic: MarketTopic) {
-        switch event {
-        case .subscribed:
-            break
-        case .frame(let data):
-            switch topic {
-            case .themeList:
-                guard let frame = try? ThemeQuotesFrameDTO.decode(data) else { return }
-                applyThemeQuotesFrame(frame)
-            case .themeDetail:
-                guard let frame = try? ThemeDetailFrameDTO.decode(data) else { return }
-                applyThemeDetailFrame(frame)
-            }
-            if !liveTopics.contains(topic.name) {
-                liveTopics.insert(topic.name)
-            }
-        case .connection(let status):
-            if status != .live, liveTopics.contains(topic.name) {
-                liveTopics.remove(topic.name)
-            }
+        for await update in LiveUpdates(topic: .theme(slug: normalized), realtime: services.realtime) {
+            update.frames.forEach(applyThemeDetailFrame)
         }
     }
 
     func resetInvestmentThemesState() {
         marketIntelGeneration += 1
-        stopAllTopicSubscriptions()
         inFlightThemesTask?.cancel()
         inFlightThemesTask = nil
         inFlightMarketPulseTask?.cancel()
@@ -678,6 +587,7 @@ extension AppModel {
     }
 
     private static let stockInsightFreshTTL: TimeInterval = 30
+    private static let stockInsightPatience: Duration = .seconds(360)
     private static let stockInsightCacheLimit = 50
 
     func normalizedStockInsightSymbol(_ symbol: String) -> String {
@@ -706,68 +616,26 @@ extension AppModel {
         }
     }
 
-    func pollStockInsight(
+    func followStockInsight(
         symbol: String,
         forceRefresh: Bool = false,
         onPendingChange: ((Bool) -> Void)? = nil
     ) async {
         let normalized = normalizedStockInsightSymbol(symbol)
-        guard !normalized.isEmpty else {
-            onPendingChange?(false)
-            return
-        }
         defer { onPendingChange?(false) }
+        guard !normalized.isEmpty else { return }
 
-        var attempts = 0
-        var consecutiveErrors = 0
-        var hasActiveGeneration = false
-        var signal: TopicSignal?
-        defer { signal?.stop() }
-
-        while !Task.isCancelled {
-            let seen = signal?.count ?? 0
-            do {
-                let fetch = try await fetchStockInsightThrowing(
-                    symbol: normalized,
-                    forceRefresh: forceRefresh || attempts > 0
-                )
-                consecutiveErrors = 0
-                switch fetch {
-                case .pending:
-                    hasActiveGeneration = true
-                case .ready(_, refreshing: true):
-                    hasActiveGeneration = true
-                case .ready(_, refreshing: false), .unavailable:
-                    break
-                }
-                onPendingChange?(fetch == .pending && stockInsightsBySymbol[normalized] == nil)
-                guard StockInsightRefreshPolicy.shouldPoll(after: fetch, attempts: attempts) else {
-                    break
-                }
-                attempts += 1
-                let updates = signal ?? TopicSignal(
-                    stream: services.vicuMarketStream,
-                    topic: StockInsightRefreshPolicy.topicName(symbol: normalized)
-                )
-                signal = updates
-                await updates.wait(
-                    after: seen,
-                    live: .seconds(StockInsightRefreshPolicy.livePollInterval),
-                    polling: .seconds(StockInsightRefreshPolicy.pollInterval)
-                )
-            } catch where error.isRequestCancellation || Task.isCancelled {
-                break
-            } catch {
-                if hasActiveGeneration,
-                   consecutiveErrors < 2,
-                   attempts < StockInsightRefreshPolicy.pollLimit {
-                    consecutiveErrors += 1
-                    attempts += 1
-                    try? await Task.sleep(for: .seconds(StockInsightRefreshPolicy.pollInterval))
-                } else {
-                    break
-                }
-            }
+        var needsFreshRead = forceRefresh
+        let insight = LiveResource(
+            topic: .insight(symbol: normalized),
+            realtime: services.realtime,
+            patience: Self.stockInsightPatience
+        )
+        _ = try? await insight.follow {
+            let fetch = try await fetchStockInsightThrowing(symbol: normalized, forceRefresh: needsFreshRead)
+            needsFreshRead = true
+            onPendingChange?(fetch == .pending && stockInsightsBySymbol[normalized] == nil)
+            return fetch.isGenerating ? .changing : .settled
         }
     }
 
@@ -829,28 +697,5 @@ extension AppModel {
             stockInsightFetchedAtBySymbol.removeValue(forKey: evicted)
             stockInsightRefreshingSymbols.remove(evicted)
         }
-    }
-}
-
-enum MarketTopic: Hashable, Sendable {
-    case themeList
-    case themeDetail(slug: String)
-
-    var name: String {
-        switch self {
-        case .themeList: ThemeQuotesFrame.topicName
-        case .themeDetail(let slug): ThemeDetailFrame.topicName(slug: slug)
-        }
-    }
-}
-
-@MainActor
-final class TopicFollow {
-    let topic: MarketTopic
-    var count = 0
-    var subscription: Disposable?
-
-    init(topic: MarketTopic) {
-        self.topic = topic
     }
 }

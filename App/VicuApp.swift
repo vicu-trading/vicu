@@ -202,9 +202,9 @@ private struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background:
-                app.services.vicuMarketStream.setSuspended(true)
+                app.services.realtime.setSuspended(true)
             case .active:
-                app.services.vicuMarketStream.setSuspended(false)
+                app.services.realtime.setSuspended(false)
                 if app.isCredentialBootstrapComplete && !app.isOAuthAuthorizing {
                     Task { await app.refreshAuthProviders() }
                 }

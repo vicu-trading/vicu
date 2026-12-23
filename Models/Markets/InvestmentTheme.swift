@@ -232,12 +232,6 @@ struct ThemeDetailFrame: Equatable, Sendable {
         let quote: ThemeMemberQuote?
     }
 
-    static let topicPrefix = "theme"
-
-    static func topicName(slug: String) -> String {
-        "\(topicPrefix):\(slug)"
-    }
-
     let version: Int64
     let full: Bool
     let slug: String
@@ -247,8 +241,6 @@ struct ThemeDetailFrame: Equatable, Sendable {
 }
 
 struct ThemeQuotesFrame: Equatable, Sendable {
-    static let topicName = "themes"
-
     struct Entry: Equatable, Sendable {
         let slug: String
         let quote: ThemeQuoteSummary?

@@ -61,13 +61,6 @@ extension AppModel {
         }
 
         watchlistsStore.activate(session: vicuSession, services: services)
-        let currentSessionUserID = vicuSession?.userID
-        if currentSessionUserID != lastTopicFollowSessionUserID {
-            lastTopicFollowSessionUserID = currentSessionUserID
-            if currentSessionUserID != nil, !topicFollows.isEmpty {
-                restartActiveTopicSubscriptionsIfNeeded()
-            }
-        }
     }
 
     var activeLinkedIdentity: VicuLinkedIdentity? {
@@ -489,6 +482,7 @@ extension AppModel {
             }
             resetInvestmentThemesState()
             vicuSession = renewed
+            services.realtime.restart()
             recomputeActiveAccountContext()
         } catch where error.isRequestCancellation {
             return
@@ -540,6 +534,7 @@ extension AppModel {
         resetInvestmentThemesState()
         environment = targetEnvironment
         vicuSession = updatedSession
+        services.realtime.restart()
         if !updatedSession.ready {
             dismissOAuthReconnectSheet()
             dismissPaperAccountConnectedPrompt()
@@ -596,8 +591,8 @@ extension AppModel {
         emailChallenge = nil
         showsBrokerManager = false
         vicuSession = nil
-        services.vicuMarketStream.reset()
         resetInvestmentThemesState()
+        services.realtime.restart()
         recomputeActiveAccountContext()
         await resetActiveSessionState()
         otherAccountHoldings = [:]
@@ -736,6 +731,7 @@ extension AppModel {
         await resetActiveSessionState()
         resetInvestmentThemesState()
         vicuSession = session
+        services.realtime.restart()
         recomputeActiveAccountContext()
         credentialsStatus = .missing
         selectedTab = .markets

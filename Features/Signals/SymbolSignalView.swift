@@ -18,8 +18,8 @@ struct SymbolSignalView: View {
     @State private var signals: SymbolSignals?
     @State private var loadError = false
     @State private var isLoading = false
-    @State private var analysisPollExhausted = false
-    @State private var analysisPollNonce = 0
+    @State private var isAnalysisDelayed = false
+    @State private var analysisFollowToken = 0
     @State private var tradeDestination: SignalTradeDestination?
     @State private var scrollChrome = AssetDetailScrollChromeState()
     @State private var intervalSelection: SignalIntervalSelection?
@@ -96,9 +96,9 @@ struct SymbolSignalView: View {
         )
     }
 
-    private var analysisPollTaskID: String {
+    private var analysisFollowID: String {
         let isPending = current?.analysisState == .pending
-        return "\(symbol)-\(activeHorizon.rawValue)-\(isPending)-\(analysisPollNonce)"
+        return "\(symbol)-\(activeHorizon.rawValue)-\(isPending)-\(analysisFollowToken)"
     }
 
     var body: some View {
@@ -132,7 +132,7 @@ struct SymbolSignalView: View {
             scrollChrome.reset()
         }
         .onChange(of: activeHorizon) { _, _ in
-            analysisPollExhausted = false
+            isAnalysisDelayed = false
             scrollChrome.reset()
         }
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
@@ -184,12 +184,12 @@ struct SymbolSignalView: View {
         .task(id: symbol) {
             await load()
         }
-        .task(id: analysisPollTaskID) {
-            await pollPendingAnalysisIfNeeded()
+        .task(id: analysisFollowID) {
+            await followPendingAnalysis()
         }
         .refreshable {
-            analysisPollExhausted = false
-            analysisPollNonce += 1
+            isAnalysisDelayed = false
+            analysisFollowToken += 1
             await load()
         }
     }
@@ -210,11 +210,11 @@ struct SymbolSignalView: View {
                 }
                 SignalAnalysisCard(
                     signal: current,
-                    isDelayed: analysisPollExhausted,
+                    isDelayed: isAnalysisDelayed,
                     locale: locale,
                     retry: {
-                        analysisPollExhausted = false
-                        analysisPollNonce += 1
+                        isAnalysisDelayed = false
+                        analysisFollowToken += 1
                         Task { await load() }
                     }
                 )
@@ -309,30 +309,18 @@ struct SymbolSignalView: View {
         }
     }
 
-    private func pollPendingAnalysisIfNeeded() async {
-        analysisPollExhausted = false
-        guard current?.analysisState == .pending else {
-            return
+    private func followPendingAnalysis() async {
+        isAnalysisDelayed = false
+        guard current?.analysisState == .pending else { return }
+        let outcome = try? await app.signalAnalysis(symbol: symbol).follow(readsFirst: false) {
+            let fetched = try await app.fetchSymbolSignals(symbol: symbol)
+            signals = fetched
+            loadError = false
+            onSignalsUpdated?(fetched)
+            return fetched.signal(for: activeHorizon)?.analysisState == .pending ? .changing : .settled
         }
-        let updates = app.signalAnalysisUpdates(symbol: symbol)
-        defer { updates.stop() }
-        var seen = updates.count
-        for seconds in [3, 5, 7, 10, 15] {
-            await updates.wait(after: seen, live: .seconds(30), polling: .seconds(seconds))
-            guard !Task.isCancelled else { return }
-            seen = updates.count
-            if let fetched = try? await app.fetchSymbolSignals(symbol: symbol) {
-                signals = fetched
-                loadError = false
-                onSignalsUpdated?(fetched)
-                if fetched.signal(for: activeHorizon)?.analysisState != .pending {
-                    analysisPollExhausted = false
-                    return
-                }
-            }
-        }
-        if !Task.isCancelled, current?.analysisState == .pending {
-            analysisPollExhausted = true
+        if !Task.isCancelled, outcome != .settled, current?.analysisState == .pending {
+            isAnalysisDelayed = true
         }
     }
 }

@@ -179,9 +179,7 @@ final class AppModel: AssetDetailServicing {
     var cachedMarketOverviewAt: Date?
     @ObservationIgnored var inFlightMarketOverviewTask: Task<MarketOverview, Error>?
     @ObservationIgnored var inFlightThemesTask: Task<InvestmentThemeList, Error>?
-    var liveTopics: Set<String> = []
-    @ObservationIgnored var topicFollows: [String: TopicFollow] = [:]
-    @ObservationIgnored var lastTopicFollowSessionUserID: String?
+    var liveThemeQuoteFollowers = 0
     @ObservationIgnored var themeCatalogRefreshRequestedFor: [String]?
     @ObservationIgnored var themeDetailRefreshRequestedFor: [String: [String]] = [:]
     @ObservationIgnored var themeDetailFetchedAtBySlug: [String: Date] = [:]

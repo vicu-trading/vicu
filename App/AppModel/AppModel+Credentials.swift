@@ -14,8 +14,6 @@ extension AppModel {
     func resetActiveSessionState() async {
         portfolioHistoryTask?.cancel()
         portfolioHistoryTask = nil
-        services.vicuMarketStream.reset()
-        stopAllTopicSubscriptions()
         await liveActivities.stop()
         pendingOrdersListRequest = nil
         pendingOrderDetailRequest = nil

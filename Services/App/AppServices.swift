@@ -15,7 +15,7 @@ struct AppServices: Sendable {
     let vicuSignals: any VicuSignalsServicing
     let vicuNotifications: any VicuNotificationsServicing
     let vicuAssistant: any VicuAssistantServicing
-    let vicuMarketStream: any VicuMarketStreaming
+    let realtime: any RealtimeServicing
     let vicuSessionStore: any VicuSessionStoring
     let deviceKeyStore: any DeviceKeyStoring
     let sessionCoordinator: VicuSessionCoordinator
@@ -47,7 +47,7 @@ struct AppServices: Sendable {
         vicuSignals: (any VicuSignalsServicing)? = nil,
         vicuNotifications: (any VicuNotificationsServicing)? = nil,
         vicuAssistant: (any VicuAssistantServicing)? = nil,
-        vicuMarketStream: any VicuMarketStreaming = NoopVicuMarketStreamClient(),
+        realtime: any RealtimeServicing = NoopRealtimeClient(),
         vicuSessionStore: any VicuSessionStoring = InMemoryVicuSessionStore(),
         deviceKeyStore: any DeviceKeyStoring = InMemoryDeviceKeyStore(),
         signer: VicuRequestSigner? = nil,
@@ -118,7 +118,7 @@ struct AppServices: Sendable {
         self.vicuSignals = vicuSignals ?? VicuSignalsClient(connect: connectTransport)
         self.vicuNotifications = vicuNotifications ?? VicuNotificationsClient(connect: connectTransport)
         self.vicuAssistant = vicuAssistant ?? VicuAssistantClient(connect: connectTransport)
-        self.vicuMarketStream = vicuMarketStream
+        self.realtime = realtime
         self.vicuSessionStore = vicuSessionStore
         self.deviceKeyStore = resolvedSigner.keyStore
         self.sessionCoordinator = resolvedSessionCoordinator
@@ -152,7 +152,7 @@ struct AppServices: Sendable {
             sessionCoordinator: sessionCoordinator
         )
         return AppServices(
-            vicuMarketStream: VicuMarketStreamClient(connect: connectTransport),
+            realtime: RealtimeClient(connect: connectTransport),
             vicuSessionStore: sessionStore,
             deviceKeyStore: deviceKeyStore,
             signer: signer,

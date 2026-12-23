@@ -1,5 +1,4 @@
 import Foundation
-import RxSwift
 import Security
 import SwiftUI
 import UserNotifications
@@ -769,22 +768,10 @@ final class BrokerAbstractionTests: XCTestCase {
         XCTAssertEqual(marketData.bars.count, 1)
     }
 
-    func testVicuMarketStreamClientDepthPollingEmitsDeduplicatesAndRespectsIncludeDepth() async throws {
+    func testDepthPollerEmitsOnlyChangesAndStopsWithItsLastObserver() async throws {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let (_, transport, connect) = try makeVicuMarketTestTransportAndClient(now: now)
-        let streamClient = VicuMarketStreamClient(
-            connect: connect,
-            depthPollIntervalNanoseconds: 30_000_000
-        )
-
-        let noDepthBag = DisposeBag()
-        let noDepthSub = streamClient.stream(symbol: "SOXL", includeDepth: false)
-            .subscribe(onNext: { _ in })
-        noDepthSub.disposed(by: noDepthBag)
-        try await Task.sleep(nanoseconds: 80_000_000)
-        let noDepthCount = await transport.requestCount(forPathSuffix: APIPaths.VicuServer.Market.getDepth)
-        XCTAssertEqual(noDepthCount, 0)
-        streamClient.reset()
+        let poller = DepthPoller(connect: connect, interval: .milliseconds(30))
 
         await transport.setResponseSequence(
             forPathSuffix: APIPaths.VicuServer.Market.getDepth,
@@ -798,20 +785,16 @@ final class BrokerAbstractionTests: XCTestCase {
         var receivedQuotes: [AlpacaRealtimeQuote] = []
         let expectation = expectation(description: "Receives two distinct depth quotes")
         expectation.expectedFulfillmentCount = 1
-        let depthBag = DisposeBag()
-        streamClient.stream(symbol: "SOXL", includeDepth: true)
-            .subscribe(onNext: { event in
-                if case .quote(let quote) = event {
-                    receivedQuotes.append(quote)
-                    if receivedQuotes.count == 2 {
-                        expectation.fulfill()
-                    }
+        let subscription = poller.quotes(symbol: "SOXL")
+            .subscribe(onNext: { quote in
+                receivedQuotes.append(quote)
+                if receivedQuotes.count == 2 {
+                    expectation.fulfill()
                 }
             })
-            .disposed(by: depthBag)
 
         await fulfillment(of: [expectation], timeout: 2.0)
-        streamClient.reset()
+        subscription.dispose()
 
         XCTAssertEqual(receivedQuotes.count, 2)
         XCTAssertEqual(receivedQuotes[0].bidPrice, 47.70)
@@ -820,6 +803,9 @@ final class BrokerAbstractionTests: XCTestCase {
         XCTAssertEqual(receivedQuotes[1].askPrice, 47.75)
         let totalPolls = await transport.requestCount(forPathSuffix: APIPaths.VicuServer.Market.getDepth)
         XCTAssertGreaterThanOrEqual(totalPolls, 3)
+        try await Task.sleep(for: .milliseconds(120))
+        let pollsAfterwards = await transport.requestCount(forPathSuffix: APIPaths.VicuServer.Market.getDepth)
+        XCTAssertLessThanOrEqual(pollsAfterwards, totalPolls + 1)
     }
 
     func testTransientSigningKeyErrorPreservesSessionWhileInvalidStoredKeyClearsIt() async throws {
@@ -2111,7 +2097,7 @@ extension AppServices {
         vicuCompany: (any VicuCompanyServicing)? = nil,
         vicuMarketIntelligence: (any VicuMarketIntelligenceServicing)? = nil,
         vicuAssistant: (any VicuAssistantServicing)? = nil,
-        vicuMarketStream: any VicuMarketStreaming = NoopVicuMarketStreamClient(),
+        realtime: any RealtimeServicing = NoopRealtimeClient(),
         vicuSessionStore: any VicuSessionStoring = InMemoryVicuSessionStore(),
         deviceKeyStore: any DeviceKeyStoring = InMemoryDeviceKeyStore(),
         signer: VicuRequestSigner? = nil,
@@ -2151,7 +2137,7 @@ extension AppServices {
             vicuMarketIntelligence: vicuMarketIntelligence ?? NoopVicuMarketIntelligenceClient(),
             vicuNotifications: vicuNotifications,
             vicuAssistant: vicuAssistant ?? NoopVicuAssistantClient(),
-            vicuMarketStream: vicuMarketStream,
+            realtime: realtime,
             vicuSessionStore: vicuSessionStore,
             deviceKeyStore: deviceKeyStore,
             signer: resolvedSigner,

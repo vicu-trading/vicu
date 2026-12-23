@@ -211,8 +211,7 @@ struct AssetDetailView: View {
                 symbolSignals = refreshedSignals
                 applySignalMarkers()
             }
-            if let fetch = await insightRefresh,
-               StockInsightRefreshPolicy.shouldPoll(after: fetch, attempts: 0) {
+            if let fetch = await insightRefresh, fetch.isGenerating {
                 insightRefreshToken += 1
             }
         }

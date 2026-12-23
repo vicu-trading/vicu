@@ -6,8 +6,8 @@ struct OtherAccountHoldings: Sendable {
 }
 
 extension AppModel {
-    func signalAnalysisUpdates(symbol: String) -> TopicSignal {
-        TopicSignal(stream: services.vicuMarketStream, topic: "signal:\(symbol)")
+    func signalAnalysis(symbol: String) -> LiveResource<Never> {
+        LiveResource(topic: .signal(symbol: symbol), realtime: services.realtime, patience: .seconds(150))
     }
 
     func fetchSymbolSignals(symbol: String) async throws -> SymbolSignals {

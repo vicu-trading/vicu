@@ -11,7 +11,7 @@ extension AppModel {
             throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
         }
 
-        return services.vicuMarketStream.stream(symbol: symbol, includeDepth: channels.contains(.quotes))
+        return services.realtime.quotes(symbols: [symbol], includesDepth: channels.contains(.quotes))
     }
 
     func streamAssetMarketData(
@@ -34,7 +34,7 @@ extension AppModel {
             return Observable.empty()
         }
 
-        return services.vicuMarketStream.stream(symbols: normalizedSymbols)
+        return services.realtime.quotes(symbols: normalizedSymbols, includesDepth: false)
     }
 
     func streamTradeQuoteEvents(symbol: String, feed: AlpacaMarketDataFeed = .iex) throws -> Observable<AssetRealtimeEvent> {
@@ -42,6 +42,6 @@ extension AppModel {
             throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
         }
 
-        return services.vicuMarketStream.stream(symbol: symbol, includeDepth: true)
+        return services.realtime.quotes(symbols: [symbol], includesDepth: true)
     }
 }
