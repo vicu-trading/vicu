@@ -3,8 +3,8 @@ import Foundation
 protocol VicuNotificationsServicing: Sendable {
     func registerDevice(_ device: PushDevice) async throws
     func unregisterDevice() async throws
-    func fetchSignalAlertPreferences() async throws -> SignalAlertPreferences
-    func updateSignalAlertPreferences(isEnabled: Bool?, includesShortSignals: Bool?) async throws -> SignalAlertPreferences
+    func fetchPreferences() async throws -> PushAlertPreferences
+    func updatePreferences(_ update: PushAlertUpdate) async throws -> PushAlertPreferences
 }
 
 struct VicuNotificationsClient: VicuNotificationsServicing {
@@ -34,7 +34,7 @@ struct VicuNotificationsClient: VicuNotificationsServicing {
         )
     }
 
-    func fetchSignalAlertPreferences() async throws -> SignalAlertPreferences {
+    func fetchPreferences() async throws -> PushAlertPreferences {
         let response: NotificationPreferencesResponseDTO = try await connect.post(
             path: APIPaths.VicuServer.Notifications.getPreferences,
             body: EmptyNotificationRequestDTO(),
@@ -44,10 +44,14 @@ struct VicuNotificationsClient: VicuNotificationsServicing {
         return response.toDomain()
     }
 
-    func updateSignalAlertPreferences(isEnabled: Bool?, includesShortSignals: Bool?) async throws -> SignalAlertPreferences {
+    func updatePreferences(_ update: PushAlertUpdate) async throws -> PushAlertPreferences {
         let response: NotificationPreferencesResponseDTO = try await connect.post(
             path: APIPaths.VicuServer.Notifications.updatePreferences,
-            body: UpdateNotificationPreferencesRequestDTO(signalAlerts: isEnabled, shortSignals: includesShortSignals),
+            body: UpdateNotificationPreferencesRequestDTO(
+                signalAlerts: update.signals,
+                shortSignals: update.shortSignals,
+                orderUpdates: update.orderUpdates
+            ),
             auth: .requiredAppSession,
             retryPolicy: .onStaleConnection
         )
@@ -58,9 +62,9 @@ struct VicuNotificationsClient: VicuNotificationsServicing {
 struct NoopVicuNotificationsClient: VicuNotificationsServicing {
     func registerDevice(_ device: PushDevice) async throws {}
     func unregisterDevice() async throws {}
-    func fetchSignalAlertPreferences() async throws -> SignalAlertPreferences { SignalAlertPreferences() }
-    func updateSignalAlertPreferences(isEnabled: Bool?, includesShortSignals: Bool?) async throws -> SignalAlertPreferences {
-        SignalAlertPreferences(isEnabled: isEnabled ?? false, includesShortSignals: includesShortSignals ?? false)
+    func fetchPreferences() async throws -> PushAlertPreferences { PushAlertPreferences() }
+    func updatePreferences(_ update: PushAlertUpdate) async throws -> PushAlertPreferences {
+        PushAlertPreferences().applying(update)
     }
 }
 
@@ -77,20 +81,23 @@ private struct RegisterPushDeviceRequestDTO: Encodable, Sendable {
 private struct UpdateNotificationPreferencesRequestDTO: Encodable, Sendable {
     let signalAlerts: Bool?
     let shortSignals: Bool?
+    let orderUpdates: Bool?
 }
 
 private struct NotificationPreferencesResponseDTO: Decodable, Sendable {
     struct Preferences: Decodable, Sendable {
         let signalAlerts: Bool?
         let shortSignals: Bool?
+        let orderUpdates: Bool?
     }
 
     let preferences: Preferences?
 
-    func toDomain() -> SignalAlertPreferences {
-        SignalAlertPreferences(
-            isEnabled: preferences?.signalAlerts ?? false,
-            includesShortSignals: preferences?.shortSignals ?? false
+    func toDomain() -> PushAlertPreferences {
+        PushAlertPreferences(
+            signals: preferences?.signalAlerts ?? false,
+            shortSignals: preferences?.shortSignals ?? false,
+            orderUpdates: preferences?.orderUpdates ?? false
         )
     }
 }

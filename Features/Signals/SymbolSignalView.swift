@@ -314,14 +314,13 @@ struct SymbolSignalView: View {
         guard current?.analysisState == .pending else {
             return
         }
-        let delays = [3, 5, 7, 10, 15]
-        for seconds in delays {
-            do {
-                try await Task.sleep(for: .seconds(seconds))
-            } catch {
-                return
-            }
+        let updates = app.signalAnalysisUpdates(symbol: symbol)
+        defer { updates.stop() }
+        var seen = updates.count
+        for seconds in [3, 5, 7, 10, 15] {
+            await updates.wait(after: seen, live: .seconds(30), polling: .seconds(seconds))
             guard !Task.isCancelled else { return }
+            seen = updates.count
             if let fetched = try? await app.fetchSymbolSignals(symbol: symbol) {
                 signals = fetched
                 loadError = false

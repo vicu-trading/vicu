@@ -35,6 +35,7 @@ struct NotificationSettingsView: View {
                 .opacity(app.notificationPreferences.isEnabled ? 1 : 0.55)
 
                 if app.vicuSession?.ready == true {
+                    orderUpdatesRow
                     signalAlertRows
                 }
 
@@ -129,26 +130,42 @@ struct NotificationSettingsView: View {
             await refreshPermissions()
         }
         .task {
-            await app.signalAlerts.load()
+            await app.pushAlerts.load()
         }
         .onDisappear {
-            app.signalAlerts.abandonEnabling()
+            app.pushAlerts.abandonEnabling()
         }
-        .sensoryFeedback(.selection, trigger: app.signalAlerts.preferences)
+        .sensoryFeedback(.selection, trigger: app.pushAlerts.preferences)
         .alert(L10n.NotificationSettings.signalAlertsPermissionTitle, isPresented: $showsPermissionAlert) {
             Button(L10n.AssetPositionShare.openSettings(locale: app.appLanguage.locale), action: openSystemSettings)
             Button("acct.cancel", role: .cancel) {
-                app.signalAlerts.abandonEnabling()
+                app.pushAlerts.abandonEnabling()
             }
         }
     }
 
-    @ViewBuilder
-    private var signalAlertRows: some View {
-        let alerts = app.signalAlerts
+    private var orderUpdatesRow: some View {
+        let alerts = app.pushAlerts
         let isAllowed = app.notificationPreferences.isEnabled
 
-        Toggle(isOn: Binding(get: { alerts.isActive }, set: setSignalAlerts)) {
+        return Toggle(isOn: Binding(get: { alerts.isActive(.orderUpdates) }, set: { setAlert(.orderUpdates, isEnabled: $0) })) {
+            AppSettingsRow(
+                title: L10n.NotificationSettings.tradeOrderStatus,
+                systemImage: "checkmark.circle.fill",
+                badgeColor: .indigo
+            )
+        }
+        .disabled(!isAllowed || alerts.isUpdating)
+        .opacity(isAllowed ? 1 : 0.55)
+        .accessibilityIdentifier("notifications.orderUpdates")
+    }
+
+    @ViewBuilder
+    private var signalAlertRows: some View {
+        let alerts = app.pushAlerts
+        let isAllowed = app.notificationPreferences.isEnabled
+
+        Toggle(isOn: Binding(get: { alerts.isActive(.signals) }, set: { setAlert(.signals, isEnabled: $0) })) {
             AppSettingsRow(
                 title: L10n.NotificationSettings.signalAlerts,
                 systemImage: AppIcon.Settings.signalMarkers,
@@ -159,8 +176,8 @@ struct NotificationSettingsView: View {
         .opacity(isAllowed ? 1 : 0.55)
         .accessibilityIdentifier("notifications.signalAlerts")
 
-        if alerts.isActive {
-            Toggle(isOn: Binding(get: { alerts.preferences.includesShortSignals }, set: setShortSignals)) {
+        if alerts.isActive(.signals) {
+            Toggle(isOn: Binding(get: { alerts.preferences.shortSignals }, set: setShortSignals)) {
                 AppSettingsRow(
                     title: L10n.NotificationSettings.signalAlertsShort,
                     systemImage: "bolt.fill",
@@ -172,10 +189,10 @@ struct NotificationSettingsView: View {
         }
     }
 
-    private func setSignalAlerts(_ isEnabled: Bool) {
+    private func setAlert(_ alert: PushAlert, isEnabled: Bool) {
         Task {
             do {
-                let change = try await app.signalAlerts.setEnabled(isEnabled)
+                let change = try await app.pushAlerts.setEnabled(isEnabled, for: alert)
                 showsPermissionAlert = change == .needsSystemSettings
             } catch {
                 toastCenter.showError(error, locale: app.appLanguage.locale)
@@ -187,7 +204,7 @@ struct NotificationSettingsView: View {
     private func setShortSignals(_ includesShortSignals: Bool) {
         Task {
             do {
-                try await app.signalAlerts.setIncludesShortSignals(includesShortSignals)
+                try await app.pushAlerts.setIncludesShortSignals(includesShortSignals)
             } catch {
                 toastCenter.showError(error, locale: app.appLanguage.locale)
             }

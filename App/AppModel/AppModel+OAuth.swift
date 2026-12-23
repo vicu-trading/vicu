@@ -390,7 +390,7 @@ extension AppModel {
         }
         if deletingAccount {
             services.configurationStore.removeValue(for: AppConfigurationKeys.Watchlists.pendingLegacyWatchlists(userID: session.userID))
-            services.configurationStore.removeValue(for: AppConfigurationKeys.Notifications.signalAlerts(userID: session.userID))
+            services.configurationStore.removeValue(for: AppConfigurationKeys.Notifications.pushAlerts(userID: session.userID))
             rememberPasskeyLogin(for: nil)
         }
     }
@@ -401,7 +401,7 @@ extension AppModel {
         defer { isSigningOut = false }
         lastGuestRenewalAttemptAt = nil
         let exiting = vicuSession
-        await signalAlerts.prepareForSignOut()
+        await pushAlerts.prepareForSignOut()
         await services.vicuAuth.logout()
         if let exiting {
             purgeScopedCaches(for: exiting, deletingAccount: false)
@@ -551,7 +551,7 @@ extension AppModel {
             }
         }
         if isCredentialBootstrapComplete {
-            signalAlerts.sessionDidChange()
+            pushAlerts.sessionDidChange()
         } else {
             isCredentialBootstrapComplete = true
         }
@@ -601,7 +601,7 @@ extension AppModel {
         recomputeActiveAccountContext()
         await resetActiveSessionState()
         otherAccountHoldings = [:]
-        signalAlerts.sessionDidChange()
+        pushAlerts.sessionDidChange()
         credentialsStatus = .missing
         if let message {
             setCredentialMessage(message)

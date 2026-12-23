@@ -196,6 +196,9 @@ private struct RootView: View {
         .onOpenURL { url in
             app.handleDeepLink(url)
         }
+        .task(id: NavigationResetKey(owner: app.vicuSession?.ready == true ? app.vicuSession?.userID : nil, scope: app.activeAccountContext?.identityID)) {
+            await app.followOrderUpdates()
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background:
@@ -208,7 +211,7 @@ private struct RootView: View {
                 if app.isCredentialBootstrapComplete {
                     Task {
                         do {
-                            try await app.signalAlerts.sceneDidBecomeActive()
+                            try await app.pushAlerts.sceneDidBecomeActive()
                         } catch {
                             toastCenter.showError(error, locale: app.appLanguage.locale)
                         }

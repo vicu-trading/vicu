@@ -80,7 +80,12 @@ enum StockInsightFetch: Equatable, Sendable {
 
 enum StockInsightRefreshPolicy {
     static let pollInterval: TimeInterval = 4
+    static let livePollInterval: TimeInterval = 30
     static let pollLimit = 12
+
+    static func topicName(symbol: String) -> String {
+        "insight:\(symbol)"
+    }
 
     static func shouldPoll(after fetch: StockInsightFetch, attempts: Int) -> Bool {
         guard attempts < pollLimit else { return false }

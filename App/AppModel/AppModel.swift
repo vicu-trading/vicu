@@ -19,7 +19,7 @@ final class AppModel: AssetDetailServicing {
         didSet {
             if !oldValue, isCredentialBootstrapComplete {
                 openPendingLaunchRoute()
-                signalAlerts.sessionDidChange()
+                pushAlerts.sessionDidChange()
             }
         }
     }
@@ -83,13 +83,13 @@ final class AppModel: AssetDetailServicing {
     var appLanguage: AppLanguage = .system {
         didSet {
             services.configurationStore.setValue(appLanguage, for: AppConfigurationKeys.App.appLanguage)
-            signalAlerts.syncDevice()
+            pushAlerts.syncDevice()
         }
     }
     var notificationPreferences: AppNotificationPreferences = .default {
         didSet {
             notificationPreferences.save(to: services.configurationStore)
-            if oldValue.isEnabled != notificationPreferences.isEnabled { signalAlerts.syncDevice() }
+            if oldValue.isEnabled != notificationPreferences.isEnabled { pushAlerts.syncDevice() }
         }
     }
     var liveActivitySettings: LiveActivitySettings = .default {
@@ -202,7 +202,7 @@ final class AppModel: AssetDetailServicing {
     @ObservationIgnored var resolvedCompanyNameCache: [String: String] = [:]
     @ObservationIgnored var credentialOperationGeneration = 0
     @ObservationIgnored lazy var liveActivities: LiveActivityCoordinator = LiveActivityCoordinator(app: self)
-    @ObservationIgnored lazy var signalAlerts: SignalAlertsCoordinator = SignalAlertsCoordinator(app: self)
+    @ObservationIgnored lazy var pushAlerts: PushAlertsCoordinator = PushAlertsCoordinator(app: self)
 
     init(services: AppServices = .live) {
         self.services = services

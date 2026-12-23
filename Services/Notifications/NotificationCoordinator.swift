@@ -5,9 +5,7 @@ protocol AppNotifying: Sendable {
     func prepare(locale: Locale) async
     func authorizationStatus() async -> UNAuthorizationStatus
     func requestAuthorization() async -> Bool
-    func notify(event: AlpacaActivityEvent, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async
     func notify(orderSubmitted order: AlpacaOrder, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async
-    func notify(tradeEvent event: AlpacaTradeEvent, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async
     func deliver(_ payload: NotificationPayload, locale: Locale) async
 }
 
@@ -101,20 +99,6 @@ final class AppNotificationCenter: NSObject, AppNotifying, UNUserNotificationCen
     }
 
     func notify(
-        event: AlpacaActivityEvent,
-        locale: Locale,
-        preferences: AppNotificationPreferences,
-        identityID: String?
-    ) async {
-        guard NotificationPolicy.shouldNotify(activityEvent: event, preferences: preferences) else {
-            return
-        }
-
-        let payload = NotificationPresentation.accountActivity(event, locale: locale, identityID: identityID)
-        await deliver(payload, locale: locale)
-    }
-
-    func notify(
         orderSubmitted order: AlpacaOrder,
         locale: Locale,
         preferences: AppNotificationPreferences,
@@ -125,20 +109,6 @@ final class AppNotificationCenter: NSObject, AppNotifying, UNUserNotificationCen
         }
 
         let payload = NotificationPresentation.orderSubmitted(order: order, locale: locale, identityID: identityID)
-        await deliver(payload, locale: locale)
-    }
-
-    func notify(
-        tradeEvent event: AlpacaTradeEvent,
-        locale: Locale,
-        preferences: AppNotificationPreferences,
-        identityID: String?
-    ) async {
-        guard NotificationPolicy.shouldNotify(tradeEvent: event, preferences: preferences) else {
-            return
-        }
-
-        let payload = NotificationPresentation.tradeEvent(event, locale: locale, identityID: identityID)
         await deliver(payload, locale: locale)
     }
 
@@ -240,8 +210,6 @@ struct NoopAppNotificationCenter: AppNotifying {
     func prepare(locale: Locale) async {}
     func authorizationStatus() async -> UNAuthorizationStatus { .denied }
     func requestAuthorization() async -> Bool { false }
-    func notify(event: AlpacaActivityEvent, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async {}
     func notify(orderSubmitted order: AlpacaOrder, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async {}
-    func notify(tradeEvent event: AlpacaTradeEvent, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async {}
     func deliver(_ payload: NotificationPayload, locale: Locale) async {}
 }

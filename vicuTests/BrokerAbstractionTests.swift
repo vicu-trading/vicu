@@ -5287,11 +5287,9 @@ private final class RecordingNotifier: AppNotifying, @unchecked Sendable {
     func prepare(locale: Locale) async {}
     func authorizationStatus() async -> UNAuthorizationStatus { .denied }
     func requestAuthorization() async -> Bool { false }
-    func notify(event: AlpacaActivityEvent, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async {}
     func notify(orderSubmitted order: AlpacaOrder, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async {
         lock.withLock { recorded.append(identityID) }
     }
-    func notify(tradeEvent event: AlpacaTradeEvent, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async {}
     func deliver(_ payload: NotificationPayload, locale: Locale) async {}
 }
 

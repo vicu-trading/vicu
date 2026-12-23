@@ -4,6 +4,7 @@ import RxSwift
 
 enum VicuMarketTopicEvent: Sendable {
     case connection(AssetRealtimeConnectionStatus)
+    case subscribed
     case frame(Data)
 }
 
@@ -698,7 +699,11 @@ final class VicuMarketStreamClient: VicuMarketStreaming, @unchecked Sendable {
                 }
             case "topic":
                 if let name = envelope.topic, let frame = Self.topicData(from: data) {
-                    emitTopicFrame(topic: name, data: frame)
+                    emit(.frame(frame), topic: name)
+                }
+            case "topic_subscribed":
+                if let name = envelope.topic {
+                    emit(.subscribed, topic: name)
                 }
             case "error":
                 Self.logger.debug("Vicu market WS error frame: \(envelope.message ?? "unknown", privacy: .public)")
@@ -718,12 +723,12 @@ final class VicuMarketStreamClient: VicuMarketStreaming, @unchecked Sendable {
         return try? JSONSerialization.data(withJSONObject: payload)
     }
 
-    private func emitTopicFrame(topic: String, data: Data) {
+    private func emit(_ event: VicuMarketTopicEvent, topic: String) {
         let observers: [AnyObserver<VicuMarketTopicEvent>] = lock.withLock {
             topicSubscribers.values.filter { $0.topic == topic }.map(\.observer)
         }
         for observer in observers {
-            observer.onNext(.frame(data))
+            observer.onNext(event)
         }
     }
 

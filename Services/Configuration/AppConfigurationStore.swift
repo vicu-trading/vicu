@@ -107,11 +107,11 @@ enum AppConfigurationKeys {
             defaultValue: ""
         )
 
-        static func signalAlerts(userID: String) -> AppConfigurationKey<SignalAlertPreferences> {
+        static func pushAlerts(userID: String) -> AppConfigurationKey<PushAlertPreferences> {
             AppConfigurationKey(
                 namespace: "notifications",
                 name: "signalAlerts.\(userID)",
-                defaultValue: SignalAlertPreferences()
+                defaultValue: PushAlertPreferences()
             )
         }
     }

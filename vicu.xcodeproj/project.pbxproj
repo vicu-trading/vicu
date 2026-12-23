@@ -209,11 +209,12 @@
 		0B7A00000000000000000002 /* Services/Notifications/NotificationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B6A00000000000000000002 /* Services/Notifications/NotificationPolicy.swift */; };
 		0B7A00000000000000000003 /* Services/Notifications/NotificationPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B6A00000000000000000003 /* Services/Notifications/NotificationPresentation.swift */; };
 		0B7A00000000000000000004 /* Services/Notifications/NotificationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B6A00000000000000000004 /* Services/Notifications/NotificationCoordinator.swift */; };
-		0D4000000000000000000032 /* Services/Notifications/SignalAlertsCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4000000000000000000031 /* Services/Notifications/SignalAlertsCoordinator.swift */; };
+		0D4000000000000000000032 /* Services/Notifications/PushAlertsCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4000000000000000000031 /* Services/Notifications/PushAlertsCoordinator.swift */; };
 		0D4000000000000000000022 /* Services/Notifications/PushRegistrar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4000000000000000000021 /* Services/Notifications/PushRegistrar.swift */; };
 		0B7A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B6A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift */; };
 		0B7A00000000000000000006 /* vicuTests/NotificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B6A00000000000000000006 /* vicuTests/NotificationTests.swift */; };
-		0D4000000000000000000072 /* vicuTests/SignalAlertsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4000000000000000000071 /* vicuTests/SignalAlertsTests.swift */; };
+		0D4000000000000000000072 /* vicuTests/PushAlertsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4000000000000000000071 /* vicuTests/PushAlertsTests.swift */; };
+		0D5000000000000000000046 /* vicuTests/OrderUpdatesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D5000000000000000000045 /* vicuTests/OrderUpdatesTests.swift */; };
 		0A00000000000000000001F4 /* Features/Notifications/NotificationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000002F4 /* Features/Notifications/NotificationSettingsView.swift */; };
 		0A00000000000000000001F5 /* Models/Credentials/CredentialModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000002F5 /* Models/Credentials/CredentialModels.swift */; };
 		0A00000000000000000001F6 /* Models/Caching/AppModelCacheKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000002F6 /* Models/Caching/AppModelCacheKeys.swift */; };
@@ -222,6 +223,7 @@
 		0A00000000000000000001F9 /* AppModel+Portfolio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000002F9 /* AppModel+Portfolio.swift */; };
 		0A00000000000000000001FA /* AppModel+Markets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000002FA /* AppModel+Markets.swift */; };
 		0A00000000000000000001FB /* AppModel+Realtime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000002FB /* AppModel+Realtime.swift */; };
+		0D5000000000000000000044 /* AppModel+OrderUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D5000000000000000000043 /* AppModel+OrderUpdates.swift */; };
 		0A00000000000000000001FC /* AppModel+Utilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000002FC /* AppModel+Utilities.swift */; };
 		0A7777777777777777777701 /* AppModel+Watchlists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7777777777777777777801 /* AppModel+Watchlists.swift */; };
 		0A7777777777777777777702 /* Features/Watchlists/WatchlistsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7777777777777777777802 /* Features/Watchlists/WatchlistsStore.swift */; };
@@ -301,6 +303,7 @@
 		0BA000000000000000000105 /* Services/VicuServer/VicuTradingClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA000000000000000000205 /* Services/VicuServer/VicuTradingClient.swift */; };
 		0BA000000000000000000106 /* Services/VicuServer/VicuMarketClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA000000000000000000206 /* Services/VicuServer/VicuMarketClient.swift */; };
 		0BA000000000000000000107 /* Services/VicuServer/VicuMarketStreamClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA000000000000000000207 /* Services/VicuServer/VicuMarketStreamClient.swift */; };
+		0D5000000000000000000042 /* Services/VicuServer/TopicSignal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D5000000000000000000041 /* Services/VicuServer/TopicSignal.swift */; };
 		0E1000000000000000000001 /* BrokerKit/BrokerFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E1000000000000000001001 /* BrokerKit/BrokerFeature.swift */; };
 		0E1000000000000000000002 /* BrokerKit/BrokerSlot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E1000000000000000001002 /* BrokerKit/BrokerSlot.swift */; };
 		0E1000000000000000000003 /* BrokerKit/FeatureFlags.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E1000000000000000001003 /* BrokerKit/FeatureFlags.swift */; };
@@ -559,11 +562,12 @@
 		0B6A00000000000000000002 /* Services/Notifications/NotificationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Notifications/NotificationPolicy.swift; sourceTree = "<group>"; };
 		0B6A00000000000000000003 /* Services/Notifications/NotificationPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Notifications/NotificationPresentation.swift; sourceTree = "<group>"; };
 		0B6A00000000000000000004 /* Services/Notifications/NotificationCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Notifications/NotificationCoordinator.swift; sourceTree = "<group>"; };
-		0D4000000000000000000031 /* Services/Notifications/SignalAlertsCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Notifications/SignalAlertsCoordinator.swift; sourceTree = "<group>"; };
+		0D4000000000000000000031 /* Services/Notifications/PushAlertsCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Notifications/PushAlertsCoordinator.swift; sourceTree = "<group>"; };
 		0D4000000000000000000021 /* Services/Notifications/PushRegistrar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Notifications/PushRegistrar.swift; sourceTree = "<group>"; };
 		0B6A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Notifications/NotificationPreviewView.swift; sourceTree = "<group>"; };
 		0B6A00000000000000000006 /* vicuTests/NotificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/NotificationTests.swift; sourceTree = "<group>"; };
-		0D4000000000000000000071 /* vicuTests/SignalAlertsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/SignalAlertsTests.swift; sourceTree = "<group>"; };
+		0D4000000000000000000071 /* vicuTests/PushAlertsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/PushAlertsTests.swift; sourceTree = "<group>"; };
+		0D5000000000000000000045 /* vicuTests/OrderUpdatesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/OrderUpdatesTests.swift; sourceTree = "<group>"; };
 		0A00000000000000000002F4 /* Features/Notifications/NotificationSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Notifications/NotificationSettingsView.swift; sourceTree = "<group>"; };
 		0A00000000000000000002F5 /* Models/Credentials/CredentialModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/Credentials/CredentialModels.swift; sourceTree = "<group>"; };
 		0A00000000000000000002F6 /* Models/Caching/AppModelCacheKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/Caching/AppModelCacheKeys.swift; sourceTree = "<group>"; };
@@ -572,6 +576,7 @@
 		0A00000000000000000002F9 /* AppModel+Portfolio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Portfolio.swift"; sourceTree = "<group>"; };
 		0A00000000000000000002FA /* AppModel+Markets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Markets.swift"; sourceTree = "<group>"; };
 		0A00000000000000000002FB /* AppModel+Realtime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Realtime.swift"; sourceTree = "<group>"; };
+		0D5000000000000000000043 /* AppModel+OrderUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+OrderUpdates.swift"; sourceTree = "<group>"; };
 		0A00000000000000000002FC /* AppModel+Utilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Utilities.swift"; sourceTree = "<group>"; };
 		0A7777777777777777777801 /* AppModel+Watchlists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Watchlists.swift"; sourceTree = "<group>"; };
 		0A7777777777777777777802 /* Features/Watchlists/WatchlistsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Watchlists/WatchlistsStore.swift; sourceTree = "<group>"; };
@@ -649,6 +654,7 @@
 		0BA000000000000000000205 /* Services/VicuServer/VicuTradingClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuTradingClient.swift; sourceTree = "<group>"; };
 		0BA000000000000000000206 /* Services/VicuServer/VicuMarketClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuMarketClient.swift; sourceTree = "<group>"; };
 		0BA000000000000000000207 /* Services/VicuServer/VicuMarketStreamClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuMarketStreamClient.swift; sourceTree = "<group>"; };
+		0D5000000000000000000041 /* Services/VicuServer/TopicSignal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/TopicSignal.swift; sourceTree = "<group>"; };
 		0E1000000000000000001001 /* BrokerKit/BrokerFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrokerKit/BrokerFeature.swift; sourceTree = "<group>"; };
 		0E1000000000000000001002 /* BrokerKit/BrokerSlot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrokerKit/BrokerSlot.swift; sourceTree = "<group>"; };
 		0E1000000000000000001003 /* BrokerKit/FeatureFlags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrokerKit/FeatureFlags.swift; sourceTree = "<group>"; };
@@ -964,11 +970,12 @@
 				0B6A00000000000000000002 /* Services/Notifications/NotificationPolicy.swift */,
 				0B6A00000000000000000003 /* Services/Notifications/NotificationPresentation.swift */,
 				0B6A00000000000000000004 /* Services/Notifications/NotificationCoordinator.swift */,
-				0D4000000000000000000031 /* Services/Notifications/SignalAlertsCoordinator.swift */,
+				0D4000000000000000000031 /* Services/Notifications/PushAlertsCoordinator.swift */,
 				0D4000000000000000000021 /* Services/Notifications/PushRegistrar.swift */,
 				0B6A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift */,
 				0B6A00000000000000000006 /* vicuTests/NotificationTests.swift */,
-				0D4000000000000000000071 /* vicuTests/SignalAlertsTests.swift */,
+				0D4000000000000000000071 /* vicuTests/PushAlertsTests.swift */,
+				0D5000000000000000000045 /* vicuTests/OrderUpdatesTests.swift */,
 				0B8A00000000000000000001 /* Services/Signing/DeviceKeyStore.swift */,
 				0B8A00000000000000000002 /* Services/Signing/RequestSigner.swift */,
 				0B8A00000000000000000003 /* Services/Signing/SigningAuthError.swift */,
@@ -988,6 +995,7 @@
 				0BA000000000000000000205 /* Services/VicuServer/VicuTradingClient.swift */,
 				0BA000000000000000000206 /* Services/VicuServer/VicuMarketClient.swift */,
 				0BA000000000000000000207 /* Services/VicuServer/VicuMarketStreamClient.swift */,
+				0D5000000000000000000041 /* Services/VicuServer/TopicSignal.swift */,
 				0BA000000000000000000208 /* Services/Broker/BrokerGateway.swift */,
 				0E1000000000000000001030 /* BrokerKit/BrokerMark.swift */,
 				0E1000000000000000001024 /* Brokers/Longbridge/LongbridgeFundsSection.swift */,
@@ -1054,6 +1062,7 @@
 				0A00000000000000000002F7 /* AppModel+Navigation.swift */,
 				0A00000000000000000002F9 /* AppModel+Portfolio.swift */,
 				0A00000000000000000002FB /* AppModel+Realtime.swift */,
+				0D5000000000000000000043 /* AppModel+OrderUpdates.swift */,
 				0A00000000000000000002FC /* AppModel+Utilities.swift */,
 				0A7777777777777777777801 /* AppModel+Watchlists.swift */,
 				0BA00000000000000000020A /* AppModel+OAuth.swift */,
@@ -1236,6 +1245,7 @@
 				0A00000000000000000001F9 /* AppModel+Portfolio.swift in Sources */,
 				0A00000000000000000001FA /* AppModel+Markets.swift in Sources */,
 				0A00000000000000000001FB /* AppModel+Realtime.swift in Sources */,
+				0D5000000000000000000044 /* AppModel+OrderUpdates.swift in Sources */,
 				0A00000000000000000001FC /* AppModel+Utilities.swift in Sources */,
 				0A7777777777777777777701 /* AppModel+Watchlists.swift in Sources */,
 				0A00000000000000000001FD /* Models/Orders/OrdersListRequest.swift in Sources */,
@@ -1442,7 +1452,7 @@
 				0B7A00000000000000000002 /* Services/Notifications/NotificationPolicy.swift in Sources */,
 				0B7A00000000000000000003 /* Services/Notifications/NotificationPresentation.swift in Sources */,
 				0B7A00000000000000000004 /* Services/Notifications/NotificationCoordinator.swift in Sources */,
-				0D4000000000000000000032 /* Services/Notifications/SignalAlertsCoordinator.swift in Sources */,
+				0D4000000000000000000032 /* Services/Notifications/PushAlertsCoordinator.swift in Sources */,
 				0D4000000000000000000022 /* Services/Notifications/PushRegistrar.swift in Sources */,
 				0B7A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift in Sources */,
 				0A0000000000000000000146 /* Shared/Layouts/BasicLayout.swift in Sources */,
@@ -1481,6 +1491,7 @@
 				0BA000000000000000000105 /* Services/VicuServer/VicuTradingClient.swift in Sources */,
 				0BA000000000000000000106 /* Services/VicuServer/VicuMarketClient.swift in Sources */,
 				0BA000000000000000000107 /* Services/VicuServer/VicuMarketStreamClient.swift in Sources */,
+				0D5000000000000000000042 /* Services/VicuServer/TopicSignal.swift in Sources */,
 				0BA000000000000000000108 /* Services/Broker/BrokerGateway.swift in Sources */,
 				0E1000000000000000000030 /* BrokerKit/BrokerMark.swift in Sources */,
 				0E1000000000000000000024 /* Brokers/Longbridge/LongbridgeFundsSection.swift in Sources */,
@@ -1544,7 +1555,8 @@
 				0C0FB1000000000000000101 /* vicuTests/AssetDetailStoreTests.swift in Sources */,
 				0B5A0000000000000000000E /* vicuTests/LiveActivityTests.swift in Sources */,
 				0B7A00000000000000000006 /* vicuTests/NotificationTests.swift in Sources */,
-				0D4000000000000000000072 /* vicuTests/SignalAlertsTests.swift in Sources */,
+				0D4000000000000000000072 /* vicuTests/PushAlertsTests.swift in Sources */,
+				0D5000000000000000000046 /* vicuTests/OrderUpdatesTests.swift in Sources */,
 				0B9A00000000000000000005 /* vicuTests/RequestSigningTests.swift in Sources */,
 				0BA00000000000000000010D /* vicuTests/BrokerAbstractionTests.swift in Sources */,
 				0AF5A00000000000000001A4 /* vicuTests/OptionStrategyTests.swift in Sources */,

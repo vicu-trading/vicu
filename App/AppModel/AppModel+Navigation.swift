@@ -191,6 +191,9 @@ extension AppModel {
                     return
                 }
             }
+            if !isOAuthAuthorizing {
+                dismissNonAuthModalSheets()
+            }
             openOrderDetail(orderID: orderID, symbol: symbol)
         case .signal(let symbol, let horizon):
             openSignals(symbol: symbol, horizon: horizon)

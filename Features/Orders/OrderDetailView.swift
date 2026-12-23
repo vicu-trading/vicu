@@ -1,5 +1,25 @@
 import SwiftUI
 
+private struct OrderSyncState: Hashable {
+    let status: String?
+    let filledQuantity: String?
+    let filledAveragePrice: String?
+    let quantity: String?
+    let limitPrice: String?
+    let stopPrice: String?
+    let updatedAt: String?
+
+    init(_ order: AlpacaOrder) {
+        status = order.status
+        filledQuantity = order.filledQuantity
+        filledAveragePrice = order.filledAveragePrice
+        quantity = order.quantity
+        limitPrice = order.limitPrice
+        stopPrice = order.stopPrice
+        updatedAt = order.updatedAt
+    }
+}
+
 struct OrderDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
@@ -362,6 +382,9 @@ struct OrderDetailView: View {
         }
         .task(id: order.id) {
             await loadOrder()
+        }
+        .task(id: latestSyncState) {
+            await reloadIfOutdated()
         }
     }
 
@@ -736,6 +759,39 @@ struct OrderDetailView: View {
         }
 
         return OrderDetailField(id: id, title: title, value: value)
+    }
+
+    private var latestSyncState: OrderSyncState? {
+        app.portfolio.orders.first { $0.id == order.id }.map(OrderSyncState.init)
+    }
+
+    private func reloadIfOutdated() async {
+        guard let cachedOrder = app.portfolio.orders.first(where: { $0.id == order.id }),
+              OrderSyncState(cachedOrder) != OrderSyncState(order),
+              !isFetching else {
+            return
+        }
+        if cachedOrder.isMultiLegOptionOrder && (cachedOrder.legs?.isEmpty ?? true) {
+            await loadOrder()
+            return
+        }
+        let fillChanged = cachedOrder.status != order.status || cachedOrder.filledQuantity != order.filledQuantity
+        order = cachedOrder
+        resolvedStrategy = OrderOptionStrategy.resolve(cachedOrder)
+        hasRealOrder = true
+        loadState = .loaded(cachedOrder)
+        guard fillChanged else { return }
+        async let ordersTask = fetchSymbolOrderHistory(for: cachedOrder)
+        async let quoteTask = fetchLiveMarketPrice(for: cachedOrder)
+        let (orders, price) = await (ordersTask, quoteTask)
+        guard !Task.isCancelled else { return }
+        if let orders {
+            symbolOrders = orders
+            hasLoadedSymbolOrders = true
+        }
+        if let price {
+            liveMarketPrice = price
+        }
     }
 
     private func loadOrder() async {

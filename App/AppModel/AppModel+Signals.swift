@@ -6,6 +6,10 @@ struct OtherAccountHoldings: Sendable {
 }
 
 extension AppModel {
+    func signalAnalysisUpdates(symbol: String) -> TopicSignal {
+        TopicSignal(stream: services.vicuMarketStream, topic: "signal:\(symbol)")
+    }
+
     func fetchSymbolSignals(symbol: String) async throws -> SymbolSignals {
         try await services.vicuSignals.fetchSymbolSignals(symbol: symbol)
     }

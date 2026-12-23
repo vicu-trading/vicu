@@ -40,6 +40,15 @@ enum AppNotificationRoute: Equatable, Sendable {
     }
 
     private static func remoteRoute(_ payload: [AnyHashable: Any]) -> AppNotificationRoute? {
+        if stringValue(for: "type", in: payload) == "order" {
+            return stringValue(for: "order_id", in: payload).map {
+                .orderDetail(
+                    orderID: $0,
+                    symbol: stringValue(for: "symbol", in: payload),
+                    identityID: stringValue(for: "identity_id", in: payload)
+                )
+            }
+        }
         guard let horizon = stringValue(for: "horizon", in: payload).flatMap(SignalHorizon.init(rawValue:)) else {
             return nil
         }

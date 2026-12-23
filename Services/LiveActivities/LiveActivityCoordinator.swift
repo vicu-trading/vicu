@@ -103,21 +103,6 @@ final class LiveActivityCoordinator {
         )
     }
 
-    func tradeEventDidArrive(_ event: AlpacaTradeEvent) async {
-        guard isRunning, let app else {
-            return
-        }
-
-        guard await ensureActiveScope() != nil else {
-            return
-        }
-
-        await refreshOrderCard(
-            orders: app.portfolio.orders,
-            preferred: event.order
-        )
-    }
-
     func marketOverviewDidChange(_ overview: MarketOverview?) async {
         guard isRunning else {
             return

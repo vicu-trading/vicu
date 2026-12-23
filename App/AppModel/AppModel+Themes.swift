@@ -522,6 +522,8 @@ extension AppModel {
 
     private func handleTopicEvent(_ event: VicuMarketTopicEvent, topic: MarketTopic) {
         switch event {
+        case .subscribed:
+            break
         case .frame(let data):
             switch topic {
             case .themeList:
@@ -719,8 +721,11 @@ extension AppModel {
         var attempts = 0
         var consecutiveErrors = 0
         var hasActiveGeneration = false
+        var signal: TopicSignal?
+        defer { signal?.stop() }
 
         while !Task.isCancelled {
+            let seen = signal?.count ?? 0
             do {
                 let fetch = try await fetchStockInsightThrowing(
                     symbol: normalized,
@@ -740,7 +745,16 @@ extension AppModel {
                     break
                 }
                 attempts += 1
-                try? await Task.sleep(for: .seconds(StockInsightRefreshPolicy.pollInterval))
+                let updates = signal ?? TopicSignal(
+                    stream: services.vicuMarketStream,
+                    topic: StockInsightRefreshPolicy.topicName(symbol: normalized)
+                )
+                signal = updates
+                await updates.wait(
+                    after: seen,
+                    live: .seconds(StockInsightRefreshPolicy.livePollInterval),
+                    polling: .seconds(StockInsightRefreshPolicy.pollInterval)
+                )
             } catch where error.isRequestCancellation || Task.isCancelled {
                 break
             } catch {

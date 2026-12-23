@@ -2,12 +2,69 @@ import Foundation
 import Observation
 import UserNotifications
 
-struct SignalAlertPreferences: Codable, Equatable, Sendable {
-    var isEnabled = false
-    var includesShortSignals = false
+enum PushAlert: Sendable {
+    case signals
+    case orderUpdates
 }
 
-enum SignalAlertChange: Equatable, Sendable {
+struct PushAlertUpdate: Equatable, Sendable {
+    var signals: Bool?
+    var shortSignals: Bool?
+    var orderUpdates: Bool?
+
+    static func setting(_ alert: PushAlert, to isEnabled: Bool) -> PushAlertUpdate {
+        switch alert {
+        case .signals: PushAlertUpdate(signals: isEnabled)
+        case .orderUpdates: PushAlertUpdate(orderUpdates: isEnabled)
+        }
+    }
+}
+
+struct PushAlertPreferences: Codable, Equatable, Sendable {
+    var signals = false
+    var shortSignals = false
+    var orderUpdates = false
+
+    init(signals: Bool = false, shortSignals: Bool = false, orderUpdates: Bool = false) {
+        self.signals = signals
+        self.shortSignals = shortSignals
+        self.orderUpdates = orderUpdates
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        signals = try container.decodeIfPresent(Bool.self, forKey: .signals) ?? false
+        shortSignals = try container.decodeIfPresent(Bool.self, forKey: .shortSignals) ?? false
+        orderUpdates = try container.decodeIfPresent(Bool.self, forKey: .orderUpdates) ?? false
+    }
+
+    var isAnyEnabled: Bool {
+        signals || orderUpdates
+    }
+
+    func isEnabled(_ alert: PushAlert) -> Bool {
+        switch alert {
+        case .signals: signals
+        case .orderUpdates: orderUpdates
+        }
+    }
+
+    func applying(_ update: PushAlertUpdate) -> PushAlertPreferences {
+        PushAlertPreferences(
+            signals: update.signals ?? signals,
+            shortSignals: update.shortSignals ?? shortSignals,
+            orderUpdates: update.orderUpdates ?? orderUpdates
+        )
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case signals = "isEnabled"
+        case shortSignals = "includesShortSignals"
+        case orderUpdates
+    }
+}
+
+enum PushAlertChange: Equatable, Sendable {
     case applied
     case declined
     case needsSystemSettings
@@ -15,15 +72,15 @@ enum SignalAlertChange: Equatable, Sendable {
 
 @MainActor
 @Observable
-final class SignalAlertsCoordinator {
-    private(set) var preferences = SignalAlertPreferences()
+final class PushAlertsCoordinator {
+    private(set) var preferences = PushAlertPreferences()
     private(set) var authorization: UNAuthorizationStatus = .notDetermined
     private(set) var isUpdating = false
 
     @ObservationIgnored private weak var app: AppModel?
     @ObservationIgnored private let services: AppServices
     @ObservationIgnored private let signOutPatience: Duration
-    @ObservationIgnored private var resumesEnabling = false
+    @ObservationIgnored private var alertAwaitingPermission: PushAlert?
     @ObservationIgnored private var wantedDevice: PushDevice?
     @ObservationIgnored private var registeredDevice: PushDevice?
     @ObservationIgnored private var deviceTask: Task<Void, Never>?
@@ -47,14 +104,14 @@ final class SignalAlertsCoordinator {
         }
     }
 
-    var isActive: Bool {
-        preferences.isEnabled && isAuthorized
+    func isActive(_ alert: PushAlert) -> Bool {
+        preferences.isEnabled(alert) && isAuthorized
     }
 
-    func setEnabled(_ isEnabled: Bool) async throws -> SignalAlertChange {
-        resumesEnabling = false
+    func setEnabled(_ isEnabled: Bool, for alert: PushAlert) async throws -> PushAlertChange {
+        alertAwaitingPermission = nil
         guard isEnabled else {
-            try await update(isEnabled: false)
+            try await update(.setting(alert, to: false))
             return .applied
         }
         await refreshAuthorization()
@@ -66,26 +123,26 @@ final class SignalAlertsCoordinator {
             }
         }
         guard isAuthorized else {
-            resumesEnabling = true
+            alertAwaitingPermission = alert
             return .needsSystemSettings
         }
-        try await update(isEnabled: true)
+        try await update(.setting(alert, to: true))
         return .applied
     }
 
     func setIncludesShortSignals(_ includesShortSignals: Bool) async throws {
-        try await update(includesShortSignals: includesShortSignals)
+        try await update(PushAlertUpdate(shortSignals: includesShortSignals))
     }
 
     func abandonEnabling() {
-        resumesEnabling = false
+        alertAwaitingPermission = nil
     }
 
     func load() async {
         await refreshAuthorization()
         guard let userID else { return }
         let requested = generation
-        if let fetched = try? await services.vicuNotifications.fetchSignalAlertPreferences(),
+        if let fetched = try? await services.vicuNotifications.fetchPreferences(),
            requested == generation, !isUpdating, userID == self.userID {
             store(fetched)
         }
@@ -94,9 +151,9 @@ final class SignalAlertsCoordinator {
 
     func sceneDidBecomeActive() async throws {
         await refreshAuthorization()
-        if resumesEnabling, isAuthorized, userID != nil {
-            resumesEnabling = false
-            try await update(isEnabled: true)
+        if let alert = alertAwaitingPermission, isAuthorized, userID != nil {
+            alertAwaitingPermission = nil
+            try await update(.setting(alert, to: true))
         } else {
             syncDevice()
         }
@@ -105,7 +162,7 @@ final class SignalAlertsCoordinator {
     func sessionDidChange() {
         generation += 1
         sessionGeneration += 1
-        resumesEnabling = false
+        alertAwaitingPermission = nil
         deviceTask?.cancel()
         wantedDevice = nil
         registeredDevice = nil
@@ -119,7 +176,7 @@ final class SignalAlertsCoordinator {
 
     func prepareForSignOut() async {
         generation += 1
-        resumesEnabling = false
+        alertAwaitingPermission = nil
         guard registeredUserID != nil else { return }
         deviceTask?.cancel()
         stopReceiving()
@@ -130,7 +187,7 @@ final class SignalAlertsCoordinator {
 
     func syncDevice() {
         guard let userID else { return }
-        if isActive, app?.notificationPreferences.isEnabled == true {
+        if receivesAlerts, app?.notificationPreferences.isEnabled == true {
             services.pushRegistrar.register()
         } else if registeredUserID == userID {
             stopReceiving()
@@ -138,14 +195,18 @@ final class SignalAlertsCoordinator {
         }
     }
 
+    private var receivesAlerts: Bool {
+        preferences.isAnyEnabled && isAuthorized
+    }
+
     private var userID: String? {
         guard let session = app?.vicuSession, session.ready else { return nil }
         return session.userID
     }
 
-    private var storedPreferences: SignalAlertPreferences {
-        guard let userID else { return SignalAlertPreferences() }
-        return services.configurationStore.value(for: AppConfigurationKeys.Notifications.signalAlerts(userID: userID))
+    private var storedPreferences: PushAlertPreferences {
+        guard let userID else { return PushAlertPreferences() }
+        return services.configurationStore.value(for: AppConfigurationKeys.Notifications.pushAlerts(userID: userID))
     }
 
     private var registeredUserID: String? {
@@ -157,20 +218,16 @@ final class SignalAlertsCoordinator {
         authorization = await services.appNotifier.authorizationStatus()
     }
 
-    private func update(isEnabled: Bool? = nil, includesShortSignals: Bool? = nil) async throws {
+    private func update(_ change: PushAlertUpdate) async throws {
         guard !isUpdating else { return }
         isUpdating = true
         defer { isUpdating = false }
         generation += 1
         let requested = generation
         let previous = preferences
-        preferences.isEnabled = isEnabled ?? previous.isEnabled
-        preferences.includesShortSignals = includesShortSignals ?? previous.includesShortSignals
+        preferences = previous.applying(change)
         do {
-            let updated = try await services.vicuNotifications.updateSignalAlertPreferences(
-                isEnabled: isEnabled,
-                includesShortSignals: includesShortSignals
-            )
+            let updated = try await services.vicuNotifications.updatePreferences(change)
             guard requested == generation else { return }
             store(updated)
             syncDevice()
@@ -180,10 +237,10 @@ final class SignalAlertsCoordinator {
         }
     }
 
-    private func store(_ updated: SignalAlertPreferences) {
+    private func store(_ updated: PushAlertPreferences) {
         preferences = updated
         guard let userID else { return }
-        services.configurationStore.setValue(updated, for: AppConfigurationKeys.Notifications.signalAlerts(userID: userID))
+        services.configurationStore.setValue(updated, for: AppConfigurationKeys.Notifications.pushAlerts(userID: userID))
     }
 
     private func stopReceiving() {
@@ -194,7 +251,7 @@ final class SignalAlertsCoordinator {
     }
 
     private func register(token: String) {
-        guard let app, let userID, isActive, app.notificationPreferences.isEnabled else { return }
+        guard let app, let userID, receivesAlerts, app.notificationPreferences.isEnabled else { return }
         let device = PushDevice(
             token: token,
             environment: .current,

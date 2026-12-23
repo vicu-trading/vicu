@@ -3,15 +3,15 @@ import XCTest
 @testable import vicu
 
 @MainActor
-final class SignalAlertsTests: XCTestCase {
+final class PushAlertsTests: XCTestCase {
     func testFirstEnableAsksForPermissionAndRegistersTheDevice() async throws {
         let fixture = Fixture(status: .notDetermined, statusAfterPrompt: .authorized)
 
-        let change = try await fixture.alerts.setEnabled(true)
+        let change = try await fixture.alerts.setEnabled(true, for: .signals)
 
         XCTAssertEqual(change, .applied)
         XCTAssertEqual(fixture.notifier.promptCount, 1)
-        XCTAssertTrue(fixture.alerts.isActive)
+        XCTAssertTrue(fixture.alerts.isActive(.signals))
         XCTAssertEqual(fixture.registrar.registerCount, 1)
 
         fixture.registrar.tokenHandler?("abcd")
@@ -22,44 +22,66 @@ final class SignalAlertsTests: XCTestCase {
         XCTAssertEqual(fixture.server.devices.count, 1)
     }
 
+    func testOrderUpdatesKeepTheDeviceWhenSignalsAreTurnedOff() async throws {
+        let fixture = Fixture(status: .authorized)
+        _ = try await fixture.alerts.setEnabled(true, for: .signals)
+        _ = try await fixture.alerts.setEnabled(true, for: .orderUpdates)
+        fixture.registrar.tokenHandler?("abcd")
+        await fixture.wait { fixture.server.devices.count == 1 }
+
+        _ = try await fixture.alerts.setEnabled(false, for: .signals)
+        XCTAssertTrue(fixture.alerts.isActive(.orderUpdates))
+        XCTAssertEqual(fixture.registrar.unregisterCount, 0)
+
+        _ = try await fixture.alerts.setEnabled(false, for: .orderUpdates)
+        await fixture.wait { fixture.server.unregisterCount == 1 }
+        XCTAssertEqual(fixture.registrar.unregisterCount, 1)
+    }
+
+    func testPreferencesStoredBeforeOrderUpdatesStillDecode() throws {
+        let stored = Data(#"{"isEnabled":true,"includesShortSignals":true}"#.utf8)
+        let decoded = try JSONDecoder().decode(PushAlertPreferences.self, from: stored)
+        XCTAssertEqual(decoded, PushAlertPreferences(signals: true, shortSignals: true))
+    }
+
     func testDecliningKeepsAlertsOffAndNeverPromptsAgain() async throws {
         let fixture = Fixture(status: .notDetermined, statusAfterPrompt: .denied)
 
-        let declined = try await fixture.alerts.setEnabled(true)
+        let declined = try await fixture.alerts.setEnabled(true, for: .signals)
         XCTAssertEqual(declined, .declined)
-        let retried = try await fixture.alerts.setEnabled(true)
+        let retried = try await fixture.alerts.setEnabled(true, for: .signals)
         XCTAssertEqual(retried, .needsSystemSettings)
 
         XCTAssertEqual(fixture.notifier.promptCount, 1)
-        XCTAssertFalse(fixture.alerts.isActive)
-        XCTAssertFalse(fixture.server.preferences.isEnabled)
+        XCTAssertFalse(fixture.alerts.isActive(.signals))
+        XCTAssertFalse(fixture.server.preferences.signals)
         XCTAssertEqual(fixture.registrar.registerCount, 0)
     }
 
     func testReturningFromSettingsWithPermissionFinishesEnabling() async throws {
         let fixture = Fixture(status: .denied)
-        _ = try await fixture.alerts.setEnabled(true)
+        _ = try await fixture.alerts.setEnabled(true, for: .signals)
 
         try await fixture.alerts.sceneDidBecomeActive()
-        XCTAssertFalse(fixture.alerts.isActive)
+        XCTAssertFalse(fixture.alerts.isActive(.signals))
 
         fixture.notifier.status = .authorized
         try await fixture.alerts.sceneDidBecomeActive()
 
-        XCTAssertTrue(fixture.alerts.isActive)
-        XCTAssertTrue(fixture.server.preferences.isEnabled)
+        XCTAssertTrue(fixture.alerts.isActive(.signals))
+        XCTAssertTrue(fixture.server.preferences.signals)
         XCTAssertEqual(fixture.registrar.registerCount, 1)
     }
 
     func testPermissionGrantedAfterGivingUpDoesNotEnableAlerts() async throws {
         let fixture = Fixture(status: .denied)
-        _ = try await fixture.alerts.setEnabled(true)
+        _ = try await fixture.alerts.setEnabled(true, for: .signals)
         fixture.alerts.abandonEnabling()
 
         fixture.notifier.status = .authorized
         try await fixture.alerts.sceneDidBecomeActive()
 
-        XCTAssertFalse(fixture.server.preferences.isEnabled)
+        XCTAssertFalse(fixture.server.preferences.signals)
     }
 
     func testFailedUpdateRestoresTheSwitch() async {
@@ -67,17 +89,17 @@ final class SignalAlertsTests: XCTestCase {
         fixture.server.fails = true
 
         do {
-            _ = try await fixture.alerts.setEnabled(true)
+            _ = try await fixture.alerts.setEnabled(true, for: .signals)
             XCTFail("Expected the update to fail")
         } catch {}
 
-        XCTAssertFalse(fixture.alerts.isActive)
+        XCTAssertFalse(fixture.alerts.isActive(.signals))
         XCTAssertEqual(fixture.registrar.registerCount, 0)
     }
 
     func testTurningNotificationsOffStopsTheDevice() async throws {
         let fixture = Fixture(status: .authorized)
-        _ = try await fixture.alerts.setEnabled(true)
+        _ = try await fixture.alerts.setEnabled(true, for: .signals)
         fixture.registrar.tokenHandler?("abcd")
         await fixture.wait { fixture.server.devices.count == 1 }
 
@@ -85,12 +107,12 @@ final class SignalAlertsTests: XCTestCase {
 
         await fixture.wait { fixture.server.unregisterCount == 1 }
         XCTAssertEqual(fixture.registrar.unregisterCount, 1)
-        XCTAssertTrue(fixture.server.preferences.isEnabled)
+        XCTAssertTrue(fixture.server.preferences.signals)
     }
 
     func testTurningNotificationsBackOnRegistersAfterTheRemoval() async throws {
         let fixture = Fixture(status: .authorized)
-        _ = try await fixture.alerts.setEnabled(true)
+        _ = try await fixture.alerts.setEnabled(true, for: .signals)
         fixture.registrar.tokenHandler?("abcd")
         await fixture.wait { fixture.server.devices.count == 1 }
 
@@ -108,8 +130,8 @@ final class SignalAlertsTests: XCTestCase {
 
     func testSignOutDoesNotWaitForAStuckRequest() async throws {
         let fixture = Fixture(status: .authorized)
-        fixture.app.signalAlerts = SignalAlertsCoordinator(app: fixture.app, signOutPatience: .milliseconds(50))
-        _ = try await fixture.alerts.setEnabled(true)
+        fixture.app.pushAlerts = PushAlertsCoordinator(app: fixture.app, signOutPatience: .milliseconds(50))
+        _ = try await fixture.alerts.setEnabled(true, for: .signals)
         fixture.registrar.tokenHandler?("abcd")
         await fixture.wait { fixture.server.devices.count == 1 }
         fixture.server.holdsUnregister = true
@@ -123,13 +145,13 @@ final class SignalAlertsTests: XCTestCase {
 
     func testPermissionGrantedAfterDecliningFirstPromptDoesNotEnableAlerts() async throws {
         let fixture = Fixture(status: .notDetermined, statusAfterPrompt: .denied)
-        let declined = try await fixture.alerts.setEnabled(true)
+        let declined = try await fixture.alerts.setEnabled(true, for: .signals)
         XCTAssertEqual(declined, .declined)
 
         fixture.notifier.status = .authorized
         try await fixture.alerts.sceneDidBecomeActive()
 
-        XCTAssertFalse(fixture.server.preferences.isEnabled)
+        XCTAssertFalse(fixture.server.preferences.signals)
     }
 
     func testColdLaunchNotificationRouteIsDeliveredWhenHandlerIsAttached() {
@@ -202,7 +224,7 @@ final class SignalAlertsTests: XCTestCase {
 
     func testSignOutRemovesTheDevice() async throws {
         let fixture = Fixture(status: .authorized)
-        _ = try await fixture.alerts.setEnabled(true)
+        _ = try await fixture.alerts.setEnabled(true, for: .signals)
         fixture.registrar.tokenHandler?("abcd")
         await fixture.wait { fixture.server.devices.count == 1 }
 
@@ -210,7 +232,7 @@ final class SignalAlertsTests: XCTestCase {
 
         XCTAssertEqual(fixture.server.unregisterCount, 1)
         XCTAssertEqual(fixture.registrar.unregisterCount, 1)
-        XCTAssertFalse(fixture.alerts.preferences.isEnabled)
+        XCTAssertFalse(fixture.alerts.preferences.signals)
     }
 
     func testRemoteRoutes() {
@@ -222,6 +244,11 @@ final class SignalAlertsTests: XCTestCase {
             .signal(symbol: "NVDA", horizon: .short)
         )
         XCTAssertEqual(route(["type": "signals", "horizon": "medium"]), .watchlistSignals(horizon: .medium))
+        XCTAssertEqual(
+            route(["type": "order", "order_id": "o-1", "identity_id": "brk_a", "symbol": "NVDA"]),
+            .orderDetail(orderID: "o-1", symbol: "NVDA", identityID: "brk_a")
+        )
+        XCTAssertNil(route(["type": "order", "identity_id": "brk_a"]))
         XCTAssertNil(route(["type": "test"]))
         XCTAssertNil(route(["type": "signal", "horizon": "medium"]))
     }
@@ -273,7 +300,7 @@ private final class Fixture {
     let registrar = RecordingRegistrar()
     let server = RecordingNotificationsServer()
     let app: AppModel
-    var alerts: SignalAlertsCoordinator { app.signalAlerts }
+    var alerts: PushAlertsCoordinator { app.pushAlerts }
 
     init(
         status: UNAuthorizationStatus,
@@ -322,9 +349,7 @@ private final class PermissionNotifier: AppNotifying, @unchecked Sendable {
         status = statusAfterPrompt
         return status == .authorized
     }
-    func notify(event: AlpacaActivityEvent, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async {}
     func notify(orderSubmitted order: AlpacaOrder, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async {}
-    func notify(tradeEvent event: AlpacaTradeEvent, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async {}
     func deliver(_ payload: NotificationPayload, locale: Locale) async {}
 }
 
@@ -343,18 +368,17 @@ private final class RecordingNotificationsServer: VicuNotificationsServicing, @u
     var holdsUnregister = false
     private(set) var devices: [PushDevice] = []
     private(set) var unregisterCount = 0
-    private(set) var preferences = SignalAlertPreferences()
+    private(set) var preferences = PushAlertPreferences()
 
     func registerDevice(_ device: PushDevice) async throws { devices.append(device) }
     func unregisterDevice() async throws {
         unregisterCount += 1
         while holdsUnregister { await Task.detached { try? await Task.sleep(for: .milliseconds(10)) }.value }
     }
-    func fetchSignalAlertPreferences() async throws -> SignalAlertPreferences { preferences }
-    func updateSignalAlertPreferences(isEnabled: Bool?, includesShortSignals: Bool?) async throws -> SignalAlertPreferences {
+    func fetchPreferences() async throws -> PushAlertPreferences { preferences }
+    func updatePreferences(_ update: PushAlertUpdate) async throws -> PushAlertPreferences {
         if fails { throw APIClientError.emptyResponse }
-        preferences.isEnabled = isEnabled ?? preferences.isEnabled
-        preferences.includesShortSignals = includesShortSignals ?? preferences.includesShortSignals
+        preferences = preferences.applying(update)
         return preferences
     }
 }
