@@ -8,12 +8,8 @@ import SwiftUI
 final class MarketIndexProxyStore {
     static let realtimeVisualRefreshInterval = RxTimeInterval.milliseconds(1_000)
     static let realtimeVisualRefreshMaxBatchSize = 512
-    static let snapshotFallbackInitialDelay: UInt64 = 5_000_000_000
-    static let snapshotFallbackInterval: UInt64 = 15_000_000_000
-    static let streamQuietThreshold: TimeInterval = 10
 
     private(set) var liveQuotes: [MarketIndexQuote] = []
-    private(set) var lastRealtimeUpdateAt: Date?
 
     private(set) var overview: MarketOverview
     private weak var app: AppModel?
@@ -30,13 +26,6 @@ final class MarketIndexProxyStore {
 
     var realtimeFeed: AlpacaMarketDataFeed {
         MarketSessionSnapshot.current(for: overview).session == .overnight ? .overnight : .iex
-    }
-
-    var shouldFetchSnapshotFallback: Bool {
-        guard let lastRealtimeUpdateAt else {
-            return true
-        }
-        return Date().timeIntervalSince(lastRealtimeUpdateAt) >= Self.streamQuietThreshold
     }
 
     func sync(overview newOverview: MarketOverview) {
@@ -88,18 +77,6 @@ final class MarketIndexProxyStore {
         realtimeDisposeBag = DisposeBag()
     }
 
-    func fetchSnapshotFallback() async {
-        guard let app else { return }
-        do {
-            let quotes = try await app.fetchMarketIndexQuotes(feed: realtimeFeed)
-            apply(quotes)
-        } catch where error.isRequestCancellation {
-            return
-        } catch {
-            return
-        }
-    }
-
     private func apply(_ updates: [MarketIndexRealtimePrice]) {
         var nextQuotes = displayedQuotes
         var didChange = false
@@ -109,7 +86,7 @@ final class MarketIndexProxyStore {
                 continue
             }
 
-            let updatedQuote = nextQuotes[index].updating(price: update.price)
+            let updatedQuote = nextQuotes[index].updating(price: update.price, previousClose: update.previousClose)
             guard updatedQuote != nextQuotes[index] else {
                 continue
             }
@@ -120,7 +97,6 @@ final class MarketIndexProxyStore {
 
         if didChange {
             liveQuotes = nextQuotes
-            lastRealtimeUpdateAt = Date()
         }
     }
 
@@ -167,9 +143,6 @@ struct MarketIndexProxyPanel: View {
             .task(id: realtimeStreamID) {
                 store?.bindRealtime()
             }
-            .task(id: snapshotFallbackID) {
-                await runSnapshotFallback()
-            }
             .onDisappear {
                 store?.stopRealtime()
             }
@@ -199,13 +172,6 @@ struct MarketIndexProxyPanel: View {
         return "\(realtimeFeed.rawValue):\(symbolSummary)"
     }
 
-    private var snapshotFallbackID: String {
-        guard app.canBrowseMarkets, !overview.indexQuotes.isEmpty else {
-            return "none"
-        }
-        return "snapshot:\(realtimeFeed.rawValue):\(symbolSummary)"
-    }
-
     private var symbolSummary: String {
         overview.indexQuotes
             .map { $0.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
@@ -216,29 +182,6 @@ struct MarketIndexProxyPanel: View {
     private var realtimeFeed: AlpacaMarketDataFeed {
         let resolvedSession = session ?? MarketSessionSnapshot.current(for: overview).session
         return resolvedSession == .overnight ? .overnight : .iex
-    }
-
-    private func runSnapshotFallback() async {
-        guard store != nil else {
-            return
-        }
-        do {
-            try await Task.sleep(nanoseconds: MarketIndexProxyStore.snapshotFallbackInitialDelay)
-        } catch {
-            return
-        }
-
-        while !Task.isCancelled {
-            if store?.shouldFetchSnapshotFallback == true {
-                await store?.fetchSnapshotFallback()
-            }
-
-            do {
-                try await Task.sleep(nanoseconds: MarketIndexProxyStore.snapshotFallbackInterval)
-            } catch {
-                return
-            }
-        }
     }
 }
 
@@ -329,54 +272,13 @@ private struct IndexProxyTile: Equatable, View {
 private struct MarketIndexRealtimePrice {
     let symbol: String
     let price: Double
+    let previousClose: Double?
 
     init?(event: AssetRealtimeEvent) {
-        switch event {
-        case .trade(let trade):
-            guard let price = trade.price, Self.isValidMarketPrice(price) else {
-                return nil
-            }
-            symbol = Self.normalizedSymbol(trade.symbol)
-            self.price = price
-        case .quote(let quote):
-            guard let price = Self.quotePrice(quote) else {
-                return nil
-            }
-            symbol = Self.normalizedSymbol(quote.symbol)
-            self.price = price
-        case .minuteBar(let bar), .updatedBar(let bar), .dailyBar(let bar):
-            guard let price = bar.close, Self.isValidMarketPrice(price) else {
-                return nil
-            }
-            symbol = Self.normalizedSymbol(bar.symbol)
-            self.price = price
-        case .connection, .status:
-            return nil
-        }
-    }
-
-    private static func quotePrice(_ quote: AlpacaRealtimeQuote) -> Double? {
-        let prices = [quote.bidPrice, quote.askPrice]
-            .compactMap { price -> Double? in
-                guard let price, isValidMarketPrice(price) else {
-                    return nil
-                }
-                return price
-            }
-
-        guard !prices.isEmpty else {
-            return nil
-        }
-
-        return prices.reduce(0, +) / Double(prices.count)
-    }
-
-    private static func normalizedSymbol(_ symbol: String) -> String {
-        symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-    }
-
-    private static func isValidMarketPrice(_ price: Double) -> Bool {
-        price.isFinite && price > 0
+        guard case .trade(let trade) = event, let price = trade.price, price.isFinite, price > 0 else { return nil }
+        symbol = trade.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        self.price = price
+        previousClose = trade.previousClose
     }
 }
 

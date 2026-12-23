@@ -8,7 +8,7 @@ final class WatchlistsStore {
     private static let freshTimeToLive: TimeInterval = 60
     private static let realtimeRefreshInterval = RxTimeInterval.milliseconds(1_000)
     private static let realtimeMaxBatchSize = 256
-    private static let realtimeSymbolLimit = 50
+    private static let realtimeSymbolLimit = 150
 
     private struct Owner: Equatable {
         let userID: String
@@ -895,19 +895,24 @@ final class WatchlistsStore {
                 channels: AlpacaRealtimeChannel.tradeQuote
             )
             let bag = DisposeBag()
+            var interruption = RealtimeInterruption()
             source
                 .buffer(
                     timeSpan: Self.realtimeRefreshInterval,
                     count: Self.realtimeMaxBatchSize,
                     scheduler: MainScheduler.instance
                 )
-                .compactMap(Self.latestPrices)
+                .filter { !$0.isEmpty }
+                .map { events in (prices: Self.latestPrices(from: events), hasResumed: Self.hasResumed(events, after: &interruption)) }
                 .observe(on: MainScheduler.instance)
                 .subscribe(
-                    onNext: { [weak self, weak app] updates in
+                    onNext: { [weak self, weak app] update in
                         Task { @MainActor [weak self, weak app] in
-                            guard let self, let app else { return }
-                            self.applyRealtimePrices(updates, app: app)
+                            guard let self, let app, self.realtimeSignature == signature else { return }
+                            self.applyRealtimePrices(update.prices, app: app)
+                            if update.hasResumed {
+                                await self.loadQuotes(for: symbols, app: app)
+                            }
                         }
                     },
                     onError: { [weak self] _ in
@@ -938,41 +943,33 @@ final class WatchlistsStore {
         realtimeSignature = ""
     }
 
-    private static func latestPrices(from events: [AssetRealtimeEvent]) -> [String: Double]? {
-        var latest: [String: Double] = [:]
-        for event in events {
-            switch event {
-            case .trade(let trade):
-                if let price = trade.price, price.isFinite, price > 0 {
-                    latest[WatchlistSymbolParser.listSymbol(from: trade.symbol)] = price
-                }
-            case .quote(let quote):
-                let candidates = [quote.bidPrice, quote.askPrice].compactMap { $0 }.filter { $0.isFinite && $0 > 0 }
-                if !candidates.isEmpty {
-                    latest[WatchlistSymbolParser.listSymbol(from: quote.symbol)] = candidates.reduce(0, +) / Double(candidates.count)
-                }
-            case .minuteBar(let bar), .updatedBar(let bar), .dailyBar(let bar):
-                if let close = bar.close, close.isFinite, close > 0 {
-                    latest[WatchlistSymbolParser.listSymbol(from: bar.symbol)] = close
-                }
-            case .connection, .status:
-                break
+    private static func latestPrices(from events: [AssetRealtimeEvent]) -> [String: AlpacaRealtimeTrade] {
+        var latest: [String: AlpacaRealtimeTrade] = [:]
+        for case .trade(let trade) in events {
+            if let price = trade.price, price.isFinite, price > 0 {
+                latest[WatchlistSymbolParser.listSymbol(from: trade.symbol)] = trade
             }
         }
-        return latest.isEmpty ? nil : latest
+        return latest
     }
 
-    private func applyRealtimePrices(_ updates: [String: Double], app: AppModel) {
-        guard !realtimeSignature.isEmpty else {
-            return
+    private static func hasResumed(_ events: [AssetRealtimeEvent], after interruption: inout RealtimeInterruption) -> Bool {
+        var hasResumed = false
+        for case .connection(let status) in events where interruption.ends(with: status) {
+            hasResumed = true
         }
+        return hasResumed
+    }
 
+    private func applyRealtimePrices(_ updates: [String: AlpacaRealtimeTrade], app: AppModel) {
         var next = quotes
         var hasChanges = false
-        for (symbol, price) in updates {
+        for (symbol, trade) in updates {
+            guard let price = trade.price else { continue }
             let baseline = next[symbol] ?? app.cachedSearchQuote(forSymbol: symbol)
-            if baseline?.price == price { continue }
-            let previousClose: Double? = if let oldPrice = baseline?.price, let oldChange = baseline?.change {
+            let previousClose: Double? = if let previousClose = trade.previousClose {
+                previousClose
+            } else if let oldPrice = baseline?.price, let oldChange = baseline?.change {
                 oldPrice - oldChange
             } else {
                 nil
@@ -982,7 +979,7 @@ final class WatchlistsStore {
             } else {
                 baseline?.percentChange
             }
-            next[symbol] = MarketActiveSymbol(
+            let quote = MarketActiveSymbol(
                 symbol: symbol,
                 companyName: baseline?.companyName,
                 price: price,
@@ -991,6 +988,8 @@ final class WatchlistsStore {
                 volume: baseline?.volume,
                 tradeCount: baseline?.tradeCount
             )
+            guard quote != next[symbol] else { continue }
+            next[symbol] = quote
             hasChanges = true
         }
         if hasChanges {

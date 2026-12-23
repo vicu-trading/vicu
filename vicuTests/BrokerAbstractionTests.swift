@@ -735,13 +735,8 @@ final class BrokerAbstractionTests: XCTestCase {
         XCTAssertEqual(snapshot?.latestQuote?.askPrice, 47.71)
         XCTAssertEqual(snapshot?.latestQuote?.bidPrice, 47.69)
 
-        let depthCountBeforeLatestBar = await transport.requestCount(forPathSuffix: APIPaths.VicuServer.Market.getDepth)
-        XCTAssertEqual(depthCountBeforeLatestBar, 2)
-
-        let latestBar = try await marketClient.fetchLatestStockBar(symbol: "SOXL")
-        XCTAssertEqual(latestBar?.close, 47.70)
-        let depthCountAfterLatestBar = await transport.requestCount(forPathSuffix: APIPaths.VicuServer.Market.getDepth)
-        XCTAssertEqual(depthCountAfterLatestBar, 2)
+        let depthReads = await transport.requestCount(forPathSuffix: APIPaths.VicuServer.Market.getDepth)
+        XCTAssertEqual(depthReads, 2)
     }
 
     func testVicuMarketClientDegradesGracefullyWhenDepthFails() async throws {
@@ -768,51 +763,6 @@ final class BrokerAbstractionTests: XCTestCase {
         XCTAssertEqual(marketData.stockSnapshot?.latestTrade?.price, 47.70)
         XCTAssertNil(marketData.stockSnapshot?.latestQuote)
         XCTAssertEqual(marketData.bars.count, 1)
-    }
-
-    func testDepthPollerEmitsOnlyChangesAndStopsWithItsLastObserver() async throws {
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
-        let (_, transport, connect) = try makeVicuMarketTestTransportAndClient(now: now)
-        let poller = DepthPoller(connect: connect, interval: .milliseconds(30))
-
-        await transport.setResponseSequence(
-            forPathSuffix: APIPaths.VicuServer.Market.getDepth,
-            responses: [
-                .init(statusCode: 200, data: Data(#"{"asks":[{"position":1,"price":47.72,"volume":100}],"bids":[{"position":1,"price":47.70,"volume":200}]}"#.utf8)),
-                .init(statusCode: 200, data: Data(#"{"asks":[{"position":1,"price":47.72,"volume":100}],"bids":[{"position":1,"price":47.70,"volume":200}]}"#.utf8)),
-                .init(statusCode: 200, data: Data(#"{"asks":[{"position":1,"price":47.75,"volume":150}],"bids":[{"position":1,"price":47.71,"volume":250}]}"#.utf8))
-            ]
-        )
-
-        let quotes = Mutex<[AlpacaRealtimeQuote]>([])
-        let expectation = expectation(description: "Receives two distinct depth quotes")
-        let subscription = poller.quotes(symbol: "SOXL")
-            .subscribe(onNext: { quote in
-                let count = quotes.withLock {
-                    $0.append(quote)
-                    return $0.count
-                }
-                if count == 2 {
-                    expectation.fulfill()
-                }
-            })
-
-        await fulfillment(of: [expectation], timeout: 2.0)
-        subscription.dispose()
-
-        let receivedQuotes = quotes.withLock { $0 }
-        guard receivedQuotes.count == 2 else {
-            return XCTFail("Expected two distinct depth quotes, received \(receivedQuotes.count)")
-        }
-        XCTAssertEqual(receivedQuotes[0].bidPrice, 47.70)
-        XCTAssertEqual(receivedQuotes[0].askPrice, 47.72)
-        XCTAssertEqual(receivedQuotes[1].bidPrice, 47.71)
-        XCTAssertEqual(receivedQuotes[1].askPrice, 47.75)
-        let totalPolls = await transport.requestCount(forPathSuffix: APIPaths.VicuServer.Market.getDepth)
-        XCTAssertGreaterThanOrEqual(totalPolls, 3)
-        try await Task.sleep(for: .milliseconds(120))
-        let pollsAfterwards = await transport.requestCount(forPathSuffix: APIPaths.VicuServer.Market.getDepth)
-        XCTAssertLessThanOrEqual(pollsAfterwards, totalPolls + 1)
     }
 
     func testTransientSigningKeyErrorPreservesSessionWhileInvalidStoredKeyClearsIt() async throws {
@@ -1843,7 +1793,6 @@ private struct StubVicuMarketService: VicuMarketServicing {
         throw APIClientError.emptyResponse
     }
     func fetchStockSnapshot(symbol: String) async throws -> AlpacaStockSnapshot? { nil }
-    func fetchLatestStockBar(symbol: String) async throws -> AlpacaMarketBar? { nil }
     func fetchDailyBars(symbol: String, from startDate: Date, to endDate: Date) async throws -> [AlpacaMarketBar] { [] }
     func fetchOptionChain(symbol: String, type: AlpacaOptionContractType?, expirationDate: String?, limit: Int, pageToken: String?) async throws -> AlpacaOptionChainPage {
         AlpacaOptionChainPage(snapshots: [], nextPageToken: nil)
@@ -1891,7 +1840,6 @@ private struct ConfigurableVicuMarketService: VicuMarketServicing {
         assetMarketData
     }
     func fetchStockSnapshot(symbol: String) async throws -> AlpacaStockSnapshot? { stockSnapshot }
-    func fetchLatestStockBar(symbol: String) async throws -> AlpacaMarketBar? { nil }
     func fetchDailyBars(symbol: String, from startDate: Date, to endDate: Date) async throws -> [AlpacaMarketBar] { [] }
     func fetchOptionChain(symbol: String, type: AlpacaOptionContractType?, expirationDate: String?, limit: Int, pageToken: String?) async throws -> AlpacaOptionChainPage {
         AlpacaOptionChainPage(snapshots: [], nextPageToken: nil)

@@ -41,6 +41,7 @@ final class OptionDetailStore {
     @ObservationIgnored private let tradeLoadMoreRequests = PublishSubject<OptionDetailTradesRequest>()
     @ObservationIgnored private var activeChartRequest: OptionDetailChartRequest?
     @ObservationIgnored private var activeTradeRequest: OptionDetailTradesRequest?
+    @ObservationIgnored private var quoteTask: Task<Void, Never>?
     @ObservationIgnored private var chartRenderTask: Task<Void, Never>?
     @ObservationIgnored private var tradeExecutionsLoadTask: Task<Void, Never>?
     @ObservationIgnored private var tradeExecutionsGeneration = 0
@@ -94,6 +95,7 @@ final class OptionDetailStore {
         self.app = app
         isStarted = true
         bindSnapshotPipeline(app: app)
+        followQuote(app: app)
         if app.isBrokerFeatureEnabled(.optionCharts) {
             bindChartPipeline(app: app)
             isChartPipelineBound = true
@@ -106,6 +108,8 @@ final class OptionDetailStore {
         chartDisposeBag = DisposeBag()
         tradeDisposeBag = DisposeBag()
         tradeLoadMoreDisposeBag = DisposeBag()
+        quoteTask?.cancel()
+        quoteTask = nil
         chartRenderTask?.cancel()
         chartRenderTask = nil
         tradeExecutionsLoadTask?.cancel()
@@ -299,12 +303,7 @@ final class OptionDetailStore {
     private func bindSnapshotPipeline(app: AppModel) {
         snapshotDisposeBag = DisposeBag()
 
-        let scheduledRefreshes = Observable<Int>
-            .interval(.seconds(30), scheduler: MainScheduler.instance)
-            .map { _ in false }
-
-        Observable
-            .merge(scheduledRefreshes, snapshotRefreshRequests)
+        snapshotRefreshRequests
             .do(onNext: { [weak self] forceReload in
                 self?.beginSnapshotLoad(forceReload: forceReload)
             })
@@ -320,6 +319,28 @@ final class OptionDetailStore {
                 self?.applySnapshotResult(result)
             })
             .disposed(by: snapshotDisposeBag)
+    }
+
+    private func followQuote(app: AppModel) {
+        let updates = LiveUpdates(topic: .option(contract: contractSymbol), realtime: app.services.realtime)
+        quoteTask = Task { [weak self] in
+            for await update in updates {
+                guard let self, !Task.isCancelled else { return }
+                if let frame = update.frames.last {
+                    apply(frame)
+                }
+                if update.needsRead {
+                    snapshotRefreshRequests.onNext(true)
+                }
+            }
+        }
+    }
+
+    private func apply(_ frame: OptionQuoteFrame) {
+        snapshot = (snapshot ?? AlpacaOptionSnapshot(contractSymbol: contractSymbol)).updated(with: frame)
+        snapshotModel = OptionDetailSnapshotModel(descriptor: descriptor, snapshot: snapshot, fallbackTrade: latestTrade)
+        snapshotErrorMessage = nil
+        lastUpdatedAt = Date()
     }
 
     private func bindChartPipeline(app: AppModel) {
@@ -1049,5 +1070,30 @@ private func optionDetailTradesLoad(
         return Disposables.create {
             task.cancel()
         }
+    }
+}
+
+private extension AlpacaOptionSnapshot {
+    init(contractSymbol: String) {
+        self.init(contractSymbol: contractSymbol, latestTrade: nil, latestQuote: nil, greeks: nil, impliedVolatility: nil)
+    }
+
+    func updated(with frame: OptionQuoteFrame) -> AlpacaOptionSnapshot {
+        let trade = frame.lastPrice > 0
+            ? AlpacaOptionTrade(
+                tradeID: nil,
+                exchange: nil,
+                price: NSDecimalNumber(decimal: frame.lastPrice).doubleValue,
+                size: nil,
+                timestamp: frame.date.map(VicuProtoJSON.formatTimestamp)
+            )
+            : latestTrade
+        return AlpacaOptionSnapshot(
+            contractSymbol: contractSymbol,
+            latestTrade: trade,
+            latestQuote: latestQuote,
+            greeks: greeks,
+            impliedVolatility: frame.impliedVolatility ?? impliedVolatility
+        )
     }
 }

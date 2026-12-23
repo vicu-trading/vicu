@@ -18,7 +18,6 @@ protocol VicuMarketServicing: Sendable {
     func fetchAssets(assetClass: String?) async throws -> [AlpacaAsset]
     func fetchAssetMarketData(symbol: String, range: AssetChartRange) async throws -> VicuAssetMarketData
     func fetchStockSnapshot(symbol: String) async throws -> AlpacaStockSnapshot?
-    func fetchLatestStockBar(symbol: String) async throws -> AlpacaMarketBar?
     func fetchDailyBars(symbol: String, from startDate: Date, to endDate: Date) async throws -> [AlpacaMarketBar]
     func fetchOptionChain(
         symbol: String,
@@ -230,13 +229,6 @@ struct VicuMarketClient: VicuMarketServicing {
             return quote.toAlpacaStockSnapshot(latestQuote: depthQuote)
         }
         return depthQuote.map { AlpacaStockSnapshot.empty.withLatestQuote($0) }
-    }
-
-    func fetchLatestStockBar(symbol: String) async throws -> AlpacaMarketBar? {
-        let normalized = Self.normalizedSymbol(symbol)
-        guard !normalized.isEmpty else { return nil }
-        let quotes = try await getQuotesBySymbol([normalized])
-        return quotes[normalized]?.toAlpacaStockSnapshot().dailyBar
     }
 
     private func fetchLatestDepthQuote(symbol: String) async throws -> AlpacaStockQuote? {

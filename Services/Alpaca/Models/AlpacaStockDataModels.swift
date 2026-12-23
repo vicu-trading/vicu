@@ -13,8 +13,8 @@ struct MarketIndexQuote: Codable, Equatable, Identifiable, Sendable {
         (change ?? 0) >= 0
     }
 
-    func updating(price latestPrice: Double) -> MarketIndexQuote {
-        let previousClose = inferredPreviousClose
+    func updating(price latestPrice: Double, previousClose latestPreviousClose: Double? = nil) -> MarketIndexQuote {
+        let previousClose = latestPreviousClose ?? inferredPreviousClose
         let latestChange = previousClose.map { latestPrice - $0 }
         let latestPercentChange = previousClose.flatMap { close -> Double? in
             close == 0 ? nil : (latestPrice - close) / close
@@ -62,7 +62,7 @@ struct MarketMover: Codable, Identifiable, Sendable {
     }
 }
 
-struct MarketActiveSymbol: Codable, Identifiable, Sendable {
+struct MarketActiveSymbol: Codable, Equatable, Identifiable, Sendable {
     let symbol: String
     let companyName: String?
     let price: Double?

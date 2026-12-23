@@ -86,7 +86,7 @@ struct TradeView: View {
         .onChange(of: app.activeAccountContext?.cacheScopeID) { oldScope, newScope in
             guard oldScope != newScope else { return }
             confirmation = nil
-            store.stopPolling()
+            store.stopQuotes()
             dismiss()
         }
         .onChange(of: app.brokerPrecisions) { _, _ in
@@ -97,7 +97,7 @@ struct TradeView: View {
                 return
             }
 
-            store.stopPolling()
+            store.stopQuotes()
         }
         .sheet(item: $confirmation) { snapshot in
             TradeOrderConfirmationSheet(snapshot: snapshot) {
@@ -125,12 +125,12 @@ struct TradeView: View {
 
     private func showSubmittedOrder(_ order: AlpacaOrder) {
         if let submittedOrderHandler {
-            store.stopPolling()
+            store.stopQuotes()
             submittedOrderHandler(order)
             return
         }
 
-        store.stopPolling()
+        store.stopQuotes()
         dismiss()
     }
 

@@ -1442,7 +1442,7 @@ final class TradeStore {
 
         guard !normalizedSymbol.isEmpty else {
             context = nil
-            stopPolling()
+            stopQuotes()
             return
         }
 
@@ -1479,7 +1479,7 @@ final class TradeStore {
         contextRequestSubject.onNext(TradeContextRequest(symbol: symbol, feed: feed, force: force))
     }
 
-    func stopPolling() {
+    func stopQuotes() {
         contextDisposeBag = DisposeBag()
         isContextPipelineBound = false
         contextSymbol = nil

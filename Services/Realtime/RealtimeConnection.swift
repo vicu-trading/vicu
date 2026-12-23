@@ -245,11 +245,12 @@ actor RealtimeConnection {
 
     private func handle(_ message: RealtimeMessage) {
         switch message {
-        case .subscribed(let feeds):
+        case .subscribed(let feeds, let symbolLimit):
             for feed in feeds where registry.confirm(feed) {
                 deliver(.subscribed(feed), to: feed)
             }
             cancelResolvedTimeouts()
+            if let symbolLimit { send(registry.applySymbolLimit(symbolLimit)) }
         case .unsubscribed(let feeds):
             for feed in feeds { registry.released(feed) }
             if let first = feeds.first { send(registry.retryCapacityLimited(after: first)) }

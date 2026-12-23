@@ -15,6 +15,17 @@ struct RealtimePrice: Equatable, Sendable {
     let symbol: String
     let price: Double
     let date: Date?
+    var previousClose: Double?
+    var day: RealtimeDay?
+}
+
+struct RealtimeDay: Equatable, Sendable {
+    let open: Double?
+    let high: Double?
+    let low: Double?
+    let close: Double
+    let volume: Double?
+    let date: Date?
 }
 
 enum RealtimeCommand: Equatable, Sendable {
@@ -24,7 +35,7 @@ enum RealtimeCommand: Equatable, Sendable {
 }
 
 enum RealtimeMessage: Equatable, Sendable {
-    case subscribed([RealtimeFeed])
+    case subscribed([RealtimeFeed], symbolLimit: Int? = nil)
     case unsubscribed([RealtimeFeed])
     case refused(RealtimeFeed, reason: String)
     case frame(topic: String, Data)
@@ -55,7 +66,7 @@ enum RealtimeCodec {
         case "unsubscribed":
             return .unsubscribed((inbound.symbols ?? []).compactMap(RealtimeFeed.quotes))
         case "subscribed":
-            return .subscribed((inbound.symbols ?? []).compactMap(RealtimeFeed.quotes))
+            return .subscribed((inbound.symbols ?? []).compactMap(RealtimeFeed.quotes), symbolLimit: inbound.maxSymbols)
         case "snapshot":
             return inbound.snapshot?.resolved.map(RealtimeMessage.price) ?? .other
         case "quote":
@@ -112,34 +123,68 @@ private struct Inbound: Decodable {
     let topic: String?
     let message: String?
     let symbols: [String]?
+    let maxSymbols: Int?
     let snapshot: Quote?
     let quote: Quote?
+
+    enum CodingKeys: String, CodingKey {
+        case type, topic, message, symbols, snapshot, quote
+        case maxSymbols = "max_symbols"
+    }
 
     struct Quote: Decodable {
         let symbol: String?
         let lastDone: Double?
-        let effectivePrice: Double?
+        let open: Double?
+        let high: Double?
+        let low: Double?
+        let volume: Double?
         let timestamp: Int64?
+        let tradeSession: String?
+        let effectivePrice: Double?
+        let effectivePrevClose: Double?
         let effectiveTimestamp: Int64?
 
         enum CodingKeys: String, CodingKey {
-            case symbol
+            case symbol, open, high, low, volume, timestamp
             case lastDone = "last_done"
+            case tradeSession = "trade_session"
             case effectivePrice = "effective_price"
-            case timestamp
+            case effectivePrevClose = "effective_prev_close"
             case effectiveTimestamp = "effective_timestamp"
         }
 
         var resolved: RealtimePrice? {
             guard case .symbol(let symbol)? = symbol.flatMap(RealtimeFeed.quotes),
-                  let price = [effectivePrice, lastDone].compactMap(\.self).first(where: { $0 > 0 })
+                  let price = [effectivePrice, lastDone].compactMap({ Self.positive($0) }).first
             else { return nil }
-            let seconds = [effectiveTimestamp, timestamp].compactMap(\.self).first { $0 > 0 }
             return RealtimePrice(
                 symbol: symbol,
                 price: price,
-                date: seconds.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+                date: [effectiveTimestamp, timestamp].compactMap(Self.date).first,
+                previousClose: Self.positive(effectivePrevClose),
+                day: day
             )
+        }
+
+        private var day: RealtimeDay? {
+            guard [nil, "", "unspecified", "regular"].contains(tradeSession), let close = Self.positive(lastDone) else { return nil }
+            return RealtimeDay(
+                open: Self.positive(open),
+                high: Self.positive(high),
+                low: Self.positive(low),
+                close: close,
+                volume: volume,
+                date: Self.date(timestamp)
+            )
+        }
+
+        private static func positive(_ value: Double?) -> Double? {
+            value.flatMap { $0 > 0 ? $0 : nil }
+        }
+
+        private static func date(_ seconds: Int64?) -> Date? {
+            seconds.flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil }
         }
     }
 }

@@ -664,21 +664,6 @@ extension AppModel {
         )
     }
 
-    func fetchLatestStockBar(
-        symbol: String,
-        feed: AlpacaMarketDataFeed = .iex
-    ) async throws -> AlpacaMarketBar? {
-        guard let activeContext = marketContext else {
-            throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
-        }
-
-        return try await services.markets.fetchLatestStockBar(
-            symbol: symbol,
-            feed: feed,
-            context: activeContext
-        )
-    }
-
     func fetchAssetOptionChain(
         symbol: String,
         type: AlpacaOptionContractType? = nil,

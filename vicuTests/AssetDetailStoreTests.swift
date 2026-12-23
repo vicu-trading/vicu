@@ -964,10 +964,6 @@ private final class MockAssetDetailService: AssetDetailServicing {
         AlpacaResolvedStockSnapshot(snapshot: nil, feed: feed, activeSession: nil, latestBar: nil)
     }
 
-    func fetchLatestStockBar(symbol: String, feed: AlpacaMarketDataFeed) async throws -> AlpacaMarketBar? {
-        nil
-    }
-
     func fetchOpenPosition(symbol: String) async throws -> Holding? {
         try positionResult.get()
     }

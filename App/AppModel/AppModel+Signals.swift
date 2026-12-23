@@ -33,30 +33,29 @@ extension AppModel {
         )
     }
 
-    private static let otherHoldingsLifetime: TimeInterval = 300
     private static let otherHoldingsRefreshAge: TimeInterval = 240
 
     private var heldUnderlyings: Set<String>? {
-        let now = Date()
         var held = Set<String>()
         for connection in (vicuSession?.connections ?? []).filter(\.oauthConnected) {
             if connection.id == activeAccountContext?.identityID {
                 guard portfolio.hasLoadedPositions else { return nil }
                 held.formUnion(Self.underlyings(of: portfolio.positions))
             } else {
-                guard let known = otherAccountHoldings[connection.id],
-                      now.timeIntervalSince(known.loadedAt) < Self.otherHoldingsLifetime else { return nil }
+                guard let known = otherAccountHoldings[connection.id] else { return nil }
                 held.formUnion(known.underlyings)
             }
         }
         return held
     }
 
-    func keepOtherAccountHoldingsFresh() async {
-        while !Task.isCancelled {
-            await loadOtherAccountHoldings()
-            try? await Task.sleep(for: .seconds(Self.otherHoldingsRefreshAge + 5))
+    func reloadOtherAccountHoldings(of identityIDs: Set<String>) async {
+        let known = identityIDs.filter { otherAccountHoldings[$0] != nil }
+        guard !known.isEmpty else { return }
+        for id in known {
+            otherAccountHoldings[id] = nil
         }
+        await loadOtherAccountHoldings()
     }
 
     func loadOtherAccountHoldings() async {
@@ -70,14 +69,16 @@ extension AppModel {
             return connection.accountContexts(ownerID: session.userID).first { $0.environment == environment }
         }
         let portfolioService = services.portfolio
+        let requestedAt = Date()
         await withTaskGroup(of: (String, [Holding]?).self) { group in
             for context in contexts {
                 group.addTask { (context.identityID, try? await portfolioService.fetchPositions(context: context)) }
             }
             for await (identityID, holdings) in group {
-                guard !Task.isCancelled, vicuSession?.userID == session.userID else { continue }
+                guard !Task.isCancelled, vicuSession?.userID == session.userID,
+                      otherAccountHoldings[identityID].map({ $0.loadedAt < requestedAt }) ?? true else { continue }
                 otherAccountHoldings[identityID] = holdings.map {
-                    OtherAccountHoldings(underlyings: Self.underlyings(of: $0), loadedAt: Date())
+                    OtherAccountHoldings(underlyings: Self.underlyings(of: $0), loadedAt: requestedAt)
                 }
             }
         }

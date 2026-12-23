@@ -6,6 +6,38 @@ final class PortfolioIntelligenceTests: XCTestCase {
     private let enLocale = Locale(identifier: "en")
     private let zhLocale = Locale(identifier: "zh-Hans")
 
+    func testLivePricesRevalueHoldingsAndAccount() {
+        var state = PortfolioState()
+        state.applyAccount(makeAccount(equity: "3000", cash: "1000", buyingPower: "0", longMV: "3000", shortMV: "-1000"))
+        let reported = [
+            makePosition(symbol: "AAPL", marketValue: "2000", unrealizedPL: "500", unrealizedPLPC: "0.3333"),
+            makePosition(symbol: "TSLA", marketValue: "-1000", unrealizedPL: "100", unrealizedPLPC: "0.1", side: "short"),
+            makePosition(symbol: "AAPL261218C00200000", marketValue: "1000", unrealizedPL: nil, unrealizedPLPC: nil, assetClass: "us_option")
+        ]
+        state.applyPositions(reported)
+
+        state.applyPrices(["AAPL": 20.5, "TSLA": 11, "AAPL261218C00200000": Decimal(string: "0.2")!, "MSFT": 1])
+        XCTAssertEqual(state.positions.map(\.marketValue), ["2050", "-1100", "2000"])
+        XCTAssertEqual(state.positions.map(\.unrealizedPL), ["550", "0", nil])
+        XCTAssertEqual(state.account?.equity, "3950")
+        XCTAssertEqual(state.account?.portfolioValue, "3950")
+        XCTAssertEqual(state.account?.longMarketValue, "4050")
+        XCTAssertEqual(state.account?.shortMarketValue, "-1100")
+
+        state.applyPositions(reported)
+        XCTAssertEqual(state.account?.equity, "3950")
+
+        state.applyAccount(makeAccount(equity: "3960", cash: "1000", buyingPower: "0", longMV: "4060", shortMV: "-1100"))
+        XCTAssertEqual(state.account?.equity, "3960")
+        state.applyPrices(["AAPL": 21])
+        XCTAssertEqual(state.account?.equity, "4010")
+        XCTAssertEqual(state.positions.first?.marketValue, "2100")
+
+        state.forgetPrices()
+        state.applyPositions(reported)
+        XCTAssertEqual(state.positions.first?.marketValue, "2000")
+    }
+
     func testEmptyPortfolioReturnsEmptyGradeAndSafeZeros() async {
         let state = PortfolioState()
         let snapshot = await service.analyze(portfolio: state, environment: .paper, locale: enLocale)

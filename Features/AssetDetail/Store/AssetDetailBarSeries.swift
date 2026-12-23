@@ -145,6 +145,42 @@ struct AssetDetailBarSeries: Sendable {
         return true
     }
 
+    mutating func merge(
+        price: Double,
+        at date: Date,
+        symbol: String,
+        maxCount: Int = AssetIntradaySessionMapper.maxRetainedBars
+    ) -> Bool {
+        let minute = Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 60).rounded(.down) * 60)
+        if let last = entries.last {
+            guard minute >= last.date else {
+                return false
+            }
+            if minute == last.date {
+                let bar = last.bar.including(price: price)
+                guard bar != last.bar else {
+                    return false
+                }
+                entries[entries.count - 1] = AssetParsedMarketBar(bar: bar, date: last.date)
+                return true
+            }
+        }
+        let bar = AlpacaMarketBar(
+            symbol: symbol,
+            open: price,
+            high: price,
+            low: price,
+            close: price,
+            volume: nil,
+            vwap: nil,
+            tradeCount: nil,
+            timestamp: VicuProtoJSON.formatTimestamp(minute)
+        )
+        entries.append(AssetParsedMarketBar(bar: bar, date: minute))
+        trim(maxCount: maxCount)
+        return true
+    }
+
     mutating func resetOvernightSupplementBars(with latestBar: AlpacaMarketBar? = nil) {
         overnightSupplementEntries.removeAll(keepingCapacity: true)
         if let latestBar {
@@ -242,5 +278,21 @@ struct AssetDetailBarSeries: Sendable {
             }
         }
         return low
+    }
+}
+
+private extension AlpacaMarketBar {
+    func including(price: Double) -> AlpacaMarketBar {
+        AlpacaMarketBar(
+            symbol: symbol,
+            open: open ?? price,
+            high: max(high ?? price, price),
+            low: min(low ?? price, price),
+            close: price,
+            volume: volume,
+            vwap: vwap,
+            tradeCount: tradeCount,
+            timestamp: timestamp
+        )
     }
 }

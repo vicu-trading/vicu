@@ -8,6 +8,10 @@ extension AppModel {
         for await update in LiveUpdates(topic: .orders, realtime: services.realtime)
         where update.needsRead || !update.frames.isEmpty {
             await applyOrderUpdates(update)
+            guard !Task.isCancelled else { return }
+            await reloadOtherAccountHoldings(
+                of: update.needsRead ? Set(otherAccountHoldings.keys) : Set(update.frames.filter(\.hasFill).map(\.identityID))
+            )
         }
     }
 

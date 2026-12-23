@@ -105,7 +105,7 @@ struct AssetIdentityHeader: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: hintHoldingsTaskID) {
             guard hintCandidate != nil else { return }
-            await app.keepOtherAccountHoldingsFresh()
+            await app.loadOtherAccountHoldings()
         }
         .sheet(isPresented: $showsMarketStatusSheet) {
             if let status = store.marketDataStatus {

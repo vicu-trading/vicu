@@ -16,6 +16,8 @@ struct PortfolioState: Sendable {
             rebuildClosingCombinations()
         }
     }
+    var livePrices: [String: Decimal] = [:]
+    private(set) var report = PortfolioReport()
     private(set) var closingCombinationIDs: Set<String> = []
     var historyRange: PortfolioHistoryRange = .oneDay
     var isDailyHistory = false
@@ -60,23 +62,24 @@ struct PortfolioState: Sendable {
         orders: [AlpacaOrder],
         history: [PortfolioHistoryPoint]
     ) {
-        self.account = account
-        self.positions = positions
+        applyAccount(account)
+        applyPositions(positions)
         self.orders = orders
         applyHistory(history, for: historyRange)
-        hasLoadedAccount = true
-        hasLoadedPositions = true
         hasLoadedOrders = true
     }
 
     mutating func applyAccount(_ account: AlpacaAccount) {
         self.account = account
+        report = PortfolioReport(account: account, positions: positions)
         hasLoadedAccount = true
     }
 
     mutating func applyPositions(_ positions: [Holding]) {
         self.positions = positions
+        report.positions = positions
         hasLoadedPositions = true
+        applyPrices()
     }
 
     mutating func applyOrders(_ orders: [AlpacaOrder]) {
@@ -172,6 +175,8 @@ struct PortfolioState: Sendable {
         isRefreshing = false
         isLoadingHistory = false
         account = nil
+        livePrices = [:]
+        report = PortfolioReport()
         positions = []
         orders = []
         history = []

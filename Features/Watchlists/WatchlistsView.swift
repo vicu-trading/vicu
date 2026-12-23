@@ -59,12 +59,12 @@ struct WatchlistsView: View {
         selectedWatchlist?.symbols ?? []
     }
 
-    private var isPollingActive: Bool {
+    private var isActive: Bool {
         isVisible && scenePhase == .active
     }
 
     private var quotesTaskID: String {
-        "\(contextID)-\(isPollingActive)-\(selectedWatchlist?.id ?? "none")-\(selectedSymbols.sorted().joined(separator: ","))"
+        "\(contextID)-\(isActive)-\(selectedWatchlist?.id ?? "none")-\(selectedSymbols.sorted().joined(separator: ","))"
     }
 
     private var companyNamesTaskID: String {
@@ -81,7 +81,7 @@ struct WatchlistsView: View {
                 await store.load(app: app)
             }
             .task(id: quotesTaskID) {
-                await pollQuotes()
+                await followQuotes()
             }
             .task(id: companyNamesTaskID) {
                 await store.loadCompanyNames(for: selectedSymbols, app: app)
@@ -483,13 +483,6 @@ struct WatchlistsView: View {
         return store.isLoadingQuotes ? .loading : .idle
     }
 
-    private func currentMarketSession(at date: Date) -> MarketSession? {
-        guard let overview = app.cachedMarketOverview else {
-            return nil
-        }
-        return MarketSessionSnapshot.current(for: overview, now: date).session
-    }
-
     private func summaryText(for watchlist: UserWatchlist, at date: Date) -> String {
         guard let overview = app.cachedMarketOverview else {
             return L10n.Watchlists.assetCount(watchlist.symbols.count, locale: locale)
@@ -546,25 +539,13 @@ struct WatchlistsView: View {
         return easternTimeFormatter.string(from: date)
     }
 
-    private func pollQuotes() async {
+    private func followQuotes() async {
         let symbols = selectedSymbols
-        store.subscribeRealtime(symbols: symbols, isActive: isPollingActive, app: app)
-        guard isPollingActive, app.canBrowseMarkets, !symbols.isEmpty else {
+        store.subscribeRealtime(symbols: symbols, isActive: isActive, app: app)
+        guard isActive, app.canBrowseMarkets, !symbols.isEmpty else {
             return
         }
-
-        while !Task.isCancelled {
-            await store.loadQuotes(for: symbols, app: app)
-            store.subscribeRealtime(symbols: symbols, isActive: isPollingActive, app: app)
-            let session = currentMarketSession(at: Date())
-            let isClosed = session == nil || session == .closed || session == .unknown
-            let interval: Duration = isClosed ? .seconds(60) : .seconds(15)
-            do {
-                try await Task.sleep(for: interval)
-            } catch {
-                return
-            }
-        }
+        await store.loadQuotes(for: symbols, app: app)
     }
 
     private func refresh() async {

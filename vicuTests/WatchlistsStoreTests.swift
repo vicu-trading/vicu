@@ -824,7 +824,6 @@ private actor RecordingMarketsService: MarketsServicing {
     func fetchAssetDetail(symbol: String, range: AssetChartRange, feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> AssetDetailSnapshot { throw APIClientError.emptyResponse }
     func fetchStockSnapshot(symbol: String, feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> AlpacaStockSnapshot? { nil }
     func fetchCurrentStockSnapshot(symbol: String, feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> AlpacaResolvedStockSnapshot { throw APIClientError.emptyResponse }
-    func fetchLatestStockBar(symbol: String, feed: AlpacaMarketDataFeed, context: MarketContext) async throws -> AlpacaMarketBar? { nil }
     func fetchOptionChain(symbol: String, feed: AlpacaOptionFeed, type: AlpacaOptionContractType?, expirationDate: String?, limit: Int, pageToken: String?, context: MarketContext) async throws -> AlpacaOptionChainPage { AlpacaOptionChainPage(snapshots: [], nextPageToken: nil) }
     func fetchOptionSnapshots(symbols: [String], feed: AlpacaOptionFeed, limit: Int, pageToken: String?, context: MarketContext) async throws -> AlpacaOptionSnapshotsPage { AlpacaOptionSnapshotsPage(snapshots: [], nextPageToken: nil) }
     func fetchOptionBars(symbol: String, range: AssetChartRange, feed: AlpacaOptionFeed, limit: Int, pageToken: String?, sort: AlpacaSortDirection, context: MarketContext) async throws -> AlpacaOptionBarsPage { AlpacaOptionBarsPage(bars: [], nextPageToken: nil) }
@@ -1038,7 +1037,6 @@ struct StubVicuMarket: VicuMarketServicing {
     }
     func fetchAssetMarketData(symbol: String, range: AssetChartRange) async throws -> VicuAssetMarketData { throw APIClientError.emptyResponse }
     func fetchStockSnapshot(symbol: String) async throws -> AlpacaStockSnapshot? { nil }
-    func fetchLatestStockBar(symbol: String) async throws -> AlpacaMarketBar? { nil }
     func fetchDailyBars(symbol: String, from startDate: Date, to endDate: Date) async throws -> [AlpacaMarketBar] { [] }
     func fetchOptionChain(symbol: String, type: AlpacaOptionContractType?, expirationDate: String?, limit: Int, pageToken: String?) async throws -> AlpacaOptionChainPage { AlpacaOptionChainPage(snapshots: [], nextPageToken: nil) }
     func fetchOptionSnapshots(symbols: [String], limit: Int) async throws -> AlpacaOptionSnapshotsPage { AlpacaOptionSnapshotsPage(snapshots: [], nextPageToken: nil) }

@@ -7,7 +7,7 @@ struct SubscriptionRequest: Equatable, Sendable {
 
 struct SubscriptionRegistry {
     static let maxAttempts = 3
-    private static let symbolLimit = 50
+    private static let defaultSymbolLimit = 50
 
     private enum Phase: Equatable {
         case inactive
@@ -27,6 +27,7 @@ struct SubscriptionRegistry {
     private var pendingReleases: [RealtimeFeed: Int] = [:]
     private var isOpen = false
     private var lastRequestID = 0
+    private var symbolLimit = Self.defaultSymbolLimit
 
     var isEmpty: Bool { entries.isEmpty }
 
@@ -115,6 +116,15 @@ struct SubscriptionRegistry {
         return request(waiting, attempt: 1)
     }
 
+    mutating func applySymbolLimit(_ limit: Int) -> SubscriptionRequest? {
+        guard limit > 0, limit != symbolLimit else { return nil }
+        symbolLimit = limit
+        return request(entries.keys.filter { feed in
+            guard case .symbol = feed else { return false }
+            return entries[feed]?.phase == .capacityLimited
+        }, attempt: 1)
+    }
+
     mutating func retryUnanswered() -> SubscriptionRequest? {
         request(entries.keys.filter { entries[$0]?.phase == .unanswered }, attempt: 1)
     }
@@ -150,7 +160,7 @@ struct SubscriptionRegistry {
         guard !feeds.isEmpty else { return nil }
         var selected = Array(feeds)
         if attempt == 1 {
-            var slots = Self.symbolLimit
+            var slots = symbolLimit
             for (feed, entry) in entries {
                 guard case .symbol = feed else { continue }
                 switch entry.phase {

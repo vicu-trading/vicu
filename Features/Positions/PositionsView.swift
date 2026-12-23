@@ -20,11 +20,14 @@ struct PositionsView: View {
     }
 
     var body: some View {
-        if let underlying {
-            underlyingBody(underlying)
-        } else {
-            allPositionsBody
+        Group {
+            if let underlying {
+                underlyingBody(underlying)
+            } else {
+                allPositionsBody
+            }
         }
+        .followsHoldingPrices(in: app)
     }
 
     private func underlyingBody(_ underlying: String) -> some View {

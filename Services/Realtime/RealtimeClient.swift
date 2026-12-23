@@ -17,7 +17,7 @@ struct RealtimeClient: RealtimeServicing {
     init(connect: VicuConnectTransport) {
         let connection = RealtimeConnection(transport: URLSessionRealtimeTransport(connect: connect))
         self.connection = connection
-        quoteChannel = QuoteChannel(connection: connection, depth: DepthPoller(connect: connect))
+        quoteChannel = QuoteChannel(connection: connection) { connect.signer.clock.serverNow() }
     }
 
     func subscribe(
@@ -33,12 +33,10 @@ struct RealtimeClient: RealtimeServicing {
 
     @MainActor func setSuspended(_ suspended: Bool) {
         connection.setSuspended(suspended)
-        quoteChannel.depth.setSuspended(suspended)
     }
 
     @MainActor func restart() {
         connection.restart()
-        quoteChannel.depth.restart()
     }
 }
 

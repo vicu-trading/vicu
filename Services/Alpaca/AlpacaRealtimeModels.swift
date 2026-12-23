@@ -29,6 +29,23 @@ enum AssetRealtimeConnectionStatus: Equatable, Sendable {
     }
 }
 
+struct RealtimeInterruption {
+    private var isInterrupted = false
+
+    mutating func ends(with status: AssetRealtimeConnectionStatus) -> Bool {
+        switch status {
+        case .reconnecting, .disconnected:
+            isInterrupted = true
+            return false
+        case .live:
+            defer { isInterrupted = false }
+            return isInterrupted
+        case .connecting, .authenticating, .subscribing, .failed:
+            return false
+        }
+    }
+}
+
 enum AssetRealtimeEvent: Sendable {
     case connection(AssetRealtimeConnectionStatus)
     case trade(AlpacaRealtimeTrade)
@@ -68,6 +85,7 @@ struct AlpacaRealtimeTrade: Sendable, Equatable {
     let timestamp: String?
     let conditions: [String]?
     let tape: String?
+    var previousClose: Double? = nil
 }
 
 struct AlpacaRealtimeQuote: Sendable, Equatable {

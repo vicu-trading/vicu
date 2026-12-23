@@ -6,9 +6,6 @@ import RxSwift
 @Observable
 final class AssetDetailStore {
     let symbol: String
-    private static let supplementalSnapshotRefreshInterval: UInt64 = 30_000_000_000
-    private static let supplementalSnapshotQuietThreshold: TimeInterval = 20
-    private static let latestBarRefreshInterval: UInt64 = 5_000_000_000
     private static let oneDayResumeReloadThreshold: TimeInterval = 60
     private static let optimisticConnectionFreshnessThreshold: TimeInterval = 5 * 60
     private static let easternCalendar: Calendar = {
@@ -72,10 +69,7 @@ final class AssetDetailStore {
     @ObservationIgnored private weak var service: (any AssetDetailServicing)?
     @ObservationIgnored private var streamDisposeBag = DisposeBag()
     @ObservationIgnored private var snapshotLoadTask: Task<Void, Never>?
-    @ObservationIgnored private var supplementalRefreshLoopTask: Task<Void, Never>?
     @ObservationIgnored private var supplementalFetchTask: Task<Void, Never>?
-    @ObservationIgnored private var latestBarRefreshTask: Task<Void, Never>?
-    @ObservationIgnored private var immediateLatestBarTask: Task<Void, Never>?
     @ObservationIgnored private var positionLoadTask: Task<Void, Never>?
     @ObservationIgnored private var positionGeneration = 0
     @ObservationIgnored private var tradeExecutionsLoadTask: Task<Void, Never>?
@@ -86,7 +80,8 @@ final class AssetDetailStore {
     @ObservationIgnored private var snapshotRequestID = 0
     @ObservationIgnored private var chartRenderRevision = 0
     @ObservationIgnored private var snapshotContentRevision = 0
-    @ObservationIgnored private var shouldResyncOnLive = false
+    @ObservationIgnored private var interruption = RealtimeInterruption()
+    @ObservationIgnored private var interruptedAt: Date?
     @ObservationIgnored private var pendingSnapshotRenderRange: AssetChartRange?
     @ObservationIgnored private var deferredRealtimeBars: [AlpacaMarketBar] = []
     @ObservationIgnored private var hasDeferredRealtimeChartUpdate = false
@@ -97,7 +92,6 @@ final class AssetDetailStore {
     @ObservationIgnored private var chartBaselines: [AssetChartRange: Double] = [:]
     @ObservationIgnored private var chartCache: [AssetChartRange: AssetChartCacheEntry] = [:]
     @ObservationIgnored private var boundStreamFeed: AlpacaMarketDataFeed?
-    @ObservationIgnored private var rateLimitedUntil: Date?
     @ObservationIgnored private let realtimeScheduler = SerialDispatchQueueScheduler(qos: .userInitiated)
 
     init(symbol: String) {
@@ -381,8 +375,6 @@ final class AssetDetailStore {
 
     func start(service: any AssetDetailServicing) {
         self.service = service
-        startSupplementalRefreshLoop(service: service)
-        startLatestBarRefreshLoop(service: service)
 
         if asset != nil {
             if boundStreamFeed != feed {
@@ -403,7 +395,7 @@ final class AssetDetailStore {
                     showsBlockingLoading: false
                 )
             } else {
-                triggerSupplementalSnapshotRefresh(forced: true)
+                refreshSnapshot()
             }
             stoppedAt = nil
         } else {
@@ -420,14 +412,8 @@ final class AssetDetailStore {
         streamDisposeBag = DisposeBag()
         snapshotLoadTask?.cancel()
         snapshotLoadTask = nil
-        supplementalRefreshLoopTask?.cancel()
-        supplementalRefreshLoopTask = nil
         supplementalFetchTask?.cancel()
         supplementalFetchTask = nil
-        latestBarRefreshTask?.cancel()
-        latestBarRefreshTask = nil
-        immediateLatestBarTask?.cancel()
-        immediateLatestBarTask = nil
         positionLoadTask?.cancel()
         positionLoadTask = nil
         positionGeneration += 1
@@ -504,7 +490,6 @@ final class AssetDetailStore {
         tradeExecutions = []
         chartTradeMarkers = .empty
         hasLoadedTradeExecutions = false
-        rateLimitedUntil = nil
         bindStream(service: service)
         startSnapshotLoad(
             service: service,
@@ -993,49 +978,9 @@ final class AssetDetailStore {
         }
     }
 
-    private func startSupplementalRefreshLoop(service: any AssetDetailServicing) {
-        supplementalRefreshLoopTask?.cancel()
-        supplementalRefreshLoopTask = Task { @MainActor [weak self, weak service] in
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(nanoseconds: Self.supplementalSnapshotRefreshInterval)
-                } catch {
-                    return
-                }
-
-                guard let self, service != nil, !Task.isCancelled else {
-                    return
-                }
-
-                self.triggerSupplementalSnapshotRefresh(forced: false)
-            }
-        }
-    }
-
-    private func triggerSupplementalSnapshotRefresh(forced: Bool) {
-        guard let service else {
+    private func refreshSnapshot() {
+        guard let service, supplementalFetchTask == nil else {
             return
-        }
-
-        guard supplementalFetchTask == nil else {
-            return
-        }
-
-        if !forced {
-            if let rateLimitedUntil, Date() < rateLimitedUntil {
-                return
-            }
-            guard shouldRunSupplementalSnapshotRefresh else {
-                return
-            }
-            let needsVicuQuoteRefresh = feed == .vicuServer && (
-                parsedQuoteDate.map { Date().timeIntervalSince($0) >= Self.supplementalSnapshotQuietThreshold } ?? true
-            )
-            if !needsVicuQuoteRefresh,
-               let lastUpdatedAt,
-               Date().timeIntervalSince(lastUpdatedAt) < Self.supplementalSnapshotQuietThreshold {
-                return
-            }
         }
 
         let requestedSymbol = symbol
@@ -1063,7 +1008,6 @@ final class AssetDetailStore {
             } catch where error.isRequestCancellation {
                 return
             } catch let serverError as VicuServerError where serverError.isRateLimited {
-                rateLimitedUntil = Date().addingTimeInterval(serverError.retryAfterInterval ?? 30)
                 return
             } catch {
                 guard !Task.isCancelled, self.feed == requestedFeed else {
@@ -1072,76 +1016,6 @@ final class AssetDetailStore {
                 self.applySupplementalSnapshotFailure(error)
             }
         }
-    }
-
-    private var shouldRunSupplementalSnapshotRefresh: Bool {
-        feed == .overnight || cachedHasActiveSessionProgress
-    }
-
-    private func startLatestBarRefreshLoop(service: any AssetDetailServicing) {
-        latestBarRefreshTask?.cancel()
-        latestBarRefreshTask = Task { @MainActor [weak self, weak service] in
-            while !Task.isCancelled {
-                guard let self, let service else {
-                    return
-                }
-
-                await self.refreshLatestBarIfNeeded(service: service)
-                do {
-                    try await Task.sleep(nanoseconds: Self.latestBarRefreshInterval)
-                } catch {
-                    return
-                }
-            }
-        }
-    }
-
-    private func refreshLatestBarSoon() {
-        guard shouldPollLatestBar, let service else {
-            return
-        }
-
-        immediateLatestBarTask?.cancel()
-        immediateLatestBarTask = Task { @MainActor [weak self, weak service] in
-            guard let self, let service else {
-                return
-            }
-
-            await self.refreshLatestBarIfNeeded(service: service)
-            if !Task.isCancelled {
-                self.immediateLatestBarTask = nil
-            }
-        }
-    }
-
-    private func refreshLatestBarIfNeeded(service: any AssetDetailServicing) async {
-        guard shouldPollLatestBar else {
-            return
-        }
-        if let rateLimitedUntil, Date() < rateLimitedUntil {
-            return
-        }
-
-        let requestedFeed = feed
-        do {
-            let latestBar = try await service.fetchLatestStockBar(symbol: symbol, feed: requestedFeed)
-            guard !Task.isCancelled, feed == requestedFeed, selectedRange == .oneDay else {
-                return
-            }
-
-            applyLatestBar(latestBar, feed: requestedFeed)
-        } catch where error.isRequestCancellation {
-            return
-        } catch let serverError as VicuServerError where serverError.isRateLimited {
-            rateLimitedUntil = Date().addingTimeInterval(serverError.retryAfterInterval ?? 30)
-            return
-        } catch {
-            return
-        }
-    }
-
-    private var shouldPollLatestBar: Bool {
-        selectedRange == .oneDay && cachedHasActiveSessionProgress
     }
 
     private func bindStream(service: any AssetDetailServicing) {
@@ -1198,7 +1072,6 @@ final class AssetDetailStore {
             bindStream(service: service)
         }
         lastUpdatedAt = Date()
-        refreshLatestBarSoon()
     }
 
     private func apply(_ snapshot: AlpacaStockSnapshot?) {
@@ -1258,7 +1131,7 @@ final class AssetDetailStore {
                 let priceChanged = latestTrade?.price != trade.price || latestTrade?.timestamp != trade.timestamp
                 latestTrade = trade
                 if priceChanged {
-                    didChangeChart = true
+                    didChangeChart = mergeLatestTradeIntoChart() || feed == .overnight
                 }
             }
 
@@ -1302,7 +1175,11 @@ final class AssetDetailStore {
         }
 
         if let bar = batch.dailyBar, dailyBar != bar.marketBar {
+            let startsNewDay = startsNewTradingDay(bar.marketBar)
             dailyBar = bar.marketBar
+            if startsNewDay {
+                reloadAfterGap()
+            }
         }
 
         if let status = batch.tradingStatus, tradingStatus != status {
@@ -1332,15 +1209,40 @@ final class AssetDetailStore {
     }
 
     private func applyConnectionStatus(_ status: AssetRealtimeConnectionStatus) {
-        if case .reconnecting = status {
-            shouldResyncOnLive = true
+        if connectionStatus == .live, status != .live {
+            interruptedAt = Date()
         }
-
         connectionStatus = status
-        if status == .live, shouldResyncOnLive {
-            shouldResyncOnLive = false
-            triggerSupplementalSnapshotRefresh(forced: true)
+        guard interruption.ends(with: status) else {
+            return
         }
+        if selectedRange == .oneDay,
+           interruptedAt.map({ Date().timeIntervalSince($0) > Self.oneDayResumeReloadThreshold }) ?? true {
+            reloadAfterGap()
+        } else {
+            refreshSnapshot()
+        }
+    }
+
+    private func reloadAfterGap() {
+        guard let service else {
+            return
+        }
+        startSnapshotLoad(service: service, range: selectedRange, feed: feed, showsBlockingLoading: false)
+    }
+
+    private func startsNewTradingDay(_ bar: AlpacaMarketBar) -> Bool {
+        guard let current = parsedDailyBarDate, let incoming = AlpacaDateParser.date(bar.timestamp) else {
+            return false
+        }
+        return incoming > current && !Self.easternCalendar.isDate(incoming, inSameDayAs: current)
+    }
+
+    private func mergeLatestTradeIntoChart() -> Bool {
+        guard feed != .overnight, let price = latestTrade?.price, let date = parsedLatestTradeDate else {
+            return false
+        }
+        return barSeries.merge(price: price, at: date, symbol: symbol)
     }
 
     private func apply(_ resolvedSnapshot: AlpacaResolvedStockSnapshot) {
@@ -1370,31 +1272,6 @@ final class AssetDetailStore {
 
         if let service, previousFeed != feed {
             bindStream(service: service)
-        }
-    }
-
-    private func applyLatestBar(_ bar: AlpacaMarketBar?, feed requestedFeed: AlpacaMarketDataFeed) {
-        guard selectedRange == .oneDay,
-              feed == requestedFeed,
-              let bar,
-              Self.hasValidMarketPrice(bar.close) else {
-            return
-        }
-
-        let didChangeChart: Bool
-        if requestedFeed == .overnight {
-            let previousLatestBar = latestOvernightBar
-            latestOvernightBar = bar
-            let merged = barSeries.mergeOvernightSupplementBar(bar)
-            didChangeChart = merged || previousLatestBar != bar
-        } else {
-            didChangeChart = mergeSupplementalLatestBar(bar)
-        }
-
-        if didChangeChart {
-            latestCoreSessionClose = barSeries.latestRegularSessionClose ?? latestCoreSessionClose
-            updateChartRenderModels()
-            lastUpdatedAt = Date()
         }
     }
 
@@ -1557,6 +1434,7 @@ final class AssetDetailStore {
                     for bar in deferredBars {
                         self.barSeries.merge(bar)
                     }
+                    _ = self.mergeLatestTradeIntoChart()
                     if self.feed == .overnight, let latestOvernightBar = self.latestOvernightBar {
                         self.barSeries.mergeOvernightSupplementBar(latestOvernightBar)
                     }

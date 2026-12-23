@@ -15,7 +15,7 @@ struct AlpacaAccount: Codable, Hashable, Sendable {
     let bodDtbp: String?
     let cash: String?
     let accruedFees: String?
-    let portfolioValue: String?
+    var portfolioValue: String?
     let patternDayTrader: Bool?
     let tradingBlocked: Bool?
     let transfersBlocked: Bool?
@@ -23,11 +23,11 @@ struct AlpacaAccount: Codable, Hashable, Sendable {
     let tradeSuspendedByUser: Bool?
     let multiplier: String?
     let shortingEnabled: Bool?
-    let equity: String?
+    var equity: String?
     let lastEquity: String?
-    let longMarketValue: String?
-    let shortMarketValue: String?
-    let positionMarketValue: String?
+    var longMarketValue: String?
+    var shortMarketValue: String?
+    var positionMarketValue: String?
     let initialMargin: String?
     let maintenanceMargin: String?
     let lastMaintenanceMargin: String?

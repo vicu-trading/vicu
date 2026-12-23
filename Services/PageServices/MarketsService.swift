@@ -22,11 +22,6 @@ protocol MarketsServicing: Sendable {
         feed: AlpacaMarketDataFeed,
         context: MarketContext
     ) async throws -> AlpacaResolvedStockSnapshot
-    func fetchLatestStockBar(
-        symbol: String,
-        feed: AlpacaMarketDataFeed,
-        context: MarketContext
-    ) async throws -> AlpacaMarketBar?
     func fetchOptionChain(
         symbol: String,
         feed: AlpacaOptionFeed,
@@ -217,14 +212,6 @@ struct MarketsService: MarketsServicing {
             activeSession: schedule?.clock.activeSession,
             latestBar: snapshot?.minuteBar ?? snapshot?.dailyBar
         )
-    }
-
-    func fetchLatestStockBar(
-        symbol: String,
-        feed: AlpacaMarketDataFeed,
-        context: MarketContext
-    ) async throws -> AlpacaMarketBar? {
-        try await vicuMarket.fetchLatestStockBar(symbol: symbol)
     }
 
     func fetchOptionChain(

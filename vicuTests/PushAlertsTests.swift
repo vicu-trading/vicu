@@ -170,7 +170,7 @@ final class PushAlertsTests: XCTestCase {
         XCTAssertEqual(received.count, 1)
     }
 
-    func testHintIgnoresDisconnectedAccountsAndTreatsExpiredCacheAsUnknown() async {
+    func testHintIgnoresDisconnectedAccountsAndFollowsTheirHoldings() async {
         func connection(_ id: String, connected: Bool) -> VicuLinkedIdentity {
             VicuLinkedIdentity(
                 id: id, provider: "alpaca", subject: id, env: "live", label: "",
@@ -189,12 +189,13 @@ final class PushAlertsTests: XCTestCase {
         await fixture.app.loadOtherAccountHoldings()
         XCTAssertNotNil(hint())
 
-        fixture.app.otherAccountHoldings["live-1"] = OtherAccountHoldings(underlyings: [], loadedAt: .now.addingTimeInterval(-301))
-        XCTAssertNil(hint())
-
         portfolio.symbols = ["live-1": "BRKB"]
         await fixture.app.loadOtherAccountHoldings()
+        XCTAssertNotNil(hint())
+
+        await fixture.app.reloadOtherAccountHoldings(of: ["live-1", "stale-1"])
         XCTAssertNil(hint())
+        XCTAssertNil(fixture.app.otherAccountHoldings["stale-1"])
     }
 
     func testHintChecksEveryConnectedAccount() async {

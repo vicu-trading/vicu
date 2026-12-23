@@ -2,9 +2,6 @@ import SwiftUI
 
 struct HomeView: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var accountPolling = HomeAccountPolling()
-    @State private var isVisible = false
     @State private var intelligenceSnapshot: PortfolioIntelligenceSnapshot?
     @State private var assistantLaunch: AssistantLaunch?
     @State private var activeNavigation: HomeNavigationRoute?
@@ -76,30 +73,7 @@ struct HomeView: View {
         .task(id: intelligenceSignature) {
             await recomputeIntelligence()
         }
-        .onAppear {
-            isVisible = true
-            if scenePhase != .background {
-                accountPolling.start(app: app)
-            }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            switch phase {
-            case .active:
-                if isVisible {
-                    accountPolling.start(app: app)
-                }
-            case .background:
-                accountPolling.stop()
-            case .inactive:
-                break
-            @unknown default:
-                break
-            }
-        }
-        .onDisappear {
-            isVisible = false
-            accountPolling.stop()
-        }
+        .followsHoldingPrices(in: app)
         .navigationDestination(item: $activeNavigation) { route in
             switch route {
             case .asset(let symbol):

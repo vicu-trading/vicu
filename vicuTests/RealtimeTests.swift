@@ -92,6 +92,16 @@ struct SubscriptionRegistryTests {
     }
 
     @Test
+    func widensToTheLimitTheServerAnnounces() {
+        var registry = SubscriptionRegistry()
+        let symbols = Set((0..<80).map { RealtimeFeed.symbol("S\($0)") })
+        _ = registry.add(UUID(), to: symbols)
+        let requested = Set(registry.open()?.feeds ?? [])
+        #expect(Set(registry.applySymbolLimit(200)?.feeds ?? []) == symbols.subtracting(requested))
+        #expect(registry.applySymbolLimit(200) == nil)
+    }
+
+    @Test
     func asksAgainUntilItGivesUp() throws {
         var registry = SubscriptionRegistry()
         _ = registry.add(UUID(), to: [.topic("orders"), .topic("themes")])
@@ -132,7 +142,7 @@ struct RealtimeConnectionTests {
         #expect(transport.sockets.count == 1)
 
         transport.sockets[0].deliver(#"{"type":"topic","topic":"orders","data":{"a":1}}"#)
-        transport.sockets[0].deliver(#"{"type":"quote","quote":{"symbol":"AAPL","last_done":10,"timestamp":5}}"#)
+        transport.sockets[0].deliver(#"{"type":"quote","quote":{"symbol":"AAPL","last_done":10,"timestamp":5,"trade_session":"pre_market"}}"#)
         let price = RealtimePrice(symbol: "AAPL", price: 10, date: Date(timeIntervalSince1970: 5))
         try await eventually { orders.has(.frame(Data(#"{"a":1}"#.utf8))) && quotes.has(.price(price)) }
         #expect(!orders.has(.price(price)))
@@ -351,6 +361,44 @@ struct LiveResourceTests {
     }
 
     @Test
+    func quotesCarryTheirBaselineAndTheRegularDay() throws {
+        func price(_ json: String) -> RealtimePrice? {
+            guard case .price(let price) = RealtimeCodec.decode(Data(json.utf8)) else { return nil }
+            return price
+        }
+        let regular = try #require(price(#"{"type":"quote","quote":{"symbol":"AAPL","last_done":226,"open":220,"high":227,"low":219,"volume":9,"timestamp":1700000000,"trade_session":"regular","effective_prev_close":224}}"#))
+        #expect(regular.previousClose == 224)
+        #expect(regular.day?.close == 226 && regular.day?.open == 220)
+        let extended = try #require(price(#"{"type":"quote","quote":{"symbol":"AAPL","last_done":228,"timestamp":1700000000,"trade_session":"pre_market"}}"#))
+        #expect(extended.price == 228 && extended.previousClose == nil && extended.day == nil)
+        let snapshot = try #require(price(#"{"type":"snapshot","snapshot":{"symbol":"AAPL","last_done":226,"effective_price":230,"effective_prev_close":226,"timestamp":1700000000}}"#))
+        #expect(snapshot.price == 230 && snapshot.previousClose == 226 && snapshot.day?.close == 226)
+    }
+
+    @Test
+    func holdingsFollowTheirQuotesAndOptionFrames() async throws {
+        let holdings = [Holding.fixture(symbol: "AAPL"), .fixture(symbol: "AAPL261218C00200000", assetClass: "us_option")]
+        var updates: [HoldingPriceUpdate] = []
+        let follow = Task {
+            await HoldingPriceFeed(realtime: realtime, pace: .milliseconds(1)).follow(holdings) { updates.append($0) }
+        }
+        try await eventually { realtime.consumerCount == 2 }
+        realtime.emit(.price(RealtimePrice(symbol: "AAPL", price: 230.1, date: nil, previousClose: 226)))
+        try await eventually { updates.last?.prices == ["AAPL": Decimal(string: "230.1")!] }
+        #expect(updates.last?.startsNewSession == false)
+        realtime.emit(.frame(Data(#"{"symbol":"AAPL261218C00200000","last_done":0,"prev_close":3.45,"implied_volatility":"0.3","timestamp":0}"#.utf8)))
+        try await eventually { updates.last?.prices == ["AAPL261218C00200000": Decimal(string: "3.45")!] }
+        realtime.emit(.price(RealtimePrice(symbol: "AAPL", price: 231, date: nil, previousClose: 230)))
+        try await eventually { updates.last?.startsNewSession == true }
+        realtime.emit(.state(.waiting(.lost("gone"))))
+        try await eventually { updates.last?.followsInterruption == true }
+        #expect(updates.last?.prices.isEmpty == true)
+        follow.cancel()
+        await follow.value
+        #expect(realtime.consumerCount == 0)
+    }
+
+    @Test
     func orderTopicReadsTheServersFrames() throws {
         let decode = RealtimeTopic.orders.decode
         let filled = try #require(decode(Data(#"{"identity_id":"a","order_id":"1","status":"canceled","filled_quantity":"1"}"#.utf8)))
@@ -384,6 +432,17 @@ final class StubRealtimeClient: RealtimeServicing {
     func quotes(symbols: [String], includesDepth: Bool) -> Observable<AssetRealtimeEvent> { .empty() }
     func setSuspended(_ suspended: Bool) {}
     func restart() {}
+}
+
+private extension Holding {
+    static func fixture(symbol: String, assetClass: String = "us_equity") -> Holding {
+        Holding(
+            assetID: nil, symbol: symbol, exchange: nil, assetClass: assetClass, assetMarginable: nil,
+            quantity: "1", quantityAvailable: "1", averageEntryPrice: nil, side: "long", marketValue: "100",
+            costBasis: nil, unrealizedPL: nil, unrealizedPLPC: nil, unrealizedIntradayPL: nil,
+            unrealizedIntradayPLPC: nil, currentPrice: nil, lastDayPrice: nil, changeToday: nil
+        )
+    }
 }
 
 private final class EventLog: Sendable {

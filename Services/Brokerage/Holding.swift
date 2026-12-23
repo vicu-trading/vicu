@@ -10,15 +10,15 @@ struct Holding: Codable, Hashable, Identifiable, Sendable {
     let quantityAvailable: String?
     let averageEntryPrice: String?
     let side: String?
-    let marketValue: String?
+    var marketValue: String?
     let costBasis: String?
-    let unrealizedPL: String?
-    let unrealizedPLPC: String?
-    let unrealizedIntradayPL: String?
-    let unrealizedIntradayPLPC: String?
-    let currentPrice: String?
+    var unrealizedPL: String?
+    var unrealizedPLPC: String?
+    var unrealizedIntradayPL: String?
+    var unrealizedIntradayPLPC: String?
+    var currentPrice: String?
     let lastDayPrice: String?
-    let changeToday: String?
+    var changeToday: String?
     var currency: String? = nil
 
     var id: String { assetID ?? symbol }
