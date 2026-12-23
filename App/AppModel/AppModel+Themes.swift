@@ -252,6 +252,7 @@ extension AppModel {
             return themeDetail(for: normalized) ?? fetched
         }
 
+        let generation = marketIntelGeneration
         let themeService = services.vicuTheme
         let task = Task<InvestmentThemeDetail, Error> {
             try await themeService.fetchThemeDetail(slug: normalized)
@@ -259,12 +260,14 @@ extension AppModel {
         inFlightThemeDetailTasks[normalized] = task
 
         defer {
-            inFlightThemeDetailTasks.removeValue(forKey: normalized)
+            if marketIntelGeneration == generation {
+                inFlightThemeDetailTasks.removeValue(forKey: normalized)
+            }
         }
 
         let fetched = try await task.value
-        guard isCurrentMarketContext(activeContext) else {
-            return fetched
+        guard marketIntelGeneration == generation, isCurrentMarketContext(activeContext) else {
+            throw CancellationError()
         }
 
         storeThemeDetail(fetched)
@@ -380,6 +383,8 @@ extension AppModel {
     func applyThemeDetailFrame(_ frame: ThemeDetailFrame) {
         let slug = frame.slug
         guard !frame.removed else {
+            guard frame.version >= (themeDetailRecords[slug]?.version ?? 0),
+                  frame.version >= (themeQuotes[slug]?.version ?? 0) else { return }
             storeThemeQuotes([(slug, nil)], version: frame.version)
             dropThemeDetail(slug: slug)
             return
@@ -436,8 +441,12 @@ extension AppModel {
         var isLive = false
         defer { if isLive { liveThemeQuoteFollowers -= 1 } }
         for await update in LiveUpdates(topic: .themes, realtime: services.realtime) {
+            if update.needsRead, update.isLive {
+                _ = try? await fetchInvestmentThemes(forceRefresh: true)
+                guard !Task.isCancelled else { return }
+            }
             update.frames.forEach(applyThemeQuotesFrame)
-            let nowLive = update.isLive && (isLive || !update.frames.isEmpty)
+            let nowLive = update.isLive && ((isLive && !update.needsRead) || !update.frames.isEmpty)
             if nowLive != isLive {
                 isLive = nowLive
                 liveThemeQuoteFollowers += nowLive ? 1 : -1
@@ -449,7 +458,13 @@ extension AppModel {
         let normalized = normalizedThemeSlug(slug)
         guard !normalized.isEmpty else { return }
         for await update in LiveUpdates(topic: .theme(slug: normalized), realtime: services.realtime) {
-            update.frames.forEach(applyThemeDetailFrame)
+            if update.needsRead, update.isLive {
+                _ = try? await fetchInvestmentThemeDetail(slug: normalized, forceRefresh: true)
+                guard !Task.isCancelled else { return }
+            }
+            for frame in update.frames where frame.slug == normalized {
+                applyThemeDetailFrame(frame)
+            }
         }
     }
 
@@ -622,17 +637,20 @@ extension AppModel {
         onPendingChange: ((Bool) -> Void)? = nil
     ) async {
         let normalized = normalizedStockInsightSymbol(symbol)
-        defer { onPendingChange?(false) }
+        defer { if !Task.isCancelled { onPendingChange?(false) } }
         guard !normalized.isEmpty else { return }
 
-        var needsFreshRead = forceRefresh
+        let alreadyPending = !forceRefresh && isStockInsightRefreshing(for: normalized)
+        onPendingChange?(alreadyPending && stockInsightsBySymbol[normalized] == nil)
+        var needsFreshRead = forceRefresh || alreadyPending
         let insight = LiveResource(
             topic: .insight(symbol: normalized),
             realtime: services.realtime,
             patience: Self.stockInsightPatience
         )
-        _ = try? await insight.follow {
+        _ = try? await insight.follow(readsFirst: !alreadyPending) {
             let fetch = try await fetchStockInsightThrowing(symbol: normalized, forceRefresh: needsFreshRead)
+            try Task.checkCancellation()
             needsFreshRead = true
             onPendingChange?(fetch == .pending && stockInsightsBySymbol[normalized] == nil)
             return fetch.isGenerating ? .changing : .settled
@@ -657,20 +675,27 @@ extension AppModel {
             return try await existingTask.value
         }
 
+        let generation = marketIntelGeneration
         let marketIntel = services.vicuMarketIntelligence
         let task = Task<StockInsightFetch, Error> {
             try await marketIntel.fetchStockInsight(symbol: normalized)
         }
         inFlightStockInsightTasks[normalized] = task
         defer {
-            inFlightStockInsightTasks.removeValue(forKey: normalized)
+            if marketIntelGeneration == generation {
+                inFlightStockInsightTasks.removeValue(forKey: normalized)
+            }
         }
 
         let fetch = try await task.value
+        guard generation == marketIntelGeneration else { throw CancellationError() }
 
         switch fetch {
         case let .ready(insight, refreshing):
-            storeStockInsight(insight, for: normalized)
+            rememberInsightSymbol(normalized)
+            if stockInsightsBySymbol[normalized] != insight {
+                stockInsightsBySymbol[normalized] = insight
+            }
             stockInsightFetchedAtBySymbol[normalized] = Date()
             if refreshing {
                 stockInsightRefreshingSymbols.insert(normalized)
@@ -678,6 +703,8 @@ extension AppModel {
                 stockInsightRefreshingSymbols.remove(normalized)
             }
         case .pending:
+            rememberInsightSymbol(normalized)
+            stockInsightRefreshingSymbols.insert(normalized)
             stockInsightFetchedAtBySymbol.removeValue(forKey: normalized)
         case .unavailable:
             stockInsightRefreshingSymbols.remove(normalized)
@@ -685,10 +712,7 @@ extension AppModel {
         return fetch
     }
 
-    private func storeStockInsight(_ insight: CloudStockInsight, for normalizedSymbol: String) {
-        if stockInsightsBySymbol[normalizedSymbol] != insight {
-            stockInsightsBySymbol[normalizedSymbol] = insight
-        }
+    private func rememberInsightSymbol(_ normalizedSymbol: String) {
         stockInsightOrder.removeAll { $0 == normalizedSymbol }
         stockInsightOrder.append(normalizedSymbol)
         while stockInsightOrder.count > Self.stockInsightCacheLimit {

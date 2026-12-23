@@ -196,7 +196,7 @@ private struct RootView: View {
         .onOpenURL { url in
             app.handleDeepLink(url)
         }
-        .task(id: NavigationResetKey(owner: app.vicuSession?.ready == true ? app.vicuSession?.userID : nil, scope: app.activeAccountContext?.identityID)) {
+        .task(id: app.vicuSession?.ready == true && app.activeAccountContext != nil ? app.vicuSession?.userID : nil) {
             await app.followOrderUpdates()
         }
         .onChange(of: scenePhase) { _, phase in

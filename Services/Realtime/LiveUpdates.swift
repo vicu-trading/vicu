@@ -26,23 +26,35 @@ struct LiveUpdates<Frame: Sendable>: AsyncSequence, Sendable {
     func makeAsyncIterator() -> Iterator {
         let mailbox = LiveMailbox(topic: topic)
         let subscription = realtime.subscribe(to: [.topic(topic.name)]) { mailbox.receive($0) }
-        if let lifetime {
-            mailbox.close(after: lifetime)
+        let timer = lifetime.map { duration in
+            Task {
+                try? await Task.sleep(for: duration)
+                guard !Task.isCancelled else { return }
+                subscription.cancel()
+                mailbox.finish()
+            }
         }
-        return Iterator(mailbox: mailbox, signals: mailbox.signals.makeAsyncIterator(), subscription: subscription)
+        let lifetimeToken = RealtimeSubscription {
+            timer?.cancel()
+            subscription.cancel()
+            mailbox.finish()
+        }
+        return Iterator(mailbox: mailbox, signals: mailbox.signals.makeAsyncIterator(), subscription: lifetimeToken)
     }
 
     struct Iterator: AsyncIteratorProtocol {
         fileprivate let mailbox: LiveMailbox<Frame>
         fileprivate var signals: AsyncStream<Void>.Iterator
-        fileprivate let subscription: RealtimeSubscription
+        let subscription: RealtimeSubscription
+
+        var shouldRetryRead: Bool { mailbox.shouldRetryRead }
 
         mutating func next() async -> LiveUpdate<Frame>? {
             await next(isolation: nil)
         }
 
         mutating func next(isolation actor: isolated (any Actor)?) async -> LiveUpdate<Frame>? {
-            while await signals.next(isolation: actor) != nil {
+            while !Task.isCancelled, await signals.next(isolation: actor) != nil, !Task.isCancelled {
                 if let update = mailbox.take() { return update }
             }
             subscription.cancel()
@@ -56,6 +68,7 @@ private final class LiveMailbox<Frame: Sendable>: Sendable {
         var update = LiveUpdate<Frame>()
         var hasNews = false
         var hasSubscribed = false
+        var finished = false
     }
 
     let signals: AsyncStream<Void>
@@ -70,6 +83,7 @@ private final class LiveMailbox<Frame: Sendable>: Sendable {
 
     func receive(_ event: RealtimeEvent) {
         let hasNews = state.withLock { state in
+            guard !state.finished else { return false }
             switch event {
             case .subscribed:
                 state.update.isLive = true
@@ -77,17 +91,23 @@ private final class LiveMailbox<Frame: Sendable>: Sendable {
                 state.update.needsRead = state.update.needsRead || state.hasSubscribed
                 state.hasSubscribed = true
             case .frame(let data):
+                guard state.update.isLive else { return false }
+                if state.update.frames.count >= 128 {
+                    state.update.frames.removeAll()
+                    state.update.needsRead = true
+                }
                 if let frame = topic.decode(data) {
                     state.update.frames.append(frame)
                 } else {
                     state.update.needsRead = true
                 }
             case .refused(_, let reason):
-                state.update.isLive = false
-                state.update.refusal = reason
+                state.update = LiveUpdate(refusal: reason)
             case .state(let connection):
-                guard connection != .live, state.update.isLive else { return false }
-                state.update.isLive = false
+                guard connection != .live else { return false }
+                if connection != .connecting { state.hasSubscribed = true }
+                guard state.update.isLive else { return false }
+                state.update = LiveUpdate()
             case .price:
                 return false
             }
@@ -97,6 +117,10 @@ private final class LiveMailbox<Frame: Sendable>: Sendable {
         if hasNews {
             signal.yield()
         }
+    }
+
+    var shouldRetryRead: Bool {
+        state.withLock { !$0.finished && $0.update.isLive && !$0.hasNews }
     }
 
     func take() -> LiveUpdate<Frame>? {
@@ -110,10 +134,11 @@ private final class LiveMailbox<Frame: Sendable>: Sendable {
         }
     }
 
-    func close(after lifetime: Duration) {
-        Task { [signal] in
-            try? await Task.sleep(for: lifetime)
-            signal.finish()
+    func finish() {
+        state.withLock {
+            $0.finished = true
+            $0.hasNews = false
         }
+        signal.finish()
     }
 }

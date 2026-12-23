@@ -53,6 +53,45 @@ struct SubscriptionRegistryTests {
     }
 
     @Test
+    func rejoiningWaitsForThePreviousReleaseAndReplaysForNewReaders() {
+        var registry = SubscriptionRegistry()
+        let topic = RealtimeFeed.topic("themes")
+        let first = UUID()
+        _ = registry.add(first, to: [topic])
+        _ = registry.open()
+        #expect(registry.remove(first, from: [topic]) == [topic])
+        #expect(registry.add(UUID(), to: [topic])?.feeds == [topic])
+        let staleConfirmation = registry.confirm(topic)
+        let staleRefusal = registry.refuse(topic, capacityLimited: false)
+        #expect(!staleConfirmation && !staleRefusal)
+        registry.released(topic)
+        registry.confirm(topic)
+        #expect(registry.isActive(topic))
+        #expect(registry.add(UUID(), to: [topic])?.feeds == [topic])
+        let refused = registry.refuse(topic, capacityLimited: true)
+        #expect(refused)
+        #expect(registry.retryCapacityLimited(after: topic)?.feeds == [topic])
+        registry.confirm(topic)
+        #expect(registry.isActive(topic))
+    }
+
+    @Test
+    func sharesTheSymbolLimitAndFillsVacancies() throws {
+        var registry = SubscriptionRegistry()
+        let reader = UUID()
+        let symbols = Set((0...50).map { RealtimeFeed.symbol("S\($0)") })
+        _ = registry.add(reader, to: symbols)
+        let opened = registry.open()
+        let requested = try #require(opened?.feeds)
+        #expect(requested.count == 50)
+        let first = try #require(requested.first)
+        _ = registry.remove(reader, from: [first])
+        registry.released(first)
+        let next = registry.retryCapacityLimited(after: first)
+        #expect(Set(next?.feeds ?? []) == symbols.subtracting(requested))
+    }
+
+    @Test
     func asksAgainUntilItGivesUp() throws {
         var registry = SubscriptionRegistry()
         _ = registry.add(UUID(), to: [.topic("orders"), .topic("themes")])
@@ -121,7 +160,7 @@ struct RealtimeConnectionTests {
         let log = EventLog()
         let subscription = connection.subscribe(to: [.topic("themes")], receive: log.append)
         try await eventually { log.has(.state(.live)) }
-        try await Task.sleep(for: .milliseconds(500))
+        try await eventually { transport.sockets[0].sent.filter { $0.contains("ping") }.count >= 2 }
         #expect(transport.sockets.count == 1)
 
         transport.sockets[0].isSilent = true
@@ -152,7 +191,7 @@ struct RealtimeConnectionTests {
         connection.setSuspended(true)
         let subscription = connection.subscribe(to: [.topic("orders")], receive: log.append)
         connection.restart()
-        try await Task.sleep(for: .milliseconds(80))
+        try await eventually { log.has(.state(.suspended)) }
         #expect(transport.sockets.isEmpty)
         #expect(log.events.last == .state(.suspended))
 
@@ -196,7 +235,8 @@ struct RealtimeConnectionTests {
         try await eventually {
             log.has(.refused(.topic("orders"), reason: "unknown topic")) && log.has(.refused(.topic("themes"), reason: "no answer"))
         }
-        let requests = transport.sockets[0].sent.filter { $0.contains("subscribe_topic") && $0.contains("themes") }
+        let requests = transport.sockets[0].sent.filter { $0.contains(#""subscribe_topic""#) && $0.contains("themes") }
+        #expect(transport.sockets[0].sent.contains { $0.contains("unsubscribe_topic") && $0.contains("themes") })
         #expect(requests.count == SubscriptionRegistry.maxAttempts)
         #expect(transport.sockets.count == 1)
         subscription.cancel()
@@ -236,6 +276,15 @@ struct LiveResourceTests {
         next = await updates.next()
         update = try #require(next)
         #expect(update.isLive && update.needsRead)
+    }
+
+    @Test
+    func timeoutReleasesTheSubscriptionEvenWhileTheReaderIsBusy() async throws {
+        var updates = LiveUpdates(topic: topic, realtime: realtime, lifetime: .milliseconds(30)).makeAsyncIterator()
+        realtime.emit(.subscribed(.topic("orders")))
+        try await eventually { realtime.consumerCount == 0 }
+        let next = await updates.next()
+        #expect(next == nil)
     }
 
     @Test
@@ -402,6 +451,9 @@ private final class FakeSocket: RealtimeSocket {
         case "subscribe":
             let symbols = (command["symbols"] as? [String] ?? []).map { "\"\($0)\"" }.joined(separator: ",")
             deliver(#"{"type":"subscribed","symbols":[\#(symbols)]}"#)
+        case "unsubscribe_topic":
+            guard let topic = command["topic"] as? String else { return }
+            deliver(#"{"type":"topic_unsubscribed","topic":"\#(topic)"}"#)
         case "subscribe_topic":
             guard let topic = command["topic"] as? String, !unanswered.contains(topic) else { return }
             deliver(refused.contains(topic)
@@ -452,7 +504,7 @@ private final class FakeSocket: RealtimeSocket {
 private struct ConditionTimedOut: Error {}
 
 @MainActor
-private func eventually(
+func eventually(
     _ condition: @MainActor () -> Bool
 ) async throws {
     let deadline = ContinuousClock.now + .seconds(5)

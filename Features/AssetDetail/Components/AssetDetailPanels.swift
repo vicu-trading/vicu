@@ -69,8 +69,7 @@ struct AssetDetailMarketDataContent: View {
             return
         }
         await app.followStockInsight(
-            symbol: store.symbol,
-            forceRefresh: insightRefreshToken > 0
+            symbol: store.symbol
         ) { pending in
             isAwaitingInsight = pending
         }

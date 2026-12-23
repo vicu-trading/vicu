@@ -330,6 +330,7 @@ final class AppModel: AssetDetailServicing {
     }
 
     func reloadPersistedSessionPreservingInMemory() {
+        let previous = vicuSession
         do {
             vicuSession = try services.vicuSessionStore.load()
         } catch KeychainError.invalidData {
@@ -338,6 +339,10 @@ final class AppModel: AssetDetailServicing {
             setCredentialMessage(L10n.API.sessionExpired(locale: appLanguage.locale))
         } catch {
             return
+        }
+        if previous?.userID != vicuSession?.userID || previous?.accountType != vicuSession?.accountType ||
+            previous?.profile.status != vicuSession?.profile.status {
+            services.realtime.restart()
         }
     }
 

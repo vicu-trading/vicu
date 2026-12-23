@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import SwiftUI
+import Synchronization
 import UserNotifications
 import XCTest
 @testable import vicu
@@ -196,6 +197,7 @@ final class BrokerAbstractionTests: XCTestCase {
         XCTAssertEqual(latestExpired.expiredIdentity?.id, "id-paper-b")
     }
 
+    @MainActor
     func testPlaceOrderOneOfSizeAndTradingErrorReasons() async throws {
         let target = VicuAccountTargetDTO(provider: .alpaca, environment: .paper, identityID: "id-1")
 
@@ -782,13 +784,15 @@ final class BrokerAbstractionTests: XCTestCase {
             ]
         )
 
-        var receivedQuotes: [AlpacaRealtimeQuote] = []
+        let quotes = Mutex<[AlpacaRealtimeQuote]>([])
         let expectation = expectation(description: "Receives two distinct depth quotes")
-        expectation.expectedFulfillmentCount = 1
         let subscription = poller.quotes(symbol: "SOXL")
             .subscribe(onNext: { quote in
-                receivedQuotes.append(quote)
-                if receivedQuotes.count == 2 {
+                let count = quotes.withLock {
+                    $0.append(quote)
+                    return $0.count
+                }
+                if count == 2 {
                     expectation.fulfill()
                 }
             })
@@ -796,7 +800,10 @@ final class BrokerAbstractionTests: XCTestCase {
         await fulfillment(of: [expectation], timeout: 2.0)
         subscription.dispose()
 
-        XCTAssertEqual(receivedQuotes.count, 2)
+        let receivedQuotes = quotes.withLock { $0 }
+        guard receivedQuotes.count == 2 else {
+            return XCTFail("Expected two distinct depth quotes, received \(receivedQuotes.count)")
+        }
         XCTAssertEqual(receivedQuotes[0].bidPrice, 47.70)
         XCTAssertEqual(receivedQuotes[0].askPrice, 47.72)
         XCTAssertEqual(receivedQuotes[1].bidPrice, 47.71)

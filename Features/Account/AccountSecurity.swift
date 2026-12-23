@@ -410,7 +410,7 @@ struct AccountSecurityView: View {
                 app.isOAuthAuthorizing = false
             }
             do {
-                await app.applyRefreshedSession(try await action())
+                await app.applyRefreshedSession(try await action(), loginReplaced: method == .passkey)
                 completed += 1
                 if method == .passkey {
                     revision += 1

@@ -12,27 +12,28 @@ extension AppModel {
     }
 
     func applyOrderUpdates(_ update: LiveUpdate<OrderUpdate>) async {
-        guard let identityID = activeAccountContext?.identityID else { return }
-        let changes = Dictionary(
-            update.frames.filter { $0.identityID == identityID }.map { ($0.orderID, $0) },
-            uniquingKeysWith: { _, latest in latest }
-        ).values
-        guard !update.needsRead, changes.count <= Self.orderUpdateBatchLimit else {
+        guard !Task.isCancelled, let context = activeAccountContext else { return }
+        let changes = update.frames.filter { $0.identityID == context.identityID }
+        let orderIDs = Set(changes.map(\.orderID))
+        guard !update.needsRead, orderIDs.count <= Self.orderUpdateBatchLimit else {
             await refresh()
             return
         }
-        for change in changes {
+        for orderID in orderIDs {
+            guard !Task.isCancelled, isCurrentAccountContext(context) else { return }
             do {
-                let order = try await fetchOrderDetail(orderID: change.orderID)
+                let order = try await fetchOrderDetail(orderID: orderID)
+                try Task.checkCancellation()
                 await liveActivities.orderDidChange(order)
             } catch where error.isRequestCancellation {
                 return
             } catch {
+                guard !Task.isCancelled, isCurrentAccountContext(context) else { return }
                 await refresh()
                 return
             }
         }
-        if changes.contains(where: \.hasFill) {
+        if !Task.isCancelled, isCurrentAccountContext(context), changes.contains(where: \.hasFill) {
             try? await refreshPositions()
         }
     }

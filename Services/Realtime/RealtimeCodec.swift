@@ -25,6 +25,7 @@ enum RealtimeCommand: Equatable, Sendable {
 
 enum RealtimeMessage: Equatable, Sendable {
     case subscribed([RealtimeFeed])
+    case unsubscribed([RealtimeFeed])
     case refused(RealtimeFeed, reason: String)
     case frame(topic: String, Data)
     case price(RealtimePrice)
@@ -45,10 +46,14 @@ enum RealtimeCodec {
         guard let inbound = try? JSONDecoder().decode(Inbound.self, from: data) else { return .other }
         switch inbound.type {
         case "topic":
-            guard let topic = inbound.topic, let payload = payload(of: data) else { return .other }
-            return .frame(topic: topic, payload)
+            guard let topic = inbound.topic else { return .other }
+            return .frame(topic: topic, payload(of: data) ?? Data())
         case "topic_subscribed":
             return inbound.topic.map { .subscribed([.topic($0)]) } ?? .other
+        case "topic_unsubscribed":
+            return inbound.topic.map { .unsubscribed([.topic($0)]) } ?? .other
+        case "unsubscribed":
+            return .unsubscribed((inbound.symbols ?? []).compactMap(RealtimeFeed.quotes))
         case "subscribed":
             return .subscribed((inbound.symbols ?? []).compactMap(RealtimeFeed.quotes))
         case "snapshot":

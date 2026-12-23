@@ -14,24 +14,45 @@ struct LiveResource<Frame: Sendable> {
 
     @discardableResult
     func follow(readsFirst: Bool = true, read: () async throws -> LiveReading) async throws -> LiveReading {
-        if readsFirst, try await read() == .settled { return .settled }
-        for await update in LiveUpdates(topic: topic, realtime: realtime, lifetime: patience) {
-            if update.refusal != nil { break }
-            guard update.isLive else { continue }
-            if try await retrying(read) == .settled { return .settled }
-        }
         try Task.checkCancellation()
-        return try await retrying(read)
+        if readsFirst, try await read() == .settled { return .settled }
+        try Task.checkCancellation()
+        var updates = LiveUpdates(topic: topic, realtime: realtime, lifetime: patience).makeAsyncIterator()
+        let subscription = updates.subscription
+        return try await withTaskCancellationHandler {
+            defer { subscription.cancel() }
+            while let update = await updates.next(isolation: MainActor.shared) {
+                if update.refusal != nil { break }
+                guard update.isLive else { continue }
+                do {
+                    if try await retrying(read, while: { updates.shouldRetryRead }) == .settled { return .settled }
+                } catch where !Task.isCancelled && !updates.shouldRetryRead {
+                    continue
+                }
+            }
+            subscription.cancel()
+            try Task.checkCancellation()
+            return try await retrying(read)
+        } onCancel: {
+            subscription.cancel()
+        }
     }
 
-    private func retrying(_ read: () async throws -> LiveReading) async throws -> LiveReading {
+    private func retrying(
+        _ read: () async throws -> LiveReading,
+        while shouldRetry: () -> Bool = { true }
+    ) async throws -> LiveReading {
         for delay in retryDelays {
+            try Task.checkCancellation()
             do {
                 return try await read()
             } catch where !error.isRequestCancellation && !Task.isCancelled {
+                guard shouldRetry() else { return .changing }
                 try await Task.sleep(for: delay)
+                guard shouldRetry() else { return .changing }
             }
         }
+        try Task.checkCancellation()
         return try await read()
     }
 }

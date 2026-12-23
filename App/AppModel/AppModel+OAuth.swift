@@ -325,7 +325,7 @@ extension AppModel {
         }
     }
 
-    func applyRefreshedSession(_ updated: VicuSession) async {
+    func applyRefreshedSession(_ updated: VicuSession, loginReplaced: Bool = false) async {
         guard vicuSession?.userID == updated.userID else { return }
         if vicuSession?.profile.status != updated.profile.status ||
             vicuSession?.accountType != updated.accountType {
@@ -335,6 +335,7 @@ extension AppModel {
         let previous = activeAccountContext
         let previousEnvironment = environment
         vicuSession = updated
+        if loginReplaced { services.realtime.restart() }
         environment = selectedEnvironment(updated, fallback: environment)
         recomputeActiveAccountContext()
         if previousEnvironment != environment { dismissOAuthReconnectSheet() }

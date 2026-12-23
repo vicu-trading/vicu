@@ -224,9 +224,9 @@ struct ThemeDetailView: View {
                 _ = await app.hydrateCachedThemeDetailFromDisk(slug: initialTheme.slug)
             }
             async let briefLoop: Void = runThemeBriefRefreshLoop(slug: initialTheme.slug)
-            async let themeFrames: Void = app.followThemeDetail(slug: initialTheme.slug)
             async let historyLoad: ThemeHistory? = app.fetchThemeHistory(slug: initialTheme.slug, days: ThemeHistoryRange.requestedSessions)
             await loadDetail(forceRefresh: false)
+            async let themeFrames: Void = app.followThemeDetail(slug: initialTheme.slug)
             _ = await historyLoad
             await briefLoop
             await themeFrames

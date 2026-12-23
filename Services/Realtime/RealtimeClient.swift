@@ -6,8 +6,8 @@ protocol RealtimeServicing: Sendable {
         receive: @escaping @Sendable (RealtimeEvent) -> Void
     ) -> RealtimeSubscription
     func quotes(symbols: [String], includesDepth: Bool) -> Observable<AssetRealtimeEvent>
-    func setSuspended(_ suspended: Bool)
-    func restart()
+    @MainActor func setSuspended(_ suspended: Bool)
+    @MainActor func restart()
 }
 
 struct RealtimeClient: RealtimeServicing {
@@ -31,13 +31,14 @@ struct RealtimeClient: RealtimeServicing {
         quoteChannel.stream(symbols: symbols, includesDepth: includesDepth)
     }
 
-    func setSuspended(_ suspended: Bool) {
+    @MainActor func setSuspended(_ suspended: Bool) {
         connection.setSuspended(suspended)
         quoteChannel.depth.setSuspended(suspended)
     }
 
-    func restart() {
+    @MainActor func restart() {
         connection.restart()
+        quoteChannel.depth.restart()
     }
 }
 
@@ -50,6 +51,6 @@ struct NoopRealtimeClient: RealtimeServicing {
     }
 
     func quotes(symbols: [String], includesDepth: Bool) -> Observable<AssetRealtimeEvent> { .empty() }
-    func setSuspended(_ suspended: Bool) {}
-    func restart() {}
+    @MainActor func setSuspended(_ suspended: Bool) {}
+    @MainActor func restart() {}
 }

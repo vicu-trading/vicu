@@ -5,9 +5,14 @@ struct URLSessionRealtimeTransport: RealtimeTransport {
     var urlSession = URLSession(configuration: .default)
 
     func open() async throws -> any RealtimeSocket {
-        let task = urlSession.webSocketTask(with: try await connect.signedWebSocketUpgradeRequest())
+        try Task.checkCancellation()
+        let coordinator = connect.sessionCoordinator
+        let generation = await coordinator.currentGeneration()
+        let request = try await connect.signedWebSocketUpgradeRequest()
+        try Task.checkCancellation()
+        let task = urlSession.webSocketTask(with: request)
         task.resume()
-        return URLSessionRealtimeSocket(task: task)
+        return URLSessionRealtimeSocket(task: task, coordinator: coordinator, generation: generation)
     }
 
     func refreshSession() async throws {
@@ -17,11 +22,13 @@ struct URLSessionRealtimeTransport: RealtimeTransport {
 
 struct URLSessionRealtimeSocket: RealtimeSocket {
     let task: URLSessionWebSocketTask
+    let coordinator: VicuSessionCoordinator
+    let generation: UInt64
 
     func send(_ text: String) {
         task.send(.string(text)) { [task] error in
-            if error != nil {
-                task.cancel(with: .abnormalClosure, reason: nil)
+            if error != nil, task.closeCode == .invalid, (task.response as? HTTPURLResponse)?.statusCode == 101 {
+                task.cancel()
             }
         }
     }
@@ -34,6 +41,11 @@ struct URLSessionRealtimeSocket: RealtimeSocket {
             @unknown default: Data()
             }
         } catch {
+            try Task.checkCancellation()
+            if task.closeCode == .policyViolation, task.closeReason == Data("SESSION_ENDED".utf8) {
+                await coordinator.clearSessionAndDeviceKey(expectedGeneration: generation, notifyInvalidation: true)
+                throw RealtimeFailure.sessionMissing
+            }
             let response = task.response as? HTTPURLResponse
             throw Self.failure(
                 statusCode: response?.statusCode,
@@ -55,9 +67,10 @@ struct URLSessionRealtimeSocket: RealtimeSocket {
         error: any Error
     ) -> RealtimeFailure {
         switch (statusCode, closeCode) {
-        case (401, _), (_, .policyViolation): .sessionExpired
+        case (401, _): .sessionExpired
         case (403, _): .forbidden
         case (429, _): .rateLimited(retryAfter: RetryAfterParser.parse(retryAfter).map { .seconds($0) })
+        case (_, .policyViolation): .sessionExpired
         default: RealtimeFailure(error)
         }
     }

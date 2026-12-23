@@ -19,7 +19,8 @@ struct SymbolSignalView: View {
     @State private var loadError = false
     @State private var isLoading = false
     @State private var isAnalysisDelayed = false
-    @State private var analysisFollowToken = 0
+    @State private var retryToken = 0
+    @State private var completedLoad: (symbol: String, id: UUID)?
     @State private var tradeDestination: SignalTradeDestination?
     @State private var scrollChrome = AssetDetailScrollChromeState()
     @State private var intervalSelection: SignalIntervalSelection?
@@ -97,8 +98,9 @@ struct SymbolSignalView: View {
     }
 
     private var analysisFollowID: String {
-        let isPending = current?.analysisState == .pending
-        return "\(symbol)-\(activeHorizon.rawValue)-\(isPending)-\(analysisFollowToken)"
+        guard let completedLoad, completedLoad.symbol == symbol, !isLoading,
+              current?.analysisState == .pending else { return "" }
+        return "\(completedLoad.id)-\(activeHorizon.rawValue)"
     }
 
     var body: some View {
@@ -181,15 +183,13 @@ struct SymbolSignalView: View {
         .sheet(item: $intervalSelection) { selection in
             SignalIntervalSheet(symbol: symbol, selection: selection)
         }
-        .task(id: symbol) {
+        .task(id: "\(symbol)-\(retryToken)") {
             await load()
         }
         .task(id: analysisFollowID) {
             await followPendingAnalysis()
         }
         .refreshable {
-            isAnalysisDelayed = false
-            analysisFollowToken += 1
             await load()
         }
     }
@@ -214,8 +214,7 @@ struct SymbolSignalView: View {
                     locale: locale,
                     retry: {
                         isAnalysisDelayed = false
-                        analysisFollowToken += 1
-                        Task { await load() }
+                        retryToken += 1
                     }
                 )
                 SignalHistoryCard(signal: current, locale: locale) { interval in
@@ -243,7 +242,7 @@ struct SymbolSignalView: View {
                 Label(L10n.Signals.text("error.title", locale: locale), systemImage: "exclamationmark.triangle")
             } actions: {
                 Button(L10n.Signals.text("retry", locale: locale)) {
-                    Task { await load() }
+                    retryToken += 1
                 }
                 .buttonStyle(.bordered)
             }
@@ -292,11 +291,16 @@ struct SymbolSignalView: View {
     }
 
     private func load() async {
+        isAnalysisDelayed = false
         loadError = false
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            isLoading = false
+            if !Task.isCancelled { completedLoad = (symbol, UUID()) }
+        }
         do {
             let fetched = try await app.fetchSymbolSignals(symbol: symbol)
+            try Task.checkCancellation()
             signals = fetched
             loadError = false
             onSignalsUpdated?(fetched)
@@ -311,9 +315,11 @@ struct SymbolSignalView: View {
 
     private func followPendingAnalysis() async {
         isAnalysisDelayed = false
-        guard current?.analysisState == .pending else { return }
+        guard !analysisFollowID.isEmpty else { return }
         let outcome = try? await app.signalAnalysis(symbol: symbol).follow(readsFirst: false) {
             let fetched = try await app.fetchSymbolSignals(symbol: symbol)
+            try Task.checkCancellation()
+            guard !isLoading else { throw CancellationError() }
             signals = fetched
             loadError = false
             onSignalsUpdated?(fetched)

@@ -22,6 +22,9 @@ enum RealtimeFailure: Error, Equatable, Sendable {
         self = switch error {
         case let failure as RealtimeFailure: failure
         case VicuServerError.unauthenticatedSession: .sessionMissing
+        case let server as VicuServerError where server.statusCode == 403: .forbidden
+        case let server as VicuServerError where server.isRateLimited:
+            .rateLimited(retryAfter: server.retryAfterInterval.map { .seconds($0) })
         default: .lost(error.localizedDescription)
         }
     }

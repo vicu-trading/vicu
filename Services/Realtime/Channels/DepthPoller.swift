@@ -3,30 +3,55 @@ import RxSwift
 import Synchronization
 
 final class DepthPoller: Sendable {
-    private struct State {
-        var isSuspended = false
-        var streams: [String: SharedDepth] = [:]
-    }
-
     private let connect: VicuConnectTransport
     private let interval: Duration
-    private let state = Mutex(State())
+    private let lifecycle = Lifecycle()
 
     init(connect: VicuConnectTransport, interval: Duration = .seconds(3)) {
         self.connect = connect
         self.interval = interval
     }
 
+    @MainActor
     func setSuspended(_ suspended: Bool) {
-        state.withLock { $0.isSuspended = suspended }
+        guard suspended != lifecycle.suspended else { return }
+        lifecycle.suspended = suspended
+        lifecycle.session.onNext(suspended ? nil : Session())
+    }
+
+    @MainActor
+    func restart() {
+        if !lifecycle.suspended { lifecycle.session.onNext(Session()) }
     }
 
     func quotes(symbol: String) -> Observable<AlpacaRealtimeQuote> {
-        state.withLock { state in
-            if let shared = state.streams[symbol] { return shared.quotes }
-            let shared = SharedDepth(quotes: poll(symbol: symbol).share(replay: 1, scope: .whileConnected))
-            state.streams[symbol] = shared
-            return shared.quotes
+        lifecycle.session.flatMapLatest { [weak self] session -> Observable<AlpacaRealtimeQuote> in
+            guard let self, let session else { return .empty() }
+            return session.shared(symbol: symbol) { self.poll(symbol: symbol) }
+        }
+    }
+
+    private final class Lifecycle: @unchecked Sendable {
+        @MainActor var suspended = false
+        let session = BehaviorSubject<Session?>(value: Session())
+    }
+
+    private final class Session: Sendable {
+        private let streams = Mutex<[String: SharedDepth]>([:])
+
+        func shared(symbol: String, create: () -> Observable<AlpacaRealtimeQuote>) -> Observable<AlpacaRealtimeQuote> {
+            let shared = streams.withLock { streams in
+                var stream = streams[symbol] ?? SharedDepth(quotes: create().share(replay: 1, scope: .whileConnected))
+                stream.count += 1
+                streams[symbol] = stream
+                return stream
+            }
+            return shared.quotes.do(onDispose: { [weak self] in
+                self?.streams.withLock { streams in
+                    streams[symbol]?.count -= 1
+                    if streams[symbol]?.count == 0 { streams[symbol] = nil }
+                }
+            })
         }
     }
 
@@ -38,21 +63,17 @@ final class DepthPoller: Sendable {
                 while !Task.isCancelled {
                     guard let self else { return }
                     var pause = self.interval
-                    if !self.state.withLock(\.isSuspended) {
-                        do {
-                            if let quote = try await self.fetch(symbol: symbol), !quote.hasSameDepth(as: last), !Task.isCancelled {
-                                last = quote
-                                sink.observer.onNext(AlpacaRealtimeQuote(symbol: symbol, quote: quote))
-                            }
-                        } catch VicuServerError.unauthenticatedSession {
-                            return
-                        } catch let error as VicuServerError where error.statusCode == 403 {
-                            return
-                        } catch let error as VicuServerError where error.isRateLimited {
-                            pause = .seconds(error.retryAfterInterval ?? 30)
-                        } catch {
-                            if error.isRequestCancellation { return }
+                    do {
+                        if let quote = try await self.fetch(symbol: symbol), !quote.hasSameDepth(as: last), !Task.isCancelled {
+                            last = quote
+                            sink.observer.onNext(AlpacaRealtimeQuote(symbol: symbol, quote: quote))
                         }
+                    } catch let error as VicuServerError where error.statusCode == 401 || error.statusCode == 403 {
+                        pause = .seconds(60)
+                    } catch let error as VicuServerError where error.isRateLimited {
+                        pause = max(pause, .seconds(error.retryAfterInterval ?? 30))
+                    } catch {
+                        if Task.isCancelled { return }
                     }
                     try? await Task.sleep(for: pause)
                 }
@@ -76,6 +97,7 @@ final class DepthPoller: Sendable {
 }
 
 private struct SharedDepth: @unchecked Sendable {
+    var count = 0
     let quotes: Observable<AlpacaRealtimeQuote>
 }
 

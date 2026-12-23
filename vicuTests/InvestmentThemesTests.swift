@@ -631,7 +631,7 @@ struct InvestmentThemesTests {
         let ladder = metrics.keyLevels()
         #expect(ladder.map(\.kind) == [.high20d, .ma20, .price, .ma50, .low60d])
         #expect(ladder[2].distancePercent == nil)
-        let ma20Distance = try? #require(ladder[1].distancePercent)
+        let ma20Distance = ladder[1].distancePercent
         #expect(abs((ma20Distance ?? 0) - 1.789) < 0.01)
         #expect((ladder[3].distancePercent ?? 0) < 0)
 
@@ -1241,25 +1241,19 @@ struct InvestmentThemesTests {
 
         let follower1 = Task { await app.followThemeQuotes() }
         let follower2 = Task { await app.followThemeQuotes() }
-        try await Task.sleep(for: .milliseconds(30))
-        #expect(realtime.consumerCount == 2)
+        try await eventually { realtime.consumerCount == 2 }
         realtime.emit(.subscribed(.topic("themes")))
 
         let fullFrame = Data(#"{"version":5,"full":true,"themes":[{"id":"2","slug":"robotics"}]}"#.utf8)
         realtime.emit(.frame(fullFrame))
-        await Task.yield()
-        try await Task.sleep(for: .milliseconds(30))
-        #expect(app.isThemeQuotesLive)
-
-        #expect(themeService.listCallCount == 2)
+        try await eventually {
+            app.isThemeQuotesLive && themeService.listCallCount == 2 && app.themeCatalogRefreshRequestedFor == nil
+        }
         realtime.emit(.frame(fullFrame))
-        await Task.yield()
-        try await Task.sleep(for: .milliseconds(30))
-        #expect(themeService.listCallCount == 3)
+        try await eventually { themeService.listCallCount == 3 }
 
         realtime.emit(.state(.waiting(.lost(""))))
-        try await Task.sleep(for: .milliseconds(30))
-        #expect(!app.isThemeQuotesLive)
+        try await eventually { !app.isThemeQuotesLive }
 
         follower1.cancel()
         await follower1.value
@@ -1516,7 +1510,8 @@ struct InvestmentThemesTests {
 private final class FailingThenSucceedingThemeService: VicuThemeServicing, @unchecked Sendable {
     let list: InvestmentThemeList
     private let lock = NSLock()
-    private(set) var listCallCount = 0
+    private var calls = 0
+    var listCallCount: Int { lock.withLock { calls } }
 
     init(list: InvestmentThemeList) {
         self.list = list
@@ -1524,8 +1519,8 @@ private final class FailingThenSucceedingThemeService: VicuThemeServicing, @unch
 
     func fetchThemes() async throws -> InvestmentThemeList {
         let count = lock.withLock {
-            listCallCount += 1
-            return listCallCount
+            calls += 1
+            return calls
         }
         if count == 2 {
             throw URLError(.timedOut)

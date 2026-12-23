@@ -8,6 +8,7 @@ struct StockInsightDetailView: View {
     let displayName: String
 
     @State private var insightRefreshToken = 0
+    @State private var retryRequested = false
     @State private var assistantLaunch: AssistantLaunch?
 
     private var insight: StockInsightSnapshot? {
@@ -64,9 +65,8 @@ struct StockInsightDetailView: View {
                     EmptyView()
                 } actions: {
                     Button(L10n.Markets.retry) {
-                        Task {
-                            await app.followStockInsight(symbol: symbol, forceRefresh: true)
-                        }
+                        retryRequested = true
+                        insightRefreshToken += 1
                     }
                     .buttonStyle(.bordered)
                 }
@@ -95,7 +95,9 @@ struct StockInsightDetailView: View {
         }
         .task(id: "\(normalizedSymbol)-\(insightRefreshToken)") {
             if app.stockInsight(for: symbol) == nil || app.isStockInsightRefreshing(for: symbol) {
-                await app.followStockInsight(symbol: symbol, forceRefresh: true)
+                let retry = retryRequested
+                retryRequested = false
+                await app.followStockInsight(symbol: symbol, forceRefresh: retry)
             }
         }
         .refreshable {

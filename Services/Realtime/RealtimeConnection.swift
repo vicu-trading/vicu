@@ -1,5 +1,6 @@
 import Foundation
 import OSLog
+import Synchronization
 
 enum RealtimeConnectionState: Equatable, Sendable {
     case idle
@@ -18,18 +19,22 @@ enum RealtimeEvent: Equatable, Sendable {
 }
 
 final class RealtimeSubscription: Sendable {
-    private let onCancel: @Sendable () -> Void
+    private let onCancel: Mutex<(@Sendable () -> Void)?>
 
     init(onCancel: @escaping @Sendable () -> Void) {
-        self.onCancel = onCancel
+        self.onCancel = Mutex(onCancel)
     }
 
     deinit {
-        onCancel()
+        cancel()
     }
 
     func cancel() {
-        onCancel()
+        let action = onCancel.withLock { action in
+            defer { action = nil }
+            return action
+        }
+        action?()
     }
 }
 
@@ -49,8 +54,8 @@ actor RealtimeConnection {
 
     private static let logger = Logger(subsystem: "com.starriv.vicu", category: "Realtime")
 
-    private nonisolated let queue = DispatchSerialQueue(label: "com.starriv.vicu.realtime")
-    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+    private typealias Action = @Sendable (isolated RealtimeConnection) -> Void
+    private nonisolated let actions: AsyncStream<Action>.Continuation
 
     private let transport: any RealtimeTransport
     private let policy: ReconnectPolicy
@@ -62,6 +67,8 @@ actor RealtimeConnection {
     private var isSuspended = false
     private var loop: Task<Void, Never>?
     private var watchdog: Task<Void, Never>?
+    private var unansweredRetry: Task<Void, Never>?
+    private var acknowledgements: [Int: Task<Void, Never>] = [:]
     private var socket: (any RealtimeSocket)?
     private var receivedCount = 0
     private var liveSince: ContinuousClock.Instant?
@@ -70,6 +77,18 @@ actor RealtimeConnection {
         self.transport = transport
         self.policy = policy
         self.timing = timing
+        let (stream, continuation) = AsyncStream<Action>.makeStream()
+        actions = continuation
+        Task { [weak self] in
+            for await action in stream {
+                guard let self else { break }
+                await action(self)
+            }
+        }
+    }
+
+    deinit {
+        actions.finish()
     }
 
     nonisolated func subscribe(
@@ -97,8 +116,8 @@ actor RealtimeConnection {
         }
     }
 
-    private nonisolated func enqueue(_ body: @escaping @Sendable (isolated RealtimeConnection) -> Void) {
-        queue.async { self.assumeIsolated(body) }
+    private nonisolated func enqueue(_ action: @escaping Action) {
+        actions.yield(action)
     }
 
     private func add(_ id: UUID, _ consumer: Consumer) {
@@ -114,6 +133,7 @@ actor RealtimeConnection {
         let released = registry.remove(id, from: consumer.feeds)
         if !released.isEmpty {
             send(.unsubscribe(released))
+            cancelResolvedTimeouts()
         }
         reconcile()
     }
@@ -138,6 +158,10 @@ actor RealtimeConnection {
     private func closeSocket() {
         watchdog?.cancel()
         watchdog = nil
+        unansweredRetry?.cancel()
+        unansweredRetry = nil
+        acknowledgements.values.forEach { $0.cancel() }
+        acknowledgements.removeAll()
         socket?.close()
         socket = nil
         liveSince = nil
@@ -148,11 +172,14 @@ actor RealtimeConnection {
         var attempt = 0
         var hasRefreshedSession = false
         while !Task.isCancelled {
+            setState(.connecting)
             var failure = await connect()
             guard !Task.isCancelled else { return }
             if let liveSince, ContinuousClock.now - liveSince >= timing.stableAfter {
                 attempt = 0
-                hasRefreshedSession = false
+                if ContinuousClock.now - liveSince >= policy.refusedDelay {
+                    hasRefreshedSession = false
+                }
             }
             closeSocket()
             setState(.waiting(failure))
@@ -164,7 +191,9 @@ actor RealtimeConnection {
                     hasRefreshedSession = true
                     continue
                 } catch {
+                    guard !Task.isCancelled else { return }
                     failure = RealtimeFailure(error)
+                    setState(.waiting(failure))
                 }
             }
             try? await Task.sleep(for: policy.delay(after: failure, attempt: attempt, jitter: .random(in: 0...1)))
@@ -180,7 +209,7 @@ actor RealtimeConnection {
                 return .lost("")
             }
             self.socket = socket
-            watchdog = Task { await watch(socket) }
+            watchdog = Task { [receivedCount] in await watch(socket, initialCount: receivedCount) }
             send(.ping)
             send(registry.open())
             while true {
@@ -198,18 +227,18 @@ actor RealtimeConnection {
         }
     }
 
-    private func watch(_ socket: any RealtimeSocket) async {
-        guard await receivesMessage(within: timing.firstReply) else { return socket.close() }
+    private func watch(_ socket: any RealtimeSocket, initialCount: Int) async {
+        guard await receivesMessage(since: initialCount, within: timing.firstReply) else { return socket.close() }
         while !Task.isCancelled {
             try? await Task.sleep(for: timing.heartbeat)
             guard !Task.isCancelled else { return }
+            let seen = receivedCount
             send(.ping)
-            guard await receivesMessage(within: timing.heartbeatReply) else { return socket.close() }
+            guard await receivesMessage(since: seen, within: timing.heartbeatReply) else { return socket.close() }
         }
     }
 
-    private func receivesMessage(within limit: Duration) async -> Bool {
-        let seen = receivedCount
+    private func receivesMessage(since seen: Int, within limit: Duration) async -> Bool {
         try? await Task.sleep(for: limit)
         return Task.isCancelled || receivedCount != seen
     }
@@ -217,16 +246,22 @@ actor RealtimeConnection {
     private func handle(_ message: RealtimeMessage) {
         switch message {
         case .subscribed(let feeds):
-            for feed in feeds {
-                registry.confirm(feed)
+            for feed in feeds where registry.confirm(feed) {
                 deliver(.subscribed(feed), to: feed)
             }
+            cancelResolvedTimeouts()
+        case .unsubscribed(let feeds):
+            for feed in feeds { registry.released(feed) }
+            if let first = feeds.first { send(registry.retryCapacityLimited(after: first)) }
         case .refused(let feed, let reason):
-            registry.refuse(feed)
+            guard registry.refuse(feed, capacityLimited: reason == "too many topics") else { return }
+            cancelResolvedTimeouts()
             deliver(.refused(feed, reason: reason), to: feed)
         case .frame(let topic, let data):
+            guard registry.isActive(.topic(topic)) else { return }
             deliver(.frame(data), to: .topic(topic))
         case .price(let price):
+            guard registry.isActive(.symbol(price.symbol)) else { return }
             deliver(.price(price), to: .symbol(price.symbol))
         case .notice(let text):
             Self.logger.notice("server notice: \(text, privacy: .public)")
@@ -238,9 +273,18 @@ actor RealtimeConnection {
     private func send(_ request: SubscriptionRequest?) {
         guard let request else { return }
         send(.subscribe(request.feeds))
-        Task { [weak self, timing] in
+        acknowledgements[request.id] = Task { [weak self, timing] in
             try? await Task.sleep(for: timing.acknowledgement)
+            guard !Task.isCancelled else { return }
             await self?.expire(request)
+        }
+    }
+
+    private func cancelResolvedTimeouts() {
+        guard !acknowledgements.isEmpty else { return }
+        let pending = registry.pendingRequestIDs
+        for id in acknowledgements.keys where !pending.contains(id) {
+            acknowledgements.removeValue(forKey: id)?.cancel()
         }
     }
 
@@ -250,7 +294,19 @@ actor RealtimeConnection {
     }
 
     private func expire(_ request: SubscriptionRequest) {
+        acknowledgements[request.id] = nil
         let (retry, abandoned) = registry.expire(request)
+        if !abandoned.isEmpty {
+            send(.unsubscribe(abandoned))
+            if unansweredRetry == nil {
+                unansweredRetry = Task {
+                    try? await Task.sleep(for: policy.refusedDelay)
+                    guard !Task.isCancelled else { return }
+                    unansweredRetry = nil
+                    send(registry.retryUnanswered())
+                }
+            }
+        }
         for feed in abandoned {
             deliver(.refused(feed, reason: "no answer"), to: feed)
         }

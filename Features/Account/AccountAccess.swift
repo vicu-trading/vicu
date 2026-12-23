@@ -1112,7 +1112,7 @@ private struct AccountAccessFlow: View {
                     app.services.configurationStore.setValue(pending.address, for: AppConfigurationKeys.Auth.lastSignInEmail)
                 }
                 if previous?.ready == true {
-                    await app.applyRefreshedSession(result)
+                    await app.applyRefreshedSession(result, loginReplaced: true)
                     dismiss()
                 } else {
                     await app.applyAuthenticatedSession(result, environment: app.environment, previousSession: previous)

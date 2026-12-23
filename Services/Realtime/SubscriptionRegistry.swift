@@ -7,12 +7,15 @@ struct SubscriptionRequest: Equatable, Sendable {
 
 struct SubscriptionRegistry {
     static let maxAttempts = 3
+    private static let symbolLimit = 50
 
     private enum Phase: Equatable {
         case inactive
         case requested(id: Int, attempt: Int)
         case active
         case refused
+        case capacityLimited
+        case unanswered
     }
 
     private struct Entry {
@@ -21,6 +24,7 @@ struct SubscriptionRegistry {
     }
 
     private var entries: [RealtimeFeed: Entry] = [:]
+    private var pendingReleases: [RealtimeFeed: Int] = [:]
     private var isOpen = false
     private var lastRequestID = 0
 
@@ -37,6 +41,7 @@ struct SubscriptionRegistry {
 
     mutating func close() {
         isOpen = false
+        pendingReleases.removeAll()
         for feed in entries.keys {
             entries[feed]?.phase = .inactive
         }
@@ -59,19 +64,59 @@ struct SubscriptionRegistry {
                 continue
             }
             entries[feed] = nil
-            if isOpen, entry.phase != .refused {
+            switch entry.phase {
+            case .requested, .active:
+                pendingReleases[feed, default: 0] += 1
                 released.append(feed)
+            case .inactive, .refused, .capacityLimited, .unanswered:
+                break
             }
         }
         return released
     }
 
-    mutating func confirm(_ feed: RealtimeFeed) {
-        entries[feed]?.phase = .active
+    mutating func released(_ feed: RealtimeFeed) {
+        guard let count = pendingReleases[feed] else { return }
+        pendingReleases[feed] = count > 1 ? count - 1 : nil
     }
 
-    mutating func refuse(_ feed: RealtimeFeed) {
-        entries[feed]?.phase = .refused
+    func isActive(_ feed: RealtimeFeed) -> Bool {
+        entries[feed]?.phase == .active
+    }
+
+    var pendingRequestIDs: Set<Int> {
+        Set(entries.values.compactMap {
+            guard case .requested(let id, _) = $0.phase else { return nil }
+            return id
+        })
+    }
+
+    @discardableResult
+    mutating func confirm(_ feed: RealtimeFeed) -> Bool {
+        guard pendingReleases[feed] == nil, case .requested? = entries[feed]?.phase else { return false }
+        entries[feed]?.phase = .active
+        return true
+    }
+
+    mutating func refuse(_ feed: RealtimeFeed, capacityLimited: Bool) -> Bool {
+        guard pendingReleases[feed] == nil, case .requested? = entries[feed]?.phase else { return false }
+        entries[feed]?.phase = capacityLimited ? .capacityLimited : .refused
+        return true
+    }
+
+    mutating func retryCapacityLimited(after release: RealtimeFeed) -> SubscriptionRequest? {
+        let waiting = entries.keys.filter { feed in
+            guard entries[feed]?.phase == .capacityLimited else { return false }
+            switch (release, feed) {
+            case (.topic, .topic), (.symbol, .symbol): return true
+            default: return false
+            }
+        }
+        return request(waiting, attempt: 1)
+    }
+
+    mutating func retryUnanswered() -> SubscriptionRequest? {
+        request(entries.keys.filter { entries[$0]?.phase == .unanswered }, attempt: 1)
     }
 
     mutating func expire(_ request: SubscriptionRequest) -> (retry: SubscriptionRequest?, abandoned: [RealtimeFeed]) {
@@ -84,24 +129,59 @@ struct SubscriptionRegistry {
         guard attempt >= Self.maxAttempts else {
             return (self.request(unanswered, attempt: attempt + 1), [])
         }
-        unanswered.forEach { refuse($0) }
+        for feed in unanswered {
+            entries[feed]?.phase = .unanswered
+            pendingReleases[feed, default: 0] += 1
+        }
         return (nil, unanswered)
     }
 
     private func needsRequest(_ feed: RealtimeFeed) -> Bool {
-        if case .topic = feed { return true }
-        return switch entries[feed]?.phase {
-        case .active, .requested: false
-        case .inactive, .refused, nil: true
+        switch entries[feed]?.phase {
+        case .requested: return false
+        case .active:
+            if case .topic = feed { return true }
+            return false
+        case .inactive, .refused, .capacityLimited, .unanswered, nil: return true
         }
     }
 
     private mutating func request(_ feeds: some Collection<RealtimeFeed>, attempt: Int) -> SubscriptionRequest? {
         guard !feeds.isEmpty else { return nil }
+        var selected = Array(feeds)
+        if attempt == 1 {
+            var slots = Self.symbolLimit
+            for (feed, entry) in entries {
+                guard case .symbol = feed else { continue }
+                switch entry.phase {
+                case .active, .requested: slots -= 1
+                default: break
+                }
+            }
+            if selected.count > slots {
+                selected.sort { lhs, rhs in
+                    switch (lhs, rhs) {
+                    case (.symbol(let a), .symbol(let b)): return a < b
+                    case (.topic, .symbol): return true
+                    default: return false
+                    }
+                }
+            }
+            selected.removeAll { feed in
+                guard case .symbol = feed else { return false }
+                guard slots > 0 else {
+                    entries[feed]?.phase = .capacityLimited
+                    return true
+                }
+                slots -= 1
+                return false
+            }
+        }
+        guard !selected.isEmpty else { return nil }
         lastRequestID += 1
-        for feed in feeds {
+        for feed in selected {
             entries[feed]?.phase = .requested(id: lastRequestID, attempt: attempt)
         }
-        return SubscriptionRequest(id: lastRequestID, feeds: Array(feeds))
+        return SubscriptionRequest(id: lastRequestID, feeds: selected)
     }
 }
