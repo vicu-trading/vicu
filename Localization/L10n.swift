@@ -1016,6 +1016,9 @@ enum L10n {
     }
 
     enum Signals {
+        static var shareTitle: LocalizedStringKey { "signals.share.title" }
+        static var sharePreviewAccessibility: LocalizedStringKey { "signals.share.preview_accessibility" }
+
         static func text(_ key: String, locale: Locale) -> String {
             L10n.string("signals.\(key)", locale: locale)
         }

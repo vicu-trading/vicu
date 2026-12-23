@@ -2,11 +2,12 @@ import SwiftUI
 
 struct SignalIntervalSelection: Identifiable, Hashable {
     let interval: SignalInterval
-    let isWeekly: Bool
+    let signal: SymbolSignal
     let asOfDate: String
-    let riskLine: Decimal?
 
     var id: String { interval.id }
+    var isWeekly: Bool { signal.isWeekly }
+    var riskLine: Decimal? { signal.riskLine(for: interval) }
 }
 
 struct SignalIntervalSheet: View {
@@ -14,6 +15,7 @@ struct SignalIntervalSheet: View {
     @Environment(\.locale) private var locale
 
     let symbol: String
+    let displayName: String
     let selection: SignalIntervalSelection
 
     @State private var chart: SignalIntervalChart?
@@ -21,6 +23,7 @@ struct SignalIntervalSheet: View {
     @State private var loadAttempt = 0
     @State private var chartSelection: FinancialChartSelection?
     @State private var isScrubbing = false
+    @State private var sharePayload: SignalSharePayload?
 
     private static let chartHeight: CGFloat = 250
     private static let riskLineBarSpan: Double = 4
@@ -53,6 +56,25 @@ struct SignalIntervalSheet: View {
                     .background(cardBackground)
             }
             .padding(.bottom, AppTheme.Spacing.group)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        sharePayload = SignalSharePayload(
+                            symbol: symbol,
+                            displayName: displayName,
+                            selection: selection,
+                            chart: chart
+                        )
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .tint(.primary)
+                    .accessibilityLabel(L10n.Signals.text("share.title", locale: locale))
+                }
+            }
+        }
+        .sheet(item: $sharePayload) { payload in
+            SignalShareSheet(payload: payload)
         }
         .task(id: loadAttempt) {
             await load()

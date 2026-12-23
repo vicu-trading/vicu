@@ -127,6 +127,11 @@ struct SymbolSignal: Sendable, Hashable, Identifiable {
         return entryLimitPrice
     }
 
+    func riskLine(for interval: SignalInterval) -> Decimal? {
+        guard interval.isOngoing, interval.direction == .long, let riskLine, riskLine > 0 else { return nil }
+        return riskLine
+    }
+
     func tradeSeed(side: OrderSide, livePrice: Decimal?) -> TradeSignalSeed {
         TradeSignalSeed(
             limitPrice: (side == .buy ? nextSessionEntryLimit : nil) ?? livePrice ?? lastClose,

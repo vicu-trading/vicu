@@ -294,6 +294,76 @@ struct SignalIntervalTests {
         #expect(withoutLimit.tradeSeed(side: .buy, livePrice: nil).limitPrice == 100)
     }
 
+    @Test
+    func signalSharePayloadGatingAndTrainingFlag() throws {
+        let closed = Self.period(.buy, .score, "2026-01-02", "2026-01-12", "100", "108", 6)
+        let active = Self.period(.buy, .score, "2026-02-01", "", "105", "112", 5)
+
+        let unavailable = SymbolSignal(
+            horizon: .short, isAvailable: false, signalID: "", action: .buy,
+            sinceDate: "2026-02-01", sincePrice: 105, barsHeld: 5, gauge: 0.7, lockRemainingBars: 0,
+            pendingAction: nil, pendingBars: 0, confirmBars: 0, riskLine: 98,
+            isWeakening: false, positionLimit: 0.1, entryLimitPrice: nil, reasons: [],
+            history: [active, closed], signalCount: 2, averageBars: 6, windowStartDate: "2026-01-02",
+            analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 112
+        )
+        #expect(SignalSharePayload(symbol: "NVDA", displayName: "NVIDIA", signal: unavailable, activeInterval: nil, asOfDate: "2026-02-06") == nil)
+
+        let holdOnly = SymbolSignal(
+            horizon: .short, isAvailable: true, signalID: "", action: .hold,
+            sinceDate: "", sincePrice: 0, barsHeld: 0, gauge: 0.5, lockRemainingBars: 0,
+            pendingAction: nil, pendingBars: 0, confirmBars: 0, riskLine: nil,
+            isWeakening: false, positionLimit: nil, entryLimitPrice: nil, reasons: [],
+            history: [Self.period(.hold, .score, "2026-01-02", "", "100", "100", 10)],
+            signalCount: 0, averageBars: 0, windowStartDate: "2026-01-02",
+            analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 100
+        )
+        #expect(SignalSharePayload(symbol: "NVDA", displayName: "NVIDIA", signal: holdOnly, activeInterval: nil, asOfDate: "2026-02-06") == nil)
+
+        let activeInterval = try #require(SignalInterval.intervals(from: [active]).first)
+        var activeOnlySignal = Self.shortSignal(barsHeld: 5, entryLimitPrice: nil)
+        activeOnlySignal.modelID = "m1"
+        let activeOnly = try #require(SignalSharePayload(
+            symbol: "NVDA", displayName: "NVIDIA", signal: activeOnlySignal,
+            activeInterval: activeInterval, asOfDate: "2026-02-06"
+        ))
+        #expect(activeOnly.current != nil)
+        #expect(activeOnly.history == nil)
+        #expect(activeOnly.includesTrainingData)
+
+        let swingSignal = SymbolSignal(
+            horizon: .medium, isAvailable: true, signalID: "", action: .hold,
+            sinceDate: "", sincePrice: 0, barsHeld: 0, gauge: 0.5, lockRemainingBars: 0,
+            pendingAction: nil, pendingBars: 0, confirmBars: 0, riskLine: nil,
+            isWeakening: false, positionLimit: nil, entryLimitPrice: nil, reasons: [],
+            history: [closed], signalCount: 1, averageBars: 6, windowStartDate: "2026-01-02",
+            analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 108, modelID: "m2"
+        )
+        let historyOnly = try #require(SignalSharePayload(
+            symbol: "NVDA", displayName: "NVIDIA", signal: swingSignal,
+            activeInterval: nil, asOfDate: "2026-02-06"
+        ))
+        #expect(historyOnly.current == nil)
+        #expect(historyOnly.history != nil)
+        #expect(!historyOnly.includesTrainingData)
+
+        let bothSignal = SymbolSignal(
+            horizon: .short, isAvailable: true, signalID: "", action: .buy,
+            sinceDate: "2026-02-01", sincePrice: 105, barsHeld: 5, gauge: 0.7, lockRemainingBars: 0,
+            pendingAction: nil, pendingBars: 0, confirmBars: 0, riskLine: 98,
+            isWeakening: false, positionLimit: 0.1, entryLimitPrice: nil, reasons: [],
+            history: [active, closed], signalCount: 2, averageBars: 6, windowStartDate: "2026-01-02",
+            analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 112
+        )
+        let both = try #require(SignalSharePayload(
+            symbol: "NVDA", displayName: "NVIDIA", signal: bothSignal,
+            activeInterval: activeInterval, asOfDate: "2026-02-06"
+        ))
+        #expect(both.current != nil)
+        #expect(both.history != nil)
+        #expect(!both.includesTrainingData)
+    }
+
     private static func shortSignal(
         action: SignalAction = .buy,
         barsHeld: Int,

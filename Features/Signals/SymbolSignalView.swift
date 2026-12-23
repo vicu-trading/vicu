@@ -23,6 +23,7 @@ struct SymbolSignalView: View {
     @State private var tradeDestination: SignalTradeDestination?
     @State private var scrollChrome = AssetDetailScrollChromeState()
     @State private var intervalSelection: SignalIntervalSelection?
+    @State private var sharePayload: SignalSharePayload?
 
     init(
         symbol: String,
@@ -149,6 +150,15 @@ struct SymbolSignalView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    sharePayload = makeSharePayload()
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .disabled(!canShare)
+                .accessibilityLabel(L10n.Signals.text("share.title", locale: locale))
+            }
         }
         .overlay(alignment: .bottom) {
             ZStack {
@@ -179,7 +189,10 @@ struct SymbolSignalView: View {
             )
         }
         .sheet(item: $intervalSelection) { selection in
-            SignalIntervalSheet(symbol: symbol, selection: selection)
+            SignalIntervalSheet(symbol: symbol, displayName: displayName, selection: selection)
+        }
+        .sheet(item: $sharePayload) { payload in
+            SignalShareSheet(payload: payload)
         }
         .task(id: symbol) {
             await load()
@@ -270,11 +283,23 @@ struct SymbolSignalView: View {
     private func showInterval(_ interval: SignalInterval, of signal: SymbolSignal) {
         intervalSelection = SignalIntervalSelection(
             interval: interval,
-            isWeekly: signal.isWeekly,
-            asOfDate: signals?.asOfDate ?? "",
-            riskLine: interval.isOngoing && interval.direction == .long
-                ? signal.riskLine.flatMap { $0 > 0 ? $0 : nil }
-                : nil
+            signal: signal,
+            asOfDate: signals?.asOfDate ?? ""
+        )
+    }
+
+    private var canShare: Bool {
+        makeSharePayload() != nil
+    }
+
+    private func makeSharePayload() -> SignalSharePayload? {
+        guard let signals, let current else { return nil }
+        return SignalSharePayload(
+            symbol: symbol,
+            displayName: displayName,
+            signal: current,
+            activeInterval: current.activeInterval,
+            asOfDate: signals.asOfDate
         )
     }
 
