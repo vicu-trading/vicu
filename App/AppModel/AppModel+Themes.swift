@@ -441,7 +441,8 @@ extension AppModel {
         var isLive = false
         defer { if isLive { liveThemeQuoteFollowers -= 1 } }
         for await update in LiveUpdates(topic: .themes, realtime: services.realtime) {
-            if update.needsRead, update.isLive {
+            let isOutdated = update.needsRead || (isLive ? update.frames.contains(where: \.full) : shouldRefreshLiveThemeCatalog())
+            if update.isLive, isOutdated {
                 _ = try? await fetchInvestmentThemes(forceRefresh: true)
                 guard !Task.isCancelled else { return }
             }
@@ -457,11 +458,14 @@ extension AppModel {
     func followThemeDetail(slug: String) async {
         let normalized = normalizedThemeSlug(slug)
         guard !normalized.isEmpty else { return }
+        var hasFrames = false
         for await update in LiveUpdates(topic: .theme(slug: normalized), realtime: services.realtime) {
-            if update.needsRead, update.isLive {
+            let isOutdated = update.needsRead || (hasFrames && update.frames.contains { $0.full && !$0.removed })
+            if update.isLive, isOutdated {
                 _ = try? await fetchInvestmentThemeDetail(slug: normalized, forceRefresh: true)
                 guard !Task.isCancelled else { return }
             }
+            hasFrames = update.isLive && ((hasFrames && !update.needsRead) || !update.frames.isEmpty)
             for frame in update.frames where frame.slug == normalized {
                 applyThemeDetailFrame(frame)
             }
@@ -509,14 +513,26 @@ extension AppModel {
 
     static let marketPulseReuseInterval: TimeInterval = 120
 
-    static func nextMarketIntelPollDelay(since updatedAt: Date?, now: Date = Date()) -> TimeInterval {
-        guard let updatedAt else { return marketPulseReuseInterval }
-        let elapsed = max(0, now.timeIntervalSince(updatedAt))
-        return max(1, marketPulseReuseInterval - elapsed)
+    func followMarketContent() async {
+        async let pulse: Void = LiveResource(topic: .pulse, realtime: services.realtime).keepCurrent {
+            try await loadCloudMarketPulse(forceRefresh: true)
+        }
+        async let temperature: Void = LiveResource(topic: .temperature, realtime: services.realtime).keepCurrent {
+            try await loadCloudMarketTemperature(forceRefresh: true)
+        }
+        _ = await (pulse, temperature)
     }
 
     func fetchCloudMarketPulse(forceRefresh: Bool = false) async {
-        await fetchCoalescedMarketIntel(
+        try? await loadCloudMarketPulse(forceRefresh: forceRefresh)
+    }
+
+    func fetchCloudMarketTemperature(forceRefresh: Bool = false) async {
+        try? await loadCloudMarketTemperature(forceRefresh: forceRefresh)
+    }
+
+    private func loadCloudMarketPulse(forceRefresh: Bool) async throws {
+        try await loadMarketIntel(
             forceRefresh: forceRefresh,
             valueKeyPath: \.cloudMarketPulse,
             updatedAtKeyPath: \.cloudMarketPulseUpdatedAt,
@@ -526,8 +542,8 @@ extension AppModel {
         }
     }
 
-    func fetchCloudMarketTemperature(forceRefresh: Bool = false) async {
-        await fetchCoalescedMarketIntel(
+    private func loadCloudMarketTemperature(forceRefresh: Bool) async throws {
+        try await loadMarketIntel(
             forceRefresh: forceRefresh,
             valueKeyPath: \.cloudMarketTemperature,
             updatedAtKeyPath: \.cloudMarketTemperatureUpdatedAt,
@@ -537,21 +553,26 @@ extension AppModel {
         }
     }
 
-    private func fetchCoalescedMarketIntel<Value: Sendable>(
+    private func loadMarketIntel<Value: Sendable>(
         forceRefresh: Bool,
         valueKeyPath: ReferenceWritableKeyPath<AppModel, Value?>,
         updatedAtKeyPath: ReferenceWritableKeyPath<AppModel, Date?>,
         inFlightKeyPath: ReferenceWritableKeyPath<AppModel, Task<Value?, Error>?>,
         fetch: @escaping @Sendable (VicuMarketIntelligenceServicing) async throws -> Value?
-    ) async {
+    ) async throws {
         if !forceRefresh,
            let updatedAt = self[keyPath: updatedAtKeyPath],
            Date().timeIntervalSince(updatedAt) < Self.marketPulseReuseInterval {
             return
         }
-        if let inFlight = self[keyPath: inFlightKeyPath] {
-            _ = try? await inFlight.value
-            return
+        if let earlier = self[keyPath: inFlightKeyPath] {
+            _ = try? await earlier.value
+            guard forceRefresh else { return }
+            try Task.checkCancellation()
+            if let later = self[keyPath: inFlightKeyPath], later != earlier {
+                _ = try await later.value
+                return
+            }
         }
 
         let generation = marketIntelGeneration
@@ -561,44 +582,46 @@ extension AppModel {
         }
         self[keyPath: inFlightKeyPath] = task
         defer {
-            if marketIntelGeneration == generation {
+            if self[keyPath: inFlightKeyPath] == task {
                 self[keyPath: inFlightKeyPath] = nil
             }
         }
 
-        do {
-            let fetched = try await task.value
-            guard marketIntelGeneration == generation else { return }
-            if let fetched {
-                self[keyPath: valueKeyPath] = fetched
-            }
-            self[keyPath: updatedAtKeyPath] = Date()
-        } catch where error.isRequestCancellation {
-            return
-        } catch {
-            if marketIntelGeneration == generation {
-                self[keyPath: updatedAtKeyPath] = Date()
-            }
+        let fetched = try await task.value
+        guard marketIntelGeneration == generation else { throw CancellationError() }
+        if let fetched {
+            self[keyPath: valueKeyPath] = fetched
+        }
+        self[keyPath: updatedAtKeyPath] = Date()
+    }
+
+    func followThemeBrief(slug: String) async {
+        let normalized = normalizedThemeSlug(slug)
+        guard !normalized.isEmpty else { return }
+        await LiveResource(topic: .brief(slug: normalized), realtime: services.realtime).keepCurrent {
+            try await loadCloudThemeBrief(slug: normalized)
         }
     }
 
     @discardableResult
-    func fetchCloudThemeBrief(slug: String, forceRefresh: Bool = false) async -> CloudThemeBrief? {
-        let normalized = slug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    func fetchCloudThemeBrief(slug: String) async -> CloudThemeBrief? {
+        let normalized = normalizedThemeSlug(slug)
         guard !normalized.isEmpty else { return nil }
-        if !forceRefresh, let cached = cloudThemeBriefsBySlug[normalized] {
-            return cached
-        }
-        do {
-            if let fetched = try await services.vicuMarketIntelligence.fetchThemeBrief(slug: normalized),
-               !fetched.driverZh.isEmpty || !fetched.driverEn.isEmpty {
-                if cloudThemeBriefsBySlug[normalized] != fetched {
-                    cloudThemeBriefsBySlug[normalized] = fetched
-                }
-            }
-        } catch {
-        }
+        try? await loadCloudThemeBrief(slug: normalized)
         return cloudThemeBriefsBySlug[normalized]
+    }
+
+    private func loadCloudThemeBrief(slug: String) async throws {
+        let generation = marketIntelGeneration
+        let fetched = try await services.vicuMarketIntelligence.fetchThemeBrief(slug: slug)
+        guard marketIntelGeneration == generation else { throw CancellationError() }
+        guard let fetched, !fetched.driverZh.isEmpty || !fetched.driverEn.isEmpty else { return }
+        if let held = cloudThemeBriefsBySlug[slug]?.generatedAt, let generatedAt = fetched.generatedAt, generatedAt < held {
+            return
+        }
+        if cloudThemeBriefsBySlug[slug] != fetched {
+            cloudThemeBriefsBySlug[slug] = fetched
+        }
     }
 
     private static let stockInsightFreshTTL: TimeInterval = 30

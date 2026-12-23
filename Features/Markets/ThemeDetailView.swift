@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct ThemeDetailView: View {
+    private static let briefPatience: Duration = .seconds(90)
+
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.locale) private var locale
@@ -223,16 +225,19 @@ struct ThemeDetailView: View {
             if detail == nil {
                 _ = await app.hydrateCachedThemeDetailFromDisk(slug: initialTheme.slug)
             }
-            async let briefLoop: Void = runThemeBriefRefreshLoop(slug: initialTheme.slug)
+            async let briefLoad: Void = loadBrief(slug: initialTheme.slug)
+            async let briefUpdates: Void = app.followThemeBrief(slug: initialTheme.slug)
             async let historyLoad: ThemeHistory? = app.fetchThemeHistory(slug: initialTheme.slug, days: ThemeHistoryRange.requestedSessions)
             await loadDetail(forceRefresh: false)
             async let themeFrames: Void = app.followThemeDetail(slug: initialTheme.slug)
             _ = await historyLoad
-            await briefLoop
-            await themeFrames
+            _ = await (briefLoad, briefUpdates, themeFrames)
         }
         .task(id: memberSymbolsSignature) {
             await loadBuySignalsForMembers()
+        }
+        .onChange(of: activeQuote?.sessionDateISO) { _, _ in
+            Task { await requestBriefForNewSession() }
         }
         .onChange(of: detail == nil) { _, isMissing in
             if isMissing, !isLoading {
@@ -240,7 +245,7 @@ struct ThemeDetailView: View {
             }
         }
         .refreshable {
-            async let briefLoad: CloudThemeBrief? = app.fetchCloudThemeBrief(slug: initialTheme.slug, forceRefresh: true)
+            async let briefLoad: CloudThemeBrief? = app.fetchCloudThemeBrief(slug: initialTheme.slug)
             async let historyLoad: ThemeHistory? = app.fetchThemeHistory(slug: initialTheme.slug, days: ThemeHistoryRange.requestedSessions, forceRefresh: true)
             await loadDetail(forceRefresh: true)
             _ = await (briefLoad, historyLoad)
@@ -450,34 +455,18 @@ struct ThemeDetailView: View {
         )
     }
 
-    private func runThemeBriefRefreshLoop(slug: String) async {
-        var pendingAttempts = 0
-        var awaitedSlotAt: Date?
-        while !Task.isCancelled {
-            let brief = await app.fetchCloudThemeBrief(slug: slug, forceRefresh: true)
-            let quote = activeQuote
-            let pending = ThemeBriefRefreshPolicy.isPending(
-                brief: brief,
-                quoteSessionDateISO: quote?.sessionDateISO,
-                awaitedSlotAt: awaitedSlotAt
-            )
-            let limit = ThemeBriefRefreshPolicy.pendingAttemptLimit(brief: brief)
-            if brief != nil || pendingAttempts + 1 >= limit {
-                isAwaitingCloudBrief = false
-            }
-            if pending, pendingAttempts < limit {
-                pendingAttempts += 1
-                try? await Task.sleep(for: .seconds(ThemeBriefRefreshPolicy.pendingInterval))
-                continue
-            }
-            pendingAttempts = 0
-            awaitedSlotAt = nil
-            let nextUpdateAt = brief?.nextUpdateAt
-            try? await Task.sleep(for: .seconds(ThemeBriefRefreshPolicy.idleDelay(brief: brief, now: Date())))
-            if let nextUpdateAt, Date() >= nextUpdateAt {
-                awaitedSlotAt = nextUpdateAt
-            }
+    private func loadBrief(slug: String) async {
+        if await app.fetchCloudThemeBrief(slug: slug) == nil {
+            try? await Task.sleep(for: Self.briefPatience)
         }
+        guard !Task.isCancelled else { return }
+        isAwaitingCloudBrief = false
+    }
+
+    private func requestBriefForNewSession() async {
+        guard let brief = app.cloudThemeBriefsBySlug[initialTheme.slug],
+              brief.isFromOtherSession(than: activeQuote?.sessionDateISO) else { return }
+        await app.fetchCloudThemeBrief(slug: initialTheme.slug)
     }
 
     private func resolvedBrief(detail: InvestmentThemeDetail) -> (brief: ThemeBriefSnapshot, isCloud: Bool) {

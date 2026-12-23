@@ -556,33 +556,6 @@ struct InvestmentThemesTests {
     }
 
     @Test
-    func themeBriefRefreshWaitsForTheScheduleInsteadOfPolling() {
-        let slotAt = Date(timeIntervalSince1970: 1_796_396_400)
-        func brief(generatedAt: Date, next: Date?, session: String = "2026-12-04") -> CloudThemeBrief {
-            CloudThemeBrief(
-                slug: "crypto", sessionDateISO: session, driverEn: "", driverZh: "x", breadthEn: "", breadthZh: "",
-                riskEn: "", riskZh: "", generatedAt: generatedAt, mode: .summary, changePercent: 1.0,
-                slot: .intraday, nextUpdateAt: next
-            )
-        }
-        let current = brief(generatedAt: slotAt.addingTimeInterval(-1790), next: slotAt)
-
-        #expect(ThemeBriefRefreshPolicy.isPending(brief: nil, quoteSessionDateISO: "2026-12-04", awaitedSlotAt: nil))
-        #expect(!ThemeBriefRefreshPolicy.isPending(brief: current, quoteSessionDateISO: "2026-12-04", awaitedSlotAt: nil))
-        #expect(ThemeBriefRefreshPolicy.isPending(brief: current, quoteSessionDateISO: "2026-12-07", awaitedSlotAt: nil))
-        #expect(ThemeBriefRefreshPolicy.isPending(brief: current, quoteSessionDateISO: "2026-12-04", awaitedSlotAt: slotAt))
-        let landed = brief(generatedAt: slotAt.addingTimeInterval(12), next: slotAt.addingTimeInterval(1800))
-        #expect(!ThemeBriefRefreshPolicy.isPending(brief: landed, quoteSessionDateISO: "2026-12-04", awaitedSlotAt: slotAt))
-
-        let tenMinutesBefore = slotAt.addingTimeInterval(-600)
-        #expect(ThemeBriefRefreshPolicy.idleDelay(brief: current, now: tenMinutesBefore) == 600 + ThemeBriefRefreshPolicy.scheduleSlack)
-        #expect(ThemeBriefRefreshPolicy.idleDelay(brief: current, now: slotAt.addingTimeInterval(-3 * 86_400)) == ThemeBriefRefreshPolicy.maxIdle)
-        #expect(ThemeBriefRefreshPolicy.idleDelay(brief: current, now: slotAt.addingTimeInterval(300)) == ThemeBriefRefreshPolicy.pendingInterval)
-        #expect(ThemeBriefRefreshPolicy.idleDelay(brief: brief(generatedAt: slotAt, next: nil), now: slotAt) == ThemeBriefRefreshPolicy.unscheduledIdle)
-        #expect(ThemeBriefRefreshPolicy.idleDelay(brief: nil, now: slotAt) == 60)
-    }
-
-    @Test
     func themeBriefModeMatchesServerThresholds() {
         #expect(ThemeBriefMode.resolve(themeChangePercent: 0.4, memberChangePercents: [1, -0.5]) == .summary)
         #expect(ThemeBriefMode.resolve(themeChangePercent: -1.6, memberChangePercents: []) == .move)
@@ -860,9 +833,17 @@ struct InvestmentThemesTests {
         await app.fetchCloudMarketTemperature(forceRefresh: true)
         #expect(await spy.fetchCount() == 2)
 
-        #expect(AppModel.nextMarketIntelPollDelay(since: nil, now: now) == AppModel.marketPulseReuseInterval)
-        #expect(AppModel.nextMarketIntelPollDelay(since: now.addingTimeInterval(-90), now: now) == 30)
-        #expect(AppModel.nextMarketIntelPollDelay(since: now.addingTimeInterval(-150), now: now) == 1)
+
+        await spy.setGateEnabled(true)
+        let earlier = Task { @MainActor in await app.fetchCloudMarketTemperature(forceRefresh: true) }
+        await spy.waitForRequestStart()
+        let announced = Task { @MainActor in await app.fetchCloudMarketTemperature(forceRefresh: true) }
+        await Task.yield()
+        await spy.setGateEnabled(false)
+        await spy.releaseGate()
+        await earlier.value
+        await announced.value
+        #expect(await spy.fetchCount() == 4)
 
         await spy.setGateEnabled(true)
         let task = Task { @MainActor in
@@ -1250,7 +1231,7 @@ struct InvestmentThemesTests {
             app.isThemeQuotesLive && themeService.listCallCount == 2 && app.themeCatalogRefreshRequestedFor == nil
         }
         realtime.emit(.frame(fullFrame))
-        try await eventually { themeService.listCallCount == 3 }
+        try await eventually { themeService.listCallCount >= 3 }
 
         realtime.emit(.state(.waiting(.lost(""))))
         try await eventually { !app.isThemeQuotesLive }

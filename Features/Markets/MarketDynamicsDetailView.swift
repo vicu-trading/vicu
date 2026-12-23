@@ -139,18 +139,9 @@ struct MarketDynamicsDetailView: View {
             await refresh(forceRefresh: true)
         }
         .task {
-            while !Task.isCancelled {
-                await refresh(forceRefresh: false)
-                let delay = min(
-                    AppModel.nextMarketIntelPollDelay(since: app.cloudMarketPulseUpdatedAt),
-                    AppModel.nextMarketIntelPollDelay(since: app.cloudMarketTemperatureUpdatedAt)
-                )
-                do {
-                    try await Task.sleep(for: .seconds(delay))
-                } catch {
-                    return
-                }
-            }
+            async let load: Void = refresh(forceRefresh: false)
+            async let updates: Void = app.followMarketContent()
+            _ = await (load, updates)
         }
     }
 

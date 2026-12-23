@@ -477,33 +477,6 @@ struct CloudThemeBrief: Codable, Equatable, Sendable {
     }
 }
 
-enum ThemeBriefRefreshPolicy {
-    static let pendingInterval: TimeInterval = 8
-    static let scheduleSlack: TimeInterval = 45
-    static let maxIdle: TimeInterval = 15 * 60
-    static let unscheduledIdle: TimeInterval = 5 * 60
-
-    static func isPending(brief: CloudThemeBrief?, quoteSessionDateISO: String?, awaitedSlotAt: Date?) -> Bool {
-        guard let brief else { return true }
-        if brief.isFromOtherSession(than: quoteSessionDateISO) { return true }
-        if let awaitedSlotAt {
-            return (brief.generatedAt ?? .distantPast) < awaitedSlotAt
-        }
-        return false
-    }
-
-    static func pendingAttemptLimit(brief: CloudThemeBrief?) -> Int {
-        brief == nil ? 8 : 6
-    }
-
-    static func idleDelay(brief: CloudThemeBrief?, now: Date) -> TimeInterval {
-        guard let next = brief?.nextUpdateAt else {
-            return brief == nil ? 60 : unscheduledIdle
-        }
-        return min(max(next.timeIntervalSince(now) + scheduleSlack, pendingInterval), maxIdle)
-    }
-}
-
 enum MarketPulseText {
     static func pick(zh: String, en: String, isZh: Bool) -> String? {
         let zhText = zh.trimmingCharacters(in: .whitespacesAndNewlines)

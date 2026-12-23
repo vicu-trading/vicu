@@ -105,8 +105,11 @@ struct ThemeBriefDetailView: View {
                 .presentationDragIndicator(.visible)
             }
         }
+        .task {
+            await app.followThemeBrief(slug: slug)
+        }
         .refreshable {
-            await app.fetchCloudThemeBrief(slug: slug, forceRefresh: true)
+            await app.fetchCloudThemeBrief(slug: slug)
         }
     }
 

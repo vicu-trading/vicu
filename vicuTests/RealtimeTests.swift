@@ -311,6 +311,30 @@ struct LiveResourceTests {
     }
 
     @Test
+    func keepsReadingOnEveryAnnouncementAndAfterFailures() async throws {
+        let resource = LiveResource(topic: topic, realtime: realtime, retryDelays: [])
+        var reads = 0
+        let follow = Task {
+            await resource.keepCurrent {
+                reads += 1
+                if reads == 2 { throw URLError(.timedOut) }
+            }
+        }
+        try await eventually { realtime.consumerCount == 1 }
+        #expect(reads == 0)
+        realtime.emit(.subscribed(.topic("orders")))
+        try await eventually { reads == 1 }
+        realtime.emit(.frame(Data("{}".utf8)))
+        try await eventually { reads == 2 }
+        realtime.emit(.refused(.topic("orders"), reason: "no answer"))
+        realtime.emit(.subscribed(.topic("orders")))
+        try await eventually { reads == 3 }
+        follow.cancel()
+        await follow.value
+        #expect(realtime.consumerCount == 0)
+    }
+
+    @Test
     func readsOnceMoreWhenItRunsOutOfPatienceOrIsRefused() async throws {
         var reads = 0
         let impatient = LiveResource(topic: topic, realtime: realtime, patience: .milliseconds(20))

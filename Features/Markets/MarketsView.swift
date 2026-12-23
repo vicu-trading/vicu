@@ -229,8 +229,8 @@ struct MarketsView: View {
         .task(id: app.cachedMarketOverviewAt) {
             await refreshMarketDataAtNextBoundary()
         }
-        .task(id: themesPollingID) {
-            await pollInvestmentThemesWhileVisible()
+        .task(id: liveContentID) {
+            await followLiveContent()
         }
         .onChange(of: searchStore.lastCatalogErrorMessage) { _, _ in
             if let message = searchStore.consumeCatalogErrorMessage() {
@@ -426,40 +426,15 @@ struct MarketsView: View {
         }
     }
 
-    private var themesPollingID: String {
-        guard app.canBrowseMarkets else {
-            return "disabled"
-        }
-        return marketContextID
+    private var liveContentID: String {
+        app.canBrowseMarkets ? marketContextID : "disabled"
     }
 
-    private func pollInvestmentThemesWhileVisible() async {
-        guard app.canBrowseMarkets else {
-            return
-        }
+    private func followLiveContent() async {
+        guard app.canBrowseMarkets else { return }
         async let themeQuotes: Void = app.followThemeQuotes()
-        await pollMarketIntelWhileVisible()
-        await themeQuotes
-    }
-
-    private func pollMarketIntelWhileVisible() async {
-        while !Task.isCancelled {
-            do {
-                try await Task.sleep(for: .seconds(20))
-            } catch {
-                return
-            }
-            guard !Task.isCancelled else {
-                return
-            }
-            let needsThemeRefresh = !app.isThemeQuotesLive || app.shouldRefreshLiveThemeCatalog()
-            async let themesTask: Void = needsThemeRefresh
-                ? loadInvestmentThemes(forceRefresh: true)
-                : ()
-            async let pulseTask: Void = app.fetchCloudMarketPulse()
-            async let temperatureTask: Void = app.fetchCloudMarketTemperature()
-            _ = await (themesTask, pulseTask, temperatureTask)
-        }
+        async let marketContent: Void = app.followMarketContent()
+        _ = await (themeQuotes, marketContent)
     }
 
     private func refreshMarketDataAtNextBoundary() async {

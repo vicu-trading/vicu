@@ -38,6 +38,20 @@ struct LiveResource<Frame: Sendable> {
         }
     }
 
+    func keepCurrent(read: () async throws -> Void) async {
+        var updates = LiveUpdates(topic: topic, realtime: realtime).makeAsyncIterator()
+        let subscription = updates.subscription
+        await withTaskCancellationHandler {
+            defer { subscription.cancel() }
+            while let update = await updates.next(isolation: MainActor.shared) {
+                guard update.isLive else { continue }
+                _ = try? await retrying({ try await read(); return .changing }, while: { updates.shouldRetryRead })
+            }
+        } onCancel: {
+            subscription.cancel()
+        }
+    }
+
     private func retrying(
         _ read: () async throws -> LiveReading,
         while shouldRetry: () -> Bool = { true }
