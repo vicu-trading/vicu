@@ -1289,8 +1289,6 @@ enum L10n {
         static var volume: LocalizedStringKey { "markets.volume" }
         static var retry: LocalizedStringKey { "markets.retry" }
 
-        static var pulseLeader: LocalizedStringKey { "markets.pulse.leader" }
-        static var pulseLaggard: LocalizedStringKey { "markets.pulse.laggard" }
         static var pulseAskCopilot: LocalizedStringKey { "markets.pulse.ask_copilot" }
         static var dynamicsTitle: LocalizedStringKey { "markets.dynamics.title" }
         static var dynamicsOpenHint: LocalizedStringKey { "markets.dynamics.open_hint" }

@@ -615,7 +615,7 @@ extension AppModel {
         forceRefresh: Bool,
         valueKeyPath: ReferenceWritableKeyPath<AppModel, Value?>,
         updatedAtKeyPath: ReferenceWritableKeyPath<AppModel, Date?>,
-        inFlightKeyPath: ReferenceWritableKeyPath<AppModel, Task<Value?, Error>?>,
+        inFlightKeyPath: ReferenceWritableKeyPath<AppModel, Task<Void, Never>?>,
         fetch: @escaping @Sendable (VicuMarketIntelligenceServicing) async throws -> Value?
     ) async {
         if !forceRefresh,
@@ -624,36 +624,35 @@ extension AppModel {
             return
         }
         if let inFlight = self[keyPath: inFlightKeyPath] {
-            _ = try? await inFlight.value
+            await inFlight.value
             return
         }
 
         let generation = marketIntelGeneration
         let marketIntel = services.vicuMarketIntelligence
-        let task = Task<Value?, Error> {
-            try await fetch(marketIntel)
-        }
-        self[keyPath: inFlightKeyPath] = task
-        defer {
-            if marketIntelGeneration == generation {
-                self[keyPath: inFlightKeyPath] = nil
+        let task = Task<Void, Never> { @MainActor [weak self] in
+            defer {
+                if let self, self.marketIntelGeneration == generation {
+                    self[keyPath: inFlightKeyPath] = nil
+                }
             }
-        }
 
-        do {
-            let fetched = try await task.value
-            guard marketIntelGeneration == generation else { return }
-            if let fetched {
-                self[keyPath: valueKeyPath] = fetched
-            }
-            self[keyPath: updatedAtKeyPath] = Date()
-        } catch where error.isRequestCancellation {
-            return
-        } catch {
-            if marketIntelGeneration == generation {
+            do {
+                let fetched = try await fetch(marketIntel)
+                guard let self, self.marketIntelGeneration == generation else { return }
+                if let fetched {
+                    self[keyPath: valueKeyPath] = fetched
+                }
+                self[keyPath: updatedAtKeyPath] = Date()
+            } catch where error.isRequestCancellation {
+                return
+            } catch {
+                guard let self, self.marketIntelGeneration == generation else { return }
                 self[keyPath: updatedAtKeyPath] = Date()
             }
         }
+        self[keyPath: inFlightKeyPath] = task
+        await task.value
     }
 
     @discardableResult

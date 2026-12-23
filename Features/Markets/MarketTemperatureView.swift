@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MarketTemperatureReadout: View {
     @Environment(\.locale) private var locale
+    @Environment(\.redactionReasons) private var redactionReasons
 
     let temperature: CloudMarketTemperature
 
@@ -43,7 +44,7 @@ struct MarketTemperatureReadout: View {
     private var levelLabel: some View {
         Text(temperature.level.title)
             .font(.headline)
-            .foregroundStyle(temperature.level.textTint)
+            .foregroundStyle(redactionReasons.contains(.placeholder) ? AnyShapeStyle(.primary) : AnyShapeStyle(temperature.level.textTint))
             .lineLimit(1)
             .minimumScaleFactor(0.85)
     }
@@ -62,9 +63,14 @@ struct MarketTemperatureReadout: View {
 
 private struct MarketTemperatureLevelScale: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.redactionReasons) private var redactionReasons
 
     let level: MarketTemperatureLevel
     let score: Int
+
+    private var isPlaceholder: Bool {
+        redactionReasons.contains(.placeholder)
+    }
 
     private static let levels: [MarketTemperatureLevel] = [.freezing, .cold, .mild, .warm, .hot]
     private static let markerHeight: CGFloat = 16
@@ -77,7 +83,7 @@ private struct MarketTemperatureLevelScale: View {
                     HStack(spacing: 3) {
                         ForEach(Self.levels, id: \.self) { step in
                             Capsule()
-                                .fill(step.tint.opacity(step == level ? 1 : 0.5))
+                                .fill(isPlaceholder ? Color(.tertiarySystemFill) : step.tint.opacity(step == level ? 1 : 0.5))
                                 .frame(height: 8)
                         }
                     }
@@ -85,6 +91,7 @@ private struct MarketTemperatureLevelScale: View {
                         .fill(Color.primary)
                         .frame(width: 3, height: Self.markerHeight)
                         .offset(x: offset(for: score, in: width, markerWidth: 3))
+                        .opacity(isPlaceholder ? 0 : 1)
                 }
                 .frame(height: Self.markerHeight)
             }
@@ -95,8 +102,8 @@ private struct MarketTemperatureLevelScale: View {
                     ForEach(Self.levels, id: \.self) { step in
                         Text(step.title)
                             .font(.caption2)
-                            .foregroundStyle(step == level ? AnyShapeStyle(step.textTint) : AnyShapeStyle(.secondary))
-                            .fontWeight(step == level ? .semibold : .regular)
+                            .foregroundStyle(step == level && !isPlaceholder ? AnyShapeStyle(step.textTint) : AnyShapeStyle(.secondary))
+                            .fontWeight(!isPlaceholder && step == level ? .semibold : .regular)
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                             .frame(maxWidth: .infinity)

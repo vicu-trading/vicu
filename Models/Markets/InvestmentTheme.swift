@@ -279,29 +279,6 @@ enum ThemeDirectorySort: String, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
 }
 
-enum MarketIntelligenceEngineMode: String, Sendable {
-    case localQuant
-    case cloudAI
-}
-
-struct MarketPulseMover: Equatable, Hashable, Identifiable, Sendable {
-    var id: String { slug }
-    let slug: String
-    let title: String
-    let changeFraction: Double
-    let isPositive: Bool
-}
-
-struct MarketPulseSnapshot: Equatable, Sendable {
-    let generatedAt: Date
-    let engineMode: MarketIntelligenceEngineMode
-    let breadthSummary: String
-    let summaryText: String
-    let leadingTheme: MarketPulseMover?
-    let laggingTheme: MarketPulseMover?
-    let suggestedPrompts: [String]
-}
-
 struct PortfolioThemeExposure: Equatable, Hashable, Identifiable, Sendable {
     var id: String { theme.slug }
     let theme: InvestmentTheme
@@ -423,14 +400,6 @@ struct CloudMarketPulse: Codable, Equatable, Sendable {
             if !zh.isEmpty { return zh }
         }
         return summaryEn.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    func localizedSuggestedPrompts(locale: Locale) -> [String] {
-        let isZh = AppLocale.resolvedIdentifier(for: locale).hasPrefix("zh")
-        if isZh, !suggestedPromptsZh.isEmpty {
-            return suggestedPromptsZh
-        }
-        return suggestedPromptsEn
     }
 }
 
