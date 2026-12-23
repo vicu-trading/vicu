@@ -75,6 +75,7 @@ private struct BuySignalDTO: Decodable, Sendable {
     let trendStrength: Double?
     let trend: String?
     let entryLimitPrice: Double?
+    let modelScore: Double?
 
     func toDomain() -> BuySignal? {
         guard let symbol, !symbol.isEmpty else { return nil }
@@ -94,7 +95,8 @@ private struct BuySignalDTO: Decodable, Sendable {
             asOfDate: asOfDate ?? "",
             trendStrength: trendStrength ?? 0,
             trend: trend,
-            entryLimitPrice: (entryLimitPrice ?? 0) > 0 ? SignalWire.decimal(entryLimitPrice) : nil
+            entryLimitPrice: (entryLimitPrice ?? 0) > 0 ? SignalWire.decimal(entryLimitPrice) : nil,
+            modelScore: modelScore.flatMap { $0 > 0 ? $0 : nil }
         )
     }
 }
@@ -141,6 +143,7 @@ private struct SymbolSignalDTO: Decodable, Sendable {
     let analysis: SignalAnalysisDTO?
     let weekly: Bool?
     let lastClose: Double?
+    let modelId: String?
 
     func toDomain() -> SymbolSignal? {
         guard let horizon = SignalWire.horizon(horizon) else { return nil }
@@ -175,7 +178,8 @@ private struct SymbolSignalDTO: Decodable, Sendable {
             analysisState: analysisState,
             analysis: analysis?.toDomain(),
             isWeekly: weekly ?? false,
-            lastClose: SignalWire.decimal(lastClose)
+            lastClose: SignalWire.decimal(lastClose),
+            modelID: modelId.flatMap { $0.isEmpty ? nil : $0 }
         )
     }
 }

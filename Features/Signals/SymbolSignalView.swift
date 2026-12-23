@@ -225,7 +225,7 @@ struct SymbolSignalView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     SignalPrincipleSection(signal: current, locale: locale)
                         .id(current.horizon)
-                    Text(L10n.Signals.text("disclaimer", locale: locale))
+                    Text(L10n.Signals.text(current.disclaimerKey, locale: locale))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

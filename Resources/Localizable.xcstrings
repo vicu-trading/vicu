@@ -22226,6 +22226,23 @@
         }
       }
     },
+    "signals.buys.order.model": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highest model score first"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按模型评分由高到低"
+          }
+        }
+      }
+    },
     "signals.buys.title": {
       "extractionState": "manual",
       "localizations": {
@@ -22324,6 +22341,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "信号由固定规则基于已收盘日线计算，不构成投资建议，历史信号不代表未来表现。"
+          }
+        }
+      }
+    },
+    "signals.disclaimer.model.filter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signals are computed from completed daily bars by a fixed rule set and our own model, and are not investment advice. Past signals include data the model was trained on and do not predict future results."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信号由固定规则与自研模型基于已收盘日线计算，不构成投资建议。历史信号包含模型训练所用的数据，不代表未来表现。"
+          }
+        }
+      }
+    },
+    "signals.disclaimer.model.rank": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signals are computed from completed daily bars by a fixed rule set and ranked by our own model. They are not investment advice, and past signals do not predict future results."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信号由固定规则基于已收盘日线计算，并由自研模型排序，不构成投资建议，历史信号不代表未来表现。"
           }
         }
       }
@@ -23231,19 +23282,257 @@
         }
       }
     },
-    "signals.principle.sources": {
+    "signals.principle.model": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What drives the strength now"
+            "value": "How our model works"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本次强度的主要来源"
+            "value": "自研模型如何工作"
+          }
+        }
+      }
+    },
+    "signals.principle.model.dip.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A stock in a long-term uptrend falls sharply while the market also dips but holds above its long-term average. Stocks close to an earnings report, or just after a poor reaction to one, are left out."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长期上升趋势中的股票短期急跌，大盘同时回落，但仍在长期均线上方。财报临近，或财报后股价大跌不久的股票不入选。"
+          }
+        }
+      }
+    },
+    "signals.principle.model.dip.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules find candidates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则找出候选"
+          }
+        }
+      }
+    },
+    "signals.principle.model.filter.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buys that score too low are not shown."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评分过低的买入不展示。"
+          }
+        }
+      }
+    },
+    "signals.principle.model.filter.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low scores are dropped"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筛选买入"
+          }
+        }
+      }
+    },
+    "signals.principle.model.filter_limit.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buys that score too low are not shown. The rest come with a suggested limit for the next trading day only, which is not filled unless the price falls back to it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评分过低的买入不展示。其余买入给出参考限价，仅次日有效，价格未回落时不会成交。"
+          }
+        }
+      }
+    },
+    "signals.principle.model.filter_limit.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low scores are dropped"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筛选买入"
+          }
+        }
+      }
+    },
+    "signals.principle.model.rank.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The higher the score, the higher the stock sits in the list of buy signals."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评分越高，在买入信号列表中越靠前。"
+          }
+        }
+      }
+    },
+    "signals.principle.model.rank.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Higher scores come first"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按评分排序"
+          }
+        }
+      }
+    },
+    "signals.principle.model.score.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vicu trained the model on US stock signals since 2017 to learn which of a day’s candidates went on to do better. It scores each one on daily trend, volatility, volume and other features."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型由 Vicu 用 2017 年以来的美股历史信号训练，学习同一天的候选中哪些随后表现更好，再根据趋势、波动、成交量等日线特征评分。"
+          }
+        }
+      }
+    },
+    "signals.principle.model.score.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Our model scores them"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自研模型评分"
+          }
+        }
+      }
+    },
+    "signals.principle.model.swing.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A dip in an uptrend, or a washout outside one, followed by a turn up."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上升趋势中回调，或非上升趋势中超跌，随后价格转强。"
+          }
+        }
+      }
+    },
+    "signals.principle.model.swing.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules find candidates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则找出候选"
+          }
+        }
+      }
+    },
+    "signals.principle.model.trend.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A combined reading of trend, momentum, volume and relative strength stays past the buy threshold."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "趋势、动量、成交量与相对强弱的合成评分连续达到买入阈值。"
+          }
+        }
+      }
+    },
+    "signals.principle.model.trend.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules find candidates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则找出候选"
           }
         }
       }
@@ -23516,210 +23805,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "信号结束"
-          }
-        }
-      }
-    },
-    "signals.reason.momentum.down": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Momentum is weakening"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "动量走弱"
-          }
-        }
-      }
-    },
-    "signals.reason.momentum.up": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Momentum is strengthening"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "动量走强"
-          }
-        }
-      }
-    },
-    "signals.reason.rel_strength.down": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Underperforming the S&P 500"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "弱于标普 500"
-          }
-        }
-      }
-    },
-    "signals.reason.rel_strength.up": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Outperforming the S&P 500"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "强于标普 500"
-          }
-        }
-      }
-    },
-    "signals.reason.reversal.down": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Price has turned down"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "价格转弱"
-          }
-        }
-      }
-    },
-    "signals.reason.reversal.up": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Price has turned up"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "价格转强"
-          }
-        }
-      }
-    },
-    "signals.reason.stretch.down": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Price is extended above its average"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "价格偏离均线过高"
-          }
-        }
-      }
-    },
-    "signals.reason.stretch.up": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Price has pulled back below its average"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "价格回落至均线下方"
-          }
-        }
-      }
-    },
-    "signals.reason.trend.down": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Price is below its falling trend lines"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "价格位于下行趋势线之下"
-          }
-        }
-      }
-    },
-    "signals.reason.trend.up": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Price is above its rising trend lines"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "价格位于上行趋势线之上"
-          }
-        }
-      }
-    },
-    "signals.reason.volume.down": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volume does not confirm the move"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "成交量不配合"
-          }
-        }
-      }
-    },
-    "signals.reason.volume.up": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volume confirms the move"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "成交量配合"
           }
         }
       }

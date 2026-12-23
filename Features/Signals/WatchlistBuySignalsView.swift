@@ -113,7 +113,7 @@ struct WatchlistBuySignalsView: View {
             }
         } header: {
             HStack(spacing: 12) {
-                Text(L10n.Signals.text("buys.order", locale: locale))
+                Text(L10n.Signals.text(result?.isRankedByModel == true ? "buys.order.model" : "buys.order", locale: locale))
                 Spacer(minLength: 0)
                 if let date = signals.map(\.asOfDate).max() {
                     Text(SignalStyle.date(date, locale: locale))

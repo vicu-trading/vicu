@@ -1032,10 +1032,6 @@ enum L10n {
         static func action(_ action: SignalAction, locale: Locale) -> String {
             text("action.\(action.rawValue)", locale: locale)
         }
-
-        static func reason(_ reason: SignalReason, locale: Locale) -> String {
-            text("reason.\(reason.factor.rawValue).\(reason.positive ? "up" : "down")", locale: locale)
-        }
     }
 
     enum Chart {

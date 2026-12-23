@@ -206,6 +206,51 @@ struct SignalIntervalTests {
     }
 
     @Test
+    func buySignalsFollowTheModelScoreBeforeTheTrend() {
+        func buy(_ symbol: String, _ score: Double?, _ trend: Double) -> BuySignal {
+            BuySignal(
+                symbol: symbol, sinceDate: "", sincePrice: 0, barsHeld: 0, isWeekly: false, lastClose: 0,
+                asOfDate: "", trendStrength: trend, trend: nil, entryLimitPrice: nil, modelScore: score
+            )
+        }
+        let scored = BuySignalList.merging([
+            BuySignalList(signals: [buy("D", nil, 0.9), buy("C", 0.5, 0.1)], unavailableSymbols: []),
+            BuySignalList(signals: [buy("B", 0.5, 0.1), buy("A", 0.7, 0)], unavailableSymbols: []),
+        ])
+        #expect(scored.signals.map(\.symbol) == ["A", "B", "C", "D"])
+        #expect(scored.isRankedByModel)
+
+        let plain = BuySignalList.merging([
+            BuySignalList(signals: [buy("A", nil, 0.1), buy("B", nil, 0.4)], unavailableSymbols: [])
+        ])
+        #expect(plain.signals.map(\.symbol) == ["B", "A"])
+        #expect(!plain.isRankedByModel)
+    }
+
+    @Test
+    func principleDescribesTheModelOnlyWhenOneIsInUse() {
+        var signal = SymbolSignal(
+            horizon: .short, isAvailable: true, signalID: "", action: .hold,
+            sinceDate: "", sincePrice: 0, barsHeld: 0, gauge: 0.5, lockRemainingBars: 0,
+            pendingAction: nil, pendingBars: 0, confirmBars: 1, riskLine: nil,
+            isWeakening: false, positionLimit: nil, entryLimitPrice: nil, reasons: [],
+            history: [], signalCount: 0, averageBars: 0, windowStartDate: "",
+            analysisState: .unavailable, analysis: nil, isWeekly: false, lastClose: 100
+        )
+        #expect(signal.principleTitleKey == "principle")
+        #expect(signal.principleStepKeys.first == "principle.dip.1")
+        #expect(signal.disclaimerKey == "disclaimer")
+
+        signal.modelID = "model"
+        #expect(signal.modelRole == .filter)
+        #expect(signal.principleTitleKey == "principle.model")
+        let zh = Locale(identifier: "zh-Hans")
+        for key in signal.principleStepKeys.flatMap({ ["\($0).title", "\($0).body"] }) + [signal.disclaimerKey] {
+            #expect(L10n.Signals.text(key, locale: zh) != "signals.\(key)")
+        }
+    }
+
+    @Test
     func englishDurationsUseSingularForOne() {
         let en = Locale(identifier: "en")
         #expect(L10n.Signals.format("active.days", locale: en, 1) == "1 day in")

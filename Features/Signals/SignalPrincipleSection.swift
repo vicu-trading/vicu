@@ -33,6 +33,33 @@ extension SymbolSignal {
     }
 }
 
+enum SignalModelRole: String {
+    case filter
+    case rank
+}
+
+extension SymbolSignal {
+    var modelRole: SignalModelRole? {
+        guard modelID != nil else { return nil }
+        return ruleSet == .swing ? .rank : .filter
+    }
+
+    var principleTitleKey: String {
+        modelRole == nil ? "principle" : "principle.model"
+    }
+
+    var principleStepKeys: [String] {
+        let rules = "principle.\(ruleSet.rawValue)"
+        guard let modelRole else { return (1...4).map { "\(rules).\($0)" } }
+        let outcome = ruleSet == .dip ? "filter_limit" : modelRole.rawValue
+        return ["principle.model.\(ruleSet.rawValue)", "principle.model.score", "principle.model.\(outcome)", "\(rules).4"]
+    }
+
+    var disclaimerKey: String {
+        modelRole.map { "disclaimer.model.\($0.rawValue)" } ?? "disclaimer"
+    }
+}
+
 struct SignalPrincipleSection: View {
     let signal: SymbolSignal
     let locale: Locale
@@ -41,13 +68,10 @@ struct SignalPrincipleSection: View {
 
     var body: some View {
         DisclosureGroup(isExpanded: $isExpanded) {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(1...4, id: \.self) { step in
-                        stepRow(step)
-                    }
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(Array(signal.principleStepKeys.enumerated()), id: \.element) { index, key in
+                    stepRow(index + 1, key: key)
                 }
-                sources
             }
             .font(AppTypography.rowMeta)
             .foregroundStyle(.secondary)
@@ -55,7 +79,7 @@ struct SignalPrincipleSection: View {
             .padding(.top, 4)
             .padding(.bottom, 12)
         } label: {
-            Text(L10n.Signals.text("principle", locale: locale))
+            Text(L10n.Signals.text(signal.principleTitleKey, locale: locale))
                 .font(AppTypography.rowMeta)
                 .foregroundStyle(.secondary)
         }
@@ -63,40 +87,21 @@ struct SignalPrincipleSection: View {
         .sensoryFeedback(.selection, trigger: isExpanded)
     }
 
-    private func stepRow(_ step: Int) -> some View {
+    private func stepRow(_ step: Int, key: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(step.formatted())
                 .font(AppTypography.chip)
                 .monospacedDigit()
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.Signals.text("principle.\(signal.ruleSet.rawValue).\(step).title", locale: locale))
+                Text(L10n.Signals.text("\(key).title", locale: locale))
                     .fontWeight(.medium)
                     .foregroundStyle(.primary)
-                Text(L10n.Signals.text("principle.\(signal.ruleSet.rawValue).\(step).body", locale: locale))
+                Text(L10n.Signals.text("\(key).body", locale: locale))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder
-    private var sources: some View {
-        if !signal.reasons.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(L10n.Signals.text("principle.sources", locale: locale))
-                    .font(AppTypography.chip)
-                ForEach(signal.reasons, id: \.self) { reason in
-                    Label {
-                        Text(L10n.Signals.reason(reason, locale: locale))
-                    } icon: {
-                        Image(systemName: reason.positive ? "plus" : "minus")
-                            .font(.caption.weight(.semibold))
-                            .accessibilityHidden(true)
-                    }
-                }
-            }
-        }
     }
 }
 

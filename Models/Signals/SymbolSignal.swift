@@ -118,6 +118,7 @@ struct SymbolSignal: Sendable, Hashable, Identifiable {
     let analysis: SignalAnalysis?
     let isWeekly: Bool
     let lastClose: Decimal
+    var modelID: String?
 
     var id: String { horizon.rawValue }
 
@@ -161,6 +162,7 @@ struct BuySignal: Sendable, Hashable, Identifiable {
     let trendStrength: Double
     let trend: SignalTrend?
     let entryLimitPrice: Decimal?
+    var modelScore: Double?
 
     var id: String { symbol }
 
@@ -174,10 +176,14 @@ struct BuySignalList: Sendable, Hashable {
     let signals: [BuySignal]
     let unavailableSymbols: [String]
 
+    var isRankedByModel: Bool {
+        signals.contains { $0.modelScore != nil }
+    }
+
     static func merging(_ parts: [BuySignalList]) -> BuySignalList {
         BuySignalList(
             signals: parts.flatMap(\.signals).sorted {
-                $0.trendStrength == $1.trendStrength ? $0.symbol < $1.symbol : $0.trendStrength > $1.trendStrength
+                ($1.modelScore ?? 0, $1.trendStrength, $0.symbol) < ($0.modelScore ?? 0, $0.trendStrength, $1.symbol)
             },
             unavailableSymbols: parts.flatMap(\.unavailableSymbols)
         )
