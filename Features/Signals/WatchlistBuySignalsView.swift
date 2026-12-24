@@ -31,6 +31,11 @@ struct WatchlistBuySignalsView: View {
 
     var body: some View {
         List {
+            if app.vicuSession?.ready == true,
+               app.notificationPreferences.isEnabled,
+               app.pushAlerts.preferences.signals {
+                AppPermissionReminder(.notifications, title: L10n.Permissions.signalsOff, dismissContext: "signals")
+            }
             Section {
                 Picker(L10n.Signals.text("horizon.title", locale: locale), selection: $horizon) {
                     ForEach([SignalHorizon.short, .medium]) { item in

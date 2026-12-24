@@ -25,6 +25,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
     }
 
     @Environment(AppToastCenter.self) private var toastCenter
+    @Environment(AppPermissionCenter.self) private var permissions
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
 
@@ -46,7 +47,8 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
     @State private var didSaveImage = false
     @State private var copiedLinkCount = 0
     @State private var showsCopiedLink = false
-    @State private var saveAlert: ShareImageSaveAlert?
+    @State private var blockedPermission: AppPermission?
+    @State private var showsPhotosRestricted = false
 
     init(
         title: LocalizedStringKey,
@@ -135,24 +137,14 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
 
                 await renderShareImage(for: activeKey)
             }
+            .permissionSheet($blockedPermission)
             .alert(
-                saveAlert?.title ?? "",
-                isPresented: Binding(
-                    get: { saveAlert != nil },
-                    set: { if !$0 { saveAlert = nil } }
-                ),
-                presenting: saveAlert
-            ) { alert in
-                if alert.showsSettingsButton {
-                    Button(L10n.SharePoster.openSettings(locale: locale)) {
-                        openAppSettings()
-                    }
-                    Button(L10n.string("acct.cancel", locale: locale), role: .cancel) {}
-                } else {
-                    Button(L10n.SharePoster.ok(locale: locale), role: .cancel) {}
-                }
-            } message: { alert in
-                Text(alert.message)
+                L10n.SharePoster.photoAccessRestrictedTitle(locale: locale),
+                isPresented: $showsPhotosRestricted
+            ) {
+                Button(L10n.SharePoster.ok(locale: locale), role: .cancel) {}
+            } message: {
+                Text(L10n.SharePoster.photoAccessRestrictedMessage(locale: locale))
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -403,9 +395,16 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
     private func saveImageToPhotoLibrary(_ renderedImage: RenderedShareImage, savingKey: RenderKey) async {
         defer { isSavingImage = false }
 
-        let authorizationStatus = await SharePhotoLibraryWriter.requestAddAuthorization()
-        guard authorizationStatus == .authorized || authorizationStatus == .limited else {
-            saveAlert = .photoAuthorization(status: authorizationStatus, locale: locale)
+        switch await permissions.request(.photos) {
+        case .granted:
+            break
+        case .declined:
+            return
+        case .blocked:
+            blockedPermission = .photos
+            return
+        case .restricted:
+            showsPhotosRestricted = true
             return
         }
 
@@ -427,14 +426,6 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
         }
 
         return L10n.SharePoster.save(locale: locale)
-    }
-
-    private func openAppSettings() {
-        guard let settingsURL = URL(string: UIApplication.openSettingsURLString) else {
-            return
-        }
-
-        UIApplication.shared.open(settingsURL)
     }
 }
 

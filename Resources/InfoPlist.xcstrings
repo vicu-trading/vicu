@@ -1,0 +1,23 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSPhotoLibraryAddUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vicu saves generated position share images to your photo library when you choose Save."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你点“保存”时，vicu 会把生成的分享图片存入你的照片图库。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

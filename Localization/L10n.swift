@@ -807,14 +807,9 @@ enum L10n {
         static func saved(locale: Locale) -> String { L10n.string("share_poster.saved", locale: locale) }
         static func share(locale: Locale) -> String { L10n.string("share_poster.share", locale: locale) }
         static func preparingImage(locale: Locale) -> String { L10n.string("share_poster.preparing_image", locale: locale) }
-        static func openSettings(locale: Locale) -> String { L10n.string("share_poster.open_settings", locale: locale) }
         static func ok(locale: Locale) -> String { L10n.string("share_poster.ok", locale: locale) }
-        static func photoAccessOffTitle(locale: Locale) -> String { L10n.string("share_poster.photo_access_off.title", locale: locale) }
-        static func photoAccessOffMessage(locale: Locale) -> String { L10n.string("share_poster.photo_access_off.message", locale: locale) }
         static func photoAccessRestrictedTitle(locale: Locale) -> String { L10n.string("share_poster.photo_access_restricted.title", locale: locale) }
         static func photoAccessRestrictedMessage(locale: Locale) -> String { L10n.string("share_poster.photo_access_restricted.message", locale: locale) }
-        static func photoAccessNeededTitle(locale: Locale) -> String { L10n.string("share_poster.photo_access_needed.title", locale: locale) }
-        static func photoAccessNeededMessage(locale: Locale) -> String { L10n.string("share_poster.photo_access_needed.message", locale: locale) }
         static var renderFailed: LocalizedStringKey { "share_poster.render_failed" }
         static func saveFailed(locale: Locale) -> String { L10n.string("share_poster.save_failed", locale: locale) }
         static func copyLink(locale: Locale) -> String { L10n.string("share_poster.copy_link", locale: locale) }
@@ -1185,18 +1180,31 @@ enum L10n {
         }
     }
 
+    enum Permissions {
+        static var openSettings: LocalizedStringKey { "permissions.open_settings" }
+        static var continueAction: LocalizedStringKey { "permissions.continue" }
+        static var notificationsOff: LocalizedStringKey { "permissions.notifications.off" }
+        static var notificationsPrimer: LocalizedStringKey { "permissions.notifications.primer" }
+        static var sampleOrder: LocalizedStringKey { "permissions.notifications.sample_order" }
+        static var sampleSignal: LocalizedStringKey { "permissions.notifications.sample_signal" }
+        static var sampleTime: LocalizedStringKey { "permissions.notifications.sample_time" }
+        static var photosOff: LocalizedStringKey { "permissions.photos.off" }
+        static var photosSetting: LocalizedStringKey { "permissions.photos.setting" }
+        static var photosAddOnly: LocalizedStringKey { "permissions.photos.add_only" }
+        static var liveActivitiesOff: LocalizedStringKey { "permissions.live_activities.off" }
+        static var liveActivitiesSetting: LocalizedStringKey { "permissions.live_activities.setting" }
+        static var signalsOff: LocalizedStringKey { "permissions.signals.off" }
+    }
+
     enum NotificationSettings {
         static var title: LocalizedStringKey { "notifications.title" }
         static var allowNotifications: LocalizedStringKey { "notifications.allow" }
         static var tradeOrderSubmitted: LocalizedStringKey { "notifications.trade_order_submitted" }
         static var tradeOrderStatus: LocalizedStringKey { "notifications.trade_order_status" }
         static var accountActivity: LocalizedStringKey { "notifications.account_activity" }
-        static var footer: LocalizedStringKey { "notifications.footer" }
         static var preview: LocalizedStringKey { "notifications.preview" }
-        static var permissionDenied: LocalizedStringKey { "notifications.permission_denied" }
         static var signalAlerts: LocalizedStringKey { "notifications.signal_alerts" }
         static var signalAlertsShort: LocalizedStringKey { "notifications.signal_alerts.short" }
-        static var signalAlertsPermissionTitle: LocalizedStringKey { "notifications.signal_alerts.permission_title" }
     }
 
     enum API {
@@ -2220,11 +2228,9 @@ enum L10n {
         }
 
         static var settingsTitle: LocalizedStringKey { "live_activity.settings.title" }
-        static var settingsFooter: LocalizedStringKey { "live_activity.settings.footer" }
         static var settingsEnabled: LocalizedStringKey { "live_activity.settings.enabled" }
         static var settingsOrderCard: LocalizedStringKey { "live_activity.settings.order_card" }
         static var settingsSessionCard: LocalizedStringKey { "live_activity.settings.session_card" }
-        static var settingsSystemDisabled: LocalizedStringKey { "live_activity.settings.system_disabled" }
         static var settingsPreview: LocalizedStringKey { "live_activity.settings.preview" }
         static var previewTitle: LocalizedStringKey { "live_activity.preview.title" }
         static var previewFootnote: LocalizedStringKey { "live_activity.preview.footnote" }

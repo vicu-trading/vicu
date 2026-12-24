@@ -124,6 +124,7 @@
 		0A0000000000000000000125 /* DesignSystem/Components/AppFilterChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000225 /* DesignSystem/Components/AppFilterChip.swift */; };
 		0A0000000000000000000126 /* Localization/L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000226 /* Localization/L10n.swift */; };
 		0A0000000000000000000127 /* Resources/Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000227 /* Resources/Localizable.xcstrings */; };
+		0D7000000000000000000207 /* Resources/InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0D7000000000000000000107 /* Resources/InfoPlist.xcstrings */; };
 		0A0000000000000000000128 /* Services/API/APIRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000228 /* Services/API/APIRequest.swift */; };
 		0A0000000000000000000129 /* Services/API/APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000229 /* Services/API/APIClient.swift */; };
 		0A0000000000000000000130 /* Services/App/AppServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000230 /* Services/App/AppServices.swift */; };
@@ -213,6 +214,12 @@
 		0B7A00000000000000000003 /* Services/Notifications/NotificationPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B6A00000000000000000003 /* Services/Notifications/NotificationPresentation.swift */; };
 		0B7A00000000000000000004 /* Services/Notifications/NotificationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B6A00000000000000000004 /* Services/Notifications/NotificationCoordinator.swift */; };
 		0D4000000000000000000032 /* Services/Notifications/PushAlertsCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4000000000000000000031 /* Services/Notifications/PushAlertsCoordinator.swift */; };
+		0D7000000000000000000201 /* Services/Permissions/AppPermission.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7000000000000000000101 /* Services/Permissions/AppPermission.swift */; };
+		0D7000000000000000000202 /* Services/Permissions/AppPermissionCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7000000000000000000102 /* Services/Permissions/AppPermissionCenter.swift */; };
+		0D7000000000000000000203 /* DesignSystem/Permissions/AppPermissionReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7000000000000000000103 /* DesignSystem/Permissions/AppPermissionReminder.swift */; };
+		0D7000000000000000000204 /* DesignSystem/Permissions/AppPermissionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7000000000000000000104 /* DesignSystem/Permissions/AppPermissionSheet.swift */; };
+		0D7000000000000000000205 /* DesignSystem/Permissions/AppPermissionPrimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7000000000000000000105 /* DesignSystem/Permissions/AppPermissionPrimer.swift */; };
+		0D7000000000000000000206 /* Features/Notifications/NotificationPermissionPrimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7000000000000000000106 /* Features/Notifications/NotificationPermissionPrimer.swift */; };
 		0D4000000000000000000022 /* Services/Notifications/PushRegistrar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4000000000000000000021 /* Services/Notifications/PushRegistrar.swift */; };
 		0B7A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B6A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift */; };
 		0B7A00000000000000000006 /* vicuTests/NotificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B6A00000000000000000006 /* vicuTests/NotificationTests.swift */; };
@@ -499,6 +506,7 @@
 		0A0000000000000000000225 /* DesignSystem/Components/AppFilterChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Components/AppFilterChip.swift; sourceTree = "<group>"; };
 		0A0000000000000000000226 /* Localization/L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization/L10n.swift; sourceTree = "<group>"; };
 		0A0000000000000000000227 /* Resources/Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Resources/Localizable.xcstrings; sourceTree = "<group>"; };
+		0D7000000000000000000107 /* Resources/InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Resources/InfoPlist.xcstrings; sourceTree = "<group>"; };
 		0A0000000000000000000228 /* Services/API/APIRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/API/APIRequest.swift; sourceTree = "<group>"; };
 		0A0000000000000000000229 /* Services/API/APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/API/APIClient.swift; sourceTree = "<group>"; };
 		0A0000000000000000000230 /* Services/App/AppServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/App/AppServices.swift; sourceTree = "<group>"; };
@@ -585,6 +593,12 @@
 		0B6A00000000000000000003 /* Services/Notifications/NotificationPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Notifications/NotificationPresentation.swift; sourceTree = "<group>"; };
 		0B6A00000000000000000004 /* Services/Notifications/NotificationCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Notifications/NotificationCoordinator.swift; sourceTree = "<group>"; };
 		0D4000000000000000000031 /* Services/Notifications/PushAlertsCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Notifications/PushAlertsCoordinator.swift; sourceTree = "<group>"; };
+		0D7000000000000000000101 /* Services/Permissions/AppPermission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Permissions/AppPermission.swift; sourceTree = "<group>"; };
+		0D7000000000000000000102 /* Services/Permissions/AppPermissionCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Permissions/AppPermissionCenter.swift; sourceTree = "<group>"; };
+		0D7000000000000000000103 /* DesignSystem/Permissions/AppPermissionReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Permissions/AppPermissionReminder.swift; sourceTree = "<group>"; };
+		0D7000000000000000000104 /* DesignSystem/Permissions/AppPermissionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Permissions/AppPermissionSheet.swift; sourceTree = "<group>"; };
+		0D7000000000000000000105 /* DesignSystem/Permissions/AppPermissionPrimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Permissions/AppPermissionPrimer.swift; sourceTree = "<group>"; };
+		0D7000000000000000000106 /* Features/Notifications/NotificationPermissionPrimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Notifications/NotificationPermissionPrimer.swift; sourceTree = "<group>"; };
 		0D4000000000000000000021 /* Services/Notifications/PushRegistrar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Notifications/PushRegistrar.swift; sourceTree = "<group>"; };
 		0B6A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Notifications/NotificationPreviewView.swift; sourceTree = "<group>"; };
 		0B6A00000000000000000006 /* vicuTests/NotificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/NotificationTests.swift; sourceTree = "<group>"; };
@@ -1012,6 +1026,12 @@
 				0B6A00000000000000000003 /* Services/Notifications/NotificationPresentation.swift */,
 				0B6A00000000000000000004 /* Services/Notifications/NotificationCoordinator.swift */,
 				0D4000000000000000000031 /* Services/Notifications/PushAlertsCoordinator.swift */,
+				0D7000000000000000000101 /* Services/Permissions/AppPermission.swift */,
+				0D7000000000000000000102 /* Services/Permissions/AppPermissionCenter.swift */,
+				0D7000000000000000000103 /* DesignSystem/Permissions/AppPermissionReminder.swift */,
+				0D7000000000000000000104 /* DesignSystem/Permissions/AppPermissionSheet.swift */,
+				0D7000000000000000000105 /* DesignSystem/Permissions/AppPermissionPrimer.swift */,
+				0D7000000000000000000106 /* Features/Notifications/NotificationPermissionPrimer.swift */,
 				0D4000000000000000000021 /* Services/Notifications/PushRegistrar.swift */,
 				0B6A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift */,
 				0B6A00000000000000000006 /* vicuTests/NotificationTests.swift */,
@@ -1086,6 +1106,7 @@
 				0AC0000000000000000C0005 /* Resources/AppIconDev.icon */,
 				0AC0000000000000000C0003 /* Resources/PrivacyInfo.xcprivacy */,
 				0A0000000000000000000227 /* Resources/Localizable.xcstrings */,
+				0D7000000000000000000107 /* Resources/InfoPlist.xcstrings */,
 			);
 			sourceTree = "<group>";
 		};
@@ -1247,6 +1268,7 @@
 				0AC0000000000000000C0006 /* Resources/AppIconDev.icon in Resources */,
 				0AC0000000000000000C0004 /* Resources/PrivacyInfo.xcprivacy in Resources */,
 				0A0000000000000000000127 /* Resources/Localizable.xcstrings in Resources */,
+				0D7000000000000000000207 /* Resources/InfoPlist.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1513,6 +1535,12 @@
 				0B7A00000000000000000003 /* Services/Notifications/NotificationPresentation.swift in Sources */,
 				0B7A00000000000000000004 /* Services/Notifications/NotificationCoordinator.swift in Sources */,
 				0D4000000000000000000032 /* Services/Notifications/PushAlertsCoordinator.swift in Sources */,
+				0D7000000000000000000201 /* Services/Permissions/AppPermission.swift in Sources */,
+				0D7000000000000000000202 /* Services/Permissions/AppPermissionCenter.swift in Sources */,
+				0D7000000000000000000203 /* DesignSystem/Permissions/AppPermissionReminder.swift in Sources */,
+				0D7000000000000000000204 /* DesignSystem/Permissions/AppPermissionSheet.swift in Sources */,
+				0D7000000000000000000205 /* DesignSystem/Permissions/AppPermissionPrimer.swift in Sources */,
+				0D7000000000000000000206 /* Features/Notifications/NotificationPermissionPrimer.swift in Sources */,
 				0D4000000000000000000022 /* Services/Notifications/PushRegistrar.swift in Sources */,
 				0B7A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift in Sources */,
 				0A0000000000000000000146 /* Shared/Layouts/BasicLayout.swift in Sources */,

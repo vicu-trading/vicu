@@ -83,13 +83,13 @@ final class AppModel: AssetDetailServicing {
     var appLanguage: AppLanguage = .system {
         didSet {
             services.configurationStore.setValue(appLanguage, for: AppConfigurationKeys.App.appLanguage)
-            pushAlerts.syncDevice()
+            if isInitialized { pushAlerts.syncDevice() }
         }
     }
     var notificationPreferences: AppNotificationPreferences = .default {
         didSet {
             notificationPreferences.save(to: services.configurationStore)
-            if oldValue.isEnabled != notificationPreferences.isEnabled { pushAlerts.syncDevice() }
+            if isInitialized, oldValue.isEnabled != notificationPreferences.isEnabled { pushAlerts.syncDevice() }
         }
     }
     var liveActivitySettings: LiveActivitySettings = .default {
@@ -206,7 +206,9 @@ final class AppModel: AssetDetailServicing {
     static let symbolOrdersFetchLimit = 500
     @ObservationIgnored var resolvedCompanyNameCache: [String: String] = [:]
     @ObservationIgnored var credentialOperationGeneration = 0
+    @ObservationIgnored private var isInitialized = false
     @ObservationIgnored lazy var liveActivities: LiveActivityCoordinator = LiveActivityCoordinator(app: self)
+    @ObservationIgnored lazy var permissions: AppPermissionCenter = AppPermissionCenter(services: services)
     @ObservationIgnored lazy var pushAlerts: PushAlertsCoordinator = PushAlertsCoordinator(app: self)
 
     init(services: AppServices = .live) {
@@ -296,6 +298,7 @@ final class AppModel: AssetDetailServicing {
                 }
             }
         ))
+        isInitialized = true
     }
 
     var canOfferPasskeyLogin: Bool {

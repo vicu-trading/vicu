@@ -4,6 +4,95 @@ import XCTest
 
 @MainActor
 final class PushAlertsTests: XCTestCase {
+    func testGrantingPermissionTurnsEverythingOn() async {
+        let fixture = Fixture(status: .notDetermined, statusAfterPrompt: .authorized, preferences: PushAlertPreferences())
+
+        await fixture.alerts.requestPermission()
+
+        XCTAssertEqual(fixture.notifier.promptCount, 1)
+        XCTAssertTrue(fixture.alerts.isActive(.signals))
+        XCTAssertTrue(fixture.alerts.isActive(.orderUpdates))
+        XCTAssertTrue(fixture.alerts.preferences.shortSignals)
+        XCTAssertEqual(fixture.registrar.registerCount, 1)
+    }
+
+    func testDismissedReminderComesBackAfterPermissionWasGrantedAgain() async {
+        let fixture = Fixture(status: .denied)
+        let permissions = fixture.app.permissions
+        await permissions.refresh(.notifications)
+        XCTAssertTrue(permissions.showsReminder(for: .notifications, context: "signals"))
+
+        permissions.dismissReminder(for: .notifications, context: "signals")
+        XCTAssertFalse(permissions.showsReminder(for: .notifications, context: "signals"))
+        XCTAssertTrue(permissions.showsReminder(for: .notifications, context: nil))
+
+        fixture.notifier.status = .authorized
+        await permissions.refreshTracked()
+        XCTAssertFalse(permissions.showsReminder(for: .notifications, context: nil))
+        fixture.notifier.status = .denied
+        await permissions.refreshTracked()
+        XCTAssertTrue(permissions.showsReminder(for: .notifications, context: "signals"))
+    }
+
+    func testAppModelLoadsStoredPushPreferencesWithoutRebuildingCoordinator() {
+        let stored = PushAlertPreferences(signals: false, shortSignals: true, orderUpdates: false)
+        let fixture = Fixture(status: .authorized, preferences: stored)
+        XCTAssertEqual(fixture.alerts.preferences, stored)
+    }
+
+    func testPermissionCenterHandlesRequestlessPermissionAndTracking() async {
+        let fixture = Fixture(status: .authorized)
+        let permissions = fixture.app.permissions
+        let statusBox = StatusBox(status: .notDetermined)
+        let custom = AppPermission(
+            id: "customRequestless",
+            offTitle: "Off",
+            offSystemImage: "exclamationmark.triangle",
+            settingsPage: .app,
+            settingsRow: AppPermission.SettingsRow(
+                title: "Custom",
+                systemImage: "gear",
+                color: .gray,
+                control: .toggle
+            ),
+            status: { _ in statusBox.status },
+            request: nil
+        )
+
+        let notDeterminedOutcome = await permissions.request(custom)
+        XCTAssertEqual(notDeterminedOutcome, .blocked)
+
+        statusBox.status = .denied
+        permissions.ensureTracked(custom)
+        await permissions.refreshTracked()
+        XCTAssertEqual(permissions.status(of: custom), .denied)
+        let deniedOutcome = await permissions.request(custom)
+        XCTAssertEqual(deniedOutcome, .blocked)
+
+        statusBox.status = .granted
+        await permissions.refreshTracked()
+        XCTAssertEqual(permissions.status(of: custom), .granted)
+        let grantedOutcome = await permissions.request(custom)
+        XCTAssertEqual(grantedOutcome, .granted)
+    }
+
+    func testSceneDidBecomeActiveStillSyncsDeviceWhenAwaitingUpdateFails() async {
+        let fixture = Fixture(
+            status: .denied,
+            preferences: PushAlertPreferences(signals: false, shortSignals: false, orderUpdates: true)
+        )
+        _ = try? await fixture.alerts.setEnabled(true, for: .signals)
+
+        fixture.server.fails = true
+        fixture.notifier.status = .authorized
+        do {
+            try await fixture.alerts.sceneDidBecomeActive()
+            XCTFail("Expected update failure")
+        } catch {}
+
+        XCTAssertEqual(fixture.registrar.registerCount, 1)
+    }
+
     func testFirstEnableAsksForPermissionAndRegistersTheDevice() async throws {
         let fixture = Fixture(status: .notDetermined, statusAfterPrompt: .authorized)
 
@@ -41,7 +130,7 @@ final class PushAlertsTests: XCTestCase {
     func testPreferencesStoredBeforeOrderUpdatesStillDecode() throws {
         let stored = Data(#"{"isEnabled":true,"includesShortSignals":true}"#.utf8)
         let decoded = try JSONDecoder().decode(PushAlertPreferences.self, from: stored)
-        XCTAssertEqual(decoded, PushAlertPreferences(signals: true, shortSignals: true))
+        XCTAssertEqual(decoded, PushAlertPreferences(signals: true, shortSignals: true, orderUpdates: false))
     }
 
     func testDecliningKeepsAlertsOffAndNeverPromptsAgain() async throws {
@@ -233,7 +322,6 @@ final class PushAlertsTests: XCTestCase {
 
         XCTAssertEqual(fixture.server.unregisterCount, 1)
         XCTAssertEqual(fixture.registrar.unregisterCount, 1)
-        XCTAssertFalse(fixture.alerts.preferences.signals)
     }
 
     func testRemoteRoutes() {
@@ -299,7 +387,7 @@ final class PushAlertsTests: XCTestCase {
 private final class Fixture {
     let notifier: PermissionNotifier
     let registrar = RecordingRegistrar()
-    let server = RecordingNotificationsServer()
+    let server: RecordingNotificationsServer
     let app: AppModel
     var alerts: PushAlertsCoordinator { app.pushAlerts }
 
@@ -307,8 +395,10 @@ private final class Fixture {
         status: UNAuthorizationStatus,
         statusAfterPrompt: UNAuthorizationStatus = .denied,
         identities: [VicuLinkedIdentity] = [],
-        portfolio: (any PortfolioServicing)? = nil
+        portfolio: (any PortfolioServicing)? = nil,
+        preferences: PushAlertPreferences = PushAlertPreferences(signals: false, shortSignals: false, orderUpdates: false)
     ) {
+        server = RecordingNotificationsServer(preferences: preferences)
         notifier = PermissionNotifier(status: status, statusAfterPrompt: statusAfterPrompt)
         let now = Date()
         let session = VicuSession(
@@ -316,13 +406,17 @@ private final class Fixture {
             refreshToken: "rt", refreshExpiresAt: now.addingTimeInterval(86_400),
             userID: "usr_test", displayName: "Test", accountType: .registered, hasPasskey: false, identities: identities
         )
-        app = AppModel(services: .testing(
+        let services = AppServices.testing(
             vicuSessionStore: InMemoryVicuSessionStore(initialSession: session),
             portfolio: portfolio,
             appNotifier: notifier,
             vicuNotifications: server,
             pushRegistrar: registrar
-        ))
+        )
+        services.configurationStore.setValue(
+            preferences, for: AppConfigurationKeys.Notifications.pushAlerts(userID: session.userID)
+        )
+        app = AppModel(services: services)
     }
 
     func wait(for condition: () -> Bool) async {
@@ -330,6 +424,14 @@ private final class Fixture {
             try? await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertTrue(condition())
+    }
+}
+
+private final class StatusBox: @unchecked Sendable {
+    var status: AppPermissionStatus
+
+    init(status: AppPermissionStatus) {
+        self.status = status
     }
 }
 
@@ -369,7 +471,9 @@ private final class RecordingNotificationsServer: VicuNotificationsServicing, @u
     var holdsUnregister = false
     private(set) var devices: [PushDevice] = []
     private(set) var unregisterCount = 0
-    private(set) var preferences = PushAlertPreferences()
+    private(set) var preferences: PushAlertPreferences
+
+    init(preferences: PushAlertPreferences) { self.preferences = preferences }
 
     func registerDevice(_ device: PushDevice) async throws { devices.append(device) }
     func unregisterDevice() async throws {

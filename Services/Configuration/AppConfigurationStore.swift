@@ -116,6 +116,14 @@ enum AppConfigurationKeys {
         }
     }
 
+    enum Permissions {
+        static let dismissedReminders = AppConfigurationKey<[String]>(
+            namespace: "permissions",
+            name: "dismissedReminders",
+            defaultValue: []
+        )
+    }
+
     enum LiveActivities {
         static let settings = AppConfigurationKey<LiveActivitySettings>(
             namespace: "live_activities",

@@ -1,22 +1,18 @@
-import ActivityKit
 import SwiftUI
-import UIKit
-import UserNotifications
 
 struct NotificationSettingsView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var notificationAuthStatus: UNAuthorizationStatus = .authorized
-    @State private var showsPermissionAlert = false
-    @State private var liveActivitiesAvailable = true
+    @State private var blockedPermission: AppPermissionGate?
 
     var body: some View {
         @Bindable var app = app
 
         BasicLayout(L10n.NotificationSettings.title, titleDisplayMode: .inline, style: .form) {
+            AppPermissionReminder(.notifications)
+
             Section {
-                Toggle(isOn: $app.notificationPreferences.isEnabled) {
+                Toggle(isOn: notificationToggle($app.notificationPreferences.isEnabled)) {
                     AppSettingsRow(
                         title: L10n.NotificationSettings.allowNotifications,
                         systemImage: AppIcon.Settings.notifications,
@@ -24,7 +20,7 @@ struct NotificationSettingsView: View {
                     )
                 }
 
-                Toggle(isOn: $app.notificationPreferences.tradeOrderSubmittedNotificationsEnabled) {
+                Toggle(isOn: notificationToggle($app.notificationPreferences.tradeOrderSubmittedNotificationsEnabled)) {
                     AppSettingsRow(
                         title: L10n.NotificationSettings.tradeOrderSubmitted,
                         systemImage: AppIcon.Settings.tradeNotifications,
@@ -46,33 +42,10 @@ struct NotificationSettingsView: View {
                     Text(L10n.NotificationSettings.preview)
                 }
                 #endif
-            } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.NotificationSettings.footer)
-
-                    if notificationAuthStatus == .denied {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label {
-                                Text(L10n.NotificationSettings.permissionDenied)
-                            } icon: {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                            }
-                            .foregroundStyle(AppTheme.ColorToken.warning)
-
-                            Button(
-                                L10n.SharePoster.openSettings(locale: app.appLanguage.locale),
-                                action: openSystemSettings
-                            )
-                            .frame(minHeight: 44)
-                            .font(.footnote.weight(.semibold))
-                            .tint(AppTheme.ColorToken.brandText)
-                        }
-                    }
-                }
             }
 
             Section {
-                Toggle(isOn: $app.liveActivitySettings.isEnabled) {
+                Toggle(isOn: liveActivityToggle($app.liveActivitySettings.isEnabled)) {
                     AppSettingsRow(
                         title: L10n.LiveActivity.settingsEnabled,
                         systemImage: "lock.rectangle.stack.fill",
@@ -80,7 +53,7 @@ struct NotificationSettingsView: View {
                     )
                 }
 
-                Toggle(isOn: $app.liveActivitySettings.orderCardEnabled) {
+                Toggle(isOn: liveActivityToggle($app.liveActivitySettings.orderCardEnabled)) {
                     AppSettingsRow(
                         title: L10n.LiveActivity.settingsOrderCard,
                         systemImage: "list.bullet.rectangle",
@@ -90,7 +63,7 @@ struct NotificationSettingsView: View {
                 .disabled(!app.liveActivitySettings.isEnabled)
                 .opacity(app.liveActivitySettings.isEnabled ? 1 : 0.55)
 
-                Toggle(isOn: $app.liveActivitySettings.sessionCardEnabled) {
+                Toggle(isOn: liveActivityToggle($app.liveActivitySettings.sessionCardEnabled)) {
                     AppSettingsRow(
                         title: L10n.LiveActivity.settingsSessionCard,
                         systemImage: "clock.badge.checkmark",
@@ -109,39 +82,31 @@ struct NotificationSettingsView: View {
                 #endif
             } header: {
                 Text(L10n.LiveActivity.settingsTitle)
-            } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.LiveActivity.settingsFooter)
-
-                    if !liveActivitiesAvailable {
-                        Label {
-                            Text(L10n.LiveActivity.settingsSystemDisabled)
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                        }
-                        .foregroundStyle(AppTheme.ColorToken.warning)
-                    }
-                }
             }
         }
         .tint(.green)
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            await refreshPermissions()
-        }
         .task {
+            await app.permissions.refresh(.liveActivities)
             await app.pushAlerts.load()
         }
         .onDisappear {
             app.pushAlerts.abandonEnabling()
         }
         .sensoryFeedback(.selection, trigger: app.pushAlerts.preferences)
-        .alert(L10n.NotificationSettings.signalAlertsPermissionTitle, isPresented: $showsPermissionAlert) {
-            Button(L10n.SharePoster.openSettings(locale: app.appLanguage.locale), action: openSystemSettings)
-            Button("acct.cancel", role: .cancel) {
-                app.pushAlerts.abandonEnabling()
-            }
-        }
+        .permissionSheet($blockedPermission)
+    }
+
+    private func notificationToggle(_ isOn: Binding<Bool>) -> Binding<Bool> {
+        isOn.requiring(
+            .notifications,
+            in: app.permissions,
+            blocked: $blockedPermission,
+            onGranted: { app.pushAlerts.syncDevice() }
+        )
+    }
+
+    private func liveActivityToggle(_ isOn: Binding<Bool>) -> Binding<Bool> {
+        isOn.requiring(.liveActivities, in: app.permissions, blocked: $blockedPermission)
     }
 
     private var orderUpdatesRow: some View {
@@ -193,11 +158,14 @@ struct NotificationSettingsView: View {
         Task {
             do {
                 let change = try await app.pushAlerts.setEnabled(isEnabled, for: alert)
-                showsPermissionAlert = change == .needsSystemSettings
+                if change == .needsSystemSettings {
+                    blockedPermission = AppPermissionGate(.notifications, onDismissWithoutGrant: {
+                        app.pushAlerts.abandonEnabling()
+                    })
+                }
             } catch {
                 toastCenter.showError(error, locale: app.appLanguage.locale)
             }
-            await refreshPermissions()
         }
     }
 
@@ -210,23 +178,14 @@ struct NotificationSettingsView: View {
             }
         }
     }
-
-    private func refreshPermissions() async {
-        notificationAuthStatus = await app.services.appNotifier.authorizationStatus()
-        liveActivitiesAvailable = ActivityAuthorizationInfo().areActivitiesEnabled
-    }
-
-    private func openSystemSettings() {
-        if let settingsURL = URL(string: UIApplication.openNotificationSettingsURLString) {
-            UIApplication.shared.open(settingsURL)
-        }
-    }
 }
 
 #Preview {
     NavigationStack {
+        let app = AppModel()
         NotificationSettingsView()
-            .environment(AppModel())
+            .environment(app)
+            .environment(app.permissions)
             .environment(AppToastCenter())
     }
 }

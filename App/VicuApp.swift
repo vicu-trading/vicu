@@ -34,6 +34,7 @@ struct VicuApp: App {
                 .environment(appModel)
                 .environment(appModel.brokerRuntime)
                 .environment(toastCenter)
+                .environment(appModel.permissions)
                 .task {
                     AppImagePipeline.makeShared()
                     RetiredAPIKeyCleanup.removeStoredKeys(configurationStore: appModel.services.configurationStore)
@@ -61,6 +62,9 @@ private struct RootView: View {
     @State private var ordersNavigationPath: [OrdersRoute] = []
     @State private var marketsNavigationPath: [MarketsRoute] = []
     @State private var marketsStackID = UUID()
+    @State private var showsNotificationPrimer = false
+    @State private var shouldRequestNotificationsAfterPrimer = false
+    @State private var isRequestingNotificationsAfterPrimer = false
 
     private var root: some View {
         @Bindable var app = app
@@ -196,6 +200,40 @@ private struct RootView: View {
         .onOpenURL { url in
             app.handleDeepLink(url)
         }
+        .task(id: canPrimeNotifications) {
+            guard canPrimeNotifications else { return }
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, canPrimeNotifications else { return }
+            shouldRequestNotificationsAfterPrimer = false
+            showsNotificationPrimer = true
+        }
+        .sheet(isPresented: $showsNotificationPrimer, onDismiss: {
+            guard shouldRequestNotificationsAfterPrimer else {
+                isRequestingNotificationsAfterPrimer = false
+                return
+            }
+            shouldRequestNotificationsAfterPrimer = false
+            guard app.vicuSession?.ready == true else {
+                isRequestingNotificationsAfterPrimer = false
+                return
+            }
+            Task {
+                defer { isRequestingNotificationsAfterPrimer = false }
+                await app.pushAlerts.requestPermission()
+            }
+        }) {
+            NotificationPermissionPrimer {
+                shouldRequestNotificationsAfterPrimer = true
+                isRequestingNotificationsAfterPrimer = true
+            }
+        }
+        .onChange(of: app.vicuSession?.ready) { _, isReady in
+            if isReady != true, showsNotificationPrimer {
+                shouldRequestNotificationsAfterPrimer = false
+                isRequestingNotificationsAfterPrimer = false
+                showsNotificationPrimer = false
+            }
+        }
         .task(id: app.vicuSession?.ready == true && app.activeAccountContext != nil ? app.vicuSession?.userID : nil) {
             await app.followOrderUpdates()
         }
@@ -208,8 +246,9 @@ private struct RootView: View {
                 if app.isCredentialBootstrapComplete && !app.isOAuthAuthorizing {
                     Task { await app.refreshAuthProviders() }
                 }
-                if app.isCredentialBootstrapComplete {
-                    Task {
+                Task {
+                    await app.permissions.refreshTracked()
+                    if app.isCredentialBootstrapComplete {
                         do {
                             try await app.pushAlerts.sceneDidBecomeActive()
                         } catch {
@@ -238,6 +277,34 @@ private struct RootView: View {
         .onChange(of: app.appearanceMode) { _, mode in
             DevToolkitWindowController.existing?.applyAppearance(mode)
         }
+    }
+
+    private var canPrimeNotifications: Bool {
+        scenePhase == .active
+            && !showsNotificationPrimer
+            && !isRequestingNotificationsAfterPrimer
+            && app.credentialGateState == .unlocked
+            && app.vicuSession?.ready == true
+            && app.notificationPreferences.isEnabled
+            && app.permissions.status(of: .notifications) == .notDetermined
+            && !app.permissions.isRequesting(.notifications)
+            && !app.isOAuthAuthorizing
+            && !app.isSigningOut
+            && !app.isConfirmingSignOut
+            && !app.showsBrokerManager
+            && app.accessSheet == nil
+            && app.accountNotice == nil
+            && !app.showInvalidEmailLink
+            && app.oauthReconnectPrompt == nil
+            && app.brokerConnectPrompt == nil
+            && app.paperAccountConnectedPrompt == nil
+            && app.pendingOrderDetailRequest == nil
+            && app.pendingThemeSlug == nil
+            && app.pendingSignalRequest == nil
+            && app.pendingOrdersListRequest == nil
+            && app.pendingCancellationOrderID == nil
+            && ordersNavigationPath.isEmpty
+            && marketsNavigationPath.isEmpty
     }
 
     private func appTabs(selection: Binding<AppTab>) -> some View {

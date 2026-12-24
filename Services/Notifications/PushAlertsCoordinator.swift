@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import UserNotifications
 
 enum PushAlert: Sendable {
     case signals
@@ -21,11 +20,11 @@ struct PushAlertUpdate: Equatable, Sendable {
 }
 
 struct PushAlertPreferences: Codable, Equatable, Sendable {
-    var signals = false
-    var shortSignals = false
-    var orderUpdates = false
+    var signals: Bool
+    var shortSignals: Bool
+    var orderUpdates: Bool
 
-    init(signals: Bool = false, shortSignals: Bool = false, orderUpdates: Bool = false) {
+    init(signals: Bool = true, shortSignals: Bool = true, orderUpdates: Bool = true) {
         self.signals = signals
         self.shortSignals = shortSignals
         self.orderUpdates = orderUpdates
@@ -74,11 +73,11 @@ enum PushAlertChange: Equatable, Sendable {
 @Observable
 final class PushAlertsCoordinator {
     private(set) var preferences = PushAlertPreferences()
-    private(set) var authorization: UNAuthorizationStatus = .notDetermined
     private(set) var isUpdating = false
 
     @ObservationIgnored private weak var app: AppModel?
     @ObservationIgnored private let services: AppServices
+    @ObservationIgnored private let permissions: AppPermissionCenter
     @ObservationIgnored private let signOutPatience: Duration
     @ObservationIgnored private var alertAwaitingPermission: PushAlert?
     @ObservationIgnored private var wantedDevice: PushDevice?
@@ -91,6 +90,7 @@ final class PushAlertsCoordinator {
         self.app = app
         self.signOutPatience = signOutPatience
         self.services = app.services
+        self.permissions = app.permissions
         preferences = storedPreferences
         services.pushRegistrar.tokenHandler = { [weak self] token in
             self?.register(token: token)
@@ -98,10 +98,7 @@ final class PushAlertsCoordinator {
     }
 
     var isAuthorized: Bool {
-        switch authorization {
-        case .authorized, .provisional, .ephemeral: true
-        default: false
-        }
+        permissions.isGranted(.notifications)
     }
 
     func isActive(_ alert: PushAlert) -> Bool {
@@ -114,20 +111,21 @@ final class PushAlertsCoordinator {
             try await update(.setting(alert, to: false))
             return .applied
         }
-        await refreshAuthorization()
-        if authorization == .notDetermined {
-            _ = await services.appNotifier.requestAuthorization()
-            await refreshAuthorization()
-            guard isAuthorized else {
-                return .declined
-            }
-        }
-        guard isAuthorized else {
+        switch await permissions.request(.notifications) {
+        case .granted:
+            try await update(.setting(alert, to: true))
+            return .applied
+        case .declined:
+            return .declined
+        case .blocked, .restricted:
             alertAwaitingPermission = alert
             return .needsSystemSettings
         }
-        try await update(.setting(alert, to: true))
-        return .applied
+    }
+
+    func requestPermission() async {
+        await permissions.request(.notifications)
+        syncDevice()
     }
 
     func setIncludesShortSignals(_ includesShortSignals: Bool) async throws {
@@ -139,7 +137,7 @@ final class PushAlertsCoordinator {
     }
 
     func load() async {
-        await refreshAuthorization()
+        await permissions.refresh(.notifications)
         guard let userID else { return }
         let requested = generation
         if let fetched = try? await services.vicuNotifications.fetchPreferences(),
@@ -150,10 +148,15 @@ final class PushAlertsCoordinator {
     }
 
     func sceneDidBecomeActive() async throws {
-        await refreshAuthorization()
+        await permissions.refresh(.notifications)
         if let alert = alertAwaitingPermission, isAuthorized, userID != nil {
             alertAwaitingPermission = nil
-            try await update(.setting(alert, to: true))
+            do {
+                try await update(.setting(alert, to: true))
+            } catch {
+                syncDevice()
+                throw error
+            }
         } else {
             syncDevice()
         }
@@ -212,10 +215,6 @@ final class PushAlertsCoordinator {
     private var registeredUserID: String? {
         let value = services.configurationStore.value(for: AppConfigurationKeys.Notifications.pushRegisteredUserID)
         return value.isEmpty ? nil : value
-    }
-
-    private func refreshAuthorization() async {
-        authorization = await services.appNotifier.authorizationStatus()
     }
 
     private func update(_ change: PushAlertUpdate) async throws {

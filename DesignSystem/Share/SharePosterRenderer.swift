@@ -113,24 +113,6 @@ struct ShareImageFile: Transferable {
 }
 
 enum SharePhotoLibraryWriter {
-    static func requestAddAuthorization() async -> PHAuthorizationStatus {
-        let currentStatus = PHPhotoLibrary.authorizationStatus(for: .addOnly)
-        switch currentStatus {
-        case .authorized, .limited:
-            return currentStatus
-        case .notDetermined:
-            return await withCheckedContinuation { continuation in
-                PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-                    continuation.resume(returning: status)
-                }
-            }
-        case .denied, .restricted:
-            return currentStatus
-        @unknown default:
-            return currentStatus
-        }
-    }
-
     static func writePNGData(_ imageData: Data) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             PHPhotoLibrary.shared().performChanges {
@@ -147,36 +129,6 @@ enum SharePhotoLibraryWriter {
                     continuation.resume(throwing: ShareImageSaveError.failed)
                 }
             }
-        }
-    }
-}
-
-struct ShareImageSaveAlert: Identifiable {
-    let id = UUID()
-    let title: String
-    let message: String
-    let showsSettingsButton: Bool
-
-    static func photoAuthorization(status: PHAuthorizationStatus, locale: Locale) -> ShareImageSaveAlert {
-        switch status {
-        case .denied:
-            ShareImageSaveAlert(
-                title: L10n.SharePoster.photoAccessOffTitle(locale: locale),
-                message: L10n.SharePoster.photoAccessOffMessage(locale: locale),
-                showsSettingsButton: true
-            )
-        case .restricted:
-            ShareImageSaveAlert(
-                title: L10n.SharePoster.photoAccessRestrictedTitle(locale: locale),
-                message: L10n.SharePoster.photoAccessRestrictedMessage(locale: locale),
-                showsSettingsButton: false
-            )
-        default:
-            ShareImageSaveAlert(
-                title: L10n.SharePoster.photoAccessNeededTitle(locale: locale),
-                message: L10n.SharePoster.photoAccessNeededMessage(locale: locale),
-                showsSettingsButton: false
-            )
         }
     }
 }
