@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 struct AssetSharePayload: Identifiable {
     let id = UUID()
@@ -18,10 +17,11 @@ struct AssetSharePayload: Identifiable {
     let low: Double?
     let volume: Double?
     let updatedAt: Date?
+    let capturedAt: Date
     let showsTradeMarkers: Bool
 
     @MainActor
-    init(store: AssetDetailStore, showsTradeMarkers: Bool? = nil) {
+    init(store: AssetDetailStore, showsTradeMarkers: Bool? = nil, capturedAt: Date = .now) {
         let model = store.chartRenderModels.line
         let fallbackModel = store.chartRenderModels.model(for: store.effectiveChartMode)
         let activeModel = model.points.isEmpty ? fallbackModel : model
@@ -59,6 +59,7 @@ struct AssetSharePayload: Identifiable {
         low = store.dayLow
         volume = store.dayVolume
         updatedAt = store.lastEventDate ?? store.lastUpdatedAt
+        self.capturedAt = capturedAt
     }
 
     @MainActor
@@ -119,16 +120,11 @@ struct AssetShareChartModel {
 
 struct AssetShareSheet: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
     let payload: AssetSharePayload
-    var store: AssetDetailStore? = nil
+    var store: AssetDetailStore?
 
     @State private var markerPreferenceSnapshot: AssetSharePayload?
-
-    private var renderTriggerID: String {
-        "\(payload.id)-\(app.showsChartTradeMarkers)-\(locale.identifier)-\(colorScheme)"
-    }
 
     @MainActor
     private func resolvedPayloadForRender() -> AssetSharePayload {
@@ -150,269 +146,103 @@ struct AssetShareSheet: View {
             title: L10n.AssetShare.title,
             previewAccessibility: L10n.AssetShare.previewAccessibility,
             sharePreviewTitle: L10n.AssetShare.sharePreviewTitle(symbol: payload.symbol, locale: locale),
-            aspectRatio: 4.0 / 5.0,
-            renderTriggerID: renderTriggerID,
-            render: {
-                Self.makeRenderedImage(
-                    payload: resolvedPayloadForRender(),
-                    locale: locale,
-                    colorScheme: colorScheme
-                )
-            }
+            contentID: "\(payload.id)-\(app.showsChartTradeMarkers)",
+            card: { AssetShareCard(payload: resolvedPayloadForRender()) }
         )
-    }
-
-    @MainActor
-    static func makeRenderedImage(
-        payload: AssetSharePayload,
-        locale: Locale,
-        colorScheme: ColorScheme
-    ) -> AssetRenderedShareImage? {
-        let content = AssetShareCard(payload: payload, locale: locale)
-            .frame(width: 540, height: 675)
-            .environment(\.colorScheme, colorScheme)
-            .environment(\.locale, locale)
-
-        let renderer = ImageRenderer(content: content)
-        renderer.proposedSize = ProposedViewSize(width: 540, height: 675)
-        renderer.scale = 2.0
-        return renderer.uiImage.flatMap(AssetRenderedShareImage.init(image:))
     }
 }
 
-private struct AssetShareCard: View {
-    @Environment(\.colorScheme) private var colorScheme
+struct AssetShareCard: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.shareCardStyle) private var style
     let payload: AssetSharePayload
-    let locale: Locale
 
     private var tint: Color {
         payload.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
     }
 
-    private var style: ShareCardStyle {
-        ShareCardStyle(colorScheme: colorScheme)
-    }
-
     var body: some View {
-        ZStack {
-            ShareCardBackground(
-                accentTint: tint,
-                style: style
-            )
+        let subtitle: String? = payload.displayName.isEmpty || payload.displayName == AppFormatter.placeholder
+            ? nil
+            : payload.displayName
 
+        ShareCardScaffold(
+            accentTint: tint,
+            timestampText: ShareCardFooter.timestamp(payload.updatedAt ?? payload.capturedAt, locale: locale)
+        ) {
             VStack(alignment: .leading, spacing: 0) {
-                header
-
-                Spacer(minLength: 26)
-
-                priceBlock
-
-                AssetShareSparklineChart(
-                    model: payload.chartModel,
-                    tint: tint,
-                    style: style
+                ShareCardTitle(
+                    title: payload.symbol,
+                    badges: [payload.exchange, payload.assetClass].filter { $0 != AppFormatter.placeholder },
+                    subtitle: subtitle
                 )
-                .frame(height: 200)
-                .padding(.top, 26)
 
-                metricsStrip
-                    .padding(.top, 24)
-
-                Spacer(minLength: 18)
-
-                ShareCardFooter(
-                    timestampText: updatedText,
-                    style: style
+                ShareCardHero(
+                    value: AppFormatter.price(payload.currentPrice, category: .stock),
+                    valueTint: style.primaryText,
+                    pills: pills,
+                    footnote: "\(payload.range.title) · \(payload.range.performanceLabel(locale: locale))"
                 )
+                .padding(.top, 10)
+
+                ShareCardSummaryGap(spacing: 16)
+
+                ShareCardMetricStrip(metrics: metrics)
             }
-            .padding(40)
+        } detail: {
+            AssetShareSparklineChart(model: payload.chartModel, tint: tint)
         }
     }
 
-    private var header: some View {
-        HStack(alignment: .top, spacing: 18) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .center, spacing: 10) {
-                    Text(payload.symbol)
-                        .font(.system(size: 46, weight: .black, design: .rounded))
-                        .monospaced()
-                        .foregroundStyle(style.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.62)
-
-                    if payload.exchange != AppFormatter.placeholder {
-                        Text(payload.exchange)
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
-                            .foregroundStyle(style.badgeText)
-                            .padding(.horizontal, 10)
-                            .frame(height: 26)
-                            .background(style.badgeBackground, in: Capsule())
-                            .lineLimit(1)
-                    }
-                }
-
-                Text(payload.displayName)
-                    .font(.system(size: 20, weight: .semibold, design: .rounded))
-                    .foregroundStyle(style.secondaryText)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.76)
-            }
-
-            Spacer(minLength: 12)
-
-            VStack(alignment: .trailing, spacing: 6) {
-                Text(L10n.AssetShare.marketSnapshot(locale: locale))
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .foregroundStyle(style.secondaryText)
-                    .multilineTextAlignment(.trailing)
-                    .lineLimit(2)
-
-                if payload.assetClass != AppFormatter.placeholder {
-                    Text(payload.assetClass)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(style.tertiaryText)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: 126, alignment: .trailing)
-            .padding(.top, 6)
+    private var pills: [ShareCardPill] {
+        let parts = [
+            payload.priceChange.map { AppFormatter.signedMoney($0) },
+            payload.percentChange.map { AppFormatter.signedPercent($0) }
+        ].compactMap { $0 }
+        guard !parts.isEmpty else {
+            return []
         }
+        return [
+            .change(
+                parts.joined(separator: " "),
+                isPositive: payload.isPositive,
+                tint: tint
+            )
+        ]
     }
 
-    private var priceBlock: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(AppFormatter.price(payload.currentPrice, category: .stock))
-                .font(.system(size: 74, weight: .black, design: .rounded))
-                .monospacedDigit()
-                .tracking(-1.5)
-                .foregroundStyle(style.primaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.48)
-
-            HStack(alignment: .center, spacing: 10) {
-                AssetShareChangeBadge(
-                    change: payload.priceChange,
-                    percentChange: payload.percentChange,
-                    isPositive: payload.isPositive,
-                    tint: tint,
-                    style: style
-                )
-
-                Text(verbatim: "\(payload.range.title) · \(payload.range.performanceLabel(locale: locale))")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundStyle(style.tertiaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.74)
-
-                Spacer(minLength: 0)
-            }
-        }
-    }
-
-    private var metricsStrip: some View {
-        HStack(spacing: 0) {
-            ShareCardMetricColumn(
+    private var metrics: [ShareCardMetric] {
+        [
+            ShareCardMetric(
                 title: L10n.AssetShare.open(locale: locale),
-                value: AppFormatter.price(payload.open, category: .stock),
-                style: style,
-                verticalPadding: 14,
-                horizontalPadding: 12
-            )
-
-            metricDivider
-
-            ShareCardMetricColumn(
+                value: AppFormatter.price(payload.open, category: .stock)
+            ),
+            ShareCardMetric(
                 title: L10n.AssetShare.high(locale: locale),
-                value: AppFormatter.price(payload.high, category: .stock),
-                style: style,
-                verticalPadding: 14,
-                horizontalPadding: 12
-            )
-
-            metricDivider
-
-            ShareCardMetricColumn(
+                value: AppFormatter.price(payload.high, category: .stock)
+            ),
+            ShareCardMetric(
                 title: L10n.AssetShare.low(locale: locale),
-                value: AppFormatter.price(payload.low, category: .stock),
-                style: style,
-                verticalPadding: 14,
-                horizontalPadding: 12
-            )
-
-            metricDivider
-
-            ShareCardMetricColumn(
+                value: AppFormatter.price(payload.low, category: .stock)
+            ),
+            ShareCardMetric(
                 title: L10n.AssetShare.volume(locale: locale),
-                value: AssetShareNumber.compact(payload.volume),
-                style: style,
-                verticalPadding: 14,
-                horizontalPadding: 12
+                value: AssetShareNumber.compact(payload.volume, locale: locale)
             )
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .background(style.metricBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(style.metricBorder, lineWidth: 1)
-        }
-    }
-
-    private var metricDivider: some View {
-        Rectangle()
-            .fill(style.divider)
-            .frame(width: 1)
-            .padding(.vertical, 12)
-    }
-
-    private var updatedText: String {
-        let date = payload.updatedAt ?? Date.now
-        return date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale))
-    }
-}
-
-private struct AssetShareChangeBadge: View {
-    let change: Double?
-    let percentChange: Double?
-    let isPositive: Bool
-    let tint: Color
-    let style: ShareCardStyle
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: isPositive ? "arrow.up.right" : "arrow.down.right")
-                .font(.system(size: 13, weight: .bold))
-
-            Text("\(AppFormatter.signedMoney(change)) \(AppFormatter.signedPercent(percentChange))")
-                .font(.system(size: 16, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.66)
-        }
-        .foregroundStyle(tint)
-        .padding(.horizontal, 13)
-        .frame(height: 36)
-        .background(style.pillBackground, in: Capsule())
-        .overlay {
-            Capsule()
-                .strokeBorder(style.metricBorder, lineWidth: 1)
-        }
+        ]
     }
 }
 
 private struct AssetShareSparklineChart: View {
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.shareCardStyle) private var style
     private static let shareMarkerInsets = FinancialChartInsets(top: 26, leading: 14, bottom: 26, trailing: 16)
     private static let shareMarkerScale: CGFloat = 1.42
 
     let model: AssetShareChartModel
     let tint: Color
-    let style: ShareCardStyle
 
     var body: some View {
         let hasMarkers = !model.series.tradeMarkers.isEmpty
-        let cutoutColor = colorScheme == .dark
-            ? Color(red: 0.048, green: 0.051, blue: 0.059)
-            : Color(red: 0.974, green: 0.977, blue: 0.982)
 
         StaticSparklineChartView(
             series: model.series,
@@ -434,7 +264,7 @@ private struct AssetShareSparklineChart: View {
             insets: hasMarkers ? Self.shareMarkerInsets : .sparkline,
             showsEndpointDot: true,
             tradeMarkerScale: Self.shareMarkerScale,
-            markerCutoutColor: cutoutColor
+            markerCutoutColor: style.chartMarkerCutout
         )
     }
 }
@@ -446,11 +276,11 @@ private struct AssetSharePriceChange {
 }
 
 private enum AssetShareNumber {
-    static func compact(_ value: Double?) -> String {
+    static func compact(_ value: Double?, locale: Locale) -> String {
         guard let value else {
             return AppFormatter.placeholder
         }
 
-        return value.formatted(.number.notation(.compactName).precision(.fractionLength(0...2)))
+        return value.formatted(.number.notation(.compactName).precision(.fractionLength(0...2)).locale(locale))
     }
 }

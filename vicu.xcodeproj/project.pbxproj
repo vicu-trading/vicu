@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0D99000000000000000A0005 /* Features/Markets/ThemeBriefShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D99000000000000000B0005 /* Features/Markets/ThemeBriefShareSheet.swift */; };
+		0D99000000000000000A0004 /* DesignSystem/Share/SharePosterOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D99000000000000000B0004 /* DesignSystem/Share/SharePosterOptions.swift */; };
+		0D99000000000000000A0003 /* DesignSystem/Share/SharePosterRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D99000000000000000B0003 /* DesignSystem/Share/SharePosterRenderer.swift */; };
+		0D99000000000000000A0002 /* DesignSystem/Share/SharePosterSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D99000000000000000B0002 /* DesignSystem/Share/SharePosterSheet.swift */; };
+		0D99000000000000000A0001 /* DesignSystem/Share/ShareCardComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D99000000000000000B0001 /* DesignSystem/Share/ShareCardComponents.swift */; };
 		0D3000000000000000000106 /* Features/Signals/SymbolSignalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000107 /* Features/Signals/SymbolSignalView.swift */; };
 		0D4000000000000000000052 /* Features/Signals/SignalHintCapsule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4000000000000000000051 /* Features/Signals/SignalHintCapsule.swift */; };
 		0D3000000000000000000114 /* Features/Signals/SignalIntervalSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000115 /* Features/Signals/SignalIntervalSheet.swift */; };
@@ -175,7 +180,6 @@
 		0A0000000000000000000199 /* Features/AssetDetail/AssetLevelOneBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000299 /* Features/AssetDetail/AssetLevelOneBook.swift */; };
 		0A00000000000000000001A0 /* Features/AssetDetail/AssetPositionShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000002A0 /* Features/AssetDetail/AssetPositionShareSheet.swift */; };
 		0A00000000000000000001A1 /* Features/AssetDetail/AssetShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000002A1 /* Features/AssetDetail/AssetShareSheet.swift */; };
-		0A00000000000000000001A2 /* Features/AssetDetail/AssetShareSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000002A2 /* Features/AssetDetail/AssetShareSupport.swift */; };
 		0A00000000000000000001B0 /* Features/Positions/PositionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000002B0 /* Features/Positions/PositionDetailView.swift */; };
 		0A00000000000000000001B1 /* Features/Positions/PositionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000002B1 /* Features/Positions/PositionsView.swift */; };
 		0AF5A00000000000000001A1 /* Models/Options/OptionStrategy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AF5A00000000000000002A1 /* Models/Options/OptionStrategy.swift */; };
@@ -379,6 +383,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		0D99000000000000000B0005 /* Features/Markets/ThemeBriefShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Markets/ThemeBriefShareSheet.swift; sourceTree = "<group>"; };
+		0D99000000000000000B0004 /* DesignSystem/Share/SharePosterOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Share/SharePosterOptions.swift; sourceTree = "<group>"; };
+		0D99000000000000000B0003 /* DesignSystem/Share/SharePosterRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Share/SharePosterRenderer.swift; sourceTree = "<group>"; };
+		0D99000000000000000B0002 /* DesignSystem/Share/SharePosterSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Share/SharePosterSheet.swift; sourceTree = "<group>"; };
+		0D99000000000000000B0001 /* DesignSystem/Share/ShareCardComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Share/ShareCardComponents.swift; sourceTree = "<group>"; };
 		0D3000000000000000000107 /* Features/Signals/SymbolSignalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Signals/SymbolSignalView.swift; sourceTree = "<group>"; };
 		0D4000000000000000000051 /* Features/Signals/SignalHintCapsule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Signals/SignalHintCapsule.swift; sourceTree = "<group>"; };
 		0D3000000000000000000115 /* Features/Signals/SignalIntervalSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Signals/SignalIntervalSheet.swift; sourceTree = "<group>"; };
@@ -543,7 +552,6 @@
 		0A0000000000000000000299 /* Features/AssetDetail/AssetLevelOneBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/AssetDetail/AssetLevelOneBook.swift; sourceTree = "<group>"; };
 		0A00000000000000000002A0 /* Features/AssetDetail/AssetPositionShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/AssetDetail/AssetPositionShareSheet.swift; sourceTree = "<group>"; };
 		0A00000000000000000002A1 /* Features/AssetDetail/AssetShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/AssetDetail/AssetShareSheet.swift; sourceTree = "<group>"; };
-		0A00000000000000000002A2 /* Features/AssetDetail/AssetShareSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/AssetDetail/AssetShareSupport.swift; sourceTree = "<group>"; };
 		0A00000000000000000002B0 /* Features/Positions/PositionDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Positions/PositionDetailView.swift; sourceTree = "<group>"; };
 		0A00000000000000000002B1 /* Features/Positions/PositionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Positions/PositionsView.swift; sourceTree = "<group>"; };
 		0AF5A00000000000000002A1 /* Models/Options/OptionStrategy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/Options/OptionStrategy.swift; sourceTree = "<group>"; };
@@ -817,7 +825,6 @@
 				0A0000000000000000000299 /* Features/AssetDetail/AssetLevelOneBook.swift */,
 				0A00000000000000000002A0 /* Features/AssetDetail/AssetPositionShareSheet.swift */,
 				0A00000000000000000002A1 /* Features/AssetDetail/AssetShareSheet.swift */,
-				0A00000000000000000002A2 /* Features/AssetDetail/AssetShareSupport.swift */,
 				0A00000000000000000002B0 /* Features/Positions/PositionDetailView.swift */,
 				0A00000000000000000002B1 /* Features/Positions/PositionsView.swift */,
 				0AF5A00000000000000002A1 /* Models/Options/OptionStrategy.swift */,
@@ -848,6 +855,7 @@
 				0D1000000000000000000703 /* DesignSystem/Charts/Treemap/SquarifiedTreemapLayout.swift */,
 				0D1000000000000000000701 /* Features/Markets/ThemeShareSheet.swift */,
 				0D9900000000000000000002 /* Features/Markets/ThemeRotationShareSheet.swift */,
+				0D99000000000000000B0005 /* Features/Markets/ThemeBriefShareSheet.swift */,
 				0D9900000000000000000004 /* Features/Markets/Components/ThemePerformanceChartCard.swift */,
 				0D9900000000000000000006 /* Features/Markets/Components/InteractiveThemeHeatmap.swift */,
 				0D1000000000000000000501 /* Features/Markets/MarketDynamicsDetailView.swift */,
@@ -943,6 +951,10 @@
 				0A0000000000000000000225 /* DesignSystem/Components/AppFilterChip.swift */,
 				0A0000000000000000000291 /* DesignSystem/Components/AppCopyableIdentifier.swift */,
 				0A0000000000000000000296 /* DesignSystem/Components/AppToast.swift */,
+				0D99000000000000000B0004 /* DesignSystem/Share/SharePosterOptions.swift */,
+				0D99000000000000000B0003 /* DesignSystem/Share/SharePosterRenderer.swift */,
+				0D99000000000000000B0002 /* DesignSystem/Share/SharePosterSheet.swift */,
+				0D99000000000000000B0001 /* DesignSystem/Share/ShareCardComponents.swift */,
 				0A00000000000000000002C2 /* DesignSystem/Components/AppInfiniteScrollView.swift */,
 				0A0000000000000000000261 /* DesignSystem/Components/AppAccountAvatar.swift */,
 				0A0000000000000000000285 /* DesignSystem/Components/SymbolLogoView.swift */,
@@ -1341,7 +1353,6 @@
 				0A0000000000000000000199 /* Features/AssetDetail/AssetLevelOneBook.swift in Sources */,
 				0A00000000000000000001A0 /* Features/AssetDetail/AssetPositionShareSheet.swift in Sources */,
 				0A00000000000000000001A1 /* Features/AssetDetail/AssetShareSheet.swift in Sources */,
-				0A00000000000000000001A2 /* Features/AssetDetail/AssetShareSupport.swift in Sources */,
 				0A00000000000000000001B0 /* Features/Positions/PositionDetailView.swift in Sources */,
 				0A00000000000000000001B1 /* Features/Positions/PositionsView.swift in Sources */,
 				0AF5A00000000000000001A1 /* Models/Options/OptionStrategy.swift in Sources */,
@@ -1373,6 +1384,7 @@
 				0D1000000000000000000702 /* DesignSystem/Charts/Treemap/SquarifiedTreemapLayout.swift in Sources */,
 				0D1000000000000000000700 /* Features/Markets/ThemeShareSheet.swift in Sources */,
 				0D9900000000000000000001 /* Features/Markets/ThemeRotationShareSheet.swift in Sources */,
+				0D99000000000000000A0005 /* Features/Markets/ThemeBriefShareSheet.swift in Sources */,
 				0D9900000000000000000003 /* Features/Markets/Components/ThemePerformanceChartCard.swift in Sources */,
 				0D9900000000000000000005 /* Features/Markets/Components/InteractiveThemeHeatmap.swift in Sources */,
 				0D1000000000000000000500 /* Features/Markets/MarketDynamicsDetailView.swift in Sources */,
@@ -1446,6 +1458,10 @@
 				0A0000000000000000000125 /* DesignSystem/Components/AppFilterChip.swift in Sources */,
 				0A0000000000000000000191 /* DesignSystem/Components/AppCopyableIdentifier.swift in Sources */,
 				0A0000000000000000000196 /* DesignSystem/Components/AppToast.swift in Sources */,
+				0D99000000000000000A0004 /* DesignSystem/Share/SharePosterOptions.swift in Sources */,
+				0D99000000000000000A0003 /* DesignSystem/Share/SharePosterRenderer.swift in Sources */,
+				0D99000000000000000A0002 /* DesignSystem/Share/SharePosterSheet.swift in Sources */,
+				0D99000000000000000A0001 /* DesignSystem/Share/ShareCardComponents.swift in Sources */,
 				0A00000000000000000001C2 /* DesignSystem/Components/AppInfiniteScrollView.swift in Sources */,
 				0A0000000000000000000161 /* DesignSystem/Components/AppAccountAvatar.swift in Sources */,
 				0A0000000000000000000185 /* DesignSystem/Components/SymbolLogoView.swift in Sources */,

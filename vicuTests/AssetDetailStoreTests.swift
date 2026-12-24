@@ -524,22 +524,24 @@ final class AssetDetailStoreTests: XCTestCase {
         XCTAssertEqual(enabledPayload.chartModel.series.tradeMarkers.count, 2)
         XCTAssertEqual(enabledPayload.chartModel.series.tradeMarkers.map(\.side), [.buy, .sell])
 
-        let renderedLight = AssetShareSheet.makeRenderedImage(
-            payload: enabledPayload,
+        let renderedLight = SharePosterRenderer.image(
             locale: Locale(identifier: "zh-Hans"),
             colorScheme: .light
-        )
+        ) {
+            AssetShareCard(payload: enabledPayload)
+        }
         XCTAssertNotNil(renderedLight)
 
         store.setShowsTradeMarkers(false)
         let disabledPayload = AssetSharePayload(store: store)
         XCTAssertTrue(disabledPayload.chartModel.series.tradeMarkers.isEmpty)
 
-        let renderedDisabledLight = AssetShareSheet.makeRenderedImage(
-            payload: disabledPayload,
+        let renderedDisabledLight = SharePosterRenderer.image(
             locale: Locale(identifier: "zh-Hans"),
             colorScheme: .light
-        )
+        ) {
+            AssetShareCard(payload: disabledPayload)
+        }
         XCTAssertNotNil(renderedDisabledLight)
         XCTAssertNotEqual(renderedLight?.pngData, renderedDisabledLight?.pngData)
 

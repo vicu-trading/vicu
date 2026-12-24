@@ -107,8 +107,6 @@ struct OptionStrategyDetailView: View {
         }
         .sheet(item: $sharePayload) { payload in
             OptionStrategyShareSheet(payload: payload)
-                .presentationDetents([.height(700)])
-                .presentationDragIndicator(.visible)
         }
         .refreshable {
             await refresh()

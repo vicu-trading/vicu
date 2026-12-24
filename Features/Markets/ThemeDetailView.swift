@@ -207,8 +207,6 @@ struct ThemeDetailView: View {
         }
         .sheet(item: $sharePayload) { payload in
             ThemeShareSheet(payload: payload)
-                .presentationDetents([.height(720)])
-                .presentationDragIndicator(.visible)
         }
         .sheet(item: $assistantLaunch) { launch in
             VicuAssistantSheet(launch: launch) { destination in

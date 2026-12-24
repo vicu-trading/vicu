@@ -123,8 +123,6 @@ struct MarketDynamicsDetailView: View {
         }
         .sheet(item: $rotationSharePayload) { payload in
             ThemeRotationShareSheet(payload: payload)
-                .presentationDetents([.height(720)])
-                .presentationDragIndicator(.visible)
         }
         .onAppear {
             syncSelectedSegmentToAvailableData()

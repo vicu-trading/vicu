@@ -115,8 +115,6 @@ struct PositionsView: View {
         }
         .sheet(item: $positionsSharePayload) { payload in
             PositionsShareSheet(payload: payload)
-                .presentationDetents([.height(720)])
-                .presentationDragIndicator(.visible)
         }
     }
 

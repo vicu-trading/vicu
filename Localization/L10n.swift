@@ -490,7 +490,6 @@ enum L10n {
     enum Positions {
         static var title: LocalizedStringKey { "positions.title" }
         static var loadFailedTitle: LocalizedStringKey { "positions.load_failed_title" }
-        static var share: LocalizedStringKey { "positions.share" }
         static var loading: LocalizedStringKey { "positions.loading" }
         static var sectionTitle: LocalizedStringKey { "positions.section_title" }
         static var emptyTitle: LocalizedStringKey { "positions.empty.title" }
@@ -802,28 +801,40 @@ enum L10n {
         }
     }
 
+    enum SharePoster {
+        static func save(locale: Locale) -> String { L10n.string("share_poster.save", locale: locale) }
+        static func saving(locale: Locale) -> String { L10n.string("share_poster.saving", locale: locale) }
+        static func saved(locale: Locale) -> String { L10n.string("share_poster.saved", locale: locale) }
+        static func share(locale: Locale) -> String { L10n.string("share_poster.share", locale: locale) }
+        static func preparingImage(locale: Locale) -> String { L10n.string("share_poster.preparing_image", locale: locale) }
+        static func openSettings(locale: Locale) -> String { L10n.string("share_poster.open_settings", locale: locale) }
+        static func ok(locale: Locale) -> String { L10n.string("share_poster.ok", locale: locale) }
+        static func photoAccessOffTitle(locale: Locale) -> String { L10n.string("share_poster.photo_access_off.title", locale: locale) }
+        static func photoAccessOffMessage(locale: Locale) -> String { L10n.string("share_poster.photo_access_off.message", locale: locale) }
+        static func photoAccessRestrictedTitle(locale: Locale) -> String { L10n.string("share_poster.photo_access_restricted.title", locale: locale) }
+        static func photoAccessRestrictedMessage(locale: Locale) -> String { L10n.string("share_poster.photo_access_restricted.message", locale: locale) }
+        static func photoAccessNeededTitle(locale: Locale) -> String { L10n.string("share_poster.photo_access_needed.title", locale: locale) }
+        static func photoAccessNeededMessage(locale: Locale) -> String { L10n.string("share_poster.photo_access_needed.message", locale: locale) }
+        static var renderFailed: LocalizedStringKey { "share_poster.render_failed" }
+        static func saveFailed(locale: Locale) -> String { L10n.string("share_poster.save_failed", locale: locale) }
+        static func copyLink(locale: Locale) -> String { L10n.string("share_poster.copy_link", locale: locale) }
+        static func linkCopied(locale: Locale) -> String { L10n.string("share_poster.link_copied", locale: locale) }
+        static func optionsMenu(locale: Locale) -> String { L10n.string("share_poster.menu.options", locale: locale) }
+        static func appearanceMenu(locale: Locale) -> String { L10n.string("share_poster.menu.appearance", locale: locale) }
+        static func formatMenu(locale: Locale) -> String { L10n.string("share_poster.menu.format", locale: locale) }
+        static func qrCode(locale: Locale) -> String { L10n.string("share_poster.toggle.qr", locale: locale) }
+        static func appearance(_ appearance: SharePosterAppearance, locale: Locale) -> String {
+            L10n.string("share_poster.appearance.\(appearance.rawValue)", locale: locale)
+        }
+    }
+
     enum AssetPositionShare {
         static var title: LocalizedStringKey { "asset_position_share.title" }
         static var previewAccessibility: LocalizedStringKey { "asset_position_share.preview_accessibility" }
-        static func save(locale: Locale) -> String { L10n.string("asset_position_share.save", locale: locale) }
-        static func saving(locale: Locale) -> String { L10n.string("asset_position_share.saving", locale: locale) }
-        static func saved(locale: Locale) -> String { L10n.string("asset_position_share.saved", locale: locale) }
-        static func share(locale: Locale) -> String { L10n.string("asset_position_share.share", locale: locale) }
-        static func preparingImage(locale: Locale) -> String { L10n.string("asset_position_share.preparing_image", locale: locale) }
         static func sharePreviewTitle(symbol: String, locale: Locale) -> String {
             L10n.format("asset_position_share.preview_title_format", locale: locale, symbol)
         }
-        static func openSettings(locale: Locale) -> String { L10n.string("asset_position_share.open_settings", locale: locale) }
-        static func ok(locale: Locale) -> String { L10n.string("asset_position_share.ok", locale: locale) }
-        static func photoAccessOffTitle(locale: Locale) -> String { L10n.string("asset_position_share.photo_access_off.title", locale: locale) }
-        static func photoAccessOffMessage(locale: Locale) -> String { L10n.string("asset_position_share.photo_access_off.message", locale: locale) }
-        static func photoAccessRestrictedTitle(locale: Locale) -> String { L10n.string("asset_position_share.photo_access_restricted.title", locale: locale) }
-        static func photoAccessRestrictedMessage(locale: Locale) -> String { L10n.string("asset_position_share.photo_access_restricted.message", locale: locale) }
-        static func photoAccessNeededTitle(locale: Locale) -> String { L10n.string("asset_position_share.photo_access_needed.title", locale: locale) }
-        static func photoAccessNeededMessage(locale: Locale) -> String { L10n.string("asset_position_share.photo_access_needed.message", locale: locale) }
         static func prepareFailed(locale: Locale) -> String { L10n.string("asset_position_share.prepare_failed", locale: locale) }
-        static var renderFailed: LocalizedStringKey { "share_poster.render_failed" }
-        static func saveFailed(locale: Locale) -> String { L10n.string("asset_position_share.save_failed", locale: locale) }
         static func entryPrice(locale: Locale) -> String { L10n.string("asset_position_share.entry_price", locale: locale) }
         static func latestPrice(locale: Locale) -> String { L10n.string("asset_position_share.latest_price", locale: locale) }
         static func intradayPL(locale: Locale) -> String { L10n.string("asset_position_share.intraday_pl", locale: locale) }
@@ -836,7 +847,6 @@ enum L10n {
         static func sharePreviewTitle(symbol: String, locale: Locale) -> String {
             L10n.format("asset_share.preview_title_format", locale: locale, symbol)
         }
-        static func marketSnapshot(locale: Locale) -> String { L10n.string("asset_share.market_snapshot", locale: locale) }
         static func open(locale: Locale) -> String { L10n.string("asset_share.open", locale: locale) }
         static func high(locale: Locale) -> String { L10n.string("asset_share.high", locale: locale) }
         static func low(locale: Locale) -> String { L10n.string("asset_share.low", locale: locale) }

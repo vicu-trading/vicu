@@ -1,17 +1,18 @@
 import Charts
 import SwiftUI
-import UIKit
 
 struct PositionsSharePayload: Identifiable {
     let id = UUID()
     let positions: [Holding]
     let account: AlpacaAccount?
+    let capturedAt: Date
 
     let holdings: [PositionsShareHolding]
 
-    init(positions: [Holding], account: AlpacaAccount?) {
+    init(positions: [Holding], account: AlpacaAccount?, capturedAt: Date = .now) {
         self.positions = positions
         self.account = account
+        self.capturedAt = capturedAt
         self.holdings = Self.holdings(for: positions)
     }
 
@@ -48,7 +49,15 @@ struct PositionsSharePayload: Identifiable {
     }
 
     var currencyCode: String {
-        account?.currency ?? "USD"
+        let preferred = account?.currency ?? "USD"
+        if !positions.inCurrency(preferred).isEmpty {
+            return preferred
+        }
+        let currencies = Set(positions.map { $0.currencyCode.uppercased() })
+        if currencies.count == 1, let only = positions.first?.currencyCode {
+            return only
+        }
+        return preferred
     }
 
     private var countedPositions: [Holding] {
@@ -59,14 +68,14 @@ struct PositionsSharePayload: Identifiable {
         Self.sum(countedPositions.map(\.unrealizedPL))
     }
 
-    var totalUnrealizedPLPercent: Double? {
+    var totalUnrealizedPLPercent: Decimal? {
         guard let totalUnrealizedPL,
               let totalCostBasis = Self.sumAbsolute(countedPositions.map(\.costBasis)),
               totalCostBasis != 0 else {
             return nil
         }
 
-        return NSDecimalNumber(decimal: totalUnrealizedPL / totalCostBasis).doubleValue
+        return totalUnrealizedPL / totalCostBasis
     }
 
     var countedHoldings: [PositionsShareHolding] {
@@ -195,27 +204,7 @@ struct PositionsSharePayload: Identifiable {
     ]
 }
 
-struct PositionsShareHeaderButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "square.and.arrow.up")
-                .font(.system(size: 17, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.primary)
-                .frame(width: 44, height: 44)
-                .offset(y: -1)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .modifier(PositionsShareCircleButtonModifier())
-        .accessibilityLabel(L10n.Positions.share)
-    }
-}
-
 struct PositionsShareSheet: View {
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
     let payload: PositionsSharePayload
 
@@ -224,236 +213,186 @@ struct PositionsShareSheet: View {
             title: L10n.PositionsShare.title,
             previewAccessibility: L10n.PositionsShare.previewAccessibility,
             sharePreviewTitle: L10n.PositionsShare.sharePreviewTitle(count: payload.holdings.count, locale: locale),
-            aspectRatio: 3.0 / 4.0,
-            renderTriggerID: "\(payload.id)-\(locale.identifier)-\(colorScheme)",
-            render: {
-                Self.makeRenderedImage(payload: payload, locale: locale, colorScheme: colorScheme)
-            }
+            contentID: payload.id,
+            card: { PositionsShareCard(payload: payload) }
         )
-    }
-
-    @MainActor
-    static func makeRenderedImage(
-        payload: PositionsSharePayload,
-        locale: Locale,
-        colorScheme: ColorScheme
-    ) -> AssetRenderedShareImage? {
-        let content = PositionsShareCard(payload: payload, locale: locale)
-            .frame(width: 600, height: 800)
-            .environment(\.colorScheme, colorScheme)
-            .environment(\.locale, locale)
-
-        let renderer = ImageRenderer(content: content)
-        renderer.proposedSize = ProposedViewSize(width: 600, height: 800)
-        renderer.scale = 2.0
-        return renderer.uiImage.flatMap(AssetRenderedShareImage.init(image:))
     }
 }
 
-private struct PositionsShareCard: View {
-    @Environment(\.colorScheme) private var colorScheme
+struct PositionsShareCard: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.shareCardStyle) private var style
+    @Environment(\.sharePosterFormat) private var format
     let payload: PositionsSharePayload
-    let locale: Locale
 
-    private let allocationLimit = 4
-    private let rowLimit = 5
+    private static let allocationLimit = 4
+    private static let rowLimits = [5, 4, 3]
+    private static let sparseRowLimit = 3
 
-    private var style: ShareCardStyle {
-        ShareCardStyle(colorScheme: colorScheme)
-    }
-
-    private var rows: [PositionsShareHolding] {
-        payload.visibleRows(limit: rowLimit)
-    }
-
-    private var hiddenCount: Int {
-        max(payload.holdings.count - rows.count, 0)
-    }
+    private var isSparse: Bool { payload.holdings.count <= Self.sparseRowLimit }
+    private var pieSize: CGFloat { isSparse || format == .landscape ? 160 : 136 }
 
     private var totalUnrealizedTint: Color {
-        PositionDisplay.tint(for: payload.totalUnrealizedPL)
-    }
-
-    private var isUnrealizedPositive: Bool {
-        if let pl = payload.totalUnrealizedPL {
-            return pl >= 0
+        guard payload.totalUnrealizedPL != nil else {
+            return style.secondaryText
         }
-        return (payload.totalUnrealizedPLPercent ?? 0) >= 0
+        return PositionDisplay.tint(for: payload.totalUnrealizedPL)
     }
 
-    private var totalUnrealizedPercentText: String? {
-        payload.totalUnrealizedPLPercent.map { AppFormatter.signedPercent($0) }
+    private var isUnrealizedPercentPositive: Bool {
+        guard let percent = payload.totalUnrealizedPLPercent else {
+            return true
+        }
+        return AppPrecision.truncatePercentRatio(percent) >= 0
     }
 
-    private var allocationSlices: [PositionsShareAllocationSlice] {
-        payload.allocationSlices(limit: allocationLimit, locale: locale)
+    private var pills: [ShareCardPill] {
+        payload.totalUnrealizedPLPercent.map {
+            [.change(AppFormatter.signedPercent($0), isPositive: isUnrealizedPercentPositive)]
+        } ?? []
     }
+
+    private var title: String { L10n.PositionsShare.portfolioSnapshot(locale: locale) }
+    private var badges: [String] {
+        [L10n.PositionsShare.positionCount(count: payload.holdings.count, locale: locale)]
+    }
+    private var timestampText: String { ShareCardFooter.timestamp(payload.capturedAt, locale: locale) }
 
     var body: some View {
-        ZStack {
-            ShareCardBackground(
-                accentTint: totalUnrealizedTint,
-                style: style
+        if payload.holdings.count == 1, let holding = payload.holdings.first {
+            statement(holding)
+        } else {
+            overview
+        }
+    }
+
+    private func statement(_ holding: PositionsShareHolding) -> some View {
+        ShareCardStatement(
+            accentTint: totalUnrealizedTint,
+            timestampText: timestampText,
+            title: ShareCardTitle(
+                title: title,
+                badges: badges,
+                subtitle: [holding.title(locale: locale), holding.subtitle(locale: locale)]
+                    .compactMap { $0 }
+                    .joined(separator: " · "),
+                emphasis: .large
+            ),
+            hero: hero(emphasis: .large)
+        ) {
+            ShareCardMetricStrip(
+                metrics: [
+                    ShareCardMetric(
+                        title: L10n.PositionsShare.entryPrice(locale: locale),
+                        value: holding.entryPriceText
+                    ),
+                    ShareCardMetric(
+                        title: L10n.PositionsShare.latestPrice(locale: locale),
+                        value: holding.latestPriceText
+                    )
+                ],
+                emphasis: .large
             )
+        }
+    }
 
+    private var overview: some View {
+        ShareCardScaffold(accentTint: totalUnrealizedTint, timestampText: timestampText) {
             VStack(alignment: .leading, spacing: 0) {
-                header
+                ShareCardTitle(title: title, badges: badges)
 
-                performanceHero
-                    .padding(.top, 16)
+                hero(emphasis: isSparse || format == .landscape ? .standard : .compact)
+                    .padding(.top, 14)
 
                 allocationCard
                     .padding(.top, 14)
-
-                holdingsHeader
-                    .padding(.top, 16)
-
-                holdingsTableCard
-                    .padding(.top, 10)
-
-                Spacer(minLength: 10)
-
-                ShareCardFooter(
-                    timestampText: Date.now.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)),
-                    style: style
-                )
             }
-            .padding(36)
-        }
-    }
-
-    private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text(L10n.PositionsShare.portfolioSnapshot(locale: locale))
-                .font(.system(size: 32, weight: .black, design: .rounded))
-                .foregroundStyle(style.primaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-
-            Spacer(minLength: 8)
-
-            Text(L10n.PositionsShare.sharePreviewTitle(count: payload.holdings.count, locale: locale))
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(style.badgeText)
-                .padding(.horizontal, 12)
-                .frame(height: 28)
-                .background(style.badgeBackground, in: Capsule())
-                .lineLimit(1)
-        }
-    }
-
-    private var performanceHero: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(L10n.PositionsShare.unrealizedPL(locale: locale))
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(style.metricTitleText)
-                .lineLimit(1)
-
-            HStack(alignment: .center, spacing: 12) {
-                Text(AppFormatter.signedCompactMoney(payload.totalUnrealizedPL, currencyCode: payload.currencyCode))
-                    .font(.system(size: 46, weight: .black, design: .rounded))
-                    .monospacedDigit()
-                    .tracking(-1.0)
-                    .foregroundStyle(totalUnrealizedTint)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.55)
-
-                if let totalUnrealizedPercentText {
-                    HStack(spacing: 5) {
-                        Image(systemName: isUnrealizedPositive ? "arrow.up.right" : "arrow.down.right")
-                            .font(.system(size: 12, weight: .bold))
-
-                        Text(totalUnrealizedPercentText)
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                    }
-                    .foregroundStyle(style.secondaryText)
-                    .lineLimit(1)
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
-                    .background(style.pillBackground, in: Capsule())
-                    .overlay {
-                        Capsule()
-                            .strokeBorder(style.metricBorder, lineWidth: 1)
-                    }
+        } detail: {
+            ViewThatFits(in: .vertical) {
+                ForEach(Self.rowLimits, id: \.self) { limit in
+                    holdingsSection(limit: limit)
                 }
-
-                Spacer(minLength: 0)
             }
         }
+    }
+
+    private func hero(emphasis: ShareCardEmphasis) -> ShareCardHero {
+        ShareCardHero(
+            caption: L10n.PositionsShare.unrealizedPL(locale: locale),
+            value: AppFormatter.signedCompactMoney(payload.totalUnrealizedPL, currencyCode: payload.currencyCode),
+            valueTint: totalUnrealizedTint,
+            pills: pills,
+            emphasis: emphasis
+        )
     }
 
     private var allocationCard: some View {
-        HStack(alignment: .center, spacing: 20) {
+        let slices = payload.allocationSlices(limit: Self.allocationLimit, locale: locale)
+
+        return HStack(alignment: .center, spacing: 20) {
             PositionsSharePieChart(
-                slices: allocationSlices,
+                slices: slices,
                 positionCount: payload.countedHoldings.count,
                 style: style,
                 locale: locale
             )
-            .frame(width: 136, height: 136)
+            .frame(width: pieSize, height: pieSize)
 
             PositionsShareLegend(
-                slices: allocationSlices,
+                slices: slices,
                 locale: locale,
                 style: style
             )
         }
         .padding(.vertical, 13)
         .padding(.horizontal, 18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(style.metricBackground, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(style.metricBorder, lineWidth: 1)
-        }
+        .frame(maxWidth: .infinity, maxHeight: format == .landscape ? .infinity : nil, alignment: .leading)
+        .shareCardSurface()
     }
 
-    private var holdingsHeader: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(L10n.PositionsShare.holdings(locale: locale))
-                .font(.system(size: 17, weight: .black, design: .rounded))
-                .foregroundStyle(style.primaryText)
+    private func holdingsSection(limit: Int) -> some View {
+        let rows = payload.visibleRows(limit: limit)
+        let hiddenCount = max(payload.holdings.count - rows.count, 0)
 
-            Spacer()
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L10n.PositionsShare.holdings(locale: locale))
+                    .font(.system(size: 17, weight: .black, design: .rounded))
+                    .foregroundStyle(style.primaryText)
 
-            if hiddenCount > 0 {
-                Text(L10n.PositionsShare.morePositions(count: hiddenCount, locale: locale))
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(style.tertiaryText)
-            }
-        }
-    }
+                Spacer()
 
-    private var holdingsTableCard: some View {
-        VStack(spacing: 0) {
-            PositionsShareTableHeader(style: style, locale: locale)
-
-            Rectangle()
-                .fill(style.divider)
-                .frame(height: 1)
-
-            ForEach(rows) { holding in
-                PositionsShareTableRow(
-                    holding: holding,
-                    locale: locale,
-                    style: style
-                )
-
-                if holding.id != rows.last?.id {
-                    Rectangle()
-                        .fill(style.divider)
-                        .frame(height: 1)
+                if hiddenCount > 0 {
+                    Text(L10n.PositionsShare.morePositions(count: hiddenCount, locale: locale))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(style.tertiaryText)
                 }
             }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 6)
-        .background(style.metricBackground, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(style.metricBorder, lineWidth: 1)
+
+            VStack(spacing: 0) {
+                PositionsShareTableHeader(style: style, locale: locale)
+
+                ShareCardDivider()
+
+                ForEach(rows) { holding in
+                    PositionsShareTableRow(
+                        holding: holding,
+                        locale: locale,
+                        style: style,
+                        scale: isSparse ? 1.2 : 1
+                    )
+                    .frame(maxHeight: .infinity)
+
+                    if holding.id != rows.last?.id {
+                        ShareCardDivider()
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 4)
+            .frame(maxHeight: .infinity)
+            .shareCardSurface()
         }
     }
 }
@@ -532,20 +471,39 @@ private struct PositionsShareLegend: View {
     }
 }
 
+private struct PositionsShareTableColumns {
+    let asset: CGFloat
+    let price: CGFloat
+
+    init(format: SharePosterFormat) {
+        switch format {
+        case .portrait:
+            asset = 168
+            price = 88
+        case .landscape:
+            asset = 150
+            price = 76
+        }
+    }
+}
+
 private struct PositionsShareTableHeader: View {
+    @Environment(\.sharePosterFormat) private var format
     let style: ShareCardStyle
     let locale: Locale
 
     var body: some View {
+        let columns = PositionsShareTableColumns(format: format)
+
         HStack(spacing: 8) {
             Text(L10n.PositionsShare.assetCode(locale: locale))
-                .frame(width: PositionsShareTableRow.assetWidth, alignment: .leading)
+                .frame(width: columns.asset, alignment: .leading)
 
             Text(L10n.PositionsShare.entryPrice(locale: locale))
-                .frame(width: PositionsShareTableRow.priceWidth, alignment: .trailing)
+                .frame(width: columns.price, alignment: .trailing)
 
             Text(L10n.PositionsShare.latestPrice(locale: locale))
-                .frame(width: PositionsShareTableRow.priceWidth, alignment: .trailing)
+                .frame(width: columns.price, alignment: .trailing)
 
             Text(L10n.PositionsShare.unrealizedPL(locale: locale))
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -559,29 +517,30 @@ private struct PositionsShareTableHeader: View {
 }
 
 private struct PositionsShareTableRow: View {
-    static let assetWidth: CGFloat = 168
-    static let priceWidth: CGFloat = 88
-
+    @Environment(\.sharePosterFormat) private var format
     let holding: PositionsShareHolding
     let locale: Locale
     let style: ShareCardStyle
+    let scale: CGFloat
 
     var body: some View {
+        let columns = PositionsShareTableColumns(format: format)
+
         HStack(spacing: 8) {
             assetCell
-                .frame(width: Self.assetWidth, alignment: .leading)
+                .frame(width: columns.asset, alignment: .leading)
 
             Text(holding.entryPriceText)
-                .frame(width: Self.priceWidth, alignment: .trailing)
+                .frame(width: columns.price, alignment: .trailing)
 
             Text(holding.latestPriceText)
-                .frame(width: Self.priceWidth, alignment: .trailing)
+                .frame(width: columns.price, alignment: .trailing)
 
             Text(AppFormatter.signedCompactMoney(holding.unrealizedPL, currencyCode: holding.currencyCode))
                 .foregroundStyle(PositionDisplay.tint(for: holding.unrealizedPL))
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .font(.system(size: 15, weight: .bold, design: .rounded))
+        .font(.system(size: 15 * scale, weight: .bold, design: .rounded))
         .monospacedDigit()
         .foregroundStyle(style.secondaryText)
         .lineLimit(1)
@@ -594,19 +553,19 @@ private struct PositionsShareTableRow: View {
         if let subtitle = holding.subtitle(locale: locale) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(holding.title(locale: locale))
-                    .font(.system(size: 15, weight: .black, design: .rounded))
+                    .font(.system(size: 15 * scale, weight: .black, design: .rounded))
                     .foregroundStyle(style.primaryText)
                     .minimumScaleFactor(0.62)
 
                 Text(subtitle)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .font(.system(size: 11 * scale, weight: .semibold, design: .rounded))
                     .foregroundStyle(style.tertiaryText)
                     .minimumScaleFactor(0.8)
             }
             .lineLimit(1)
         } else {
             Text(holding.title(locale: locale))
-                .font(.system(size: 16, weight: .black, design: .rounded))
+                .font(.system(size: 16 * scale, weight: .black, design: .rounded))
                 .monospaced()
                 .foregroundStyle(style.primaryText)
                 .lineLimit(1)
@@ -713,7 +672,11 @@ struct PositionsShareHolding: Identifiable {
     }
 
     private static func perShare(_ total: Decimal?, group: OptionStrategyGroup) -> Decimal? {
-        guard let total, group.units > 0, let multiplier = group.legs.first?.input.multiplier, multiplier > 0 else {
+        guard let total,
+              group.units > 0,
+              let multiplier = group.legs.first?.input.multiplier,
+              multiplier > 0,
+              group.legs.allSatisfy({ $0.input.multiplier == multiplier }) else {
             return nil
         }
         return total / (Decimal(group.units) * multiplier)
@@ -758,20 +721,4 @@ struct PositionsShareAllocationSlice: Identifiable {
     let value: Double
     let percentText: String
     let color: Color
-}
-
-private struct PositionsShareCircleButtonModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-                .glassEffect(.regular.tint(Color.white.opacity(0.10)).interactive(), in: .circle)
-        } else {
-            content
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay {
-                    Circle()
-                        .strokeBorder(Color(.separator).opacity(0.16))
-                }
-        }
-    }
 }

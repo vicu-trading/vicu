@@ -161,8 +161,6 @@ struct ThemesDirectoryView: View {
         }
         .sheet(item: $rotationSharePayload) { payload in
             ThemeRotationShareSheet(payload: payload)
-                .presentationDetents([.height(720)])
-                .presentationDragIndicator(.visible)
         }
         .refreshable {
             _ = try? await app.fetchInvestmentThemes(forceRefresh: true)

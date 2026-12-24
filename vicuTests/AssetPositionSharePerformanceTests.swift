@@ -12,8 +12,8 @@ final class AssetPositionSharePerformanceTests: XCTestCase {
 
         let performance = AssetPositionSharePerformance.unrealized(position: position)
 
-        XCTAssertEqual(performance.amount ?? .nan, 120.0, accuracy: 0.0001)
-        XCTAssertEqual(performance.percent ?? .nan, 0.25, accuracy: 0.0001)
+        XCTAssertEqual(performance.amount, Decimal(string: "120.00"))
+        XCTAssertEqual(performance.percent, Decimal(string: "0.25"))
     }
 
     func testSharePerformanceFallsBackToMarketValueAndCostBasis() {
@@ -26,8 +26,37 @@ final class AssetPositionSharePerformanceTests: XCTestCase {
 
         let performance = AssetPositionSharePerformance.unrealized(position: position)
 
-        XCTAssertEqual(performance.amount ?? .nan, 250.0, accuracy: 0.0001)
-        XCTAssertEqual(performance.percent ?? .nan, 0.25, accuracy: 0.0001)
+        XCTAssertEqual(performance.amount, Decimal(string: "250.00"))
+        XCTAssertEqual(performance.percent, Decimal(string: "0.25"))
+    }
+
+    func testNearZeroNegativePerformanceTreatsTruncatedZeroAsPositive() {
+        let position = makePosition(
+            unrealizedPL: "-0.004",
+            unrealizedPLPC: "-0.00004"
+        )
+
+        let performance = AssetPositionSharePerformance.unrealized(position: position)
+
+        XCTAssertTrue(performance.hasData)
+        XCTAssertTrue(performance.isPositive)
+        XCTAssertTrue(performance.isPercentPositive)
+    }
+
+    func testMissingPerformanceReportsNoData() {
+        let position = makePosition(
+            marketValue: nil,
+            costBasis: nil,
+            unrealizedPL: nil,
+            unrealizedPLPC: nil,
+            currentPrice: nil,
+            lastDayPrice: nil,
+            changeToday: nil
+        )
+
+        let performance = AssetPositionSharePerformance.unrealized(position: position)
+
+        XCTAssertFalse(performance.hasData)
     }
 
     func testDefaultScopeUsesPositionWhenIntradayIsZero() {
@@ -85,8 +114,8 @@ final class AssetPositionSharePerformanceTests: XCTestCase {
             unrealizedPLPC: nil
         )
         let gain = AssetPositionSharePerformance.unrealized(position: profitableShort)
-        XCTAssertEqual(gain.amount ?? .nan, 200.0, accuracy: 0.0001)
-        XCTAssertEqual(gain.percent ?? .nan, 0.20, accuracy: 0.0001)
+        XCTAssertEqual(gain.amount, Decimal(string: "200.00"))
+        XCTAssertEqual(gain.percent, Decimal(string: "0.20"))
 
         let losingShort = makePosition(
             quantity: "-10",
@@ -97,8 +126,8 @@ final class AssetPositionSharePerformanceTests: XCTestCase {
             unrealizedPLPC: nil
         )
         let loss = AssetPositionSharePerformance.unrealized(position: losingShort)
-        XCTAssertEqual(loss.amount ?? .nan, -250.0, accuracy: 0.0001)
-        XCTAssertEqual(loss.percent ?? .nan, -0.25, accuracy: 0.0001)
+        XCTAssertEqual(loss.amount, Decimal(string: "-250.00"))
+        XCTAssertEqual(loss.percent, Decimal(string: "-0.25"))
     }
 
     private func makePosition(

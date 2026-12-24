@@ -1,14 +1,19 @@
 import SwiftUI
-import UIKit
 
 struct OptionStrategySharePayload: Identifiable {
     let id = UUID()
     let group: OptionStrategyGroup
     let underlyingPrice: Double?
+    let capturedAt: Date
+
+    init(group: OptionStrategyGroup, underlyingPrice: Double?, capturedAt: Date = .now) {
+        self.group = group
+        self.underlyingPrice = underlyingPrice
+        self.capturedAt = capturedAt
+    }
 }
 
 struct OptionStrategyShareSheet: View {
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
     let payload: OptionStrategySharePayload
 
@@ -20,127 +25,122 @@ struct OptionStrategyShareSheet: View {
                 symbol: OptionStrategyDisplay.title(payload.group, locale: locale),
                 locale: locale
             ),
-            aspectRatio: 4.0 / 5.0,
-            contentMaxWidth: 356,
-            topPadding: 8,
-            renderTriggerID: "\(payload.id)-\(locale.identifier)-\(colorScheme)",
-            render: {
-                Self.makeRenderedImage(payload: payload, locale: locale, colorScheme: colorScheme)
-            }
+            contentID: payload.id,
+            card: { OptionStrategyShareCard(payload: payload) }
         )
-    }
-
-    @MainActor
-    static func makeRenderedImage(
-        payload: OptionStrategySharePayload,
-        locale: Locale,
-        colorScheme: ColorScheme
-    ) -> AssetRenderedShareImage? {
-        let content = OptionStrategyShareCard(payload: payload, locale: locale)
-            .frame(width: OptionShareLayout.cardWidth, height: OptionShareLayout.cardHeight)
-            .environment(\.colorScheme, colorScheme)
-            .environment(\.locale, locale)
-
-        let renderer = ImageRenderer(content: content)
-        renderer.proposedSize = ProposedViewSize(width: OptionShareLayout.cardWidth, height: OptionShareLayout.cardHeight)
-        renderer.scale = 2.0
-        return renderer.uiImage.flatMap(AssetRenderedShareImage.init(image:))
     }
 }
 
 private enum OptionShareLayout {
-    static let cardWidth: CGFloat = 540
-    static let cardHeight: CGFloat = 675
-    static let cardPadding: CGFloat = 40
-    static let panelWidth: CGFloat = cardWidth - cardPadding * 2
     static let panelInset: CGFloat = 20
-    static let plotWidth: CGFloat = panelWidth - panelInset * 2
+
+    static func plotWidth(for format: SharePosterFormat) -> CGFloat {
+        format.detailWidth - panelInset * 2
+    }
 }
 
-private struct OptionStrategyShareCard: View {
-    @Environment(\.colorScheme) private var colorScheme
+struct OptionStrategyShareCard: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.shareCardStyle) private var style
+    @Environment(\.sharePosterFormat) private var format
     let payload: OptionStrategySharePayload
-    let locale: Locale
-
-    private static let zeroThreshold = Decimal(string: "0.005")!
 
     private var group: OptionStrategyGroup { payload.group }
-    private var style: ShareCardStyle { ShareCardStyle(colorScheme: colorScheme) }
     private var baseSymbol: String { OCCOptionSymbol.baseUnderlying(from: group.underlying) }
 
-    private var isNegative: Bool {
-        guard let pl = group.unrealizedProfitLoss else {
-            return false
-        }
-        return pl <= -Self.zeroThreshold
-    }
-
     private var tint: Color {
-        guard group.unrealizedProfitLoss != nil else {
+        guard let pl = group.unrealizedProfitLoss else {
             return style.secondaryText
         }
-        return isNegative ? AppTheme.ColorToken.negative : AppTheme.ColorToken.positive
+        return OptionStrategyDisplay.tint(for: pl)
+    }
+
+    private var timestampText: String {
+        ShareCardFooter.timestamp(payload.capturedAt, locale: locale)
     }
 
     var body: some View {
         let spec = OptionStrategyDisplay.payoffSpec(group, underlyingPrice: payload.underlyingPrice)
 
-        ZStack {
-            ShareCardBackground(
+        if spec == nil, group.hasSingleExpiration || format == .portrait {
+            ShareCardStatement(
                 accentTint: tint,
-                style: style
-            )
-
-            VStack(alignment: .leading, spacing: 0) {
-                header(showsContract: group.stock == nil || spec == nil)
-
-                performanceBlock
-                    .padding(.top, 20)
-
-                panel(spec: spec)
-                    .padding(.top, 20)
-
-                Spacer(minLength: 10)
-
-                ShareCardFooter(
-                    timestampText: Date.now.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)),
-                    style: style
-                )
+                timestampText: timestampText,
+                title: title(showsContract: true, emphasis: .large),
+                hero: hero(emphasis: .large)
+            ) {
+                if group.hasSingleExpiration {
+                    ShareCardMetricStrip(metrics: summaryMetrics, emphasis: .large)
+                } else {
+                    timelinePanel
+                }
             }
-            .padding(OptionShareLayout.cardPadding)
+        } else {
+            ShareCardScaffold(accentTint: tint, timestampText: timestampText) {
+                VStack(alignment: .leading, spacing: 0) {
+                    title(showsContract: group.stock == nil || spec == nil, emphasis: .standard)
+                    ShareCardSummaryGap(spacing: 16)
+                    hero(emphasis: .standard)
+                }
+            } detail: {
+                if let spec {
+                    OptionSharePayoffPanel(
+                        group: group,
+                        spec: spec,
+                        baseSymbol: baseSymbol,
+                        locale: locale,
+                        style: style
+                    )
+                    .shareCardSurface()
+                } else {
+                    timelinePanel
+                }
+            }
         }
     }
 
-    private func header(showsContract: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 10) {
-                Text(baseSymbol)
-                    .font(.system(size: 46, weight: .black, design: .rounded))
-                    .monospaced()
-                    .foregroundStyle(style.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.62)
-                    .layoutPriority(1)
+    private func title(showsContract: Bool, emphasis: ShareCardEmphasis) -> ShareCardTitle {
+        ShareCardTitle(
+            title: baseSymbol,
+            badges: [L10n.OptionStrategy.kind(group.kind, locale: locale)],
+            subtitle: subtitle(showsContract: showsContract),
+            emphasis: emphasis
+        )
+    }
 
-                Text(L10n.OptionStrategy.kind(group.kind, locale: locale))
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundStyle(style.badgeText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .padding(.horizontal, 12)
-                    .frame(height: 28)
-                    .background(style.badgeBackground, in: Capsule())
+    private func hero(emphasis: ShareCardEmphasis) -> ShareCardHero {
+        ShareCardHero(
+            caption: L10n.string("position_detail.unrealized_pl", locale: locale),
+            value: OptionStrategyDisplay.signedMoney(group.unrealizedProfitLoss),
+            valueTint: tint,
+            pills: pills,
+            emphasis: emphasis
+        )
+    }
 
-                Spacer(minLength: 0)
-            }
-
-            Text(subtitle(showsContract: showsContract))
-                .font(.system(size: 19, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(style.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+    private var pills: [ShareCardPill] {
+        guard let ratio = group.unrealizedProfitLossRatio else {
+            return []
         }
+        let text = AppFormatter.signedPercent(ratio)
+        return [.change(text, isPositive: AppPrecision.truncatePercentRatio(ratio) >= 0)]
+    }
+
+    private var summaryMetrics: [ShareCardMetric] {
+        [
+            ShareCardMetric(
+                title: OptionStrategyDisplay.netPremiumTitle(group, locale: locale),
+                value: OptionStrategyDisplay.netPremiumText(group)
+            ),
+            ShareCardMetric(
+                title: L10n.string("position_detail.market_value", locale: locale),
+                value: AppFormatter.money(group.marketValue)
+            ),
+            ShareCardMetric(
+                title: L10n.OptionStrategy.unitsTitle(locale: locale),
+                value: "\(group.units)"
+            )
+        ]
     }
 
     private func subtitle(showsContract: Bool) -> String {
@@ -149,7 +149,7 @@ private struct OptionStrategyShareCard: View {
         if showsContract, contracts.count == 1, let leg = group.legs.first {
             parts.append(OptionStrategyDisplay.contractText(leg, showsExpiration: false))
         }
-        parts.append(OptionStrategyDisplay.summaryText(group, locale: locale, compact: true))
+        parts.append(OptionStrategyDisplay.summaryText(group, locale: locale, compact: true, now: payload.capturedAt))
         if group.kind.isSingleLeg, let leg = group.legs.first {
             let magnitude = abs(leg.quantity)
             let count = NSDecimalNumber(decimal: magnitude).stringValue
@@ -161,90 +161,16 @@ private struct OptionStrategyShareCard: View {
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private var performanceBlock: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(L10n.string("position_detail.unrealized_pl", locale: locale))
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .foregroundStyle(style.metricTitleText)
-                .lineLimit(1)
-
-            Text(OptionStrategyDisplay.signedMoney(group.unrealizedProfitLoss))
-                .font(.system(size: 76, weight: .black, design: .rounded))
-                .monospacedDigit()
-                .tracking(-1.5)
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.45)
-                .padding(.top, 4)
-
-            if let ratio = group.unrealizedProfitLossRatio {
-                let percentText = AppFormatter.signedPercent(OptionStrategyDisplay.double(ratio))
-                let isNegativeRatio = ratio < 0 && percentText.hasPrefix("-")
-
-                HStack(spacing: 7) {
-                    Image(systemName: isNegativeRatio ? "arrow.down.right" : "arrow.up.right")
-                        .font(.system(size: 15, weight: .bold))
-
-                    Text(percentText)
-                        .font(.system(size: 21, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                }
-                .foregroundStyle(style.secondaryText)
-                .lineLimit(1)
-                .padding(.horizontal, 15)
-                .frame(height: 38)
-                .background(style.pillBackground, in: Capsule())
-                .overlay {
-                    Capsule()
-                        .strokeBorder(style.metricBorder, lineWidth: 1)
-                }
-                .padding(.top, 12)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func panel(spec: OptionPayoffSpec?) -> some View {
-        Group {
-            if let spec {
-                OptionSharePayoffPanel(
-                    group: group,
-                    spec: spec,
-                    baseSymbol: baseSymbol,
-                    locale: locale,
-                    style: style
-                )
-            } else if !group.hasSingleExpiration {
-                OptionShareTimelinePanel(
-                    group: group,
-                    baseSymbol: baseSymbol,
-                    underlyingPrice: payload.underlyingPrice,
-                    locale: locale,
-                    style: style
-                )
-            } else {
-                OptionShareMetricRow(columns: [
-                    .init(
-                        title: OptionStrategyDisplay.netPremiumTitle(group, locale: locale),
-                        value: OptionStrategyDisplay.netPremiumText(group)
-                    ),
-                    .init(
-                        title: L10n.string("position_detail.market_value", locale: locale),
-                        value: AppFormatter.money(group.marketValue)
-                    ),
-                    .init(
-                        title: L10n.OptionStrategy.unitsTitle(locale: locale),
-                        value: "\(group.units)"
-                    )
-                ], style: style)
-            }
-        }
-        .frame(width: OptionShareLayout.panelWidth)
-        .background(style.metricBackground, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(style.metricBorder, lineWidth: 1)
-        }
+    private var timelinePanel: some View {
+        OptionShareTimelinePanel(
+            group: group,
+            baseSymbol: baseSymbol,
+            underlyingPrice: payload.underlyingPrice,
+            capturedAt: payload.capturedAt,
+            locale: locale,
+            style: style
+        )
+        .shareCardSurface()
     }
 }
 
@@ -259,38 +185,40 @@ private struct OptionSharePayoffPanel: View {
         let metrics = OptionPayoffEngine.computeMetrics(for: spec)
 
         VStack(spacing: 0) {
-            OptionSharePayoffChart(
-                spec: spec,
-                metrics: metrics,
-                marks: strikeMarks,
-                spotLabel: spec.underlyingPrice.map { "\(baseSymbol) \(Self.priceText($0))" },
-                style: style
-            )
+            GeometryReader { proxy in
+                OptionSharePayoffChart(
+                    spec: spec,
+                    metrics: metrics,
+                    marks: strikeMarks,
+                    spotLabel: spec.underlyingPrice.map { "\(baseSymbol) \(Self.priceText($0))" },
+                    style: style,
+                    width: proxy.size.width,
+                    plotHeight: max(proxy.size.height - OptionSharePayoffChart.labelArea, 0)
+                )
+            }
             .padding(.horizontal, OptionShareLayout.panelInset)
             .padding(.top, 18)
             .padding(.bottom, 14)
 
-            Rectangle()
-                .fill(style.divider)
-                .frame(height: 1)
+            ShareCardDivider()
 
-            OptionShareMetricRow(columns: columns(metrics: metrics), style: style)
+            ShareCardMetricRow(metrics: columns(metrics: metrics))
         }
     }
 
-    private func columns(metrics: OptionPayoffMetrics) -> [OptionShareMetricRow.Column] {
-        let breakeven = OptionShareMetricRow.Column(
+    private func columns(metrics: OptionPayoffMetrics) -> [ShareCardMetric] {
+        let breakeven = ShareCardMetric(
             title: L10n.Trade.optionPayoffBreakeven(locale: locale),
             value: OptionStrategyDisplay.breakevenText(metrics)
         )
 
         if group.kind.isSingleLeg, let leg = group.legs.first {
             return [
-                .init(
+                ShareCardMetric(
                     title: L10n.string(leg.isLong ? "orders.detail.avg_buy_price" : "orders.detail.avg_sell_price", locale: locale),
                     value: OptionStrategyDisplay.optionPrice(leg.input.averageCost)
                 ),
-                .init(
+                ShareCardMetric(
                     title: L10n.AssetPositionShare.latestPrice(locale: locale),
                     value: OptionStrategyDisplay.optionPrice(leg.input.price)
                 ),
@@ -299,13 +227,13 @@ private struct OptionSharePayoffPanel: View {
         }
 
         return [
-            .init(
+            ShareCardMetric(
                 title: L10n.Trade.optionPayoffMaxProfit(locale: locale),
                 value: OptionStrategyDisplay.boundText(metrics.maxProfitDecimal, locale: locale),
                 tint: Self.boundTint(metrics.maxProfitDecimal, unlimitedIsProfit: true)
             ),
             breakeven,
-            .init(
+            ShareCardMetric(
                 title: L10n.Trade.optionPayoffMaxLoss(locale: locale),
                 value: OptionStrategyDisplay.boundText(metrics.maxLossDecimal, locale: locale),
                 tint: Self.boundTint(metrics.maxLossDecimal, unlimitedIsProfit: false)
@@ -347,13 +275,13 @@ private struct OptionSharePayoffPanel: View {
     private static func boundTint(_ bound: OptionPayoffBoundDecimal, unlimitedIsProfit: Bool) -> Color? {
         switch bound {
         case .unlimited:
-            unlimitedIsProfit ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+            return unlimitedIsProfit ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
         case .finite(let value):
-            if abs(value) < Decimal(string: "0.005")! {
-                nil
-            } else {
-                value > 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+            let truncated = AppPrecision.truncateMoney(value)
+            if truncated == 0 {
+                return nil
             }
+            return truncated > 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
         }
     }
 
@@ -387,11 +315,12 @@ private struct OptionSharePayoffChart: View {
     let marks: [OptionShareStrikeMark]
     let spotLabel: String?
     let style: ShareCardStyle
+    let width: CGFloat
+    let plotHeight: CGFloat
 
-    private static let plotHeight: CGFloat = 116
     private static let labelGap: CGFloat = 8
     private static let labelHeight: CGFloat = 36
-    private static let width = OptionShareLayout.plotWidth
+    static let labelArea = labelGap + labelHeight
 
     private var priceSpan: Double { max(metrics.priceMax - metrics.priceMin, 0.01) }
     private var pnlSpan: Double { max(metrics.pnlMax - metrics.pnlMin, 0.01) }
@@ -404,7 +333,7 @@ private struct OptionSharePayoffChart: View {
             Canvas { context, _ in
                 draw(in: &context)
             }
-            .frame(width: Self.width, height: Self.plotHeight)
+            .frame(width: width, height: plotHeight)
 
             if let spotLabel, let spot = spec.underlyingPrice, spot >= metrics.priceMin, spot <= metrics.priceMax {
                 spotLabelView(spotLabel, spot: spot)
@@ -413,7 +342,7 @@ private struct OptionSharePayoffChart: View {
             if let labels {
                 ForEach(Array(marks.enumerated()), id: \.offset) { index, mark in
                     strikeLabel(mark, alignment: labels[index])
-                        .anchored(x: x(mark.strike), y: Self.plotHeight + Self.labelGap, alignment: labels[index])
+                        .anchored(x: x(mark.strike), y: plotHeight + Self.labelGap, alignment: labels[index])
                 }
             } else {
                 Text(compactLegend)
@@ -422,26 +351,25 @@ private struct OptionSharePayoffChart: View {
                     .foregroundStyle(style.secondaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                    .frame(width: Self.width, alignment: .center)
-                    .offset(y: Self.plotHeight + Self.labelGap + 6)
+                    .frame(width: width, alignment: .center)
+                    .offset(y: plotHeight + Self.labelGap + 6)
             }
         }
-        .frame(width: Self.width, height: Self.plotHeight + Self.labelGap + Self.labelHeight, alignment: .topLeading)
+        .frame(width: width, height: plotHeight + Self.labelArea, alignment: .topLeading)
         .accessibilityHidden(true)
     }
 
     private func x(_ price: Double) -> CGFloat {
-        CGFloat((price - metrics.priceMin) / priceSpan) * Self.width
+        CGFloat((price - metrics.priceMin) / priceSpan) * width
     }
 
     private func y(_ pnl: Double) -> CGFloat {
         let inset: CGFloat = 4
-        return inset + CGFloat((metrics.pnlMax - pnl) / pnlSpan) * (Self.plotHeight - inset * 2)
+        return inset + CGFloat((metrics.pnlMax - pnl) / pnlSpan) * (plotHeight - inset * 2)
     }
 
     private func draw(in context: inout GraphicsContext) {
-        let width = Self.width
-        let height = Self.plotHeight
+        let height = plotHeight
         let zeroY = min(max(y(0), 0), height)
         let positive = AppTheme.ColorToken.positive
         let negative = AppTheme.ColorToken.negative
@@ -547,9 +475,10 @@ private struct OptionSharePayoffChart: View {
     private func spotLabelView(_ text: String, spot: Double) -> some View {
         let dotY = y(OptionPayoffEngine.expirationPnL(spec: spec, at: spot))
         let labelHeight: CGFloat = 20
-        let labelY = dotY < Self.plotHeight / 2 ? dotY + 12 : dotY - 12 - labelHeight
+        let rawLabelY = dotY < plotHeight / 2 ? dotY + 12 : dotY - 12 - labelHeight
+        let labelY = min(max(rawLabelY, 0), max(plotHeight - labelHeight, 0))
         let halfWidth = estimatedShareLabelWidth(text, digitWidth: 7.4, letterWidth: 7.6) / 2 + 7
-        let centerX = min(max(x(spot), halfWidth), Self.width - halfWidth)
+        let centerX = min(max(x(spot), halfWidth), width - halfWidth)
 
         return Text(text)
             .font(.system(size: 12, weight: .bold, design: .rounded))
@@ -598,19 +527,19 @@ private struct OptionSharePayoffChart: View {
         for (index, mark) in marks.enumerated() {
             let alignment = alignments[index]
             let padding: CGFloat = alignment == .center ? 0 : 5
-            let width = max(
+            let labelWidth = max(
                 estimatedShareLabelWidth(mark.strikeText, digitWidth: 9.4, letterWidth: 9.4),
                 estimatedShareLabelWidth(mark.detail, digitWidth: 6.8, letterWidth: 7)
             ) + padding
             let anchor = x(mark.strike)
             let minX: CGFloat = switch alignment {
-            case .trailing: anchor - width
+            case .trailing: anchor - labelWidth
             case .leading: anchor
-            default: anchor - width / 2
+            default: anchor - labelWidth / 2
             }
-            let maxX = minX + width
+            let maxX = minX + labelWidth
             guard minX >= -OptionShareLayout.panelInset + 4,
-                  maxX <= Self.width + OptionShareLayout.panelInset - 4,
+                  maxX <= width + OptionShareLayout.panelInset - 4,
                   minX >= previousMaxX + 6 else {
                 return nil
             }
@@ -634,52 +563,78 @@ private func estimatedShareLabelWidth(_ text: String, digitWidth: CGFloat, lette
 }
 
 private struct OptionShareTimelinePanel: View {
+    @Environment(\.sharePosterFormat) private var format
     let group: OptionStrategyGroup
     let baseSymbol: String
     let underlyingPrice: Double?
+    let capturedAt: Date
     let locale: Locale
     let style: ShareCardStyle
 
-    private static let height: CGFloat = 166
     private static let trackY: CGFloat = 58
+    private static let legsY: CGFloat = trackY + 22
+    private static let legHeight: CGFloat = 34
+    private static let legSpacing: CGFloat = 6
+    private static let legLimit = 2
     private static let trackInset: CGFloat = 10
-    private static let width = OptionShareLayout.plotWidth
+
+    private var width: CGFloat { OptionShareLayout.plotWidth(for: format) }
 
     var body: some View {
         VStack(spacing: 0) {
             timeline
                 .padding(.horizontal, OptionShareLayout.panelInset)
-                .padding(.top, 20)
+                .padding(.vertical, 20)
+                .frame(maxHeight: format == .landscape ? .infinity : nil)
 
-            Rectangle()
-                .fill(style.divider)
-                .frame(height: 1)
+            ShareCardDivider()
 
-            OptionShareMetricRow(columns: [
-                .init(
-                    title: OptionStrategyDisplay.netPremiumTitle(group, locale: locale),
-                    value: OptionStrategyDisplay.netPremiumText(group)
-                ),
-                .init(
-                    title: L10n.string("position_detail.market_value", locale: locale),
-                    value: AppFormatter.money(group.marketValue)
-                ),
-                .init(
-                    title: baseSymbol,
-                    value: AppFormatter.price(underlyingPrice, category: .stock)
-                )
-            ], style: style)
+            switch format {
+            case .portrait:
+                ShareCardMetricRow(metrics: metrics)
+            case .landscape:
+                ShareCardMetricList(metrics: metrics)
+            }
         }
+    }
+
+    private var metrics: [ShareCardMetric] {
+        [
+            ShareCardMetric(
+                title: OptionStrategyDisplay.netPremiumTitle(group, locale: locale),
+                value: OptionStrategyDisplay.netPremiumText(group)
+            ),
+            ShareCardMetric(
+                title: L10n.string("position_detail.market_value", locale: locale),
+                value: AppFormatter.money(group.marketValue)
+            ),
+            ShareCardMetric(
+                title: baseSymbol,
+                value: AppFormatter.price(underlyingPrice, category: .stock)
+            )
+        ]
+    }
+
+    private var timelineHeight: CGFloat {
+        let legCount = expirations.map { min(legs(at: $0).count, Self.legLimit) }.max() ?? 0
+        return Self.legsY + CGFloat(legCount) * Self.legHeight + CGFloat(max(legCount - 1, 0)) * Self.legSpacing
     }
 
     private var expirations: [Int] { group.expirations }
 
     private var nodeXs: [CGFloat] {
         let start = Self.trackInset
-        let end = Self.width - Self.trackInset
-        let days = expirations.map { CGFloat(OptionStrategyDisplay.daysToExpiration($0) ?? 0) }
+        let end = width - Self.trackInset
+        let days = expirations.map { CGFloat(OptionStrategyDisplay.daysToExpiration($0, now: capturedAt) ?? 0) }
         let maxDays = days.max() ?? 0
-        let evenly = expirations.indices.map { start + (end - start) * CGFloat($0 + 1) / CGFloat(expirations.count) }
+        let evenly: [CGFloat]
+        if expirations.count >= 3 {
+            let firstFraction: CGFloat = 0.24
+            let step = (1 - firstFraction) / CGFloat(expirations.count - 1)
+            evenly = expirations.indices.map { start + (end - start) * (firstFraction + step * CGFloat($0)) }
+        } else {
+            evenly = expirations.indices.map { start + (end - start) * CGFloat($0 + 1) / CGFloat(expirations.count) }
+        }
         guard maxDays > 0 else {
             return evenly
         }
@@ -690,10 +645,10 @@ private struct OptionShareTimelinePanel: View {
 
     private func fitsWithoutOverlap(_ xs: [CGFloat]) -> Bool {
         let minBoundsX = -OptionShareLayout.panelInset + 4
-        let maxBoundsX = Self.width + OptionShareLayout.panelInset - 4
+        let maxBoundsX = width + OptionShareLayout.panelInset - 4
 
         let todayTitle = L10n.string("position_detail.today", locale: locale)
-        let todayDate = Self.todayText()
+        let todayDate = Self.todayText(now: capturedAt)
         let todayWidth = max(
             estimatedShareLabelWidth(todayTitle, digitWidth: 7.4, letterWidth: 7.6),
             estimatedShareLabelWidth(todayDate, digitWidth: 9.4, letterWidth: 9.4)
@@ -713,7 +668,7 @@ private struct OptionShareTimelinePanel: View {
             let align = alignment(forNodeAt: index, x: x)
             let anchor = anchorX(x, alignment: align)
 
-            let days = OptionStrategyDisplay.daysToExpiration(expiration).map { L10n.OptionStrategy.days($0, locale: locale) }
+            let days = OptionStrategyDisplay.daysToExpiration(expiration, now: capturedAt).map { L10n.OptionStrategy.days($0, locale: locale) }
                 ?? AppFormatter.placeholder
             let date = OptionStrategyDisplay.shortExpiration(expiration)
             let dateWidth = max(
@@ -728,7 +683,7 @@ private struct OptionShareTimelinePanel: View {
             }
             previousDateMaxX = dateSpan.maxX
 
-            let legsWidth = legs(at: expiration).prefix(2).reduce(CGFloat.zero) { currentMax, leg in
+            let legsWidth = legs(at: expiration).prefix(Self.legLimit).reduce(CGFloat.zero) { currentMax, leg in
                 let line1 = "\(OptionStrategyDisplay.sideText(leg, locale: locale)) \(OptionStrategyDisplay.contractText(leg, showsExpiration: false))"
                 let line2 = "\(OptionStrategyDisplay.signedQuantity(leg)) · \(L10n.OptionStrategy.averageCost(OptionStrategyDisplay.optionPrice(leg.input.averageCost), locale: locale))"
                 let width = max(
@@ -764,7 +719,7 @@ private struct OptionShareTimelinePanel: View {
             Canvas { context, _ in
                 let y = Self.trackY
                 let start = Self.trackInset
-                let end = Self.width - Self.trackInset
+                let end = width - Self.trackInset
 
                 var track = Path()
                 track.move(to: CGPoint(x: start, y: y))
@@ -789,18 +744,18 @@ private struct OptionShareTimelinePanel: View {
                     context.stroke(Path(ellipseIn: node), with: .color(tint(for: legs(at: expiration))), lineWidth: 4)
                 }
             }
-            .frame(width: Self.width, height: Self.height)
+            .frame(width: width, height: timelineHeight)
 
             dateLabel(
                 title: L10n.string("position_detail.today", locale: locale),
-                date: Self.todayText(),
+                date: Self.todayText(now: capturedAt),
                 alignment: .leading
             )
             .anchored(x: 0, y: 0, alignment: .leading)
 
             ForEach(Array(expirations.enumerated()), id: \.element) { index, expiration in
                 let alignment = alignment(forNodeAt: index, x: xs[index])
-                let days = OptionStrategyDisplay.daysToExpiration(expiration).map { L10n.OptionStrategy.days($0, locale: locale) }
+                let days = OptionStrategyDisplay.daysToExpiration(expiration, now: capturedAt).map { L10n.OptionStrategy.days($0, locale: locale) }
 
                 dateLabel(
                     title: days ?? AppFormatter.placeholder,
@@ -809,11 +764,15 @@ private struct OptionShareTimelinePanel: View {
                 )
                 .anchored(x: anchorX(xs[index], alignment: alignment), y: 0, alignment: alignment)
 
-                legsLabel(legs(at: expiration), alignment: alignment)
-                    .anchored(x: anchorX(xs[index], alignment: alignment), y: Self.trackY + 22, alignment: alignment)
+                legsLabel(
+                    legs(at: expiration),
+                    alignment: alignment,
+                    maxWidth: maxLegLabelWidth(at: index, xs: xs, alignment: alignment)
+                )
+                    .anchored(x: anchorX(xs[index], alignment: alignment), y: Self.legsY, alignment: alignment)
             }
         }
-        .frame(width: Self.width, height: Self.height, alignment: .topLeading)
+        .frame(width: width, height: timelineHeight, alignment: .topLeading)
         .accessibilityHidden(true)
     }
 
@@ -828,14 +787,14 @@ private struct OptionShareTimelinePanel: View {
     }
 
     private func alignment(forNodeAt index: Int, x: CGFloat) -> HorizontalAlignment {
-        if index == expirations.count - 1, x > Self.width - 60 {
+        if index == expirations.count - 1, x > width - 60 {
             return .trailing
         }
         return .center
     }
 
     private func anchorX(_ x: CGFloat, alignment: HorizontalAlignment) -> CGFloat {
-        alignment == .trailing ? Self.width : x
+        alignment == .trailing ? width : x
     }
 
     private func dateLabel(title: String, date: String, alignment: HorizontalAlignment) -> some View {
@@ -854,9 +813,33 @@ private struct OptionShareTimelinePanel: View {
         .fixedSize()
     }
 
-    private func legsLabel(_ legs: [OptionStrategyLeg], alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 6) {
-            ForEach(legs.prefix(2), id: \.id) { leg in
+    private func maxLegLabelWidth(at index: Int, xs: [CGFloat], alignment: HorizontalAlignment) -> CGFloat {
+        let minBoundsX = -OptionShareLayout.panelInset + 4
+        let maxBoundsX = width + OptionShareLayout.panelInset - 4
+        let gap: CGFloat = 10
+        let anchor = anchorX(xs[index], alignment: alignment)
+
+        let leftLimit: CGFloat = index > 0
+            ? (xs[index - 1] + xs[index]) / 2 + gap / 2
+            : minBoundsX
+        let rightLimit: CGFloat = index + 1 < xs.count
+            ? (xs[index] + xs[index + 1]) / 2 - gap / 2
+            : maxBoundsX
+
+        switch alignment {
+        case .trailing:
+            return max(anchor - leftLimit, 40)
+        case .leading:
+            return max(rightLimit - anchor, 40)
+        default:
+            let half = min(anchor - leftLimit, rightLimit - anchor)
+            return max(half * 2, 40)
+        }
+    }
+
+    private func legsLabel(_ legs: [OptionStrategyLeg], alignment: HorizontalAlignment, maxWidth: CGFloat) -> some View {
+        VStack(alignment: alignment, spacing: Self.legSpacing) {
+            ForEach(legs.prefix(Self.legLimit), id: \.id) { leg in
                 VStack(alignment: alignment, spacing: 3) {
                     Text("\(OptionStrategyDisplay.sideText(leg, locale: locale)) \(OptionStrategyDisplay.contractText(leg, showsExpiration: false))")
                         .font(.system(size: 13, weight: .heavy, design: .rounded))
@@ -871,7 +854,8 @@ private struct OptionShareTimelinePanel: View {
             }
         }
         .lineLimit(1)
-        .fixedSize()
+        .minimumScaleFactor(0.72)
+        .frame(width: maxWidth, alignment: Alignment(horizontal: alignment, vertical: .top))
     }
 
     private static func todayText(now: Date = Date()) -> String {
@@ -879,58 +863,6 @@ private struct OptionShareTimelinePanel: View {
         calendar.timeZone = TimeZone(identifier: "America/New_York") ?? .current
         let parts = calendar.dateComponents([.month, .day], from: now)
         return "\(parts.month ?? 0)/\(parts.day ?? 0)"
-    }
-}
-
-private struct OptionShareMetricRow: View {
-    struct Column {
-        let title: String
-        let value: String
-        var tint: Color?
-    }
-
-    let columns: [Column]
-    let style: ShareCardStyle
-
-    var body: some View {
-        let sideWidth = OptionShareLayout.panelWidth / 3.5
-        let middleWidth = OptionShareLayout.panelWidth - sideWidth * 2
-
-        HStack(spacing: 0) {
-            ForEach(Array(columns.prefix(3).enumerated()), id: \.offset) { index, column in
-                if index > 0 {
-                    Rectangle()
-                        .fill(style.divider)
-                        .frame(width: 1)
-                        .padding(.vertical, 12)
-                }
-
-                let alignment: HorizontalAlignment = index == 0 ? .leading : (index == 2 ? .trailing : .center)
-                VStack(alignment: alignment, spacing: 5) {
-                    Text(column.title)
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(style.metricTitleText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.72)
-
-                    Text(column.value)
-                        .font(.system(size: 18, weight: .black, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(column.tint ?? style.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.55)
-                }
-                .padding(.leading, index == 0 ? OptionShareLayout.panelInset : 8)
-                .padding(.trailing, index == 2 ? OptionShareLayout.panelInset : 8)
-                .padding(.top, 13)
-                .padding(.bottom, 15)
-                .frame(
-                    width: (index == 1 ? middleWidth : sideWidth) - (index > 0 ? 1 : 0),
-                    alignment: Alignment(horizontal: alignment, vertical: .center)
-                )
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -826,13 +826,18 @@ final class OptionStrategyTests: XCTestCase {
             let payload = OptionStrategySharePayload(group: group, underlyingPrice: 200)
             for localeID in ["en", "zh-Hans"] {
                 for scheme in [ColorScheme.light, ColorScheme.dark] {
-                    XCTAssertNotNil(
-                        OptionStrategyShareSheet.makeRenderedImage(
-                            payload: payload,
-                            locale: Locale(identifier: localeID),
-                            colorScheme: scheme
+                    for format in SharePosterFormat.allCases {
+                        XCTAssertEqual(
+                            SharePosterRenderer.image(
+                                options: SharePosterOptions(format: format),
+                                locale: Locale(identifier: localeID),
+                                colorScheme: scheme
+                            ) {
+                                OptionStrategyShareCard(payload: payload)
+                            }?.image.size,
+                            format.renderSize
                         )
-                    )
+                    }
                 }
             }
         }
@@ -858,13 +863,18 @@ final class OptionStrategyTests: XCTestCase {
             account: nil
         )
         for localeID in ["en", "zh-Hans"] {
-            XCTAssertNotNil(
-                PositionsShareSheet.makeRenderedImage(
-                    payload: portfolioPayload,
-                    locale: Locale(identifier: localeID),
-                    colorScheme: .dark
+            for format in SharePosterFormat.allCases {
+                XCTAssertEqual(
+                    SharePosterRenderer.image(
+                        options: SharePosterOptions(format: format),
+                        locale: Locale(identifier: localeID),
+                        colorScheme: .dark
+                    ) {
+                        PositionsShareCard(payload: portfolioPayload)
+                    }?.image.size,
+                    format.renderSize
                 )
-            )
+            }
         }
     }
 

@@ -351,7 +351,9 @@ struct ThemeShareTests {
             #expect(payload.tiles.count == testCase.expectedTileCap)
 
             for scheme in [ColorScheme.light, ColorScheme.dark] {
-                let rendered = ThemeShareSheet.makeRenderedImage(payload: payload, locale: zh, colorScheme: scheme)
+                let rendered = SharePosterRenderer.image(locale: zh, colorScheme: scheme) {
+                    ThemeShareCard(payload: payload, options: ThemeShareOptions())
+                }
                 #expect(rendered != nil)
                 #expect(rendered?.image.size == CGSize(width: 600, height: 800))
                 #expect(rendered?.image.scale == 2.0)
@@ -476,20 +478,17 @@ struct ThemeShareTests {
             netInflow: 48_000_000
         )
 
-        let landscapeOptions = ThemeShareOptions(
-            appearance: .dark,
-            format: .landscape,
-            sizingMode: .balanced,
-            showsBrief: true,
-            showsHoldings: true,
-            showsQRCode: true
-        )
-        let landscape = ThemeShareSheet.makeRenderedImage(
-            payload: payload,
-            options: landscapeOptions,
+        let landscape = SharePosterRenderer.image(
+            options: SharePosterOptions(appearance: .dark, format: .landscape),
+            link: VicuDeepLink.webThemeURL(slug: payload.slug, locale: zh),
             locale: zh,
             colorScheme: .light
-        )
+        ) {
+            ThemeShareCard(
+                payload: payload,
+                options: ThemeShareOptions(sizingMode: .balanced, showsBrief: true, showsHoldings: true)
+            )
+        }
         #expect(landscape != nil)
         #expect(landscape?.image.size == CGSize(width: 960, height: 540))
         #expect(landscape?.image.scale == 2.0)
@@ -501,15 +500,74 @@ struct ThemeShareTests {
             ],
             temperatureScore: 68
         )
-        let rotation = ThemeRotationShareSheet.makeRenderedImage(
-            payload: rotationPayload,
-            appearance: .light,
-            showsQRCode: true,
-            locale: zh,
-            colorScheme: .dark
+        for format in SharePosterFormat.allCases {
+            let rotation = SharePosterRenderer.image(
+                options: SharePosterOptions(appearance: .light, format: format),
+                link: VicuDeepLink.webHomeURL(locale: zh),
+                locale: zh,
+                colorScheme: .dark
+            ) {
+                ThemeRotationShareCard(payload: rotationPayload)
+            }
+            #expect(rotation?.image.size == format.renderSize)
+            #expect(rotation?.image.scale == 2.0)
+            let expectedPixels = format == .portrait ? (1200, 1600) : (1920, 1080)
+            #expect(rotation?.image.cgImage?.width == expectedPixels.0)
+            #expect(rotation?.image.cgImage?.height == expectedPixels.1)
+        }
+    }
+
+    @Test func positionsShareCurrencyFallbackUsesSingleNonUSDCurrency() {
+        let hkdHolding = Holding(
+            assetID: "hk1",
+            symbol: "00700.HK",
+            exchange: "HK",
+            assetClass: "hk_equity",
+            assetMarginable: false,
+            quantity: "100",
+            quantityAvailable: "100",
+            averageEntryPrice: "350.00",
+            side: "long",
+            marketValue: "38500.00",
+            costBasis: "35000.00",
+            unrealizedPL: "3500.00",
+            unrealizedPLPC: "0.10",
+            unrealizedIntradayPL: nil,
+            unrealizedIntradayPLPC: nil,
+            currentPrice: "385.00",
+            lastDayPrice: nil,
+            changeToday: nil,
+            currency: "HKD"
         )
-        #expect(rotation != nil)
-        #expect(rotation?.image.size == CGSize(width: 600, height: 800))
-        #expect(rotation?.image.scale == 2.0)
+        let singleHKD = PositionsSharePayload(positions: [hkdHolding], account: nil)
+        #expect(singleHKD.currencyCode == "HKD")
+        #expect(singleHKD.totalUnrealizedPL == Decimal(string: "3500.00"))
+        #expect(singleHKD.totalUnrealizedPLPercent == Decimal(string: "0.1"))
+        #expect(singleHKD.allocationSlices(limit: 4, locale: Locale(identifier: "zh-Hans")).count == 1)
+
+        let usdHolding = Holding(
+            assetID: "us1",
+            symbol: "AAPL",
+            exchange: "NASDAQ",
+            assetClass: "us_equity",
+            assetMarginable: true,
+            quantity: "10",
+            quantityAvailable: "10",
+            averageEntryPrice: "100.00",
+            side: "long",
+            marketValue: "1200.00",
+            costBasis: "1000.00",
+            unrealizedPL: "200.00",
+            unrealizedPLPC: "0.20",
+            unrealizedIntradayPL: nil,
+            unrealizedIntradayPLPC: nil,
+            currentPrice: "120.00",
+            lastDayPrice: nil,
+            changeToday: nil,
+            currency: "USD"
+        )
+        let mixed = PositionsSharePayload(positions: [hkdHolding, usdHolding], account: nil)
+        #expect(mixed.currencyCode == "USD")
+        #expect(mixed.totalUnrealizedPL == Decimal(string: "200.00"))
     }
 }

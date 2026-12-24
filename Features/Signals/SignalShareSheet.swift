@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 enum SignalShareScope: String, Hashable {
     case current
@@ -95,14 +94,10 @@ private extension SignalSharePayload.Current {
 
 struct SignalShareSheet: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.locale) private var locale
     let payload: SignalSharePayload
     @State private var scope: SignalShareScope
     @State private var chart: SignalIntervalChart?
-
-    private static let contentMaxWidth: CGFloat = 356
-    private static let cardSize = CGSize(width: 540, height: 675)
 
     init(payload: SignalSharePayload) {
         self.payload = payload
@@ -110,86 +105,57 @@ struct SignalShareSheet: View {
         _chart = State(initialValue: payload.chart)
     }
 
-    private var showsScopePicker: Bool {
-        payload.current != nil && payload.history != nil
-    }
-
     var body: some View {
         SharePosterSheet(
             title: L10n.Signals.shareTitle,
             previewAccessibility: L10n.Signals.sharePreviewAccessibility,
             sharePreviewTitle: L10n.Signals.format("share.preview_title", locale: locale, payload.symbol),
-            aspectRatio: Self.cardSize.width / Self.cardSize.height,
-            contentMaxWidth: Self.contentMaxWidth,
-            topPadding: 8,
-            renderTriggerID: "\(payload.id)-\(scope.rawValue)-\(locale.identifier)-\(colorScheme)",
-            render: { await makeImage() },
-            header: { isSaving in
-                if showsScopePicker {
-                    Picker(L10n.Signals.text("share.scope", locale: locale), selection: $scope) {
-                        Text(L10n.Signals.text("share.current", locale: locale)).tag(SignalShareScope.current)
-                        Text(L10n.Signals.text("share.history", locale: locale)).tag(SignalShareScope.history)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: Self.contentMaxWidth)
-                    .disabled(isSaving)
-                    .sensoryFeedback(.selection, trigger: scope)
-                }
-            }
+            contentID: "\(payload.id)-\(scope.rawValue)",
+            showsHeader: payload.current != nil && payload.history != nil,
+            card: { await makeCard() },
+            header: { scopePicker }
         )
-        .presentationDetents([.height(showsScopePicker ? 656 : 610), .large])
-        .presentationDragIndicator(.visible)
     }
 
-    private func makeImage() async -> AssetRenderedShareImage? {
-        let currentScope = scope
-        if currentScope == .current, chart == nil {
-            guard let interval = payload.current?.interval,
-                  let fetched = try? await app.fetchSignalIntervalChart(
-                      symbol: payload.symbol,
-                      interval: interval,
-                      weekly: payload.isWeekly,
-                      asOfDate: payload.asOfDate
-                  ) else { return nil }
-            chart = fetched
+    private var scopePicker: some View {
+        Picker(L10n.Signals.text("share.scope", locale: locale), selection: $scope) {
+            Text(L10n.Signals.text("share.current", locale: locale)).tag(SignalShareScope.current)
+            Text(L10n.Signals.text("share.history", locale: locale)).tag(SignalShareScope.history)
+        }
+        .labelsHidden()
+        .pickerStyle(.segmented)
+    }
+
+    private func makeCard() async -> SignalShareCard? {
+        let scope = scope
+        switch scope {
+        case .history:
+            guard payload.history != nil else { return nil }
+            return SignalShareCard(payload: payload, scope: scope, chart: nil)
+        case .current:
+            guard let interval = payload.current?.interval else { return nil }
+            if let chart {
+                return SignalShareCard(payload: payload, scope: scope, chart: chart)
+            }
+            guard let fetched = try? await app.fetchSignalIntervalChart(
+                symbol: payload.symbol,
+                interval: interval,
+                weekly: payload.isWeekly,
+                asOfDate: payload.asOfDate
+            ) else { return nil }
             guard !Task.isCancelled else { return nil }
-            return Self.renderImage(payload: payload, scope: currentScope, chart: fetched, locale: locale, colorScheme: colorScheme)
+            chart = fetched
+            return SignalShareCard(payload: payload, scope: scope, chart: fetched)
         }
-        guard !Task.isCancelled else { return nil }
-        return Self.renderImage(payload: payload, scope: currentScope, chart: chart, locale: locale, colorScheme: colorScheme)
-    }
-
-    @MainActor
-    static func renderImage(
-        payload: SignalSharePayload,
-        scope: SignalShareScope,
-        chart: SignalIntervalChart?,
-        locale: Locale,
-        colorScheme: ColorScheme
-    ) -> AssetRenderedShareImage? {
-        guard (scope == .current && payload.current != nil) || (scope == .history && payload.history != nil) else {
-            return nil
-        }
-        let content = SignalShareCard(payload: payload, scope: scope, chart: chart, locale: locale)
-            .frame(width: cardSize.width, height: cardSize.height)
-            .environment(\.colorScheme, colorScheme)
-            .environment(\.locale, locale)
-        let renderer = ImageRenderer(content: content)
-        renderer.proposedSize = ProposedViewSize(cardSize)
-        renderer.scale = 2
-        return renderer.uiImage.flatMap(AssetRenderedShareImage.init(image:))
     }
 }
 
-private struct SignalShareCard: View {
-    @Environment(\.colorScheme) private var colorScheme
+struct SignalShareCard: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.shareCardStyle) private var style
     let payload: SignalSharePayload
     let scope: SignalShareScope
     let chart: SignalIntervalChart?
-    let locale: Locale
-
-    private var style: ShareCardStyle { ShareCardStyle(colorScheme: colorScheme) }
 
     private var headlineReturn: Decimal? {
         switch scope {
@@ -205,119 +171,51 @@ private struct SignalShareCard: View {
     }
 
     var body: some View {
-        ZStack {
-            ShareCardBackground(accentTint: tint, style: style)
-
+        ShareCardScaffold(
+            accentTint: tint,
+            timestampText: SignalStyle.date(payload.asOfDate, locale: locale)
+        ) {
             VStack(alignment: .leading, spacing: 0) {
-                header
-                Spacer(minLength: 14)
-                hero
-                chartArea
-                    .frame(height: 194)
-                    .padding(.top, 16)
-                if !columns.isEmpty {
-                    strip
-                        .padding(.top, 16)
+                ShareCardTitle(
+                    title: payload.symbol,
+                    badges: [
+                        L10n.Signals.horizon(payload.horizon, locale: locale),
+                        L10n.Signals.text(payload.isWeekly ? "share.weekly" : "share.daily", locale: locale)
+                    ],
+                    subtitle: payload.displayName == payload.symbol ? nil : payload.displayName
+                )
+
+                ShareCardHero(
+                    caption: heroTitle,
+                    value: headlineReturn.map(SignalStyle.signedReturn) ?? AppFormatter.placeholder,
+                    valueTint: tint,
+                    pills: pillText.isEmpty ? [] : [
+                        ShareCardPill(
+                            text: pillText,
+                            accessory: isActive ? .dot(isWeakening ? AppTheme.ColorToken.warning : tint) : nil
+                        )
+                    ],
+                    footnote: periodText
+                )
+                .padding(.top, 16)
+
+                if !metrics.isEmpty {
+                    ShareCardSummaryGap(spacing: 16)
+
+                    ShareCardMetricStrip(metrics: metrics)
                 }
+            }
+        } detail: {
+            VStack(alignment: .leading, spacing: 14) {
+                chartArea
+                    .frame(maxHeight: .infinity)
+
                 Text(L10n.Signals.text(noteKey, locale: locale))
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(style.metricTitleText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .padding(.top, 14)
-                    .padding(.bottom, 14)
-                ShareCardFooter(timestampText: SignalStyle.date(payload.asOfDate, locale: locale), style: style)
             }
-            .padding(40)
-        }
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 12) {
-                HStack(alignment: .center, spacing: 10) {
-                    Text(payload.symbol)
-                        .font(.system(size: 46, weight: .black, design: .rounded))
-                        .monospaced()
-                        .foregroundStyle(style.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.62)
-
-                    Text(L10n.Signals.horizon(payload.horizon, locale: locale))
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundStyle(style.badgeText)
-                        .padding(.horizontal, 10)
-                        .frame(height: 26)
-                        .background(style.badgeBackground, in: Capsule())
-                        .fixedSize()
-                }
-
-                Spacer(minLength: 8)
-
-                VStack(alignment: .trailing, spacing: 6) {
-                    Text(L10n.Signals.text("title", locale: locale))
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(style.secondaryText)
-                    Text(L10n.Signals.text(payload.isWeekly ? "share.weekly" : "share.daily", locale: locale))
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(style.tertiaryText)
-                }
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.top, 6)
-            }
-
-            if !payload.displayName.isEmpty && payload.displayName != payload.symbol {
-                Text(payload.displayName)
-                    .font(.system(size: 20, weight: .semibold, design: .rounded))
-                    .foregroundStyle(style.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.76)
-            }
-        }
-    }
-
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(heroTitle)
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .foregroundStyle(style.metricTitleText)
-
-            Text(headlineReturn.map(SignalStyle.signedReturn) ?? AppFormatter.placeholder)
-                .font(.system(size: 64, weight: .black, design: .rounded))
-                .monospacedDigit()
-                .tracking(-1.5)
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.48)
-                .padding(.top, -2)
-
-            HStack(spacing: 10) {
-                HStack(spacing: 7) {
-                    if isActive {
-                        Circle().fill(isWeakening ? AppTheme.ColorToken.warning : tint).frame(width: 8, height: 8)
-                    }
-                    Text(pillText)
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                }
-                .foregroundStyle(style.secondaryText)
-                .padding(.horizontal, 13)
-                .frame(height: 34)
-                .background(style.pillBackground, in: Capsule())
-                .overlay { Capsule().strokeBorder(style.metricBorder, lineWidth: 1) }
-                .fixedSize()
-
-                if !periodText.isEmpty {
-                    Text(periodText)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(style.metricTitleText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.74)
-                }
-            }
-            .padding(.top, 4)
         }
     }
 
@@ -395,66 +293,75 @@ private struct SignalShareCard: View {
         }
     }
 
-    private var strip: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(columns.enumerated()), id: \.offset) { index, column in
-                if index > 0 {
-                    Rectangle().fill(style.divider).frame(width: 1).padding(.vertical, 12)
-                }
-                ShareCardMetricColumn(
-                    title: column.0,
-                    value: column.1,
-                    valueTint: column.2,
-                    style: style,
-                    verticalPadding: 13,
-                    horizontalPadding: 12
-                )
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .background(style.metricBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(style.metricBorder, lineWidth: 1)
-        }
-    }
-
-    private var columns: [(String, String, Color?)] {
+    private var metrics: [ShareCardMetric] {
         switch scope {
         case .current:
             guard let current = payload.current else { return [] }
             let interval = current.interval
             let entryText = interval.entryPrice > 0 ? SignalStyle.price(interval.entryPrice) : AppFormatter.placeholder
             let exitText = interval.exitPrice > 0 ? SignalStyle.price(interval.exitPrice) : AppFormatter.placeholder
-            var result: [(String, String, Color?)] = [
-                (L10n.Signals.text("entry_price.\(interval.direction.rawValue)", locale: locale), entryText, nil)
+            var result: [ShareCardMetric] = [
+                ShareCardMetric(title: L10n.Signals.text("entry_price.\(interval.direction.rawValue)", locale: locale), value: entryText)
             ]
             if interval.isOngoing {
-                result.append((L10n.Signals.text("interval.last_price", locale: locale), exitText, nil))
+                result.append(ShareCardMetric(
+                    title: L10n.Signals.text("interval.last_price", locale: locale),
+                    value: exitText
+                ))
                 if let risk = current.riskLine {
-                    result.append((L10n.Signals.text("risk_line", locale: locale), SignalStyle.price(risk), AppTheme.ColorToken.warning))
+                    result.append(ShareCardMetric(
+                        title: L10n.Signals.text("risk_line", locale: locale),
+                        value: SignalStyle.price(risk),
+                        tint: AppTheme.ColorToken.warning
+                    ))
                 }
                 if let limit = current.positionLimit {
-                    result.append((L10n.Signals.text("position_limit", locale: locale), limit.formatted(.percent.precision(.fractionLength(0...1)).locale(locale)), nil))
+                    result.append(ShareCardMetric(
+                        title: L10n.Signals.text("position_limit", locale: locale),
+                        value: limit.formatted(.percent.precision(.fractionLength(0...1)).locale(locale))
+                    ))
                 }
             } else {
                 let exitDirection: SignalDirection = interval.direction == .long ? .short : .long
-                result.append((L10n.Signals.text("entry_price.\(exitDirection.rawValue)", locale: locale), exitText, nil))
+                result.append(ShareCardMetric(
+                    title: L10n.Signals.text("entry_price.\(exitDirection.rawValue)", locale: locale),
+                    value: exitText
+                ))
                 if let chart, interval.entryPrice > 0 {
-                    result.append((L10n.Signals.text("share.max_gain", locale: locale), SignalStyle.signedReturn(chart.maxGain), SignalStyle.returnTint(chart.maxGain)))
-                    result.append((L10n.Signals.text("share.max_loss", locale: locale), SignalStyle.signedReturn(-chart.maxLoss), SignalStyle.returnTint(-chart.maxLoss)))
+                    result.append(ShareCardMetric(
+                        title: L10n.Signals.text("share.max_gain", locale: locale),
+                        value: SignalStyle.signedReturn(chart.maxGain),
+                        tint: SignalStyle.returnTint(chart.maxGain)
+                    ))
+                    result.append(ShareCardMetric(
+                        title: L10n.Signals.text("share.max_loss", locale: locale),
+                        value: SignalStyle.signedReturn(-chart.maxLoss),
+                        tint: SignalStyle.returnTint(-chart.maxLoss)
+                    ))
                 }
             }
             return result
         case .history:
             guard let history = payload.history else { return [] }
             let returns = history.intervals.compactMap(\.returnFraction)
-            var result: [(String, String, Color?)] = []
+            var result: [ShareCardMetric] = []
             if history.averageBars > 0 {
-                result.append((L10n.Signals.text("stats.average", locale: locale), duration(history.averageBars), nil))
+                result.append(ShareCardMetric(
+                    title: L10n.Signals.text("stats.average", locale: locale),
+                    value: duration(history.averageBars)
+                ))
             }
             if let best = returns.max(), let worst = returns.min() {
-                result.append((L10n.Signals.text("share.best", locale: locale), SignalStyle.signedReturn(best), SignalStyle.returnTint(best)))
-                result.append((L10n.Signals.text("share.worst", locale: locale), SignalStyle.signedReturn(worst), SignalStyle.returnTint(worst)))
+                result.append(ShareCardMetric(
+                    title: L10n.Signals.text("share.best", locale: locale),
+                    value: SignalStyle.signedReturn(best),
+                    tint: SignalStyle.returnTint(best)
+                ))
+                result.append(ShareCardMetric(
+                    title: L10n.Signals.text("share.worst", locale: locale),
+                    value: SignalStyle.signedReturn(worst),
+                    tint: SignalStyle.returnTint(worst)
+                ))
             }
             return result
         }
@@ -480,7 +387,10 @@ private struct SignalShareIntervalChart: View {
     }
 
     private func draw(_ context: inout GraphicsContext, size: CGSize) {
-        guard !chart.bars.isEmpty, chart.bars.indices.contains(chart.entryIndex), chart.bars.indices.contains(chart.exitIndex) else {
+        guard !chart.bars.isEmpty,
+              chart.bars.indices.contains(chart.entryIndex),
+              chart.bars.indices.contains(chart.exitIndex),
+              chart.entryIndex <= chart.exitIndex else {
             return
         }
         let interval = current.interval
@@ -596,9 +506,7 @@ private struct SignalShareIntervalChart: View {
             style: FinancialChartStyle(showsEndpointPulse: false),
             isDarkMode: colorScheme == .dark,
             scale: Self.markerScale,
-            cutoutColor: colorScheme == .dark
-                ? Color(red: 0.048, green: 0.051, blue: 0.059)
-                : Color(red: 0.974, green: 0.977, blue: 0.982)
+            cutoutColor: style.chartMarkerCutout
         )
 
         drawDates(&context, size: size, coords: coords)

@@ -60,7 +60,7 @@ struct NotificationSettingsView: View {
                             .foregroundStyle(AppTheme.ColorToken.warning)
 
                             Button(
-                                L10n.AssetPositionShare.openSettings(locale: app.appLanguage.locale),
+                                L10n.SharePoster.openSettings(locale: app.appLanguage.locale),
                                 action: openSystemSettings
                             )
                             .frame(minHeight: 44)
@@ -137,7 +137,7 @@ struct NotificationSettingsView: View {
         }
         .sensoryFeedback(.selection, trigger: app.pushAlerts.preferences)
         .alert(L10n.NotificationSettings.signalAlertsPermissionTitle, isPresented: $showsPermissionAlert) {
-            Button(L10n.AssetPositionShare.openSettings(locale: app.appLanguage.locale), action: openSystemSettings)
+            Button(L10n.SharePoster.openSettings(locale: app.appLanguage.locale), action: openSystemSettings)
             Button("acct.cancel", role: .cancel) {
                 app.pushAlerts.abandonEnabling()
             }

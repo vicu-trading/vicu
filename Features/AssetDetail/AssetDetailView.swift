@@ -238,13 +238,9 @@ struct AssetDetailView: View {
         }
         .sheet(item: $assetSharePayload) { payload in
             AssetShareSheet(payload: payload, store: store)
-                .presentationDetents([.height(680)])
-                .presentationDragIndicator(.visible)
         }
         .sheet(item: $positionSharePayload) { payload in
             AssetPositionShareSheet(payload: payload)
-                .presentationDetents([.height(700)])
-                .presentationDragIndicator(.visible)
         }
     }
 

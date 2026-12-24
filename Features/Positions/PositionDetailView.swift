@@ -82,13 +82,9 @@ struct PositionDetailView: View {
         }
         .sheet(item: $positionSharePayload) { payload in
             AssetPositionShareSheet(payload: payload)
-                .presentationDetents([.height(700)])
-                .presentationDragIndicator(.visible)
         }
         .sheet(item: $optionSharePayload) { payload in
             OptionStrategyShareSheet(payload: payload)
-                .presentationDetents([.height(700)])
-                .presentationDragIndicator(.visible)
         }
         .sheet(item: $closeConfirmation) { snapshot in
             PositionCloseConfirmationSheet(snapshot: snapshot) {
