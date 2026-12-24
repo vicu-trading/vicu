@@ -55,6 +55,10 @@ extension SymbolSignal {
         return ["principle.model.\(ruleSet.rawValue)", "principle.model.score", "principle.model.\(outcome)", "\(rules).4"]
     }
 
+    var historyIncludesTrainingData: Bool {
+        modelRole == .filter
+    }
+
     var disclaimerKey: String {
         modelRole.map { "disclaimer.model.\($0.rawValue)" } ?? "disclaimer"
     }

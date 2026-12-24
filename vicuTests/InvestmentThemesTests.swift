@@ -429,16 +429,6 @@ struct InvestmentThemesTests {
         #expect(exposures[0].matchedSymbols == ["COHR"])
         #expect(abs(exposures[0].portfolioWeightFraction - 1.0) < 0.0001)
 
-        let pulse = service.buildPulse(
-            overview: nil,
-            themes: themes,
-            exposures: exposures,
-            locale: Locale(identifier: "zh-Hans")
-        )
-        #expect(pulse.leadingTheme?.slug == "optical-modules")
-        #expect(pulse.laggingTheme?.slug == "crypto")
-        #expect(pulse.breadthSummary == "1/2 主题上涨")
-
         let mixedHoldings = positions + [
             Holding(
                 assetID: nil,
@@ -825,10 +815,23 @@ struct InvestmentThemesTests {
             identities: []
         )
 
-        await app.fetchCloudMarketTemperature()
+        await spy.setGateEnabled(true)
+        let first = Task { @MainActor in
+            await app.fetchCloudMarketTemperature()
+        }
+        await spy.waitForRequestStart()
+        let second = Task { @MainActor in
+            await app.fetchCloudMarketTemperature()
+        }
+        await Task.yield()
+        await spy.releaseGate()
+        await second.value
+        #expect(app.cloudMarketTemperature == sample)
+        #expect(app.cloudMarketTemperatureUpdatedAt != nil)
+        await first.value
+        await spy.setGateEnabled(false)
         await app.fetchCloudMarketTemperature()
         #expect(await spy.fetchCount() == 1)
-        #expect(app.cloudMarketTemperature == sample)
 
         await app.fetchCloudMarketTemperature(forceRefresh: true)
         #expect(await spy.fetchCount() == 2)

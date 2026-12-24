@@ -217,22 +217,45 @@ struct ThemeBriefMetaLine: View {
 
     var body: some View {
         if let generatedAt {
-            HStack(spacing: 6) {
+            Group {
                 if let slot {
-                    Text(slotLabel(slot))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            slotText(slot)
+                                .lineLimit(1)
+                            updatedText(generatedAt)
+                                .lineLimit(1)
+                        }
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            slotText(slot)
+                            updatedText(generatedAt)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                } else {
+                    updatedText(generatedAt)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(L10n.format(
-                    "markets.theme.brief_updated_format",
-                    locale: locale,
-                    generatedAt.formatted(.relative(presentation: .named).locale(locale))
-                ))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.tertiary)
             }
             .accessibilityElement(children: .combine)
         }
+    }
+
+    private func slotText(_ slot: ThemeBriefSlot) -> some View {
+        Text(slotLabel(slot))
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+    }
+
+    private func updatedText(_ generatedAt: Date) -> some View {
+        Text(L10n.format(
+            "markets.theme.brief_updated_format",
+            locale: locale,
+            generatedAt.formatted(.relative(presentation: .named).locale(locale))
+        ))
+        .font(.caption.monospacedDigit())
+        .foregroundStyle(.tertiary)
     }
 
     private func slotLabel(_ slot: ThemeBriefSlot) -> LocalizedStringKey {

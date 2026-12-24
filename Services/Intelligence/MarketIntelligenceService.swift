@@ -1,13 +1,6 @@
 import Foundation
 
 protocol MarketIntelligenceServicing: Sendable {
-    func buildPulse(
-        overview: MarketOverview?,
-        themes: [InvestmentTheme],
-        exposures: [PortfolioThemeExposure],
-        locale: Locale
-    ) -> MarketPulseSnapshot
-
     func computePortfolioExposures(
         positions: [Holding],
         themes: [InvestmentTheme],
@@ -58,94 +51,6 @@ struct LocalMarketIntelligenceService: MarketIntelligenceServicing {
         "robotics": ["ISRG", "ROK", "SYM", "TER", "TSLA", "NVDA"],
         "space": ["RKLB", "ASTS", "PL", "LUNR"]
     ]
-
-    func buildPulse(
-        overview: MarketOverview?,
-        themes: [InvestmentTheme],
-        exposures: [PortfolioThemeExposure],
-        locale: Locale
-    ) -> MarketPulseSnapshot {
-        let quotedThemes = themes.compactMap { theme -> (InvestmentTheme, ThemeQuoteSummary)? in
-            guard let quote = theme.quote else { return nil }
-            return (theme, quote)
-        }
-
-        let sortedByChange = quotedThemes.sorted { $0.1.changePercent > $1.1.changePercent }
-        let topLeader = sortedByChange.first
-        let topLaggard = sortedByChange.last
-
-        let risingThemesCount = quotedThemes.filter { $0.1.changePercent > 0.0001 }.count
-        let totalThemesCount = quotedThemes.count
-
-        let breadthSummary: String
-        if totalThemesCount > 0 {
-            breadthSummary = L10n.format("markets.intel.breadth_themes_up", locale: locale, "\(risingThemesCount)", "\(totalThemesCount)")
-        } else if let overview {
-            let positiveIndices = overview.indexQuotes.filter { ($0.percentChange ?? 0) > 0 }.count
-            let totalIndices = overview.indexQuotes.count
-            breadthSummary = L10n.format("markets.intel.breadth_indices_up", locale: locale, "\(positiveIndices)", "\(max(totalIndices, 1))")
-        } else {
-            breadthSummary = L10n.string("markets.intel.breadth_live", locale: locale)
-        }
-
-        let leadingMover: MarketPulseMover? = topLeader.map { theme, quote in
-            MarketPulseMover(
-                slug: theme.slug,
-                title: theme.localizedName(locale: locale),
-                changeFraction: quote.changeFraction,
-                isPositive: quote.isPositive
-            )
-        }
-        let laggingMover: MarketPulseMover? = (topLaggard != nil && topLaggard?.0.slug != topLeader?.0.slug)
-            ? topLaggard.map { theme, quote in
-                MarketPulseMover(
-                    slug: theme.slug,
-                    title: theme.localizedName(locale: locale),
-                    changeFraction: quote.changeFraction,
-                    isPositive: quote.isPositive
-                )
-            }
-            : nil
-
-        let summaryText = Self.composeEditorialSummary(
-            overview: overview,
-            sortedThemes: sortedByChange,
-            risingCount: risingThemesCount,
-            totalCount: totalThemesCount,
-            locale: locale
-        )
-
-        var prompts: [String] = []
-        if let leader = leadingMover {
-            prompts.append(
-                L10n.format("markets.intel.prompt_why_leading", locale: locale, "\(leader.title)")
-            )
-        }
-        if let laggard = laggingMover {
-            prompts.append(
-                L10n.format("markets.intel.prompt_why_lagging", locale: locale, "\(laggard.title)")
-            )
-        }
-        if !exposures.isEmpty {
-            prompts.append(
-                L10n.string("markets.intel.prompt_portfolio_themes", locale: locale)
-            )
-        } else {
-            prompts.append(
-                L10n.string("markets.intel.prompt_leaders_laggards", locale: locale)
-            )
-        }
-
-        return MarketPulseSnapshot(
-            generatedAt: Date(),
-            engineMode: .localQuant,
-            breadthSummary: breadthSummary,
-            summaryText: summaryText,
-            leadingTheme: leadingMover,
-            laggingTheme: laggingMover,
-            suggestedPrompts: prompts
-        )
-    }
 
     func computePortfolioExposures(
         positions: [Holding],
@@ -269,50 +174,5 @@ struct LocalMarketIntelligenceService: MarketIntelligenceServicing {
             changePercent: quote?.changePercent,
             generatedAt: nil
         )
-    }
-
-    private static func composeEditorialSummary(
-        overview: MarketOverview?,
-        sortedThemes: [(InvestmentTheme, ThemeQuoteSummary)],
-        risingCount: Int,
-        totalCount: Int,
-        locale: Locale
-    ) -> String {
-
-        if totalCount >= 2,
-           let top1 = sortedThemes.first,
-           let bottom1 = sortedThemes.last {
-            let topName = top1.0.localizedName(locale: locale)
-            let bottomName = bottom1.0.localizedName(locale: locale)
-            let secondTopName = sortedThemes.count >= 3 ? sortedThemes[1].0.localizedName(locale: locale) : nil
-            let ratio = Double(risingCount) / Double(totalCount)
-
-            let toneKey = if ratio >= 0.65 {
-                "markets.intel.tone_risk_on"
-            } else if ratio <= 0.35 {
-                "markets.intel.tone_risk_off"
-            } else {
-                "markets.intel.tone_mixed"
-            }
-            let tone = L10n.string(toneKey, locale: locale)
-
-            if let secondTopName, top1.1.changePercent > 0, bottom1.1.changePercent < 0 {
-                return L10n.format("markets.intel.summary_two_leaders", locale: locale, tone, topName, secondTopName, bottomName)
-            }
-            return L10n.format("markets.intel.summary_one_leader", locale: locale, tone, topName, bottomName)
-        }
-
-        if let overview, !overview.indexQuotes.isEmpty {
-            let qqq = overview.indexQuotes.first(where: { $0.symbol == "QQQ" }) ?? overview.indexQuotes[0]
-            let spy = overview.indexQuotes.first(where: { $0.symbol == "SPY" })
-            let qqqPct = AppFormatter.signedPercent(qqq.percentChange)
-            if let spy, spy.symbol != qqq.symbol {
-                let spyPct = AppFormatter.signedPercent(spy.percentChange)
-                return L10n.format("markets.intel.summary_two_indices", locale: locale, "\(spy.symbol)", "\(spyPct)", "\(qqq.symbol)", "\(qqqPct)")
-            }
-            return L10n.format("markets.intel.summary_one_index", locale: locale, "\(qqq.symbol)", "\(qqqPct)")
-        }
-
-        return L10n.string("markets.intel.summary_loading", locale: locale)
     }
 }

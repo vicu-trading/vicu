@@ -186,8 +186,8 @@ final class AppModel: AssetDetailServicing {
     @ObservationIgnored var themeHistoryFetchedAtBySlug: [String: Date] = [:]
     @ObservationIgnored var inFlightThemeDetailTasks: [String: Task<InvestmentThemeDetail, Error>] = [:]
     @ObservationIgnored var inFlightStockInsightTasks: [String: Task<StockInsightFetch, Error>] = [:]
-    @ObservationIgnored var inFlightMarketPulseTask: Task<CloudMarketPulse?, Error>?
-    @ObservationIgnored var inFlightMarketTemperatureTask: Task<CloudMarketTemperature?, Error>?
+    @ObservationIgnored var inFlightMarketPulseTask: Task<Void, Error>?
+    @ObservationIgnored var inFlightMarketTemperatureTask: Task<Void, Error>?
     @ObservationIgnored var marketIntelGeneration = 0
     @ObservationIgnored var portfolioHistoryTask: Task<Void, Never>?
     @ObservationIgnored var accountRefreshGeneration = 0

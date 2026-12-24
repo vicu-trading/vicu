@@ -457,7 +457,7 @@ struct SharePosterSheet<Header: View, ToolbarActions: View>: View {
     let topPadding: CGFloat
     let renderTriggerID: String
     let copyURL: URL?
-    let render: @MainActor () -> AssetRenderedShareImage?
+    let render: @MainActor () async -> AssetRenderedShareImage?
     @ViewBuilder let header: (_ isSavingImage: Bool) -> Header
     @ViewBuilder let toolbarActions: (_ isSavingImage: Bool) -> ToolbarActions
 
@@ -479,7 +479,7 @@ struct SharePosterSheet<Header: View, ToolbarActions: View>: View {
         topPadding: CGFloat = 12,
         renderTriggerID: String,
         copyURL: URL? = nil,
-        render: @escaping @MainActor () -> AssetRenderedShareImage?,
+        render: @escaping @MainActor () async -> AssetRenderedShareImage?,
         @ViewBuilder header: @escaping (_ isSavingImage: Bool) -> Header,
         @ViewBuilder toolbarActions: @escaping (_ isSavingImage: Bool) -> ToolbarActions
     ) {
@@ -505,7 +505,7 @@ struct SharePosterSheet<Header: View, ToolbarActions: View>: View {
         topPadding: CGFloat = 12,
         renderTriggerID: String,
         copyURL: URL? = nil,
-        render: @escaping @MainActor () -> AssetRenderedShareImage?,
+        render: @escaping @MainActor () async -> AssetRenderedShareImage?,
         @ViewBuilder header: @escaping (_ isSavingImage: Bool) -> Header
     ) where ToolbarActions == EmptyView {
         self.init(
@@ -532,7 +532,7 @@ struct SharePosterSheet<Header: View, ToolbarActions: View>: View {
         topPadding: CGFloat = 12,
         renderTriggerID: String,
         copyURL: URL? = nil,
-        render: @escaping @MainActor () -> AssetRenderedShareImage?,
+        render: @escaping @MainActor () async -> AssetRenderedShareImage?,
         @ViewBuilder toolbarActions: @escaping (_ isSavingImage: Bool) -> ToolbarActions
     ) where Header == EmptyView {
         self.init(
@@ -559,7 +559,7 @@ struct SharePosterSheet<Header: View, ToolbarActions: View>: View {
         topPadding: CGFloat = 12,
         renderTriggerID: String,
         copyURL: URL? = nil,
-        render: @escaping @MainActor () -> AssetRenderedShareImage?
+        render: @escaping @MainActor () async -> AssetRenderedShareImage?
     ) where Header == EmptyView, ToolbarActions == EmptyView {
         self.init(
             title: title,
@@ -603,7 +603,7 @@ struct SharePosterSheet<Header: View, ToolbarActions: View>: View {
                     return
                 }
 
-                renderShareImage()
+                await renderShareImage()
             }
             .alert(item: $saveAlert) { alert in
                 if alert.showsSettingsButton {
@@ -763,11 +763,13 @@ struct SharePosterSheet<Header: View, ToolbarActions: View>: View {
     }
 
     @MainActor
-    private func renderShareImage() {
+    private func renderShareImage() async {
         didSaveImage = false
         hasRenderFailed = false
         renderedImage = nil
-        if let image = render() {
+        let image = await render()
+        guard !Task.isCancelled else { return }
+        if let image {
             renderedImage = image
         } else {
             hasRenderFailed = true

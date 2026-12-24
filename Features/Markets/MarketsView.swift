@@ -64,53 +64,6 @@ struct MarketsView: View {
         )
     }
 
-    private var pulseSnapshot: MarketPulseSnapshot {
-        let base = app.services.marketIntelligence.buildPulse(
-            overview: overview,
-            themes: app.investmentThemes,
-            exposures: portfolioExposures,
-            locale: app.preferredLocale
-        )
-        guard let cloud = app.cloudMarketPulse else {
-            return base
-        }
-        let localizedSummary = cloud.localizedSummary(locale: app.preferredLocale)
-        guard !localizedSummary.isEmpty else {
-            return base
-        }
-
-        let themesBySlug = Dictionary(app.investmentThemes.map { ($0.slug, $0) }, uniquingKeysWith: { first, _ in first })
-        let cloudLeader: MarketPulseMover? = themesBySlug[cloud.leadingSlug].flatMap { theme in
-            guard let quote = theme.quote else { return nil }
-            return MarketPulseMover(
-                slug: theme.slug,
-                title: theme.localizedName(locale: app.preferredLocale),
-                changeFraction: quote.changeFraction,
-                isPositive: quote.isPositive
-            )
-        } ?? base.leadingTheme
-        let cloudLaggard: MarketPulseMover? = themesBySlug[cloud.laggingSlug].flatMap { theme in
-            guard let quote = theme.quote else { return nil }
-            return MarketPulseMover(
-                slug: theme.slug,
-                title: theme.localizedName(locale: app.preferredLocale),
-                changeFraction: quote.changeFraction,
-                isPositive: quote.isPositive
-            )
-        } ?? base.laggingTheme
-
-        let prompts = cloud.localizedSuggestedPrompts(locale: app.preferredLocale)
-        return MarketPulseSnapshot(
-            generatedAt: cloud.generatedAt ?? base.generatedAt,
-            engineMode: .cloudAI,
-            breadthSummary: base.breadthSummary,
-            summaryText: localizedSummary,
-            leadingTheme: cloudLeader,
-            laggingTheme: cloudLaggard,
-            suggestedPrompts: prompts.isEmpty ? base.suggestedPrompts : prompts
-        )
-    }
-
     private func buySignalsList(horizon: SignalHorizon) -> some View {
         WatchlistBuySignalsView(
             store: app.watchlistsStore,
@@ -278,19 +231,17 @@ struct MarketsView: View {
             }
 
             MarketDynamicsCard(
-                pulse: pulseSnapshot,
-                cloud: app.cloudMarketPulse,
+                pulse: app.cloudMarketPulse,
                 temperature: app.cloudMarketTemperature,
-                updatedAt: app.investmentThemesUpdatedAt ?? app.cachedMarketOverviewAt,
-                onSelectTheme: { slug in
-                    openTheme(slug: slug)
-                },
-                onAskCopilot: {
-                    guard app.requireRegisteredAccount() else { return }
-                    assistantLaunch = AssistantLaunch(scope: .market, task: AssistantLaunch.marketRotationTask)
-                },
+                isPulsePending: app.cloudMarketPulseUpdatedAt == nil,
+                isTemperaturePending: app.cloudMarketTemperatureUpdatedAt == nil,
                 onOpenDetail: {
                     isDynamicsDetailPresented = true
+                },
+                onRetry: {
+                    async let pulseTask: Void = app.fetchCloudMarketPulse(forceRefresh: true)
+                    async let temperatureTask: Void = app.fetchCloudMarketTemperature(forceRefresh: true)
+                    _ = await (pulseTask, temperatureTask)
                 }
             )
 

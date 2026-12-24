@@ -5,24 +5,7 @@ struct MarketOverviewSkeleton: View {
         VStack(alignment: .leading, spacing: 16) {
             MarketStatusCard(overview: .skeleton, usesSkeletonStyle: true)
 
-            VStack(alignment: .leading, spacing: 10) {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(Color(.secondarySystemFill))
-                    .frame(width: 96, height: 12)
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(Color(.secondarySystemFill))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 15)
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(Color(.tertiarySystemFill))
-                    .frame(maxWidth: 240)
-                    .frame(height: 15)
-            }
-            .padding(16)
-            .background(
-                AppTheme.ColorToken.groupedSurface,
-                in: RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous)
-            )
+            MarketDynamicsCard.placeholder
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(0..<4, id: \.self) { _ in
