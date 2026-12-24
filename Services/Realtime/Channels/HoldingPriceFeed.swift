@@ -4,7 +4,6 @@ import Synchronization
 struct HoldingPriceUpdate: Equatable, Sendable {
     var prices: [String: Decimal] = [:]
     var startsNewSession = false
-    var followsInterruption = false
 }
 
 struct HoldingPriceFeed: Sendable {
@@ -91,8 +90,7 @@ private final class HoldingPriceBoard: Sendable {
 
     func connectionChanged(to connection: RealtimeConnectionState) {
         guard connection != .live else { return }
-        state.withLock { $0.update = HoldingPriceUpdate(followsInterruption: true) }
-        signal.yield()
+        state.withLock { $0.update = HoldingPriceUpdate() }
     }
 
     func take() -> HoldingPriceUpdate {

@@ -394,9 +394,6 @@ struct LiveResourceTests {
         try await eventually { updates.last?.prices == ["AAPL261218C00200000": Decimal(string: "3.45")!] }
         realtime.emit(.price(RealtimePrice(symbol: "AAPL", price: 231, date: nil, previousClose: 230)))
         try await eventually { updates.last?.startsNewSession == true }
-        realtime.emit(.state(.waiting(.lost("gone"))))
-        try await eventually { updates.last?.followsInterruption == true }
-        #expect(updates.last?.prices.isEmpty == true)
         follow.cancel()
         await follow.value
         #expect(realtime.consumerCount == 0)

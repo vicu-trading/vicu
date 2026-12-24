@@ -33,8 +33,7 @@ final class PortfolioIntelligenceTests: XCTestCase {
         XCTAssertEqual(state.account?.equity, "4010")
         XCTAssertEqual(state.positions.first?.marketValue, "2100")
 
-        state.forgetPrices()
-        state.applyPositions(reported)
+        state.applyPositions(reported, fetchedAt: Date().addingTimeInterval(1))
         XCTAssertEqual(state.positions.first?.marketValue, "2000")
     }
 

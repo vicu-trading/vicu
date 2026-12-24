@@ -44,4 +44,15 @@ extension AppModel {
 
         return services.realtime.quotes(symbols: [symbol], includesDepth: true)
     }
+
+    func stockPrices(symbol: String) -> AsyncStream<Double> {
+        guard let feed = RealtimeFeed.quotes(for: symbol) else { return AsyncStream { $0.finish() } }
+        let (prices, continuation) = AsyncStream.makeStream(of: Double.self, bufferingPolicy: .bufferingNewest(1))
+        let subscription = services.realtime.subscribe(to: [feed]) { event in
+            guard case .price(let quote) = event, quote.price.isFinite, quote.price > 0 else { return }
+            continuation.yield(quote.price)
+        }
+        continuation.onTermination = { _ in subscription.cancel() }
+        return prices
+    }
 }

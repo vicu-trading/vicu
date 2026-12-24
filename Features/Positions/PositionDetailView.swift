@@ -4,7 +4,6 @@ struct PositionDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.dismiss) private var dismiss
-    @State private var position: Holding?
     @State private var isLoading = false
     @State private var positionSharePayload: AssetPositionSharePayload?
     @State private var optionSharePayload: OptionStrategySharePayload?
@@ -12,14 +11,21 @@ struct PositionDetailView: View {
     @State private var closeConfirmation: PositionCloseConfirmationSnapshot?
 
     private let symbol: String
+    private let initialPosition: Holding?
 
     init(position: Holding) {
-        self.symbol = PositionDisplay.normalizedSymbol(position.symbol)
-        _position = State(initialValue: position)
+        symbol = PositionDisplay.normalizedSymbol(position.symbol)
+        initialPosition = position
     }
 
     init(symbol: String) {
         self.symbol = PositionDisplay.normalizedSymbol(symbol)
+        initialPosition = nil
+    }
+
+    private var position: Holding? {
+        app.portfolio.positions.first { PositionDisplay.normalizedSymbol($0.symbol) == symbol }
+            ?? (app.portfolio.hasLoadedPositions ? nil : initialPosition)
     }
 
     var body: some View {
@@ -63,8 +69,16 @@ struct PositionDetailView: View {
             await loadUnderlyingPrice()
         }
         .task(id: symbol) {
-            await loadPosition()
+            if !app.portfolio.hasLoadedPositions || position == nil {
+                await loadPosition()
+            }
             await loadUnderlyingPrice()
+        }
+        .followsHoldingPrices(in: app)
+        .onChange(of: app.activeAccountContext?.cacheScopeID) { oldScope, newScope in
+            guard oldScope != newScope else { return }
+            closeConfirmation = nil
+            dismiss()
         }
         .sheet(item: $positionSharePayload) { payload in
             AssetPositionShareSheet(payload: payload)
@@ -181,7 +195,6 @@ struct PositionDetailView: View {
         }
 
         guard !symbol.isEmpty else {
-            position = nil
             return
         }
 
@@ -189,10 +202,8 @@ struct PositionDetailView: View {
         defer { isLoading = false }
 
         do {
-            let fetchedPosition = try await app.fetchOpenPosition(symbol: symbol)
-            try Task.checkCancellation()
-            position = fetchedPosition
-        } catch where error.isPositionDetailCancellation {
+            try await app.refreshPositions()
+        } catch where error.isRequestCancellation {
             return
         } catch {
             toastCenter.showError(error, locale: app.appLanguage.locale)
@@ -1118,24 +1129,6 @@ enum PositionQuantityUnit {
         }
 
         return normalizedSymbol.isEmpty ? nil : normalizedSymbol
-    }
-}
-
-private extension Error {
-    var isPositionDetailCancellation: Bool {
-        if self is CancellationError {
-            return true
-        }
-
-        if let apiError = self as? APIClientError, apiError == .cancelled {
-            return true
-        }
-
-        if let urlError = self as? URLError {
-            return urlError.code == .cancelled
-        }
-
-        return false
     }
 }
 

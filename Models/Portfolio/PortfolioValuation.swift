@@ -53,10 +53,6 @@ extension PortfolioState {
     mutating func pruneLivePrices(olderThan cutoff: Date) {
         livePrices = livePrices.filter { $0.value.receivedAt >= cutoff }
     }
-
-    mutating func forgetPrices() {
-        livePrices = [:]
-    }
 }
 
 private struct MarketValueChange {

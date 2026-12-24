@@ -115,8 +115,14 @@ struct OptionStrategyDetailView: View {
         }
         .task(id: initialGroup.underlying) {
             await loadUnderlyingPrice()
+            for await price in app.stockPrices(symbol: OCCOptionSymbol.baseUnderlying(from: initialGroup.underlying)) {
+                underlyingPrice = price
+                try? await Task.sleep(for: .seconds(1))
+            }
         }
-        .onChange(of: app.environment) { _, _ in
+        .followsHoldingPrices(in: app)
+        .onChange(of: app.activeAccountContext?.cacheScopeID) { oldScope, newScope in
+            guard oldScope != newScope else { return }
             dismiss()
         }
     }

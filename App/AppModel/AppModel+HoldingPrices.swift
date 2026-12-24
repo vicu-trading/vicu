@@ -28,7 +28,6 @@ extension AppModel {
                 var lastRead: Date?
                 await HoldingPriceFeed(realtime: services.realtime).follow(positions) { [weak self] update in
                     guard let self, !Task.isCancelled, isCurrentAccountContext(context) else { return }
-                    if update.followsInterruption { portfolio.forgetPrices() }
                     portfolio.applyPrices(update.prices)
                     guard update.startsNewSession,
                           lastRead.map({ Date().timeIntervalSince($0) >= Self.newSessionReadInterval }) ?? true else { return }
@@ -46,9 +45,6 @@ extension AppModel {
         holdingPriceFollowerCount = max(holdingPriceFollowerCount - 1, 0)
         if holdingPriceFollowerCount == 0 {
             cancelHoldingPrices()
-            if isCurrentAccountContext(context) {
-                portfolio.forgetPrices()
-            }
         }
     }
 }
