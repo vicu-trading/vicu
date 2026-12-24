@@ -233,10 +233,6 @@ final class DiagnosticsCenter {
         }
     }
 
-    func clearErrors() {
-        recentErrors.removeAll()
-    }
-
     func sections() -> [DiagnosticSection] {
         _ = registrationRevision
         let deadIDs = registrations.compactMap { $0.value.isAlive() ? nil : $0.key }

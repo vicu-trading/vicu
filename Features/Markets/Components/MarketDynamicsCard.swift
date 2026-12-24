@@ -199,7 +199,7 @@ struct MarketDynamicsCard: View {
             Image(systemName: AppIcon.Intelligence.copilot)
                 .font(.caption2.weight(.semibold))
         }
-        .foregroundStyle(redactionReasons.contains(.placeholder) ? AnyShapeStyle(.secondary) : AnyShapeStyle(AppTheme.ColorToken.brandText))
+        .foregroundStyle(redactionReasons.contains(.placeholder) ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.primary))
     }
 }
 

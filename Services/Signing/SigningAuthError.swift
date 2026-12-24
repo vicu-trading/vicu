@@ -16,15 +16,6 @@ enum VicuTradingErrorReason: String, CaseIterable, Equatable, Sendable {
     case brokerOAuthExpired = "BROKER_OAUTH_EXPIRED"
     case brokerRejected = "BROKER_REJECTED"
     case brokerOutcomeUnknown = "BROKER_OUTCOME_UNKNOWN"
-
-    var requiresOAuthReconnect: Bool {
-        switch self {
-        case .brokerOAuthRequired, .brokerOAuthExpired:
-            true
-        case .brokerRejected, .brokerOutcomeUnknown:
-            false
-        }
-    }
 }
 
 struct VicuErrorInfo: Equatable, Sendable {
@@ -182,16 +173,6 @@ enum VicuAuthErrorParser {
             return nil
         }
         return VicuAuthErrorInfo(reason: reason, metadata: info.metadata)
-    }
-
-    static func parseTradingErrorBody(_ data: Data) -> (reason: VicuTradingErrorReason, message: String?, metadata: [String: String])? {
-        guard let envelope = parseConnectErrorEnvelope(data),
-              let info = envelope.errorInfo,
-              let reason = info.tradingReason
-        else {
-            return nil
-        }
-        return (reason, envelope.message, info.metadata)
     }
 
     static func decodeProtobufErrorInfo(_ data: Data) -> VicuAuthErrorInfo? {

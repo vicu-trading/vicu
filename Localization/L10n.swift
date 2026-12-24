@@ -107,16 +107,11 @@ enum L10n {
     }
 
     enum Common {
-        static var refresh: LocalizedStringKey { "common.refresh" }
         static var retry: LocalizedStringKey { "common.retry" }
-        static var back: LocalizedStringKey { "common.back" }
         static var clear: LocalizedStringKey { "common.clear" }
         static var close: LocalizedStringKey { "common.close" }
-        static var submit: LocalizedStringKey { "common.submit" }
-        static var cancel: LocalizedStringKey { "common.cancel" }
         static var share: LocalizedStringKey { "common.share" }
         static var copy: LocalizedStringKey { "common.copy" }
-        static var noData: LocalizedStringKey { "common.no_data" }
         static var loadingMore: LocalizedStringKey { "common.loading_more" }
         static var copyToClipboardHint: LocalizedStringKey { "common.copy_to_clipboard_hint" }
         static var noResponseBody: String { L10n.string("common.no_response_body") }
@@ -223,14 +218,6 @@ enum L10n {
 
         static func holdingsStrategies(count: Int, locale: Locale = .current) -> String {
             L10n.format("home_ai.holdings.strategies_format", locale: locale, count)
-        }
-
-        static func metricUnrealizedPL(locale: Locale = .current) -> String {
-            L10n.string("home_ai.metric.unrealized_pl", locale: locale)
-        }
-
-        static func metricBuyingPower(locale: Locale = .current) -> String {
-            L10n.string("account.buying_power", locale: locale)
         }
 
         static func badgeOpportunity(locale: Locale = .current) -> String {
@@ -419,7 +406,6 @@ enum L10n {
     }
 
     enum Account {
-        static var sectionTitle: LocalizedStringKey { "account.section_title" }
         static var buyingPower: LocalizedStringKey { "account.buying_power" }
         static var cash: LocalizedStringKey { "account.cash" }
         static var longMarketValue: LocalizedStringKey { "account.long_market_value" }
@@ -751,8 +737,6 @@ enum L10n {
         }
         static var optionsTitle: LocalizedStringKey { "asset_detail.empty.options.title" }
         static var optionsDescription: LocalizedStringKey { "asset_detail.empty.options.description" }
-        static var optionTradesTitle: LocalizedStringKey { "asset_detail.empty.option_trades.title" }
-        static var optionTradesDescription: LocalizedStringKey { "asset_detail.empty.option_trades.description" }
         static var assetUnavailableTitle: LocalizedStringKey { "asset_detail.empty.asset_unavailable.title" }
         static var assetUnavailableDescription: LocalizedStringKey { "asset_detail.empty.asset_unavailable.description" }
     }
@@ -775,6 +759,9 @@ enum L10n {
         static var optionsDelayedQuotesAccessibility: LocalizedStringKey { "asset_detail.options.delayed_quotes_accessibility" }
         static var optionsType: LocalizedStringKey { "asset_detail.options.type" }
         static var optionsAllExpirations: LocalizedStringKey { "asset_detail.options.all_expirations" }
+        static var optionsFilterAll: LocalizedStringKey { "asset_detail.options.filter.all" }
+        static var optionsFilterCalls: LocalizedStringKey { "asset_detail.options.filter.calls" }
+        static var optionsFilterPuts: LocalizedStringKey { "asset_detail.options.filter.puts" }
         static var optionsMore: LocalizedStringKey { "asset_detail.options.more" }
 
         static func bidAskSizeAccessibility(bid: String, ask: String, locale: Locale = .current) -> String {
@@ -782,6 +769,8 @@ enum L10n {
         }
 
         static var capabilitiesTitle: LocalizedStringKey { "asset_detail.capabilities.title" }
+        static var themesTitle: LocalizedStringKey { "asset_detail.themes_title" }
+        static var levelOneTitle: LocalizedStringKey { "asset_detail.l1.title" }
         static var aboutTitle: LocalizedStringKey { "asset_detail.about.title" }
         static var aboutName: LocalizedStringKey { "asset_detail.about.name" }
         static var aboutExchange: LocalizedStringKey { "asset_detail.about.exchange" }
@@ -796,6 +785,26 @@ enum L10n {
         static var capabilitiesOpensOptionsHint: LocalizedStringKey { "asset_detail.capabilities.opens_options_hint" }
 
         static var optionDelayedNotice: LocalizedStringKey { "asset_detail.option_detail.delayed_notice" }
+        static var optionContractTitle: LocalizedStringKey { "asset_detail.option_detail.contract_title" }
+        static var optionGreeksTitle: LocalizedStringKey { "asset_detail.option_detail.greeks_title" }
+        static var optionPricingTitle: LocalizedStringKey { "asset_detail.option_detail.pricing_title" }
+
+        static func optionMetric(_ name: String, locale: Locale) -> String {
+            L10n.string("asset_detail.option_detail.metric.\(name)", locale: locale)
+        }
+
+        static func optionType(_ type: AlpacaOptionContractType?, locale: Locale) -> String {
+            switch type {
+            case .call: L10n.string("asset_detail.options.type.call", locale: locale)
+            case .put: L10n.string("asset_detail.options.type.put", locale: locale)
+            case nil: L10n.string("asset_detail.options.type.option", locale: locale)
+            }
+        }
+
+        static func optionExpirationsUnavailable(locale: Locale) -> String {
+            L10n.string("asset_detail.options.expirations_unavailable", locale: locale)
+        }
+
         static func optionUpdated(_ time: String, locale: Locale = .current) -> String {
             L10n.format("asset_detail.option_detail.updated_format", locale: locale, time)
         }
@@ -942,9 +951,6 @@ enum L10n {
         static var browseMarkets: LocalizedStringKey { "guest.browse_markets" }
         static var portfolioMessage: LocalizedStringKey { "guest.portfolio.message" }
         static var ordersMessage: LocalizedStringKey { "guest.orders.message" }
-        static func status(locale: Locale) -> String {
-            L10n.string("guest.account.status", locale: locale)
-        }
     }
 
     enum BrokerSettings {
@@ -1061,7 +1067,6 @@ enum L10n {
         static var candles: LocalizedStringKey { "chart.style.candles" }
         static var optionsAccessibility: LocalizedStringKey { "chart.options.accessibility" }
         static var tradeMarkers: LocalizedStringKey { "chart.trade_markers.title" }
-        static var tradeMarkersFooter: LocalizedStringKey { "chart.trade_markers.footer" }
         static var signalMarkers: LocalizedStringKey { "chart.signal_markers.title" }
         static var signalMarkersFooter: LocalizedStringKey { "chart.signal_markers.footer" }
         static var markersFooter: LocalizedStringKey { "chart.markers.footer" }
@@ -1214,7 +1219,6 @@ enum L10n {
         static var allowNotifications: LocalizedStringKey { "notifications.allow" }
         static var tradeOrderSubmitted: LocalizedStringKey { "notifications.trade_order_submitted" }
         static var tradeOrderStatus: LocalizedStringKey { "notifications.trade_order_status" }
-        static var accountActivity: LocalizedStringKey { "notifications.account_activity" }
         static var preview: LocalizedStringKey { "notifications.preview" }
         static var signalAlerts: LocalizedStringKey { "notifications.signal_alerts" }
         static var signalAlertsShort: LocalizedStringKey { "notifications.signal_alerts.short" }
@@ -1294,10 +1298,6 @@ enum L10n {
         static var segmentTitle: LocalizedStringKey { "markets.segment.title" }
         static var searchNoResults: LocalizedStringKey { "markets.search_no_results" }
         static var searchNoResultsDescription: LocalizedStringKey { "markets.search_no_results_description" }
-        static var searchPopularTradesSubtitle: LocalizedStringKey { "markets.search_popular_subtitle.trades" }
-        static var searchPopularVolumeSubtitle: LocalizedStringKey { "markets.search_popular_subtitle.volume" }
-        static var sortVolume: LocalizedStringKey { "markets.sort.volume" }
-        static var sortTrades: LocalizedStringKey { "markets.sort.trades" }
         static var etf: LocalizedStringKey { "markets.category.etf" }
         static var dataUnavailable: LocalizedStringKey { "markets.data_unavailable" }
         static var pullToRefresh: LocalizedStringKey { "markets.pull_to_refresh" }
@@ -1311,12 +1311,8 @@ enum L10n {
         static var marketClosed: LocalizedStringKey { "markets.market_closed" }
         static var nextClose: LocalizedStringKey { "markets.next_close" }
         static var nextOpen: LocalizedStringKey { "markets.next_open" }
-        static var indexProxySource: LocalizedStringKey { "markets.index_proxy_source" }
-        static var indexProxyDescription: LocalizedStringKey { "markets.index_proxy_description" }
         static var favorites: LocalizedStringKey { "markets.favorites" }
         static var popular: LocalizedStringKey { "markets.popular" }
-        static var leaders: LocalizedStringKey { "markets.leaders" }
-        static var noActivityData: LocalizedStringKey { "markets.no_activity_data" }
         static var volume: LocalizedStringKey { "markets.volume" }
         static var retry: LocalizedStringKey { "markets.retry" }
 
@@ -1358,7 +1354,6 @@ enum L10n {
         static var themesSortLosers: LocalizedStringKey { "markets.themes.sort.losers" }
         static var themesSortFeatured: LocalizedStringKey { "markets.themes.sort.featured" }
         static var themesSortHot: LocalizedStringKey { "markets.themes.sort.hot" }
-        static var themesSortBreadth: LocalizedStringKey { "markets.themes.sort.breadth" }
         static var themeHeatRank: LocalizedStringKey { "markets.themes.heat.rank_label" }
         static var themeHeatChange5D: LocalizedStringKey { "markets.themes.heat.change_5d" }
         static var themeHeatChange20D: LocalizedStringKey { "markets.themes.heat.change_20d" }
@@ -1451,14 +1446,9 @@ enum L10n {
         static var scopeFractional: LocalizedStringKey { "search.scope.fractional" }
         static var syncingCatalog: LocalizedStringKey { "search.syncing_catalog" }
         static var resetScope: LocalizedStringKey { "search.reset_scope" }
-        static var directOpenSubtitle: LocalizedStringKey { "search.direct_open.subtitle" }
         static var prompt: LocalizedStringKey { "search.prompt" }
         static var loadFailedTitle: LocalizedStringKey { "search.load_failed.title" }
         static var loadFailedDescription: LocalizedStringKey { "search.load_failed.description" }
-
-        static func directOpenTitle(symbol: String, locale: Locale = .current) -> String {
-            L10n.format("search.direct_open.title_format", locale: locale, symbol)
-        }
     }
 
     enum Watchlists {
@@ -1467,14 +1457,14 @@ enum L10n {
         static var createTitle: LocalizedStringKey { "watchlists.create.title" }
         static var editTitle: LocalizedStringKey { "watchlists.edit.title" }
         static var createAction: LocalizedStringKey { "watchlists.create.action" }
-        static var saveAction: LocalizedStringKey { "watchlists.save.action" }
         static var deleteAction: LocalizedStringKey { "watchlists.delete.action" }
         static var deleteConfirmTitle: LocalizedStringKey { "watchlists.delete.confirm.title" }
         static var nameTitle: LocalizedStringKey { "watchlists.name.title" }
         static var namePlaceholder: LocalizedStringKey { "watchlists.name.placeholder" }
         static var currentAssetsTitle: LocalizedStringKey { "watchlists.current_assets.title" }
-        static var availableAssetsTitle: LocalizedStringKey { "watchlists.available_assets.title" }
-        static var assetSearchPrompt: LocalizedStringKey { "watchlists.asset_search.prompt" }
+        static var suggestedAssetsTitle: LocalizedStringKey { "watchlists.suggested_assets.title" }
+        static var addAction: LocalizedStringKey { "watchlists.add.action" }
+        static var addedStatus: LocalizedStringKey { "watchlists.added.status" }
         static var addSymbolTitle: LocalizedStringKey { "watchlists.add_symbol.title" }
         static var removeSymbolAction: LocalizedStringKey { "watchlists.remove_symbol.action" }
         static var noAssetsTitle: LocalizedStringKey { "watchlists.no_assets.title" }
@@ -1487,30 +1477,11 @@ enum L10n {
         static var quotesFailed: LocalizedStringKey { "watchlists.quotes_failed" }
         static var priceUnavailable: LocalizedStringKey { "watchlists.price_unavailable" }
         static var changeToggleHint: LocalizedStringKey { "watchlists.change_toggle.hint" }
-        static var editSymbolsAction: LocalizedStringKey { "watchlists.edit_symbols.action" }
         static var addToListAction: LocalizedStringKey { "watchlists.add_to_list.action" }
         static var moveToTopAction: LocalizedStringKey { "watchlists.move_to_top.action" }
         static var deleteListAction: LocalizedStringKey { "watchlists.delete_list.action" }
-        static var selectAll: LocalizedStringKey { "watchlists.select_all" }
-        static var deselectAll: LocalizedStringKey { "watchlists.deselect_all" }
         static var editDone: LocalizedStringKey { "watchlists.edit.done" }
         static var fromPositionsTitle: LocalizedStringKey { "watchlists.from_positions.title" }
-
-        static func sessionEnds(session: String, time: String, locale: Locale) -> String {
-            L10n.format("watchlists.session.ends_format", locale: locale, session, time)
-        }
-
-        static func sessionOpens(session: String, time: String, locale: Locale) -> String {
-            L10n.format("watchlists.session.opens_format", locale: locale, session, time)
-        }
-
-        static func removeSelected(_ count: Int, locale: Locale) -> String {
-            L10n.format("watchlists.remove_selected_format", locale: locale, count)
-        }
-
-        static func removeSelectedConfirm(_ count: Int, name: String, locale: Locale) -> String {
-            L10n.format("watchlists.remove_selected.confirm_format", locale: locale, count, name)
-        }
 
         static func addSymbolNamed(_ symbol: String, locale: Locale) -> String {
             L10n.format("watchlists.add_symbol_named_format", locale: locale, symbol)
@@ -1532,16 +1503,8 @@ enum L10n {
             L10n.format("watchlists.toast.created_format", locale: locale, name)
         }
 
-        static func updatedToast(name: String, locale: Locale) -> String {
-            L10n.format("watchlists.toast.updated_format", locale: locale, name)
-        }
-
         static func deletedToast(name: String, locale: Locale) -> String {
             L10n.format("watchlists.toast.deleted_format", locale: locale, name)
-        }
-
-        static func symbolAddedToast(symbol: String, locale: Locale) -> String {
-            L10n.format("watchlists.toast.symbol_added_format", locale: locale, symbol)
         }
 
         static func symbolRemovedToast(symbol: String, locale: Locale) -> String {
@@ -1553,10 +1516,6 @@ enum L10n {
                 return L10n.string("watchlists.delete.confirm.detail_empty", locale: locale)
             }
             return L10n.format("watchlists.delete.confirm.detail_format", locale: locale, symbolCount)
-        }
-
-        static func duplicateSymbol(symbol: String, locale: Locale) -> String {
-            L10n.format("watchlists.duplicate_symbol_format", locale: locale, symbol)
         }
 
         static func invalidSymbol(locale: Locale) -> String {
@@ -1628,7 +1587,6 @@ enum L10n {
         static var filterNoSymbols: LocalizedStringKey { "orders.filter.no_symbols" }
         static var filterSide: LocalizedStringKey { "orders.filter.side" }
         static var replacePriceTitle: LocalizedStringKey { "orders.replace_price.title" }
-        static var currentPrice: LocalizedStringKey { "orders.price.current" }
         static func filterTitle(locale: Locale) -> String { L10n.string("orders.filter.title", locale: locale) }
         static func filterActiveCount(_ count: Int, locale: Locale) -> String { L10n.format("orders.filter.active_count_format", locale: locale, count) }
         static func filterReset(locale: Locale) -> String { L10n.string("orders.filter.reset", locale: locale) }
@@ -1716,7 +1674,6 @@ enum L10n {
             static var legs: LocalizedStringKey { "orders.detail.legs" }
             static var side: LocalizedStringKey { "orders.detail.side" }
             static var averageFillPrice: LocalizedStringKey { "orders.detail.average_fill_price" }
-            static var status: LocalizedStringKey { "orders.detail.status" }
             static var orderAmount: LocalizedStringKey { "orders.detail.order_amount" }
             static var filledAmount: LocalizedStringKey { "orders.detail.filled_amount" }
             static var session: LocalizedStringKey { "orders.detail.session" }
@@ -1746,10 +1703,10 @@ enum L10n {
             static func assetClassEquity(locale: Locale) -> String { L10n.string("orders.detail.asset_class.us_equity", locale: locale) }
             static func assetClassOption(locale: Locale) -> String { L10n.string("orders.detail.asset_class.us_option", locale: locale) }
             static func assetClassCrypto(locale: Locale) -> String { L10n.string("orders.detail.asset_class.crypto", locale: locale) }
-            static func yes(locale: Locale) -> String { L10n.string("orders.detail.yes", locale: locale) }
-            static func no(locale: Locale) -> String { L10n.string("orders.detail.no", locale: locale) }
             static func sideBuy(locale: Locale) -> String { L10n.string("orders.detail.side.buy", locale: locale) }
             static func sideSell(locale: Locale) -> String { L10n.string("orders.detail.side.sell", locale: locale) }
+            static func sideShortSell(locale: Locale) -> String { L10n.string("orders.detail.side.short_sell", locale: locale) }
+            static func sideBuyToCover(locale: Locale) -> String { L10n.string("orders.detail.side.buy_to_cover", locale: locale) }
             static func statusFilled(locale: Locale) -> String { L10n.string("orders.detail.status.filled", locale: locale) }
             static func statusPartiallyFilled(locale: Locale) -> String { L10n.string("orders.detail.status.partially_filled", locale: locale) }
             static func statusAccepted(locale: Locale) -> String { L10n.string("orders.detail.status.accepted", locale: locale) }
@@ -2193,10 +2150,6 @@ enum L10n {
 
         static func additionalWorking(_ count: Int, locale: Locale) -> String {
             L10n.format("live_activity.order.additional_working_format", locale: locale, count)
-        }
-
-        static func quantityShares(_ quantity: String, locale: Locale) -> String {
-            L10n.format("live_activity.order.quantity_shares_format", locale: locale, quantity)
         }
 
         static func cancelActionText(locale: Locale) -> String {

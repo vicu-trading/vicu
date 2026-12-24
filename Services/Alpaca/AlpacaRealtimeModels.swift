@@ -53,7 +53,6 @@ enum AssetRealtimeEvent: Sendable {
     case minuteBar(AlpacaRealtimeBar)
     case updatedBar(AlpacaRealtimeBar)
     case dailyBar(AlpacaRealtimeBar)
-    case status(AlpacaRealtimeTradingStatus)
 }
 
 enum AlpacaRealtimeChannel: String, CaseIterable, Hashable, Sendable {
@@ -62,18 +61,15 @@ enum AlpacaRealtimeChannel: String, CaseIterable, Hashable, Sendable {
     case bars
     case updatedBars
     case dailyBars
-    case statuses
 
     static let assetDetail: Set<AlpacaRealtimeChannel> = [
         .trades,
         .quotes,
         .bars,
         .updatedBars,
-        .dailyBars,
-        .statuses
+        .dailyBars
     ]
 
-    static let quoteOnly: Set<AlpacaRealtimeChannel> = [.quotes]
     static let tradeQuote: Set<AlpacaRealtimeChannel> = [.trades, .quotes]
 }
 
@@ -135,16 +131,6 @@ struct AlpacaRealtimeBar: Sendable, Equatable {
     }
 }
 
-struct AlpacaRealtimeTradingStatus: Sendable, Equatable {
-    let symbol: String
-    let statusCode: String?
-    let statusMessage: String?
-    let reasonCode: String?
-    let reasonMessage: String?
-    let timestamp: String?
-    let tape: String?
-}
-
 struct AlpacaActivityEvent: Decodable, Identifiable, Equatable, Sendable {
     let accountID: String
     let at: String?
@@ -179,10 +165,6 @@ struct AlpacaActivityEvent: Decodable, Identifiable, Equatable, Sendable {
 
     var orderID: String? {
         detailsString("order_id")
-    }
-
-    var executionType: String? {
-        detailsString("execution_type")
     }
 
     var occurredAt: Date? {

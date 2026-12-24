@@ -121,6 +121,40 @@ final class AssetDetailStoreTests: XCTestCase {
         store.stop()
     }
 
+    func testStartHonorsPreferredRangeOnFirstLoadAndWhenReturning() async {
+        let service = MockAssetDetailService()
+        service.detailSnapshots[.oneWeek] = makeSnapshot(range: .oneWeek, closePrices: [90, 95, 100])
+        service.detailSnapshots[.oneMonth] = makeSnapshot(range: .oneMonth, closePrices: [80, 85, 90, 100])
+
+        let store = AssetDetailStore(symbol: "AAPL")
+        store.start(service: service, range: .oneWeek)
+        await waitUntil { !store.isLoading && !store.isLoadingChart }
+        XCTAssertEqual(store.selectedRange, .oneWeek)
+        XCTAssertEqual(store.chartRenderModels.line.points.count, 3)
+        XCTAssertEqual(service.detailFetchCount, 1)
+
+        store.stop()
+        store.start(service: service, range: .oneMonth)
+        await waitUntil { !store.isLoadingChart && store.chartRenderModels.line.points.count == 4 }
+        XCTAssertEqual(store.selectedRange, .oneMonth)
+        XCTAssertEqual(store.chartRenderModels.line.points.count, 4)
+        XCTAssertEqual(service.detailFetchCount, 2)
+        XCTAssertEqual(service.resolvedSnapshotFetchCount, 0)
+
+        store.stop()
+        store.start(service: service, range: .oneWeek)
+        await waitUntil {
+            !store.isLoadingChart
+                && store.chartRenderModels.line.points.count == 3
+                && service.resolvedSnapshotFetchCount == 1
+        }
+        XCTAssertEqual(store.selectedRange, .oneWeek)
+        XCTAssertEqual(service.detailFetchCount, 2)
+        XCTAssertEqual(service.resolvedSnapshotFetchCount, 1)
+
+        store.stop()
+    }
+
     func testSelectChartModeIsInstantAndSharesPrecomputedPoints() async {
         let service = MockAssetDetailService()
         service.detailSnapshots[.oneDay] = makeSnapshot(range: .oneDay, closePrices: [100, 102])
@@ -954,6 +988,7 @@ private final class MockAssetDetailService: AssetDetailServicing {
     var positionResult: Result<Holding?, Error> = .success(nil)
     var symbolOrders: [AlpacaOrder] = []
     var detailFetchCount = 0
+    var resolvedSnapshotFetchCount = 0
     var symbolOrdersFetchCount = 0
     let streamSubject = PublishSubject<AssetRealtimeEvent>()
 
@@ -980,7 +1015,8 @@ private final class MockAssetDetailService: AssetDetailServicing {
     }
 
     func fetchResolvedAssetSnapshot(symbol: String, feed: AlpacaMarketDataFeed) async throws -> AlpacaResolvedStockSnapshot {
-        AlpacaResolvedStockSnapshot(snapshot: nil, feed: feed, activeSession: nil, latestBar: nil)
+        resolvedSnapshotFetchCount += 1
+        return AlpacaResolvedStockSnapshot(snapshot: nil, feed: feed, activeSession: nil, latestBar: nil)
     }
 
     func fetchOpenPosition(symbol: String) async throws -> Holding? {

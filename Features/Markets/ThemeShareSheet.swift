@@ -165,10 +165,6 @@ struct ThemeSharePayload: Identifiable {
         return members.contains { heldSymbols.contains($0.symbol.uppercased()) }
     }
 
-    func hasCurrentSessionBrief(locale: Locale) -> Bool {
-        brief(locale: locale) != nil
-    }
-
     func themeName(locale: Locale) -> String {
         theme.localizedName(locale: locale)
     }

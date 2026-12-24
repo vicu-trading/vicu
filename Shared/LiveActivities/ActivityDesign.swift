@@ -1,8 +1,6 @@
 import SwiftUI
 
 enum ActivityDesign {
-    static let brand = Color(red: 0.204, green: 0.827, blue: 0.600)
-    static let brandInk = Color.white
     static let positive = Color.green
     static let negative = Color.red
     static let warning = Color.orange
@@ -156,13 +154,13 @@ struct ActivitySessionProgressBar: View {
                 EmptyView()
             }
             .progressViewStyle(.linear)
-            .tint(isLuminanceReduced ? Color.primary.opacity(0.6) : ActivityDesign.brand)
+            .tint(isLuminanceReduced ? Color.primary.opacity(0.6) : Color.primary)
             .widgetAccentable()
             .labelsHidden()
             .scaleEffect(x: 1, y: 0.85, anchor: .center)
             .frame(height: ActivityDesign.progressHeight)
         } else {
-            ActivityProgressBar(progress: 0, tint: ActivityDesign.brand)
+            ActivityProgressBar(progress: 0, tint: Color.primary)
         }
     }
 }

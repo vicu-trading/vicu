@@ -39,7 +39,6 @@ protocol WatchlistsServicing: Sendable {
     func listWatchlists() async throws -> WatchlistsSnapshot
     func createWatchlist(name: String, symbols: [String]) async throws -> UserWatchlist
     func renameWatchlist(id: String, name: String) async throws -> UserWatchlist
-    func updateWatchlist(id: String, name: String?, baseSymbols: [String], symbols: [String]) async throws -> UserWatchlist
     func deleteWatchlist(id: String) async throws
     func addSymbols(_ symbols: [String], toWatchlist id: String) async throws -> UserWatchlist
     func removeSymbols(_ symbols: [String], fromWatchlist id: String) async throws -> UserWatchlist
@@ -98,13 +97,6 @@ struct WatchlistsService: WatchlistsServicing {
             APIPaths.VicuServer.Watchlists.rename,
             RenameRequestDTO(watchlistId: id, name: name),
             retryPolicy: .onStaleConnection
-        )
-    }
-
-    func updateWatchlist(id: String, name: String?, baseSymbols: [String], symbols: [String]) async throws -> UserWatchlist {
-        try await sendForWatchlist(
-            APIPaths.VicuServer.Watchlists.update,
-            UpdateRequestDTO(watchlistId: id, name: name, baseSymbols: baseSymbols, symbols: symbols)
         )
     }
 
@@ -206,13 +198,6 @@ private struct CreateRequestDTO: Encodable, Sendable {
 private struct RenameRequestDTO: Encodable, Sendable {
     let watchlistId: String
     let name: String
-}
-
-private struct UpdateRequestDTO: Encodable, Sendable {
-    let watchlistId: String
-    let name: String?
-    let baseSymbols: [String]
-    let symbols: [String]
 }
 
 private struct DeleteRequestDTO: Encodable, Sendable {

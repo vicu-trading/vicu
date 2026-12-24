@@ -1736,7 +1736,7 @@ final class OptionStrategyTests: XCTestCase {
     }
 
     func testClosingDetectionHandlesStockOptionCombosAndPreventsNakedOptionFalsePositive() {
-        let held = OrderPositionEffect.heldContracts(in: [
+        let held = OrderPositionEffect.heldQuantities(in: [
             holdingPosition(symbol: "F", assetClass: "us_equity", quantity: "100", side: "long"),
             holdingPosition(symbol: "F260618C00021000", assetClass: "us_option", quantity: "1", side: "short")
         ])
@@ -1792,7 +1792,7 @@ final class OptionStrategyTests: XCTestCase {
             ["close-cc"]
         )
 
-        let heldNakedCall = OrderPositionEffect.heldContracts(in: [
+        let heldNakedCall = OrderPositionEffect.heldQuantities(in: [
             holdingPosition(symbol: "F260618C00021000", assetClass: "us_option", quantity: "1", side: "long")
         ])
         XCTAssertEqual(

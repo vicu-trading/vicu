@@ -479,6 +479,14 @@ struct OrderOptionStrategy: Equatable, Sendable {
     private static let easternTimeZone = TimeZone(identifier: "America/New_York") ?? TimeZone(secondsFromGMT: -5 * 3600) ?? .gmt
 }
 
+extension AlpacaOrder {
+    var reportedPositionIntent: OrderPositionIntent? {
+        positionIntent.flatMap {
+            OrderPositionIntent(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        }
+    }
+}
+
 enum OrderPositionEffect {
     static func closingCombinationIDs(
         in orders: [AlpacaOrder],
@@ -497,7 +505,7 @@ enum OrderPositionEffect {
             if !order.id.isEmpty, !seenFillOrderIDs.insert(order.id).inserted {
                 return
             }
-            let orderFills = fills(of: order)
+            let orderFills = fills(of: order).fills
             guard !orderFills.isEmpty,
                   let rawFilledAt = AlpacaDateParser.date(order.filledAt ?? order.updatedAt ?? order.submittedAt ?? order.createdAt) else {
                 return
@@ -602,29 +610,288 @@ enum OrderPositionEffect {
         return closingIDs
     }
 
-    static func heldContracts(in positions: [Holding]) -> [String: Decimal] {
-        var result: [String: Decimal] = [:]
-        for position in positions {
-            if position.assetCategory == .option {
-                if let input = OptionStrategyLegInput(position: position) {
-                    result[input.symbol, default: .zero] += input.quantity
+    static func intents(
+        in orders: [AlpacaOrder],
+        held: [String: Decimal]?
+    ) -> [String: OrderPositionIntent] {
+        var result: [String: OrderPositionIntent] = [:]
+        var unresolved: [(order: AlpacaOrder, symbol: String)] = []
+        for order in orders where !order.isMultiLegOptionOrder {
+            if let reported = order.reportedPositionIntent {
+                result[order.id] = reported
+            } else if let symbol = instrumentSymbol(of: order) {
+                unresolved.append((order, symbol))
+            }
+        }
+        guard let held, !unresolved.isEmpty else {
+            return result
+        }
+
+        let filled = filledIntents(in: orders, symbols: Set(unresolved.map(\.symbol)), held: held)
+        var openExposureBySymbol: [String: OpenExposure] = [:]
+        var openContributionByOrderID: [String: (symbol: String, exposure: OpenExposure)] = [:]
+        var seenOpenOrderIDs = Set<String>()
+
+        func recordExposure(_ contribution: OpenExposure, for symbol: String, orderID: String? = nil) {
+            openExposureBySymbol[symbol, default: OpenExposure()].add(contribution)
+            if let orderID, !orderID.isEmpty {
+                openContributionByOrderID[orderID] = (symbol, contribution)
+            }
+        }
+
+        for order in orders {
+            if order.isMultiLegOptionOrder {
+                guard OrderStatusFilter.open.matches(order) else { continue }
+                if let parsed = OrderOptionStrategy.parseLegs(of: order) {
+                    for (symbol, signedRemaining) in parsed.remainingBySymbol where abs(signedRemaining) > quantityTolerance {
+                        let contribution = signedRemaining > 0
+                            ? OpenExposure(buyKnown: signedRemaining)
+                            : OpenExposure(sellKnown: -signedRemaining)
+                        recordExposure(contribution, for: symbol)
+                    }
+                } else {
+                    for leg in order.legs ?? [] {
+                        guard let symbol = instrumentSymbol(of: leg) else { continue }
+                        switch leg.side?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+                        case "buy":
+                            recordExposure(OpenExposure(buyUnknownCount: 1), for: symbol)
+                        case "sell":
+                            recordExposure(OpenExposure(sellUnknownCount: 1), for: symbol)
+                        default:
+                            recordExposure(OpenExposure(buyUnknownCount: 1, sellUnknownCount: 1), for: symbol)
+                        }
+                    }
                 }
-            } else if (position.assetCategory == .stock || position.assetCategory == .etf),
-                      position.isUSMarketTradable,
-                      let magnitude = NumberParser.decimal(from: position.quantity).map({ abs($0) }),
-                      magnitude > 0 {
-                let symbol = position.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-                guard !symbol.isEmpty else { continue }
-                let isShort: Bool = switch position.side?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-                case "short": true
-                case "long": false
-                default: (NumberParser.decimal(from: position.quantity) ?? 0) < 0
+            } else {
+                for item in [order] + flattenedNonMultiLegChildren(order.legs ?? []) {
+                    guard OrderStatusFilter.open.matches(item),
+                          seenOpenOrderIDs.insert(item.id).inserted,
+                          let symbol = instrumentSymbol(of: item) else {
+                        continue
+                    }
+                    let side = item.side?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                    guard side == "buy" || side == "sell" else { continue }
+                    let contribution: OpenExposure
+                    if let total = positiveDecimal(item.quantity) {
+                        let remaining = max(.zero, total - (positiveDecimal(item.filledQuantity) ?? .zero))
+                        guard remaining > quantityTolerance else { continue }
+                        contribution = side == "buy"
+                            ? OpenExposure(buyKnown: remaining)
+                            : OpenExposure(sellKnown: remaining)
+                    } else {
+                        contribution = side == "buy"
+                            ? OpenExposure(buyUnknownCount: 1)
+                            : OpenExposure(sellUnknownCount: 1)
+                    }
+                    recordExposure(contribution, for: symbol, orderID: item.id)
                 }
-                result[symbol, default: .zero] += isShort ? -magnitude : magnitude
+            }
+        }
+
+        for (order, symbol) in unresolved {
+            let hasFill = positiveDecimal(order.filledQuantity) != nil
+            let isOpen = OrderStatusFilter.open.matches(order)
+            let ownContribution = openContributionByOrderID[order.id].flatMap {
+                $0.symbol == symbol ? $0.exposure : nil
+            }
+            let totalExposure = openExposureBySymbol[symbol] ?? OpenExposure()
+            if hasFill && isOpen {
+                let filledIntent = filled[order.id]
+                let remainingIntent = workingIntent(
+                    of: order,
+                    held: held[symbol] ?? .zero,
+                    exposure: totalExposure,
+                    ownContribution: ownContribution
+                )
+                result[order.id] = (filledIntent != nil && filledIntent == remainingIntent) ? filledIntent : nil
+            } else if hasFill {
+                result[order.id] = filled[order.id]
+            } else if isOpen {
+                result[order.id] = workingIntent(
+                    of: order,
+                    held: held[symbol] ?? .zero,
+                    exposure: totalExposure,
+                    ownContribution: ownContribution
+                )
             }
         }
         return result
     }
+
+    static func heldQuantities(in positions: [Holding]) -> [String: Decimal] {
+        positions.reduce(into: [:]) { result, position in
+            let normalized = position.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard !normalized.isEmpty, let quantity = position.signedQuantity, !quantity.isNaN, quantity != 0 else {
+                return
+            }
+            result[OCCOptionSymbol(normalized)?.symbol ?? normalized, default: .zero] += quantity
+        }
+    }
+
+    private static func filledIntents(
+        in orders: [AlpacaOrder],
+        symbols: Set<String>,
+        held: [String: Decimal]
+    ) -> [String: OrderPositionIntent] {
+        var entries: [String: [(orderID: String, date: Date, quantity: Decimal, reportedIntent: OrderPositionIntent?)]] = [:]
+        var seenOrderIDs = Set<String>()
+        var taintedSymbols = Set<String>()
+        for order in orders {
+            for item in [order] + flattenedNonMultiLegChildren(order.isMultiLegOptionOrder ? [] : order.legs ?? []) {
+                guard seenOrderIDs.insert(item.id).inserted else { continue }
+                let extraction = fills(of: item)
+                taintedSymbols.formUnion(extraction.taintedSymbols.intersection(symbols))
+                let itemFills = extraction.fills.filter { symbols.contains($0.symbol) }
+                guard !itemFills.isEmpty else { continue }
+                guard let filledAt = AlpacaDateParser.date(
+                    item.filledAt ?? item.updatedAt ?? item.submittedAt ?? item.createdAt
+                ) else {
+                    taintedSymbols.formUnion(itemFills.map(\.symbol))
+                    continue
+                }
+                let submittedAt = AlpacaDateParser.date(item.submittedAt ?? item.createdAt) ?? filledAt
+                let eventDate = max(filledAt, submittedAt)
+                for fill in itemFills {
+                    entries[fill.symbol, default: []].append(
+                        (item.id, eventDate, fill.quantity, fill.reportedIntent)
+                    )
+                }
+            }
+        }
+
+        var result: [String: OrderPositionIntent] = [:]
+        for (symbol, symbolEntries) in entries where !taintedSymbols.contains(symbol) {
+            let current = held[symbol] ?? .zero
+            var running = current - symbolEntries.reduce(Decimal.zero) { $0 + $1.quantity }
+            guard running >= -quantityTolerance || current < -quantityTolerance else {
+                continue
+            }
+            let groupedByDate = Dictionary(grouping: symbolEntries, by: \.date)
+            var symbolResult: [String: OrderPositionIntent] = [:]
+            var symbolInconsistent = false
+
+            for date in groupedByDate.keys.sorted() {
+                let group = groupedByDate[date] ?? []
+                let totalBuy = group.reduce(Decimal.zero) { $1.quantity > 0 ? $0 + $1.quantity : $0 }
+                let totalSell = group.reduce(Decimal.zero) { $1.quantity < 0 ? $0 - $1.quantity : $0 }
+
+                for entry in group {
+                    let otherBuy = totalBuy - (entry.quantity > 0 ? entry.quantity : .zero)
+                    let otherSell = totalSell - (entry.quantity < 0 ? -entry.quantity : .zero)
+                    let minBefore = running - otherSell
+                    let maxBefore = running + otherBuy
+
+                    if let reported = entry.reportedIntent {
+                        let isConsistent: Bool = switch reported {
+                        case .buyToOpen:
+                            maxBefore >= -quantityTolerance
+                        case .buyToClose:
+                            minBefore + entry.quantity <= quantityTolerance
+                        case .sellToOpen:
+                            minBefore <= quantityTolerance
+                        case .sellToClose:
+                            maxBefore + entry.quantity >= -quantityTolerance
+                        }
+                        if !isConsistent {
+                            symbolInconsistent = true
+                            break
+                        }
+                    } else if entry.quantity > 0 {
+                        if minBefore >= -quantityTolerance {
+                            symbolResult[entry.orderID] = .buyToOpen
+                        } else if maxBefore + entry.quantity <= quantityTolerance {
+                            symbolResult[entry.orderID] = .buyToClose
+                        }
+                    } else if entry.quantity < 0 {
+                        if maxBefore <= quantityTolerance {
+                            symbolResult[entry.orderID] = .sellToOpen
+                        } else if minBefore + entry.quantity >= -quantityTolerance {
+                            symbolResult[entry.orderID] = .sellToClose
+                        }
+                    }
+                }
+
+                if symbolInconsistent {
+                    break
+                }
+                running += totalBuy - totalSell
+            }
+
+            if !symbolInconsistent {
+                result.merge(symbolResult) { _, new in new }
+            }
+        }
+        return result
+    }
+
+    private static func workingIntent(
+        of order: AlpacaOrder,
+        held: Decimal,
+        exposure: OpenExposure,
+        ownContribution: OpenExposure?
+    ) -> OrderPositionIntent? {
+        let orderRemaining: Decimal?
+        if let total = positiveDecimal(order.quantity) {
+            let remaining = max(.zero, total - (positiveDecimal(order.filledQuantity) ?? .zero))
+            guard remaining > quantityTolerance else {
+                return nil
+            }
+            orderRemaining = remaining
+        } else {
+            orderRemaining = nil
+        }
+
+        let other = exposure.subtracting(ownContribution)
+        let minBefore: Decimal? = other.sellUnknownCount > 0 ? nil : (held - other.sellKnown)
+        let maxBefore: Decimal? = other.buyUnknownCount > 0 ? nil : (held + other.buyKnown)
+
+        switch order.side?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "buy":
+            if let minBefore, minBefore >= -quantityTolerance {
+                return .buyToOpen
+            }
+            if let maxBefore, let rem = orderRemaining, maxBefore + rem <= quantityTolerance {
+                return .buyToClose
+            }
+            return nil
+        case "sell":
+            if let maxBefore, maxBefore <= quantityTolerance {
+                return .sellToOpen
+            }
+            if let minBefore, let rem = orderRemaining, minBefore - rem >= -quantityTolerance {
+                return .sellToClose
+            }
+            return nil
+        default:
+            return nil
+        }
+    }
+
+    private struct OpenExposure {
+        var buyKnown: Decimal = .zero
+        var sellKnown: Decimal = .zero
+        var buyUnknownCount = 0
+        var sellUnknownCount = 0
+
+        mutating func add(_ other: OpenExposure) {
+            buyKnown += other.buyKnown
+            sellKnown += other.sellKnown
+            buyUnknownCount += other.buyUnknownCount
+            sellUnknownCount += other.sellUnknownCount
+        }
+
+        func subtracting(_ other: OpenExposure?) -> OpenExposure {
+            guard let other else { return self }
+            return OpenExposure(
+                buyKnown: max(.zero, buyKnown - other.buyKnown),
+                sellKnown: max(.zero, sellKnown - other.sellKnown),
+                buyUnknownCount: max(0, buyUnknownCount - other.buyUnknownCount),
+                sellUnknownCount: max(0, sellUnknownCount - other.sellUnknownCount)
+            )
+        }
+    }
+
+    private static let quantityTolerance = Decimal(string: "0.0000001") ?? .zero
 
     private static func flattenedNonMultiLegChildren(_ legs: [AlpacaOrder]) -> [AlpacaOrder] {
         var result: [AlpacaOrder] = []
@@ -656,6 +923,12 @@ enum OrderPositionEffect {
         let symbol: String
         let quantity: Decimal
         let isExplicitClose: Bool
+        let reportedIntent: OrderPositionIntent?
+    }
+
+    private struct FillExtraction {
+        let fills: [Fill]
+        let taintedSymbols: Set<String>
     }
 
     private struct Event {
@@ -667,44 +940,66 @@ enum OrderPositionEffect {
         let fills: [Fill]
     }
 
-    private static func fills(of order: AlpacaOrder) -> [Fill] {
+    private static func instrumentSymbol(of order: AlpacaOrder) -> String? {
+        if let contract = OCCOptionSymbol(order.symbol) {
+            return contract.symbol
+        }
+        guard order.assetClass?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "us_equity" else {
+            return nil
+        }
+        let normalized = order.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    private static func fills(of order: AlpacaOrder) -> FillExtraction {
         let parts: [AlpacaOrder]
+        let combinations: Decimal?
+        let filledCombinations: Decimal?
         let isFullyFilledCombination: Bool
         if order.isMultiLegOptionOrder {
             parts = order.legs ?? []
-            let combinations = positiveDecimal(order.quantity) ?? positiveDecimal(order.filledQuantity)
-            let filledCombinations = positiveDecimal(order.filledQuantity)
+            combinations = positiveDecimal(order.quantity) ?? positiveDecimal(order.filledQuantity)
+            filledCombinations = positiveDecimal(order.filledQuantity)
             isFullyFilledCombination = combinations != nil && filledCombinations == combinations
         } else {
             parts = [order]
+            combinations = nil
+            filledCombinations = nil
             isFullyFilledCombination = false
         }
 
-        return parts.compactMap { part in
+        var extracted: [Fill] = []
+        var taintedSymbols = Set<String>()
+
+        for part in parts {
+            guard let symbol = instrumentSymbol(of: part) else {
+                continue
+            }
             let filled: Decimal
+            let isPartFilledBlank = part.filledQuantity?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
             if let explicit = positiveDecimal(part.filledQuantity) {
                 filled = explicit
-            } else if isFullyFilledCombination,
-                      (part.filledQuantity?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true),
+            } else if order.isMultiLegOptionOrder,
+                      isPartFilledBlank,
                       let qty = positiveDecimal(part.quantity) {
-                filled = qty
-            } else {
-                return nil
-            }
-
-            let symbol: String
-            if let contract = OCCOptionSymbol(part.symbol) {
-                symbol = contract.symbol
-            } else if part.assetClass?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "us_equity" {
-                let normalized = part.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-                guard !normalized.isEmpty else {
-                    return nil
+                if isFullyFilledCombination {
+                    filled = qty
+                } else if let combinations, let filledCombinations, combinations > 0 {
+                    filled = (qty * filledCombinations) / combinations
+                } else {
+                    if filledCombinations != nil {
+                        taintedSymbols.insert(symbol)
+                    }
+                    continue
                 }
-                symbol = normalized
             } else {
-                return nil
+                if order.isMultiLegOptionOrder, filledCombinations != nil {
+                    taintedSymbols.insert(symbol)
+                }
+                continue
             }
 
+            let reportedIntent = part.reportedPositionIntent
             let isExplicitClose = part.positionIntent?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
                 .lowercased()
@@ -712,13 +1007,16 @@ enum OrderPositionEffect {
 
             switch part.side?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
             case "buy":
-                return Fill(symbol: symbol, quantity: filled, isExplicitClose: isExplicitClose)
+                extracted.append(Fill(symbol: symbol, quantity: filled, isExplicitClose: isExplicitClose, reportedIntent: reportedIntent))
             case "sell":
-                return Fill(symbol: symbol, quantity: -filled, isExplicitClose: isExplicitClose)
+                extracted.append(Fill(symbol: symbol, quantity: -filled, isExplicitClose: isExplicitClose, reportedIntent: reportedIntent))
             default:
-                return nil
+                if order.isMultiLegOptionOrder, filledCombinations != nil {
+                    taintedSymbols.insert(symbol)
+                }
             }
         }
+        return FillExtraction(fills: extracted, taintedSymbols: taintedSymbols)
     }
 
     private static func positiveDecimal(_ text: String?) -> Decimal? {

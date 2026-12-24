@@ -370,5 +370,5 @@ private actor DelayedDailyBarsMarket: VicuMarketServicing {
     func fetchLatestOptionTrades(symbols: [String]) async throws -> [String: AlpacaOptionTrade] { [:] }
     func fetchOptionExpirations(symbol: String) async throws -> [String] { [] }
     func fetchMarketSymbols(symbols: [String]) async throws -> [MarketActiveSymbol] { [] }
-    func fetchMostActiveMarketSymbols(top: Int, sort: MarketMostActiveSort) async throws -> [MarketActiveSymbol] { [] }
+    func fetchMostActiveMarketSymbols(top: Int) async throws -> [MarketActiveSymbol] { [] }
 }

@@ -121,11 +121,7 @@ private struct AssetThemesPanel: View {
     }
 
     private func panel(themes: [InvestmentTheme], openTheme: @escaping (InvestmentTheme) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(L10n.string("asset_detail.themes_title", locale: locale))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-
+        AssetDetailSection(L10n.AssetDetail.themesTitle) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(themes) { theme in
@@ -148,7 +144,7 @@ private struct AssetThemesPanel: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .background(
-                                AppTheme.ColorToken.groupedSurface,
+                                AppTheme.ColorToken.plainSurface,
                                 in: Capsule()
                             )
                             .frame(minHeight: 44)
@@ -159,6 +155,8 @@ private struct AssetThemesPanel: View {
                     }
                 }
             }
+            .contentMargins(.horizontal, AppTheme.Spacing.pageHorizontal, for: .scrollContent)
+            .padding(.horizontal, -AppTheme.Spacing.pageHorizontal)
             .padding(.vertical, -6)
         }
     }
@@ -172,6 +170,7 @@ private struct AssetPositionSection: View {
         if let position = store.position {
             PositionOverviewPanel(
                 position: position,
+                surface: AppTheme.ColorToken.plainSurface,
                 onShare: { sharePosition(position) }
             )
         }
@@ -253,7 +252,7 @@ private struct AssetAboutPanel: View {
                 }
             }
             .padding(.horizontal, 14)
-            .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .assetDetailCard()
         }
     }
 
@@ -313,7 +312,7 @@ struct AssetCapabilityItem: Identifiable, Equatable {
 
 private struct AssetTradingSupportDisclosure: View {
     @Environment(\.locale) private var locale
-    @AppStorage("assetDetail.tradingSupportExpanded") private var isExpanded = false
+    @UserPreference(AppConfigurationKeys.AssetDetail.isTradingSupportExpanded) private var isExpanded
 
     let items: [AssetCapabilityItem]
     let showOptions: () -> Void

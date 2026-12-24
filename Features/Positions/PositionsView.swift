@@ -318,7 +318,7 @@ struct PositionListCard: View {
     let locale: Locale
 
     private var sideTint: Color {
-        PositionDisplay.sideTint(position.side)
+        PositionDisplay.sideTint(of: position)
     }
 
     private var unrealizedTint: Color {
@@ -358,7 +358,7 @@ struct PositionListCard: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.78)
 
-                    Text(PositionDisplay.sideText(position.side, locale: locale))
+                    Text(PositionDisplay.sideText(of: position, locale: locale))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(sideTint)
                         .lineLimit(1)
@@ -490,7 +490,7 @@ extension Holding {
     func listAccessibilityTitle(locale: Locale) -> String {
         [
             PositionDisplay.normalizedSymbol(symbol),
-            PositionDisplay.sideText(side, locale: locale),
+            PositionDisplay.sideText(of: self, locale: locale),
             PositionDisplay.quantityText(quantity, assetClass: assetClass, symbol: symbol, locale: locale),
             AppFormatter.money(marketValue, currencyCode: currencyCode),
             PositionDisplay.signedMoney(unrealizedPL, currencyCode: currencyCode)

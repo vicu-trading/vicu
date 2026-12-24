@@ -5,13 +5,14 @@ struct WatchlistsLoadingView: View {
         VStack(spacing: 0) {
             WatchlistTabsSkeleton()
 
-            WatchlistSummaryHeaderSkeleton()
+            WatchlistListHeaderSkeleton()
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal + 4)
 
             List {
                 Section {
                     ForEach(0..<6, id: \.self) { index in
                         WatchlistAssetRowSkeleton(index: index)
+                            .listRowInsets(AppTheme.Spacing.assetRowInsets)
                     }
                 }
             }
@@ -37,8 +38,7 @@ private struct WatchlistTabsSkeleton: View {
             .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
         }
         .scrollClipDisabled()
-        .frame(minHeight: 44)
-        .padding(.top, 2)
+        .padding(.top, WatchlistChipMetrics.barTopPadding)
     }
 }
 
@@ -56,8 +56,9 @@ private struct WatchlistTabSkeleton: View {
             WatchlistsSkeletonBlock(width: titleWidth, height: 14, fill: Color(.secondarySystemFill), cornerRadius: 5)
         }
         .padding(.horizontal, 14)
-        .frame(height: 34)
+        .frame(height: WatchlistChipMetrics.height)
         .background(AppTheme.ColorToken.groupedSurface, in: Capsule())
+        .frame(minHeight: WatchlistChipMetrics.hitHeight)
     }
 
     private var titleWidth: CGFloat {
@@ -65,10 +66,10 @@ private struct WatchlistTabSkeleton: View {
     }
 }
 
-private struct WatchlistSummaryHeaderSkeleton: View {
+private struct WatchlistListHeaderSkeleton: View {
     var body: some View {
         HStack(spacing: 12) {
-            WatchlistsSkeletonBlock(width: 96, height: 12, fill: Color(.tertiarySystemFill), cornerRadius: 4)
+            WatchlistsSkeletonBlock(width: 64, height: 12, fill: Color(.tertiarySystemFill), cornerRadius: 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             WatchlistsSkeletonBlock(width: 64, height: 12, fill: Color(.secondarySystemFill), cornerRadius: 4)

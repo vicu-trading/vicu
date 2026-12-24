@@ -119,10 +119,6 @@ struct AlpacaReplaceOrderRequest: Encodable, Sendable {
     let trail: String?
     let client_order_id: String?
 
-    static func priceUpdate(_ value: String, field: AlpacaOrderPriceField) -> AlpacaReplaceOrderRequest {
-        modify(field: field, price: value, quantity: nil, timeInForce: nil)
-    }
-
     static func modify(
         field: AlpacaOrderPriceField,
         price: String?,

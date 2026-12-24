@@ -761,7 +761,7 @@ struct LocalPortfolioIntelligenceService: PortfolioIntelligenceServicing {
                 PortfolioBriefingTag(
                     id: "open-orders",
                     label: L10n.HomeAI.tagOpenOrders(count: openOrdersCount, locale: locale),
-                    tone: .brand
+                    tone: .neutral
                 )
             )
         }
@@ -798,12 +798,11 @@ struct LocalPortfolioIntelligenceService: PortfolioIntelligenceServicing {
 
 private extension Holding {
     var trimDestination: PortfolioAIActionDestination {
-        let short = side?.lowercased() == "short" || (NumberParser.double(from: quantity) ?? 0) < 0
         switch assetCategory {
         case .option:
-            return .closeOption(symbol: symbol, intent: short ? .buyToClose : .sellToClose)
+            return .closeOption(symbol: symbol, intent: isShort ? .buyToClose : .sellToClose)
         case .stock, .etf:
-            return .trade(symbol: symbol, side: short ? .buy : .sell)
+            return .trade(symbol: symbol, side: isShort ? .buy : .sell)
         case .crypto:
             return .position(symbol: symbol)
         }

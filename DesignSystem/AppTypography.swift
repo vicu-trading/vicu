@@ -1,7 +1,6 @@
 import SwiftUI
 
 enum AppTypography {
-    static let pageTitle = Font.largeTitle.weight(.bold)
 
     static let heroLabel = Font.subheadline.weight(.semibold)
     static let heroValue = Font.largeTitle.weight(.semibold).monospacedDigit()
@@ -18,7 +17,6 @@ enum AppTypography {
     static let caption = Font.caption
     static let detail = Font.footnote
     static let description = Font.callout
-    static let emptyIcon = Font.title.weight(.regular)
 
     static let secondaryLineSpacing: CGFloat = 2
 }

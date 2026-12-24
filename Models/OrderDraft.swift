@@ -36,18 +36,6 @@ struct OrderDraft: Equatable, Sendable {
         return (NumberParser.decimal(from: normalized) ?? 0) > 0
     }
 
-    var resolvedOrderClass: String? {
-        guard takeProfitStopLossEnabled else { return nil }
-        switch (hasTakeProfitPrice, hasStopLossPrice) {
-        case (true, true):
-            return "bracket"
-        case (true, false), (false, true):
-            return "oto"
-        case (false, false):
-            return nil
-        }
-    }
-
     func requestPayload(
         clientOrderID: String? = nil,
         precision: BrokerPrecision = AppPrecision.current

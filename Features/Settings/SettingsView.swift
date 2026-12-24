@@ -49,7 +49,7 @@ struct SettingsView: View {
                         AppSettingsRow(
                             title: L10n.Settings.fractionalShares,
                             systemImage: AppIcon.Settings.fractionalShares,
-                            badgeColor: .green
+                            badgeColor: .gray
                         )
                     }
                     .tint(.green)
@@ -66,7 +66,7 @@ struct SettingsView: View {
                         AppSettingsRow(
                             title: L10n.Chart.tradeMarkers,
                             systemImage: AppIcon.Settings.tradeMarkers,
-                            badgeColor: .green
+                            badgeColor: .gray
                         )
                     }
                     .tint(.green)
@@ -76,7 +76,7 @@ struct SettingsView: View {
                     AppSettingsRow(
                         title: L10n.Chart.signalMarkers,
                         systemImage: AppIcon.Settings.signalMarkers,
-                        badgeColor: .green
+                        badgeColor: .gray
                     )
                 }
                 .tint(.green)
@@ -240,7 +240,7 @@ private struct AppearanceModeOption: View {
 
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 20, weight: .regular))
-                    .foregroundStyle(isSelected ? AppTheme.ColorToken.brandText : Color(.tertiaryLabel))
+                    .foregroundStyle(isSelected ? Color.primary : Color(.tertiaryLabel))
                     .contentTransition(.symbolEffect(.replace))
                     .accessibilityHidden(true)
             }
@@ -295,7 +295,7 @@ private struct AppearancePreviewTile: View {
         .overlay {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .strokeBorder(
-                    isSelected ? AppTheme.ColorToken.brandText : Color(.separator).opacity(0.45),
+                    isSelected ? Color.primary : Color(.separator).opacity(0.45),
                     lineWidth: isSelected ? 2.2 : 0.75
                 )
         }
@@ -329,7 +329,7 @@ private struct AppearanceMiniScreen: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 4) {
                     Circle()
-                        .fill(AppTheme.ColorToken.brand)
+                        .fill(primaryBarColor)
                         .frame(width: 8, height: 8)
 
                     Capsule()
@@ -348,7 +348,7 @@ private struct AppearanceMiniScreen: View {
                         .frame(height: 3.5)
 
                     Capsule()
-                        .fill(AppTheme.ColorToken.brand.opacity(isDark ? 0.9 : 0.95))
+                        .fill(primaryBarColor)
                         .frame(width: 22, height: 3.5)
                 }
                 .padding(7)

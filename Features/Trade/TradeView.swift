@@ -684,6 +684,7 @@ private struct TradeSimpleOrderCard: View {
             Toggle("", isOn: extendedHoursBinding)
                 .labelsHidden()
                 .controlSize(.small)
+                .tint(.green)
                 .accessibilityLabel(L10n.Trade.limitExtendedHours(locale: locale))
         }
     }
@@ -1536,7 +1537,6 @@ private struct TradeLimitBracketPriceRow: View {
                                     : .subheadline.weight(.medium)
                             )
                             .foregroundStyle(.primary)
-                            .tint(.primary)
                             .frame(maxWidth: .infinity)
                     }
                     .padding(.horizontal, hasValue ? 44 : 12)
@@ -1678,6 +1678,7 @@ private struct TradeLimitOptionsBar: View {
                     Toggle("", isOn: extendedHoursBinding)
                         .labelsHidden()
                         .controlSize(.small)
+                        .tint(.green)
                         .disabled(store.draft.takeProfitStopLossEnabled)
                         .accessibilityLabel(L10n.Trade.limitExtendedHours(locale: locale))
                 }
@@ -2148,12 +2149,6 @@ struct TradeSimpleQuickFillItem: Identifiable {
 
     var id: String {
         "\(title)-\(percent)"
-    }
-}
-
-private extension View {
-    func tradeToggleAccessibility(isOn: Bool) -> some View {
-        accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : [.isToggle])
     }
 }
 

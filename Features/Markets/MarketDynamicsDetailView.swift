@@ -323,7 +323,7 @@ struct MarketDynamicsDetailView: View {
             HStack(spacing: 8) {
                 Image(systemName: AppIcon.Intelligence.copilot)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppTheme.ColorToken.brandText)
+                    .foregroundStyle(.primary)
                     .accessibilityHidden(true)
 
                 Text(L10n.Markets.pulseAskCopilot)

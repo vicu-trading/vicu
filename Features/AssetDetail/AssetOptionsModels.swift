@@ -8,14 +8,14 @@ enum AssetOptionTypeFilter: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var title: String {
+    var title: LocalizedStringKey {
         switch self {
         case .all:
-            "All"
+            L10n.AssetDetail.optionsFilterAll
         case .calls:
-            "Calls"
+            L10n.AssetDetail.optionsFilterCalls
         case .puts:
-            "Puts"
+            L10n.AssetDetail.optionsFilterPuts
         }
     }
 
@@ -44,12 +44,12 @@ enum AssetOptionExpirationFilter: Hashable, Identifiable {
         }
     }
 
-    var title: String {
+    var title: Text {
         switch self {
         case .all:
-            "All"
+            Text(L10n.AssetDetail.optionsFilterAll)
         case .exact(let expiration):
-            expiration.title
+            Text(verbatim: expiration.title)
         }
     }
 
@@ -66,8 +66,9 @@ enum AssetOptionExpirationFilter: Hashable, Identifiable {
 struct AssetOptionExpiration: Hashable, Identifiable {
     let id: String
     let year: Int
+    let month: Int
+    let day: Int
     let title: String
-    let menuTitle: String
     let sortKey: Int
 
     init?(apiDate: String) {
@@ -82,9 +83,14 @@ struct AssetOptionExpiration: Hashable, Identifiable {
     init(year: Int, month: Int, day: Int) {
         id = String(format: "%04d-%02d-%02d", year, month, day)
         self.year = year
+        self.month = month
+        self.day = day
         title = "\(month)/\(day)"
-        menuTitle = OptionValueText.expiration(year: year, month: month, day: day)
         sortKey = year * 10_000 + month * 100 + day
+    }
+
+    func dateText(locale: Locale) -> String {
+        OptionValueText.expiration(year: year, month: month, day: day, locale: locale)
     }
 }
 
@@ -107,10 +113,8 @@ struct OptionContractDescriptor: Equatable, Hashable, Sendable {
     let symbol: String
     let underlyingSymbol: String
     let expiration: AssetOptionExpiration?
-    let expirationText: String
     let expirationSortKey: Int
     let type: AlpacaOptionContractType?
-    let typeText: String
     let strike: Double?
     let strikeText: String
 
@@ -121,10 +125,8 @@ struct OptionContractDescriptor: Equatable, Hashable, Sendable {
         guard normalized.count >= 15 else {
             underlyingSymbol = normalized
             expiration = nil
-            expirationText = AppFormatter.placeholder
             expirationSortKey = Int.max
             type = nil
-            typeText = "Option"
             strike = nil
             strikeText = AppFormatter.placeholder
             return
@@ -148,23 +150,18 @@ struct OptionContractDescriptor: Equatable, Hashable, Sendable {
             let expiration = AssetOptionExpiration(year: year, month: month, day: day)
             self.expiration = expiration
             expirationSortKey = expiration.sortKey
-            expirationText = expiration.menuTitle
         } else {
             expiration = nil
             expirationSortKey = Int.max
-            expirationText = AppFormatter.placeholder
         }
 
         switch typeText {
         case "C":
             type = .call
-            self.typeText = "Call"
         case "P":
             type = .put
-            self.typeText = "Put"
         default:
             type = nil
-            self.typeText = "Option"
         }
 
         if let rawStrike = Double(String(strikeText)) {
@@ -180,6 +177,14 @@ struct OptionContractDescriptor: Equatable, Hashable, Sendable {
         type == .put
     }
 
+    func typeText(locale: Locale) -> String {
+        L10n.AssetDetail.optionType(type, locale: locale)
+    }
+
+    func expirationText(locale: Locale) -> String {
+        expiration?.dateText(locale: locale) ?? AppFormatter.placeholder
+    }
+
     var expirationDate: Date? {
         guard let expiration else {
             return nil
@@ -187,13 +192,10 @@ struct OptionContractDescriptor: Equatable, Hashable, Sendable {
 
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/New_York") ?? .current
-        let year = expiration.sortKey / 10_000
-        let month = (expiration.sortKey % 10_000) / 100
-        let day = expiration.sortKey % 100
-        return calendar.date(from: DateComponents(year: year, month: month, day: day))
+        return calendar.date(from: DateComponents(year: expiration.year, month: expiration.month, day: expiration.day))
     }
 
-    var dteText: String {
+    func daysToExpirationText(locale: Locale) -> String {
         guard let expirationDate else {
             return AppFormatter.placeholder
         }
@@ -206,7 +208,7 @@ struct OptionContractDescriptor: Equatable, Hashable, Sendable {
             return AppFormatter.placeholder
         }
 
-        return days <= 0 ? "0D" : "\(days)D"
+        return L10n.format("option_strategy.days_format", locale: locale, max(days, 0))
     }
 }
 
@@ -214,9 +216,7 @@ struct AssetOptionRowModel: Equatable, Identifiable {
     let id: String
     let snapshot: AlpacaOptionSnapshot
     let contractSymbol: String
-    let expiration: AssetOptionExpiration?
-    let summaryText: String
-    let typeText: String
+    let contract: OptionContractDescriptor
     let typeTint: Color
     let bidText: String
     let askText: String
@@ -226,7 +226,7 @@ struct AssetOptionRowModel: Equatable, Identifiable {
     let deltaText: String
     let thetaText: String
     let volumeText: String
-    let timeText: String
+    let updatedAt: Date?
     let expirationSortKey: Int
     let strikeSortKey: Double
     let typeSortKey: Int
@@ -240,14 +240,7 @@ struct AssetOptionRowModel: Equatable, Identifiable {
         id = snapshot.contractSymbol
         self.snapshot = snapshot
         contractSymbol = snapshot.contractSymbol
-        expiration = contract.expiration
-        let summaryParts = [
-            contract.expirationText,
-            contract.strikeText
-        ]
-        .filter { !$0.isEmpty && $0 != AppFormatter.placeholder }
-        summaryText = summaryParts.isEmpty ? AppFormatter.placeholder : summaryParts.joined(separator: "  ")
-        typeText = contract.typeText
+        self.contract = contract
         typeTint = contract.type == .put ? AppTheme.ColorToken.negative : AppTheme.ColorToken.positive
         bidText = OptionValueText.money(quote?.bidPrice)
         askText = OptionValueText.money(quote?.askPrice)
@@ -257,20 +250,26 @@ struct AssetOptionRowModel: Equatable, Identifiable {
         deltaText = OptionValueText.decimal(greeks?.delta)
         thetaText = OptionValueText.decimal(greeks?.theta)
         volumeText = OptionValueText.size(trade?.size)
-        timeText = OptionValueText.time(
-            AlpacaDateParser.date(quote?.timestamp) ?? AlpacaDateParser.date(trade?.timestamp)
-        )
+        updatedAt = AlpacaDateParser.date(quote?.timestamp) ?? AlpacaDateParser.date(trade?.timestamp)
         expirationSortKey = contract.expirationSortKey
         strikeSortKey = contract.strike ?? .greatestFiniteMagnitude
         typeSortKey = contract.type == .put ? 1 : 0
     }
 
+    var expiration: AssetOptionExpiration? {
+        contract.expiration
+    }
+
+    func summaryText(locale: Locale) -> String {
+        let parts = [contract.expirationText(locale: locale), contract.strikeText]
+            .filter { !$0.isEmpty && $0 != AppFormatter.placeholder }
+        return parts.isEmpty ? AppFormatter.placeholder : parts.joined(separator: "  ")
+    }
+
     static func == (lhs: AssetOptionRowModel, rhs: AssetOptionRowModel) -> Bool {
         lhs.id == rhs.id
             && lhs.contractSymbol == rhs.contractSymbol
-            && lhs.expiration == rhs.expiration
-            && lhs.summaryText == rhs.summaryText
-            && lhs.typeText == rhs.typeText
+            && lhs.contract == rhs.contract
             && lhs.bidText == rhs.bidText
             && lhs.askText == rhs.askText
             && lhs.midText == rhs.midText
@@ -279,7 +278,7 @@ struct AssetOptionRowModel: Equatable, Identifiable {
             && lhs.deltaText == rhs.deltaText
             && lhs.thetaText == rhs.thetaText
             && lhs.volumeText == rhs.volumeText
-            && lhs.timeText == rhs.timeText
+            && lhs.updatedAt == rhs.updatedAt
             && lhs.expirationSortKey == rhs.expirationSortKey
             && lhs.strikeSortKey == rhs.strikeSortKey
             && lhs.typeSortKey == rhs.typeSortKey
@@ -328,16 +327,16 @@ enum OptionValueText {
         return value.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))
     }
 
-    static func time(_ date: Date?) -> String {
+    static func time(_ date: Date?, locale: Locale = AppLocale.current) -> String {
         guard let date else {
             return AppFormatter.placeholder
         }
 
         if abs(date.timeIntervalSinceNow) < 24 * 60 * 60 {
-            return date.formatted(date: .omitted, time: .shortened)
+            return date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale))
         }
 
-        return date.formatted(date: .abbreviated, time: .omitted)
+        return date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale))
     }
 
     static func expiration(year: Int, month: Int, day: Int, locale: Locale = AppLocale.current) -> String {

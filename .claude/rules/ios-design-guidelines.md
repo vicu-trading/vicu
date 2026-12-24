@@ -25,13 +25,13 @@
 ### 1.1 原生导航栏铁律
 | 规则 | 正确做法（Do） | 禁止做法（Don't） |
 |---|---|---|
-| 页面导航栏 | 使用原生 `NavigationStack` + `.navigationTitle` + `.navigationBarTitleDisplayMode` + `.toolbar` | 隐藏系统导航栏再用 `AppScreenHeader` 手绘返回键与标题 |
+| 页面导航栏 | 使用原生 `NavigationStack` + `.navigationTitle` + `.navigationBarTitleDisplayMode` + `.toolbar` | 隐藏系统导航栏再手绘返回键与标题 |
 | 右滑返回手势 | 依赖原生 `NavigationStack` 自动提供 | 因隐藏导航栏导致侧滑返回失效，或被迫写 UIKit Delegate Hack |
 | 顶部上下文展示 | 将当前核心上下文放在 `.toolbar { ToolbarItem(placement: .principal) }`（如 `买入 GOOGL` + 实时报价、期权合约 + 到期日） | 导航栏留空，却在内容区第一张卡片里重复堆叠标的和买卖方向 |
 | 双模式页面（Push + Sheet） | 同时支持 Push 推入与 `.sheet` 弹出的页面（如 `TradeView`、`OptionTradeView`）暴露 `showsCloseButton: Bool = false`，仅模态呈现时在 `.topBarLeading` 显示 `AppSheetCloseButton` | 模态弹出无关闭按钮，或 Push 推入时强行替换掉原生返回键 |
 
 ### 1.2 Tab 栏与路由栈规范
-- 顶层 `TabView` 保持克制的 4 个独立 Tab，每个 Tab 拥有独立 `NavigationStack`。
+- 顶层 `TabView` 保持克制的 4 个主 Tab 加独立搜索 Tab，每个 Tab 拥有独立 `NavigationStack`。
 - 二级高频详情页（如订单详情、下单页）统一使用 `.toolbar(.hidden, for: .tabBar)` 聚焦操作；同级列表/设置页保持一致的显隐策略。
 - 切换交易环境（实盘 / 模拟盘）时，避免将用户留在旧环境的详情页。
 
@@ -46,7 +46,7 @@
 |---|---|---|
 | 原生导航栏返回按钮、工具栏菜单、原生 TabBar | ✅ 系统自动提供 | 直接使用原生 `NavigationStack` / `.toolbar` / `TabView` |
 | 悬浮底部交易操作栏（如标的详情底部买卖栏） | ✅ 允许（单层） | 多个并列悬浮控件放进同一个 `GlassEffectContainer`，绝不嵌套 |
-| 键盘上方悬浮辅助条 | ✅ 允许 | 使用原生 `ToolbarItemGroup(placement: .keyboard)` 或 `AppGlassCapsuleModifier` |
+| 键盘上方悬浮辅助条 | ✅ 允许 | 使用原生 `ToolbarItemGroup(placement: .keyboard)` |
 | 滚动内容卡片、列表行、行内 `...` 操作钮 | ❌ 禁止 | 使用 `AppTheme.ColorToken.groupedSurface` 或 `Color(.tertiarySystemFill)` |
 | 列表中的股票字母标 `SymbolLogoView` | ❌ 禁止（默认 `usesGlass = false`） | 浅灰填充底 + 极轻分隔线，保证 120fps 列表滚动性能 |
 | 滚动页面中的头像装饰圈、标签、筛选胶囊 | ❌ 禁止 | 使用反色纯色胶囊或 `groupedSurface` 胶囊 |
@@ -68,11 +68,10 @@
 - **App Icon（`Resources/AppIcon.icon`）**：采用 iOS 26 Icon Composer 双层纯矢量 Liquid Glass 胶囊几何 **V**，融合美股「红跌绿涨 · 抄底 V 型反转」语义——后层左柱为珊瑚红向下（`#FF453A → #E11D48`，`VLeftDip.svg`），前层右柱为翡翠绿向上（`#34D399 → #059669`，`VRightRally.svg`），两柱底部严格同心交叠；浅色模式配微灰白渐变底（`#F7F8FB`），深色模式配深石墨黑渐变底（`#16181D`），并完整适配系统 Tinted 着色模式。
 - **App 内与小尺寸徽标**：彩色头像与品牌入口统一复用 `AppAccountAvatar` / `VicuBrandMark`（`DesignSystem/Components/AppAccountAvatar.swift`）；锁屏与灵动岛等单色镂空场景使用 `AlpacaTabIcon`（极简 V 镂空矢量标）。禁止再使用 Alpaca 官方羊驼剪影或亮黄 `#FCD72B` 配色。
 
-#### 色彩令牌与语义边界（黑白极简 + 翡翠绿 + 红绿涨跌）
+#### 色彩令牌与语义边界（黑白极简 + 红绿涨跌）
 | 令牌 / 颜色 | 允许用途 | 严禁用途 |
 |---|---|---|
-| `AppTheme.ColorToken.brand`（`#10B981`） | 品牌翡翠绿（对齐新 Icon 上扬绿柱），用于背景填充（搭配纯白 `brandForeground` 文字）、强调圆点及品牌标识 | 禁止在浅色表面大面积铺满或替代中性反色筛选胶囊；普通筛选选中态优先使用黑白反色（`actionPrimary`） |
-| `AppTheme.ColorToken.brandText`（`AccentColor`） | 浅色模式自动解析为深翡翠 `#059669`（WCAG 高对比），深色模式自动解析为清透薄荷绿 `#34D399`；用于品牌强调文字、链接与图标前景 | — |
+| `Color.primary`（`AccentColor` 与其一致：浅色为黑、深色为白） | 所有强调文字、链接、图标、选中态勾选与焦点环的默认颜色 | 未经用户明确指定用途，不得使用翡翠绿或其他彩色作为强调色；翡翠绿仅保留在 App Icon 与 `VicuBrandMark` / `AppAccountAvatar` 品牌标识中 |
 | `actionPrimary` / `actionPrimaryForeground` | `Color.primary` 底 + `Color(.systemBackground)` 字；用于筛选胶囊选中态、快捷仓位选中态等克制黑白反色交互 | — |
 | `positive`（绿）/ `negative`（红） | 严格限定于交易方向（买入 / 卖出）、涨跌幅与盈亏数值、**首页投资组合全模式（总资产 & 收益率）走势图**、破坏性操作 | 禁止用于无金融语义的彩色装饰胶囊 |
 | `warning`（橙） | 严格限定于真实风险提示（融资/融券开关与横幅、进行中状态圆点、权限关闭警告） | 禁止用于普通信息图标 |
@@ -186,7 +185,7 @@
 在任何 UI 改动构建装机前，逐项核对：
 - [ ] **导航**：是否使用了原生 `NavigationStack` + `.toolbar`？右滑返回是否丝滑可用？模态打开是否有 `AppSheetCloseButton`？
 - [ ] **材质**：是否零玻璃叠玻璃？滚动内容区（卡片/列表行/头像/Logo）是否完全不含 `.glassEffect`？
-- [ ] **色彩与品牌**：是否遵循「黑白极简 + 翡翠绿强调（`#059669` 浅 / `#34D399` 深）+ 红绿涨跌」且满足 WCAG 对比度？是否已彻底去除旧亮黄与 Alpaca 羊驼元素？
+- [ ] **色彩与品牌**：是否遵循「黑白极简 + 红绿涨跌」且满足 WCAG 对比度？是否没有把绿色用作强调色？是否已彻底去除旧亮黄与 Alpaca 羊驼元素？
 - [ ] **控件**：开关是否用原生 `Toggle`？分段是否用原生 `.segmented`？弹窗内是否无同轴嵌套滚动？破坏性操作是否均有二次确认？
 - [ ] **输入与动效**：主动打字是否 0ms 瞬时直出（无 `.numericText` 滚动）？数字键盘弹窗是否有完成栏并兼容 `,`？
 - [ ] **加载与防跳动**：本地已有数据是否首帧直出？异步区是否用 1:1 `.redacted` 中性占位或固定行高预留，无布局闪烁？

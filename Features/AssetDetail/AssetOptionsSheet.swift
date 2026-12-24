@@ -57,6 +57,7 @@ struct AssetOptionsSheet: View {
 }
 
 private struct AssetOptionsFilterBar: View {
+    @Environment(\.locale) private var locale
     let store: AssetOptionsStore
 
     var body: some View {
@@ -152,7 +153,7 @@ private struct AssetOptionsFilterBar: View {
                             store.selectExpiration(.exact(expiration))
                         } label: {
                             Label(
-                                expiration.menuTitle,
+                                expiration.dateText(locale: locale),
                                 systemImage: store.selectedExpiration == .exact(expiration) ? "checkmark" : "calendar"
                             )
                         }
@@ -180,18 +181,18 @@ private struct AssetOptionsFilterBar: View {
 }
 
 private struct AssetOptionExpirationMaterialChip: View {
-    let title: String
+    let title: Text
     let isSelected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(title)
+            title
                 .font(.footnote.weight(.semibold))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
-                .foregroundStyle(isSelected ? AppTheme.ColorToken.brandText : Color.secondary)
+                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
                 .frame(width: 42, height: 30)
                 .contentShape(Capsule())
         }
@@ -199,7 +200,7 @@ private struct AssetOptionExpirationMaterialChip: View {
         .background(.ultraThinMaterial, in: Capsule())
         .overlay {
             Capsule()
-                .fill(isSelected ? AppTheme.ColorToken.brandText.opacity(0.14) : Color.clear)
+                .fill(isSelected ? Color.primary.opacity(0.14) : Color.clear)
         }
         .overlay {
             Capsule()
@@ -283,7 +284,12 @@ private struct AssetOptionsContent: View {
 }
 
 private struct AssetOptionRow: Equatable, View {
+    @Environment(\.locale) private var locale
     let row: AssetOptionRowModel
+
+    nonisolated static func == (lhs: AssetOptionRow, rhs: AssetOptionRow) -> Bool {
+        lhs.row == rhs.row
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -295,14 +301,14 @@ private struct AssetOptionRow: Equatable, View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
 
-                    Text(row.summaryText)
+                    Text(row.summaryText(locale: locale))
                         .font(AppTypography.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                Text(row.typeText)
+                Text(row.contract.typeText(locale: locale))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(row.typeTint)
                     .padding(.horizontal, 9)
@@ -311,17 +317,17 @@ private struct AssetOptionRow: Equatable, View {
             }
 
             LazyVGrid(columns: Self.metricColumns, alignment: .leading, spacing: 10) {
-                AssetOptionMetric(title: "Bid", value: row.bidText)
-                AssetOptionMetric(title: "Ask", value: row.askText)
-                AssetOptionMetric(title: "Mid", value: row.midText)
-                AssetOptionMetric(title: "Last", value: row.lastText)
-                AssetOptionMetric(title: "IV", value: row.ivText)
-                AssetOptionMetric(title: "Delta", value: row.deltaText)
-                AssetOptionMetric(title: "Theta", value: row.thetaText)
-                AssetOptionMetric(title: "Size", value: row.volumeText)
+                AssetOptionMetric(title: OptionDetailMetric.bid.title(locale: locale), value: row.bidText)
+                AssetOptionMetric(title: OptionDetailMetric.ask.title(locale: locale), value: row.askText)
+                AssetOptionMetric(title: OptionDetailMetric.mid.title(locale: locale), value: row.midText)
+                AssetOptionMetric(title: OptionDetailMetric.last.title(locale: locale), value: row.lastText)
+                AssetOptionMetric(title: OptionDetailMetric.impliedVolatility.title(locale: locale), value: row.ivText)
+                AssetOptionMetric(title: OptionDetailMetric.delta.title(locale: locale), value: row.deltaText)
+                AssetOptionMetric(title: OptionDetailMetric.theta.title(locale: locale), value: row.thetaText)
+                AssetOptionMetric(title: OptionDetailMetric.lastSize.title(locale: locale), value: row.volumeText)
             }
 
-            Text(row.timeText)
+            Text(OptionValueText.time(row.updatedAt, locale: locale))
                 .font(.caption2.monospacedDigit().weight(.medium))
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
@@ -348,6 +354,7 @@ private struct AssetOptionMetric: View {
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
 
             Text(value)
                 .font(.caption.monospacedDigit().weight(.semibold))

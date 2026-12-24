@@ -624,8 +624,8 @@ struct PositionsShareHolding: Identifiable {
 
     func subtitle(locale: Locale) -> String? {
         switch kind {
-        case .position:
-            nil
+        case .position(let position):
+            position.isShort ? L10n.PositionDetail.short(locale: locale) : nil
         case .option(_, let input):
             Self.contractSubtitle(expiration: input.expiration, quantity: input.quantity, locale: locale)
         case .strategy(let group):

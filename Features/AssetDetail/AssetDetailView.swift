@@ -18,14 +18,13 @@ struct AssetDetailView: View {
     @State private var showsSignals = false
     @State private var selectedThemeDestination: ThemeNavigationDestination?
     @State private var symbolSignals: SymbolSignals?
-    @AppStorage("signals.selected_horizon") private var signalHorizonRaw = SignalHorizon.medium.rawValue
+    @UserPreference(AppConfigurationKeys.Signals.selectedHorizon) private var selectedHorizon
     @State private var insightRefreshToken = 0
     @State private var signalsHorizon: SignalHorizon?
     @State private var opensSignalsOnAppear: Bool
 
     private func applySignalMarkers() {
-        let selected = SignalHorizon(rawValue: signalHorizonRaw) ?? .medium
-        let resolved = symbolSignals?.signal(for: selected)
+        let resolved = symbolSignals?.signal(for: selectedHorizon)
             ?? symbolSignals?.signal(for: .medium)
             ?? symbolSignals?.signals.first
         let periods = resolved.flatMap { $0.isAvailable ? $0.history : nil } ?? []
@@ -98,22 +97,14 @@ struct AssetDetailView: View {
             }
 
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if store.asset?.assetClass == "us_equity" {
-                    Button {
-                        showSignals()
-                    } label: {
-                        Image(systemName: "waveform.path.ecg")
-                            .foregroundStyle(.primary)
-                    }
-                    .accessibilityLabel(L10n.Signals.text("toolbar", locale: app.appLanguage.locale))
-                }
-
-                AssetDetailShareToolbarButton(
-                    isPreparingShare: isPreparingAssetShare,
-                    action: prepareAssetShare
-                )
-
                 AssetDetailFavoriteToolbarButton(symbol: store.symbol)
+
+                AssetDetailActionsToolbarMenu(
+                    supportsSignals: store.asset?.assetClass == "us_equity",
+                    isPreparingShare: isPreparingAssetShare,
+                    showSignals: { showSignals() },
+                    share: prepareAssetShare
+                )
             }
         }
         .overlay(alignment: .bottom) {
@@ -170,7 +161,7 @@ struct AssetDetailView: View {
         .onAppear {
             store.setShowsTradeMarkers(app.showsChartTradeMarkers)
             store.setShowsSignalMarkers(app.showsChartSignalMarkers)
-            store.start(service: app)
+            store.start(service: app, range: app.preferences[AppConfigurationKeys.Chart.assetDetailRange])
             if opensSignalsOnAppear {
                 opensSignalsOnAppear = false
                 showsSignals = true
@@ -181,7 +172,7 @@ struct AssetDetailView: View {
             symbolSignals = try? await app.fetchSymbolSignals(symbol: store.symbol)
             applySignalMarkers()
         }
-        .onChange(of: signalHorizonRaw) { _, _ in
+        .onChange(of: selectedHorizon) { _, _ in
             applySignalMarkers()
         }
         .onChange(of: app.showsChartTradeMarkers) { _, isEnabled in

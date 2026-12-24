@@ -51,42 +51,6 @@ final class PageCacheTests: XCTestCase {
         XCTAssertNil(store.value(Payload.self, for: leastRecentlyUsedKey, allowStale: true))
         XCTAssertEqual(store.value(Payload.self, for: newestKey, allowStale: true)?.value, Payload(value: "609"))
     }
-
-    func testHomePortfolioSnapshotPrunesExpiredSegmentsIndependently() {
-        let now = Date(timeIntervalSince1970: 1_000_000)
-        let expired = now.addingTimeInterval(-PageCachePolicy.homePortfolio.maximumAge - 1)
-        let recent = now.addingTimeInterval(-60)
-        let snapshot = HomePortfolioCacheSnapshot(
-            account: nil,
-            positions: HomePortfolioCacheSegment(value: [], cachedAt: expired),
-            orders: HomePortfolioCacheSegment(value: [], cachedAt: recent),
-            history: HomePortfolioHistoryCacheSegment(range: .oneDay, value: [], cachedAt: expired)
-        )
-
-        let pruned = snapshot.pruned(now: now)
-
-        XCTAssertNil(pruned.positions)
-        XCTAssertNotNil(pruned.orders)
-        XCTAssertNil(pruned.history)
-    }
-
-    func testAssetDetailFeedPolicyAllowsOnlyExplicitCompatibleFallbacks() {
-        XCTAssertEqual(AssetDetailCacheFeedPolicy.lookupFeeds(requestedFeed: .iex), [.iex, .overnight])
-        XCTAssertEqual(AssetDetailCacheFeedPolicy.lookupFeeds(requestedFeed: .overnight), [.overnight, .iex])
-        XCTAssertEqual(AssetDetailCacheFeedPolicy.lookupFeeds(requestedFeed: .boats), [.boats, .iex])
-        XCTAssertEqual(AssetDetailCacheFeedPolicy.lookupFeeds(requestedFeed: .sip), [.sip])
-        XCTAssertEqual(AssetDetailCacheFeedPolicy.lookupFeeds(requestedFeed: .delayedSIP), [.delayedSIP])
-
-        XCTAssertTrue(
-            AssetDetailCacheFeedPolicy.shouldStoreResolvedKey(requestedFeed: .iex, resolvedFeed: .overnight)
-        )
-        XCTAssertFalse(
-            AssetDetailCacheFeedPolicy.shouldStoreResolvedKey(requestedFeed: .sip, resolvedFeed: .overnight)
-        )
-        XCTAssertFalse(
-            AssetDetailCacheFeedPolicy.shouldStoreResolvedKey(requestedFeed: .iex, resolvedFeed: .iex)
-        )
-    }
 }
 
 extension PageCacheTests {
@@ -131,8 +95,7 @@ extension PageCacheTests {
         app.resetMarketOverviewCache()
         await app.hydrateCachedMarketsFromDisk()
         XCTAssertEqual(app.cachedMarketOverview?.clock.timestamp, latest.clock.timestamp)
-        XCTAssertNil(app.cachedPopularMarketSymbols(sort: .trades))
-        XCTAssertNil(app.cachedPopularMarketSymbols(sort: .volume))
+        XCTAssertNil(app.cachedPopularMarketSymbols())
         XCTAssertFalse(latest.mostActive.isEmpty)
     }
 
@@ -200,7 +163,7 @@ private struct MarketCacheFixtureMarket: VicuMarketServicing {
         VicuMarketOverviewData(
             indexQuotes: [],
             mostActive: [
-                MarketActiveSymbol(symbol: "AAA", companyName: "Fixture", price: 10, change: 1, percentChange: 0.1, volume: 100, tradeCount: 10)
+                MarketActiveSymbol(symbol: "AAA", companyName: "Fixture", price: 10, change: 1, percentChange: 0.1, volume: 100)
             ]
         )
     }
@@ -218,5 +181,5 @@ private struct MarketCacheFixtureMarket: VicuMarketServicing {
     func fetchLatestOptionTrades(symbols: [String]) async throws -> [String: AlpacaOptionTrade] { [:] }
     func fetchOptionExpirations(symbol: String) async throws -> [String] { [] }
     func fetchMarketSymbols(symbols: [String]) async throws -> [MarketActiveSymbol] { [] }
-    func fetchMostActiveMarketSymbols(top: Int, sort: MarketMostActiveSort) async throws -> [MarketActiveSymbol] { [] }
+    func fetchMostActiveMarketSymbols(top: Int) async throws -> [MarketActiveSymbol] { [] }
 }

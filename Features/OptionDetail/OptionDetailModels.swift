@@ -15,10 +15,9 @@ struct OptionDetailSnapshotModel {
     let lastTradeTime: String?
     let priceText: String
     let typeTint: Color
-    let updatedText: String
-    let metricsTitle: String
+    let updatedAt: Date?
+    let hasGreeks: Bool
     let metrics: [OptionDetailMetricModel]
-    let specs: [OptionDetailMetricModel]
 
     init(
         descriptor: OptionContractDescriptor,
@@ -46,70 +45,79 @@ struct OptionDetailSnapshotModel {
         priceText = OptionValueText.money(displayPrice)
         typeTint = descriptor.isPut ? AppTheme.ColorToken.negative : AppTheme.ColorToken.positive
 
-        let eventDate = AlpacaDateParser.date(quote?.timestamp) ?? AlpacaDateParser.date(trade?.timestamp)
-        updatedText = OptionValueText.time(eventDate)
+        updatedAt = AlpacaDateParser.date(quote?.timestamp) ?? AlpacaDateParser.date(trade?.timestamp)
 
         var resolvedMetrics = [
-            OptionDetailMetricModel(title: "Bid", value: OptionValueText.money(quote?.bidPrice)),
-            OptionDetailMetricModel(title: "Ask", value: OptionValueText.money(quote?.askPrice)),
-            OptionDetailMetricModel(title: "Mid", value: OptionValueText.money(midPrice)),
-            OptionDetailMetricModel(title: "Last", value: OptionValueText.money(lastPrice))
+            OptionDetailMetricModel(metric: .bid, value: OptionValueText.money(quote?.bidPrice)),
+            OptionDetailMetricModel(metric: .ask, value: OptionValueText.money(quote?.askPrice)),
+            OptionDetailMetricModel(metric: .mid, value: OptionValueText.money(midPrice)),
+            OptionDetailMetricModel(metric: .last, value: OptionValueText.money(lastPrice))
         ]
 
         var greekMetrics: [OptionDetailMetricModel] = []
         Self.appendAvailableMetric(
-            title: "IV",
+            metric: .impliedVolatility,
             value: OptionValueText.percent(snapshot?.impliedVolatility),
             to: &greekMetrics
         )
         Self.appendAvailableMetric(
-            title: "Delta",
+            metric: .delta,
             value: OptionValueText.decimal(greeks?.delta),
             to: &greekMetrics
         )
         Self.appendAvailableMetric(
-            title: "Gamma",
+            metric: .gamma,
             value: OptionValueText.decimal(greeks?.gamma),
             to: &greekMetrics
         )
         Self.appendAvailableMetric(
-            title: "Theta",
+            metric: .theta,
             value: OptionValueText.decimal(greeks?.theta),
             to: &greekMetrics
         )
         Self.appendAvailableMetric(
-            title: "Vega",
+            metric: .vega,
             value: OptionValueText.decimal(greeks?.vega),
             to: &greekMetrics
         )
         Self.appendAvailableMetric(
-            title: "Rho",
+            metric: .rho,
             value: OptionValueText.decimal(greeks?.rho),
             to: &greekMetrics
         )
 
-        metricsTitle = greekMetrics.isEmpty ? "Pricing & liquidity" : "Greeks & liquidity"
+        hasGreeks = !greekMetrics.isEmpty
         resolvedMetrics.append(contentsOf: greekMetrics)
         resolvedMetrics.append(
             contentsOf: [
-                OptionDetailMetricModel(title: "Bid Size", value: OptionValueText.size(quote?.bidSize)),
-                OptionDetailMetricModel(title: "Ask Size", value: OptionValueText.size(quote?.askSize))
+                OptionDetailMetricModel(metric: .bidSize, value: OptionValueText.size(quote?.bidSize)),
+                OptionDetailMetricModel(metric: .askSize, value: OptionValueText.size(quote?.askSize))
             ]
         )
         metrics = resolvedMetrics
+    }
 
-        specs = [
-            OptionDetailMetricModel(title: "Underlying", value: descriptor.underlyingSymbol),
-            OptionDetailMetricModel(title: "Type", value: descriptor.typeText),
-            OptionDetailMetricModel(title: "Expiration", value: descriptor.expirationText),
-            OptionDetailMetricModel(title: "DTE", value: descriptor.dteText),
-            OptionDetailMetricModel(title: "Strike", value: descriptor.strikeText),
-            OptionDetailMetricModel(title: "Feed", value: "Indicative")
+    var metricsTitle: LocalizedStringKey {
+        hasGreeks ? L10n.AssetDetail.optionGreeksTitle : L10n.AssetDetail.optionPricingTitle
+    }
+
+    func specs(locale: Locale) -> [OptionDetailMetricModel] {
+        [
+            OptionDetailMetricModel(metric: .underlying, value: descriptor.underlyingSymbol),
+            OptionDetailMetricModel(metric: .type, value: descriptor.typeText(locale: locale)),
+            OptionDetailMetricModel(metric: .expiration, value: descriptor.expirationText(locale: locale)),
+            OptionDetailMetricModel(metric: .daysToExpiration, value: descriptor.daysToExpirationText(locale: locale)),
+            OptionDetailMetricModel(metric: .strike, value: descriptor.strikeText),
+            OptionDetailMetricModel(metric: .feed, value: L10n.MarketDataStatus.indicativeQuote(locale: locale))
         ]
     }
 
+    func updatedText(locale: Locale) -> String {
+        OptionValueText.time(updatedAt, locale: locale)
+    }
+
     private static func appendAvailableMetric(
-        title: String,
+        metric: OptionDetailMetric,
         value: String,
         to metrics: inout [OptionDetailMetricModel]
     ) {
@@ -117,42 +125,46 @@ struct OptionDetailSnapshotModel {
             return
         }
 
-        metrics.append(OptionDetailMetricModel(title: title, value: value))
+        metrics.append(OptionDetailMetricModel(metric: metric, value: value))
+    }
+}
+
+enum OptionDetailMetric: String {
+    case bid
+    case ask
+    case mid
+    case last
+    case lastSize = "last_size"
+    case impliedVolatility = "implied_volatility"
+    case delta
+    case gamma
+    case theta
+    case vega
+    case rho
+    case bidSize = "bid_size"
+    case askSize = "ask_size"
+    case underlying
+    case type
+    case expiration
+    case daysToExpiration = "days_to_expiration"
+    case strike
+    case feed
+
+    func title(locale: Locale) -> String {
+        switch self {
+        case .bid: L10n.Trade.limitBid(locale: locale)
+        case .ask: L10n.Trade.limitAsk(locale: locale)
+        case .mid: L10n.Trade.limitMid(locale: locale)
+        default: L10n.AssetDetail.optionMetric(rawValue, locale: locale)
+        }
     }
 }
 
 struct OptionDetailMetricModel: Identifiable, Equatable {
-    let title: String
+    let metric: OptionDetailMetric
     let value: String
 
-    var id: String {
-        title
+    var id: OptionDetailMetric {
+        metric
     }
-}
-
-struct OptionTradeRowModel: Identifiable, Equatable {
-    let id: String
-    let dedupeKey: String
-    let priceText: String
-    let sizeText: String
-    let exchangeText: String
-    let timeText: String
-
-    init(trade: AlpacaOptionTrade, offset: Int) {
-        let timestamp = trade.timestamp ?? "na"
-        let exchange = trade.exchange ?? AppFormatter.placeholder
-        let fallbackKey = "\(timestamp)-\(exchange)-\(trade.price ?? 0)-\(trade.size ?? 0)"
-        dedupeKey = trade.tradeID ?? fallbackKey
-        id = trade.tradeID ?? "\(fallbackKey)-\(offset)"
-        priceText = OptionValueText.money(trade.price)
-        sizeText = OptionValueText.size(trade.size)
-        exchangeText = exchange
-        timeText = OptionValueText.time(AlpacaDateParser.date(trade.timestamp))
-    }
-}
-
-struct OptionTradesLoadMoreTrigger: Equatable {
-    let range: AssetChartRange
-    let pageToken: String?
-    let count: Int
 }

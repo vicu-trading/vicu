@@ -112,7 +112,6 @@ struct MarketSearchRowModel: Identifiable, Equatable, Sendable {
 @Observable
 final class MarketSearchStore {
     var scope: MarketSearchScope = .all
-    var popularSort: MarketMostActiveSort = .trades
     var showsAllPopular = false
 
     var recentSymbols: [String] = []
@@ -152,23 +151,17 @@ final class MarketSearchStore {
     @ObservationIgnored private var lastContextID: String?
     @ObservationIgnored private var lastAppliedIndexTimestamp: Date?
 
-    func handleContextAppearance(contextID: String, app: AppModel) async {
+    func updateContext(_ contextID: String) {
         if let previousContext = lastContextID, previousContext != contextID {
             resetForContextChange()
         }
         lastContextID = contextID
-        await onAppear(app: app)
     }
 
     func onAppear(app: AppModel) async {
         syncRecentSymbols(app: app)
-        if let cachedPopular = app.cachedPopularMarketSymbols(sort: popularSort), !cachedPopular.isEmpty {
-            popularSymbols = app.enrichPopularSymbolsWithCompanyNames(cachedPopular)
-            hasLoadedPopularOnce = true
-        }
-
         startCatalogWarmupIfNeeded(app: app)
-        loadPopularSymbols(app: app, force: false)
+        loadPopularSymbols(app: app)
         await app.watchlistsStore.load(app: app)
     }
 
@@ -189,34 +182,20 @@ final class MarketSearchStore {
     }
 
     func resetForContextChange() {
+        clearActiveSearch()
         indexWarmupTask?.cancel()
         indexWarmupTask = nil
-        searchTask?.cancel()
-        searchTask = nil
-        quoteEnrichmentTask?.cancel()
-        quoteEnrichmentTask = nil
-        directLookupTask?.cancel()
-        directLookupTask = nil
-        serverSearchTask?.cancel()
-        serverSearchTask = nil
         popularTask?.cancel()
         popularTask = nil
 
-        activeSearchGeneration += 1
-        serverAppliedGeneration = nil
         serverSearchUnavailableUntil = nil
-        activeQuery = ""
-        isAwaitingServerResults = false
         lastAppliedIndexTimestamp = nil
-        scope = .all
         showsAllPopular = false
         recentSymbols = []
         popularSymbols = []
-        results = []
         isLoadingPopular = false
         hasLoadedPopularOnce = false
         isCatalogSyncing = false
-        isSearching = false
         lastCatalogErrorMessage = nil
     }
 
@@ -269,23 +248,6 @@ final class MarketSearchStore {
         let latest = app.recentSearchSymbols()
         if recentSymbols != latest {
             recentSymbols = latest
-        }
-    }
-
-    func refresh(app: AppModel) async {
-        guard app.canBrowseMarkets else { return }
-
-        serverSearchUnavailableUntil = nil
-        syncRecentSymbols(app: app)
-        async let watchlistsRefresh: Void = app.watchlistsStore.load(app: app, forceReload: true)
-        async let popularRefresh: Void = refreshPopularSymbolsNow(app: app)
-        async let indexRefresh: Void = refreshSearchIndexNow(app: app)
-        _ = await (watchlistsRefresh, popularRefresh, indexRefresh)
-    }
-
-    private func refreshSearchIndexNow(app: AppModel) async {
-        if let refreshed = try? await app.ensureSearchIndex(allowStaleReturn: false), !refreshed.isEmpty {
-            applyIndexIfNewer(refreshed, timestamp: app.searchIndexTimestamp(), app: app)
         }
     }
 
@@ -402,16 +364,8 @@ final class MarketSearchStore {
         }
     }
 
-    func updatePopularSort(_ newSort: MarketMostActiveSort, app: AppModel) {
-        guard popularSort != newSort else { return }
-        popularSort = newSort
-        showsAllPopular = false
-        loadPopularSymbols(app: app, force: false)
-    }
-
-    func loadPopularSymbols(app: AppModel, force: Bool) {
+    func loadPopularSymbols(app: AppModel) {
         popularTask?.cancel()
-        let sort = popularSort
 
         guard app.canBrowseMarkets else {
             popularSymbols = []
@@ -420,7 +374,7 @@ final class MarketSearchStore {
             return
         }
 
-        if !force, let cached = app.cachedPopularMarketSymbols(sort: sort), !cached.isEmpty {
+        if let cached = app.cachedPopularMarketSymbols(), !cached.isEmpty {
             popularSymbols = app.enrichPopularSymbolsWithCompanyNames(cached)
             hasLoadedPopularOnce = true
         }
@@ -429,19 +383,19 @@ final class MarketSearchStore {
         popularTask = Task { @MainActor [weak self] in
             guard let self else { return }
             defer {
-                if self.popularSort == sort {
+                if !Task.isCancelled {
                     self.isLoadingPopular = false
                 }
             }
             do {
-                let symbols = try await app.fetchSearchPopularMarketSymbols(limit: 12, sort: sort)
-                guard !Task.isCancelled, self.popularSort == sort else { return }
+                let symbols = try await app.fetchSearchPopularMarketSymbols()
+                guard !Task.isCancelled else { return }
                 self.popularSymbols = app.enrichPopularSymbolsWithCompanyNames(symbols)
                 self.hasLoadedPopularOnce = true
             } catch where error.isRequestCancellation {
                 return
             } catch {
-                guard !Task.isCancelled, self.popularSort == sort else { return }
+                guard !Task.isCancelled else { return }
                 self.hasLoadedPopularOnce = true
             }
         }
@@ -476,28 +430,6 @@ final class MarketSearchStore {
 
     var canExpandPopularSymbols: Bool {
         !showsAllPopular && popularSymbols.count > 6
-    }
-
-    private func refreshPopularSymbolsNow(app: AppModel) async {
-        let sort = popularSort
-        if popularSymbols.isEmpty {
-            isLoadingPopular = true
-        }
-        defer {
-            if popularSort == sort {
-                isLoadingPopular = false
-            }
-        }
-        do {
-            let symbols = try await app.fetchSearchPopularMarketSymbols(limit: 12, sort: sort)
-            guard !Task.isCancelled, popularSort == sort else { return }
-            popularSymbols = app.enrichPopularSymbolsWithCompanyNames(symbols)
-            hasLoadedPopularOnce = true
-        } catch where error.isRequestCancellation {
-            return
-        } catch {
-            hasLoadedPopularOnce = true
-        }
     }
 
     private func startCatalogWarmupIfNeeded(app: AppModel) {

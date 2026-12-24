@@ -47,15 +47,6 @@ protocol MarketsServicing: Sendable {
         sort: AlpacaSortDirection,
         context: MarketContext
     ) async throws -> AlpacaOptionBarsPage
-    func fetchOptionTrades(
-        symbol: String,
-        range: AssetChartRange,
-        feed: AlpacaOptionFeed,
-        limit: Int,
-        pageToken: String?,
-        sort: AlpacaSortDirection,
-        context: MarketContext
-    ) async throws -> AlpacaOptionTradesPage
     func fetchLatestOptionTrades(
         symbols: [String],
         feed: AlpacaOptionFeed,
@@ -80,7 +71,6 @@ protocol MarketsServicing: Sendable {
     func fetchMarketSymbols(symbols: [String], context: MarketContext) async throws -> [MarketActiveSymbol]
     func fetchMostActiveMarketSymbols(
         top: Int,
-        sort: MarketMostActiveSort,
         context: MarketContext
     ) async throws -> [MarketActiveSymbol]
 }
@@ -256,20 +246,6 @@ struct MarketsService: MarketsServicing {
         )
     }
 
-    func fetchOptionTrades(
-        symbol: String,
-        range: AssetChartRange,
-        feed: AlpacaOptionFeed,
-        limit: Int,
-        pageToken: String?,
-        sort: AlpacaSortDirection,
-        context: MarketContext
-    ) async throws -> AlpacaOptionTradesPage {
-        throw BrokerError.unsupportedCapability(
-            L10n.VicuOAuth.featureUnsupportedInManaged(locale: AppLocale.current)
-        )
-    }
-
     func fetchLatestOptionTrades(
         symbols: [String],
         feed: AlpacaOptionFeed,
@@ -326,10 +302,9 @@ struct MarketsService: MarketsServicing {
 
     func fetchMostActiveMarketSymbols(
         top: Int,
-        sort: MarketMostActiveSort,
         context: MarketContext
     ) async throws -> [MarketActiveSymbol] {
-        try await vicuMarket.fetchMostActiveMarketSymbols(top: top, sort: sort)
+        try await vicuMarket.fetchMostActiveMarketSymbols(top: top)
     }
 
     private func marketSchedule(

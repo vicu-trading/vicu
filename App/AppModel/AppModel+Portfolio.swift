@@ -526,13 +526,6 @@ extension AppModel {
     }
 
     @discardableResult
-    func replaceOrderPrice(_ order: AlpacaOrder, field: AlpacaOrderPriceField, priceText: String) async throws -> AlpacaOrder {
-        let price = try normalizedOrderPrice(priceText)
-        let request = AlpacaReplaceOrderRequest.priceUpdate(price, field: field)
-        return try await replaceOrder(order, request: request)
-    }
-
-    @discardableResult
     func replaceOrder(_ order: AlpacaOrder, request: AlpacaReplaceOrderRequest) async throws -> AlpacaOrder {
         guard order.supportsPriceReplacement else {
             throw APIClientError.underlying(L10n.Orders.actionNotReplaceable(locale: appLanguage.locale))
@@ -668,14 +661,6 @@ extension AppModel {
     private func removePortfolioOrder(id: String) {
         portfolio.orders.removeAll { $0.id == id }
         portfolio.hasLoadedOrders = true
-    }
-
-    private func normalizedOrderPrice(_ text: String) throws -> String {
-        let trimmed = NumberText.trimTrailingZeros(text)
-        guard let decimal = NumberParser.decimal(from: trimmed), decimal > 0 else {
-            throw APIClientError.underlying(L10n.Orders.invalidPrice(locale: appLanguage.locale))
-        }
-        return trimmed
     }
 
     private func applyPortfolioRefreshFailure(

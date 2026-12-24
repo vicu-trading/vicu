@@ -5,6 +5,7 @@ struct OrderSummaryListCard: View {
     var usesLazyStack = false
     var allowsNavigation = true
     @Environment(\.closingCombinationIDs) private var closingCombinationIDs
+    @Environment(\.positionIntents) private var positionIntents
     @State private var selectedOrder: SelectedOrder?
 
     var body: some View {
@@ -43,7 +44,8 @@ struct OrderSummaryListCard: View {
                         order: order,
                         siblingOrders: orders,
                         showsDisclosure: true,
-                        isClosingCombination: isClosingCombination
+                        isClosingCombination: isClosingCombination,
+                        positionIntent: positionIntents[order.id]
                     )
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -53,7 +55,8 @@ struct OrderSummaryListCard: View {
                 OrderSummaryRow(
                     order: order,
                     siblingOrders: orders,
-                    isClosingCombination: isClosingCombination
+                    isClosingCombination: isClosingCombination,
+                    positionIntent: positionIntents[order.id]
                 )
             }
 
@@ -85,18 +88,21 @@ struct OrderSummaryRow: View {
     let siblingOrders: [AlpacaOrder]
     let showsDisclosure: Bool
     let isClosingCombination: Bool
+    let positionIntent: OrderPositionIntent?
     private let resolvedStrategy: OrderOptionStrategy?
 
     init(
         order: AlpacaOrder,
         siblingOrders: [AlpacaOrder] = [],
         showsDisclosure: Bool = false,
-        isClosingCombination: Bool = false
+        isClosingCombination: Bool = false,
+        positionIntent: OrderPositionIntent? = nil
     ) {
         self.order = order
         self.siblingOrders = siblingOrders
         self.showsDisclosure = showsDisclosure
         self.isClosingCombination = isClosingCombination
+        self.positionIntent = positionIntent
         self.resolvedStrategy = OrderOptionStrategy.resolve(order)
     }
 
@@ -134,7 +140,7 @@ struct OrderSummaryRow: View {
                             .minimumScaleFactor(0.85)
                             .truncationMode(.tail)
                     } else {
-                        Text(OrderDisplay.sideText(order.side, locale: locale))
+                        Text(OrderDisplay.sideText(of: order, intent: positionIntent, locale: locale))
                             .font(AppTypography.badge)
                             .foregroundStyle(sideColor)
                             .lineLimit(1)

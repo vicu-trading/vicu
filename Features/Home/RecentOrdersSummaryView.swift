@@ -60,6 +60,7 @@ struct RecentOrdersSummaryView: View {
     private func orderList(_ orders: [AlpacaOrder]) -> some View {
         OrderSummaryListCard(orders: orders)
             .environment(\.closingCombinationIDs, app.portfolio.closingCombinationIDs)
+            .environment(\.positionIntents, app.portfolio.positionIntents)
     }
 }
 

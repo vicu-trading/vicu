@@ -70,10 +70,6 @@ struct OptionPayoffLeg: Equatable, Sendable {
         let perContract = side == .long ? intrinsic - premiumDecimal : premiumDecimal - intrinsic
         return perContract * Decimal(ratio)
     }
-
-    func expirationPnLPerShare(at underlyingPrice: Double) -> Double {
-        doubleValue(expirationPnLPerShareDecimal(at: exactDecimal(from: underlyingPrice)))
-    }
 }
 
 struct OptionPayoffStock: Equatable, Sendable {
@@ -223,10 +219,6 @@ struct OptionPayoffSpec: Equatable, Sendable {
 
     var totalMultiplierDecimal: Decimal {
         Decimal(contracts) * multiplierDecimal
-    }
-
-    var totalMultiplier: Double {
-        doubleValue(totalMultiplierDecimal)
     }
 
     var netPremiumPerShareDecimal: Decimal {

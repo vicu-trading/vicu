@@ -2142,6 +2142,138 @@ final class OrderPerformanceLedgerTests: XCTestCase {
         XCTAssertEqual(coverMetrics.pnlPercent, 0.10, accuracy: 0.0001)
     }
 
+    func testPositionIntentIsInferredWhenBrokerReportsOnlySide() {
+        let open = makeOrder(id: "open", side: "sell", filledQuantity: "100", filledAveragePrice: "159.34", filledAt: "2026-10-01T15:00:00Z")
+        let cover = makeOrder(id: "cover", side: "buy", filledQuantity: "100", filledAveragePrice: "150.00", filledAt: "2026-10-02T15:00:00Z")
+        let buy = makeOrder(id: "buy", side: "buy", filledQuantity: "100", filledAveragePrice: "150.00", filledAt: "2026-09-01T15:00:00Z")
+
+        XCTAssertEqual(OrderPositionEffect.intents(in: [open], held: ["AAPL": -100]), ["open": .sellToOpen])
+        XCTAssertEqual(OrderPositionEffect.intents(in: [open], held: [:]), ["open": .sellToClose])
+        XCTAssertEqual(OrderPositionEffect.intents(in: [cover, open], held: [:]), ["open": .sellToOpen, "cover": .buyToClose])
+        XCTAssertEqual(OrderPositionEffect.intents(in: [open, buy], held: [:]), ["buy": .buyToOpen, "open": .sellToClose])
+        XCTAssertEqual(OrderPositionEffect.intents(in: [cover], held: [:]), [:])
+        XCTAssertEqual(OrderPositionEffect.intents(in: [open], held: nil), [:])
+
+        let snapshot = OrderPerformanceSnapshot.resolve(
+            order: cover,
+            symbolOrders: [open, cover],
+            currentPrice: Decimal(200),
+            currentPositionQuantity: 0
+        )
+        guard case .realized(let metrics) = snapshot else {
+            return XCTFail("Expected .realized for inferred short cover")
+        }
+        XCTAssertTrue(metrics.isShort)
+        XCTAssertEqual(metrics.pnlAmount, Decimal(934))
+    }
+
+    func testReportedPositionIntentWinsAndWorkingOrdersUseHoldings() {
+        let reported = makeOrder(id: "reported", side: "sell", positionIntent: "sell_to_open", filledQuantity: "10", filledAveragePrice: "100.00", filledAt: "2026-10-01T15:00:00Z")
+        XCTAssertEqual(OrderPositionEffect.intents(in: [reported], held: ["AAPL": 50]), ["reported": .sellToOpen])
+
+        let sell = makeOrder(id: "sell", side: "sell", status: "new", quantity: "10", filledQuantity: "0", filledAveragePrice: nil, limitPrice: "100", filledAt: nil)
+        let entry = makeOrder(id: "entry", side: "buy", status: "new", quantity: "10", filledQuantity: "0", filledAveragePrice: nil, limitPrice: "90", filledAt: nil)
+        XCTAssertEqual(OrderPositionEffect.intents(in: [sell], held: [:]), ["sell": .sellToOpen])
+        XCTAssertEqual(OrderPositionEffect.intents(in: [sell], held: ["AAPL": 10]), ["sell": .sellToClose])
+        XCTAssertEqual(OrderPositionEffect.intents(in: [sell], held: ["AAPL": 5]), [:])
+        XCTAssertNil(OrderPositionEffect.intents(in: [sell, entry], held: [:])["sell"])
+    }
+
+    func testAmbiguousSameTimestampAndOpenOrderExposuresReturnNil() {
+        let sameBuy = makeOrder(id: "b1", side: "buy", filledQuantity: "100", filledAveragePrice: "100", filledAt: "2026-10-01T15:00:00Z")
+        let sameSell = makeOrder(id: "s1", side: "sell", filledQuantity: "100", filledAveragePrice: "101", filledAt: "2026-10-01T15:00:00Z")
+        XCTAssertEqual(OrderPositionEffect.intents(in: [sameBuy, sameSell], held: [:]), [:])
+
+        let crossBuy1 = makeOrder(id: "cb1", side: "buy", filledQuantity: "50", filledAveragePrice: "100", filledAt: "2026-10-01T15:00:00Z")
+        let crossBuy2 = makeOrder(id: "cb2", side: "buy", filledQuantity: "50", filledAveragePrice: "101", filledAt: "2026-10-01T15:00:00Z")
+        XCTAssertEqual(OrderPositionEffect.intents(in: [crossBuy1, crossBuy2], held: ["AAPL": 20]), [:])
+
+        let sell80A = makeOrder(id: "s80a", side: "sell", status: "new", quantity: "80", filledQuantity: "0", filledAveragePrice: nil, limitPrice: "110", filledAt: nil)
+        let sell80B = makeOrder(id: "s80b", side: "sell", status: "new", quantity: "80", filledQuantity: "0", filledAveragePrice: nil, limitPrice: "115", filledAt: nil)
+        XCTAssertEqual(OrderPositionEffect.intents(in: [sell80A, sell80B], held: ["AAPL": 100]), [:])
+
+        let sell40 = makeOrder(id: "s40", side: "sell", status: "new", quantity: "40", filledQuantity: "0", filledAveragePrice: nil, limitPrice: "110", filledAt: nil)
+        let sell60 = makeOrder(id: "s60", side: "sell", status: "new", quantity: "60", filledQuantity: "0", filledAveragePrice: nil, limitPrice: "115", filledAt: nil)
+        XCTAssertEqual(OrderPositionEffect.intents(in: [sell40, sell60], held: ["AAPL": 100]), ["s40": .sellToClose, "s60": .sellToClose])
+
+        let sell150 = makeOrder(id: "s150", side: "sell", status: "new", quantity: "150", filledQuantity: "0", filledAveragePrice: nil, limitPrice: "110", filledAt: nil)
+        let buy50 = makeOrder(id: "b50", side: "buy", status: "new", quantity: "50", filledQuantity: "0", filledAveragePrice: nil, limitPrice: "95", filledAt: nil)
+        XCTAssertEqual(OrderPositionEffect.intents(in: [sell150, buy50], held: ["AAPL": 100]), [:])
+
+        let notionalSell = AlpacaOrder(
+            id: "nsell", clientOrderID: nil, createdAt: nil, updatedAt: nil, submittedAt: nil, filledAt: nil,
+            expiredAt: nil, canceledAt: nil, failedAt: nil, replacedAt: nil, replacedBy: nil, replaces: nil,
+            assetID: nil, symbol: "AAPL", assetClass: "us_equity", quantity: nil, filledQuantity: "0",
+            filledAveragePrice: nil, notional: "5000", orderClass: nil, orderType: "market", side: "sell",
+            type: "market", positionIntent: nil, timeInForce: "day", limitPrice: nil, stopPrice: nil,
+            status: "new", extendedHours: false, legs: nil, trailPercent: nil, trailPrice: nil,
+            highWaterMark: nil, subtag: nil, source: nil, expiresAt: nil
+        )
+        XCTAssertEqual(OrderPositionEffect.intents(in: [notionalSell], held: ["AAPL": 10]), [:])
+
+        let partialFlip = makeOrder(id: "pf1", side: "sell", status: "partially_filled", quantity: "100", filledQuantity: "50", filledAveragePrice: "100", filledAt: "2026-10-01T15:00:00Z")
+        XCTAssertEqual(OrderPositionEffect.intents(in: [partialFlip], held: ["AAPL": 30]), [:])
+
+        let partialClose = makeOrder(id: "pc1", side: "sell", status: "partially_filled", quantity: "80", filledQuantity: "50", filledAveragePrice: "100", filledAt: "2026-10-01T15:00:00Z")
+        XCTAssertEqual(OrderPositionEffect.intents(in: [partialClose], held: ["AAPL": 30]), ["pc1": .sellToClose])
+
+        let contradictingReported = makeOrder(id: "cr", side: "sell", positionIntent: "sell_to_open", filledQuantity: "10", filledAveragePrice: "100", filledAt: "2026-10-01T15:00:00Z")
+        let unresolvedAfterSplit = makeOrder(id: "us", side: "buy", filledQuantity: "10", filledAveragePrice: "100", filledAt: "2026-10-02T15:00:00Z")
+        XCTAssertEqual(OrderPositionEffect.intents(in: [contradictingReported, unresolvedAfterSplit], held: ["AAPL": 100]), ["cr": .sellToOpen])
+
+        let unfilledReplaced = makeOrder(id: "ur", side: "sell", status: "replaced", quantity: "10", filledQuantity: "0", filledAveragePrice: nil, limitPrice: "100", filledAt: nil)
+        let partialReplaced = makeOrder(id: "pr", side: "sell", status: "replaced", quantity: "10", filledQuantity: "4", filledAveragePrice: "100", filledAt: "2026-10-01T15:00:00Z")
+        let replacementWorking = makeOrder(id: "rw", side: "sell", status: "new", quantity: "6", filledQuantity: "0", filledAveragePrice: nil, limitPrice: "101", filledAt: nil)
+        XCTAssertEqual(
+            OrderPositionEffect.intents(in: [unfilledReplaced, partialReplaced, replacementWorking], held: ["AAPL": 6]),
+            ["pr": .sellToClose, "rw": .sellToClose]
+        )
+
+        let callLeg = AlpacaOrder(
+            id: "leg-1", clientOrderID: nil, createdAt: "2026-10-01T15:00:00Z", updatedAt: "2026-10-01T15:00:00Z",
+            submittedAt: "2026-10-01T15:00:00Z", filledAt: "2026-10-01T15:00:00Z",
+            expiredAt: nil, canceledAt: nil, failedAt: nil, replacedAt: nil, replacedBy: nil, replaces: nil,
+            assetID: nil, symbol: "AAPL261218C00200000", assetClass: "us_option", quantity: "2", filledQuantity: nil,
+            filledAveragePrice: nil, notional: nil, orderClass: nil, orderType: "limit", side: "buy",
+            type: "limit", positionIntent: nil, timeInForce: "day", limitPrice: nil, stopPrice: nil,
+            status: "partially_filled", extendedHours: false, legs: nil, trailPercent: nil, trailPrice: nil,
+            highWaterMark: nil, subtag: nil, source: nil, expiresAt: nil
+        )
+        let putLeg = AlpacaOrder(
+            id: "leg-2", clientOrderID: nil, createdAt: "2026-10-01T15:00:00Z", updatedAt: "2026-10-01T15:00:00Z",
+            submittedAt: "2026-10-01T15:00:00Z", filledAt: "2026-10-01T15:00:00Z",
+            expiredAt: nil, canceledAt: nil, failedAt: nil, replacedAt: nil, replacedBy: nil, replaces: nil,
+            assetID: nil, symbol: "AAPL261218C00210000", assetClass: "us_option", quantity: "2", filledQuantity: nil,
+            filledAveragePrice: nil, notional: nil, orderClass: nil, orderType: "limit", side: "sell",
+            type: "limit", positionIntent: nil, timeInForce: "day", limitPrice: nil, stopPrice: nil,
+            status: "partially_filled", extendedHours: false, legs: nil, trailPercent: nil, trailPrice: nil,
+            highWaterMark: nil, subtag: nil, source: nil, expiresAt: nil
+        )
+        let mleg = AlpacaOrder(
+            id: "mleg-1", clientOrderID: nil, createdAt: "2026-10-01T15:00:00Z", updatedAt: "2026-10-01T15:00:00Z",
+            submittedAt: "2026-10-01T15:00:00Z", filledAt: "2026-10-01T15:00:00Z",
+            expiredAt: nil, canceledAt: nil, failedAt: nil, replacedAt: nil, replacedBy: nil, replaces: nil,
+            assetID: nil, symbol: "AAPL", assetClass: "us_option", quantity: "2", filledQuantity: "1",
+            filledAveragePrice: "1.50", notional: nil, orderClass: "mleg", orderType: "limit", side: "buy",
+            type: "limit", positionIntent: nil, timeInForce: "day", limitPrice: "1.50", stopPrice: nil,
+            status: "partially_filled", extendedHours: false, legs: [callLeg, putLeg], trailPercent: nil, trailPrice: nil,
+            highWaterMark: nil, subtag: nil, source: nil, expiresAt: nil
+        )
+        let singleCall = makeOrder(
+            id: "single-call",
+            symbol: "AAPL261218C00200000",
+            assetClass: "us_option",
+            side: "sell",
+            filledQuantity: "1",
+            filledAveragePrice: "3.00",
+            filledAt: "2026-10-02T15:00:00Z"
+        )
+        XCTAssertEqual(
+            OrderPositionEffect.intents(in: [mleg, singleCall], held: [:]),
+            ["single-call": .sellToClose]
+        )
+    }
+
     func testOptionContractMultiplierAppliedToRealizedPL() {
         let buyOpt = makeOrder(
             id: "opt-buy",

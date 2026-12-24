@@ -30,7 +30,7 @@ protocol VicuMarketServicing: Sendable {
     func fetchLatestOptionTrades(symbols: [String]) async throws -> [String: AlpacaOptionTrade]
     func fetchOptionExpirations(symbol: String) async throws -> [String]
     func fetchMarketSymbols(symbols: [String]) async throws -> [MarketActiveSymbol]
-    func fetchMostActiveMarketSymbols(top: Int, sort: MarketMostActiveSort) async throws -> [MarketActiveSymbol]
+    func fetchMostActiveMarketSymbols(top: Int) async throws -> [MarketActiveSymbol]
 }
 
 extension VicuMarketServicing {
@@ -378,7 +378,7 @@ struct VicuMarketClient: VicuMarketServicing {
         }
     }
 
-    func fetchMostActiveMarketSymbols(top: Int, sort: MarketMostActiveSort) async throws -> [MarketActiveSymbol] {
+    func fetchMostActiveMarketSymbols(top: Int) async throws -> [MarketActiveSymbol] {
         let entries = Array(Self.curatedCatalog.prefix(min(max(top, 1), Self.curatedCatalog.count)))
         let quotesBySymbol: [String: VicuStockQuoteDTO]
         do {
@@ -540,8 +540,7 @@ struct VicuMarketClient: VicuMarketServicing {
             price: price,
             change: change,
             percentChange: pctFraction,
-            volume: quote?.volume.map(Double.init),
-            tradeCount: nil
+            volume: quote?.volume.map(Double.init)
         )
     }
 

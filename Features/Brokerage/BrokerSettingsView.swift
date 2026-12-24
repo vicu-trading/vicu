@@ -530,7 +530,7 @@ private struct BrokerAccountSettingsView: View {
             recheckConnection()
         } label: {
             Text(L10n.BrokerSettings.recheckConnection)
-                .foregroundStyle(AppTheme.ColorToken.brandText)
+                .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -680,7 +680,7 @@ private struct ConnectionDetailsView: View {
                 } label: {
                     HStack {
                         Text(L10n.BrokerSettings.recheckConnection)
-                            .foregroundStyle(AppTheme.ColorToken.brandText)
+                            .foregroundStyle(.primary)
                         Spacer(minLength: 8)
                         ProgressView()
                             .controlSize(.small)

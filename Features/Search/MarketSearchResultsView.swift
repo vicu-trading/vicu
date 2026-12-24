@@ -7,7 +7,6 @@ struct MarketSearchLandingView: View {
     let onSelectRecent: (String) -> Void
     let onRemoveRecent: (String) -> Void
     let onClearRecents: () -> Void
-    let onChangePopularSort: (MarketMostActiveSort) -> Void
     let onExpandPopular: () -> Void
     let onSelectPopular: (String) -> Void
     let onToggleFavorite: (String) -> Void
@@ -26,12 +25,10 @@ struct MarketSearchLandingView: View {
             if store.shouldShowTrendingSection {
                 SearchTrendingSection(
                     symbols: store.displayedPopularSymbols,
-                    sort: store.popularSort,
                     showsSkeleton: store.shouldShowPopularSkeleton,
                     canExpand: store.canExpandPopularSymbols,
                     favoriteSymbols: favoriteSymbols,
                     ownedSymbols: ownedSymbols,
-                    onChangeSort: onChangePopularSort,
                     onExpand: onExpandPopular,
                     onSelect: onSelectPopular,
                     onToggleFavorite: onToggleFavorite
@@ -53,15 +50,6 @@ struct MarketSearchResultsView: View {
     let onRetry: () -> Void
 
     @Environment(\.locale) private var locale
-
-    private var normalizedTicker: String {
-        MarketSearchIndex.normalizedTickerQuery(query)
-    }
-
-    private var showsDirectJump: Bool {
-        MarketSearchIndex.looksLikeTicker(query)
-            && !store.results.contains(where: { $0.symbol == normalizedTicker })
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -87,9 +75,6 @@ struct MarketSearchResultsView: View {
                 MarketSearchResultsSkeleton(rowCount: 6)
             } else if !store.results.isEmpty {
                 resultsCard
-                if showsDirectJump {
-                    directJumpRow
-                }
             } else if !matchingThemes.isEmpty {
                 if store.didServerSearchFail {
                     ContentUnavailableView {
@@ -102,9 +87,6 @@ struct MarketSearchResultsView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 160)
                 } else if store.scope != .all {
-                    if showsDirectJump {
-                        directJumpRow
-                    }
                     AppEmptyStateView(
                         title: L10n.Markets.searchNoResults,
                         message: L10n.Markets.searchNoResultsDescription,
@@ -118,8 +100,6 @@ struct MarketSearchResultsView: View {
                             AppEmptyStateActionButton(L10n.Search.resetScope)
                         }
                     }
-                } else if showsDirectJump {
-                    directJumpRow
                 }
             } else if store.didServerSearchFail {
                 ContentUnavailableView {
@@ -132,9 +112,6 @@ struct MarketSearchResultsView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 220)
             } else {
-                if showsDirectJump {
-                    directJumpRow
-                }
                 AppEmptyStateView(
                     title: L10n.Markets.searchNoResults,
                     message: L10n.Markets.searchNoResultsDescription,
@@ -151,12 +128,6 @@ struct MarketSearchResultsView: View {
                     }
                 }
             }
-        }
-    }
-
-    private var directJumpRow: some View {
-        SearchDirectJumpRow(symbol: normalizedTicker) {
-            onOpenAsset(normalizedTicker)
         }
     }
 

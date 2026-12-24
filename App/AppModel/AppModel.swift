@@ -177,6 +177,7 @@ final class AppModel: AssetDetailServicing {
     var credentialMessage: String?
 
     @ObservationIgnored let services: AppServices
+    @ObservationIgnored let preferences: UserPreferences
     @ObservationIgnored let brokerRuntime: BrokerRuntime
     @ObservationIgnored let marketCacheQueue = DispatchQueue(label: "vicu.market-page-cache", qos: .utility)
     var cachedMarketOverviewAt: Date?
@@ -216,6 +217,7 @@ final class AppModel: AssetDetailServicing {
 
     init(services: AppServices = .live) {
         self.services = services
+        self.preferences = UserPreferences(storage: services.configurationStore)
         self.brokerRuntime = BrokerRuntime(catalog: services.brokers, core: services.brokerCore)
         let configurationStore = services.configurationStore
         self.environment = configurationStore.value(for: AppConfigurationKeys.App.tradeEnvironment)
@@ -317,10 +319,6 @@ final class AppModel: AssetDetailServicing {
 
     var canUseAlpacaAPI: Bool {
         hasCredentials && credentialsStatus.isConnected
-    }
-
-    var isCurrentAccountOAuthAuthorized: Bool {
-        activeAccountContext != nil
     }
 
     func isBrokerFeatureEnabled(_ feature: BrokerFeature) -> Bool {

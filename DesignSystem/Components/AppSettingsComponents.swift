@@ -36,36 +36,6 @@ struct AppSettingsIconBadge: View {
     }
 }
 
-struct AppSettingsCompactBadge: View {
-    let systemImage: String
-    let color: Color
-
-    @ScaledMetric(relativeTo: .body) private var badgeSize: CGFloat = 26
-    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 13
-
-    private var clampedBadgeSize: CGFloat {
-        min(max(badgeSize, 24), 34)
-    }
-
-    private var clampedIconSize: CGFloat {
-        min(max(iconSize, 12), 18)
-    }
-
-    var body: some View {
-        let cornerRadius = clampedBadgeSize * 0.28
-
-        Image(systemName: systemImage)
-            .font(.system(size: clampedIconSize, weight: .semibold))
-            .foregroundStyle(color)
-            .frame(width: clampedBadgeSize, height: clampedBadgeSize)
-            .background(
-                color.opacity(0.14),
-                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            )
-            .accessibilityHidden(true)
-    }
-}
-
 struct AppSettingsStatusDot: View {
     let color: Color
     var size: CGFloat = 8

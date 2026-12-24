@@ -33,10 +33,6 @@ struct AssetDetailBarSeries: Sendable {
         return nil
     }
 
-    var latestEntry: AssetParsedMarketBar? {
-        entries.last
-    }
-
     var bars: [AlpacaMarketBar] {
         if untimedBars.isEmpty {
             return entries.map(\.bar)
@@ -88,11 +84,6 @@ struct AssetDetailBarSeries: Sendable {
         }
 
         entries = parsed
-        untimedBars = untimed
-    }
-
-    mutating func replaceParsedEntries(_ parsedEntries: [AssetParsedMarketBar], untimed: [AlpacaMarketBar] = []) {
-        entries = parsedEntries
         untimedBars = untimed
     }
 

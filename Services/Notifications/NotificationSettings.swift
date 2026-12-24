@@ -145,10 +145,6 @@ struct AppNotificationPreferences: Codable, Equatable, Sendable {
         }
     }
 
-    func allowsAccountActivityEvent(_ event: AlpacaActivityEvent) -> Bool {
-        NotificationPolicy.shouldNotify(activityEvent: event, preferences: self)
-    }
-
     static func load(from store: any AppConfigurationStoring) -> AppNotificationPreferences {
         store.value(for: AppConfigurationKeys.Notifications.preferences)
     }

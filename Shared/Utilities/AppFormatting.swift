@@ -860,30 +860,6 @@ enum AppFormatter {
         )
     }
 
-    static func compactNumber(
-        _ value: Double?,
-        fractionLength: Int = 1,
-        placeholder: String = AppFormatter.placeholder
-    ) -> String {
-        guard let decimal = AppPrecision.decimal(from: value) else {
-            return placeholder
-        }
-
-        let magnitude = decimal < 0 ? -decimal : decimal
-        if let unit = compactMoneyUnits.first(where: { magnitude >= $0.decimalDivisor }) {
-            let compactScale = max(0, fractionLength)
-            let scaled = AppPrecision.truncate(magnitude / unit.decimalDivisor, scale: compactScale)
-            let sign = decimal < 0 && scaled > 0 ? "-" : ""
-            let formatted = scaled.formatted(
-                .number.precision(.fractionLength(0...compactScale)).locale(moneyLocale)
-            )
-            return "\(sign)\(formatted)\(unit.suffix)"
-        }
-
-        let truncated = AppPrecision.truncate(decimal, scale: 0)
-        return truncated.formatted(.number.precision(.fractionLength(0)).locale(moneyLocale))
-    }
-
     static func latency(milliseconds: Int?, placeholder: String = AppFormatter.placeholder) -> String {
         guard let milliseconds else {
             return placeholder

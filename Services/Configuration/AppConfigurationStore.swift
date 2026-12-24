@@ -4,19 +4,6 @@ struct AppConfigurationKey<Value: Codable & Sendable>: Sendable {
     let namespace: String
     let name: String
     let defaultValue: Value
-    let allowsCloudOverride: Bool
-
-    init(
-        namespace: String,
-        name: String,
-        defaultValue: Value,
-        allowsCloudOverride: Bool = false
-    ) {
-        self.namespace = namespace
-        self.name = name
-        self.defaultValue = defaultValue
-        self.allowsCloudOverride = allowsCloudOverride
-    }
 }
 
 protocol AppConfigurationStoring: Sendable {
@@ -24,12 +11,6 @@ protocol AppConfigurationStoring: Sendable {
     func optionalValue<Value: Codable & Sendable>(for key: AppConfigurationKey<Value>) -> Value?
     func setValue<Value: Codable & Sendable>(_ value: Value, for key: AppConfigurationKey<Value>)
     func removeValue<Value: Codable & Sendable>(for key: AppConfigurationKey<Value>)
-}
-
-protocol CloudConfigurationStoring: Sendable {
-    func cloudValue<Value: Codable & Sendable>(for key: AppConfigurationKey<Value>) -> Value?
-    func setCloudValue<Value: Codable & Sendable>(_ value: Value?, for key: AppConfigurationKey<Value>)
-    func clearCloudValues()
 }
 
 enum AppConfigurationKeys {
@@ -64,6 +45,28 @@ enum AppConfigurationKeys {
             namespace: "chart",
             name: "shows_signal_markers",
             defaultValue: true
+        )
+
+        static let assetDetailRange = AppConfigurationKey<AssetChartRange>(
+            namespace: "chart",
+            name: "asset_detail_range",
+            defaultValue: .oneDay
+        )
+    }
+
+    enum AssetDetail {
+        static let isTradingSupportExpanded = AppConfigurationKey<Bool>(
+            namespace: "asset_detail",
+            name: "trading_support_expanded",
+            defaultValue: false
+        )
+    }
+
+    enum Markets {
+        static let segment = AppConfigurationKey<MarketsSegment>(
+            namespace: "markets",
+            name: "segment",
+            defaultValue: .discover
         )
     }
 
@@ -173,9 +176,27 @@ enum AppConfigurationKeys {
             name: "dismissedHintIDs",
             defaultValue: []
         )
+
+        static let selectedHorizon = AppConfigurationKey<SignalHorizon>(
+            namespace: "signals",
+            name: "selected_horizon",
+            defaultValue: .medium
+        )
     }
 
     enum Watchlists {
+        static let changeDisplay = AppConfigurationKey<WatchlistChangeDisplay>(
+            namespace: "watchlists",
+            name: "change_display",
+            defaultValue: .percent
+        )
+
+        static let sortOrder = AppConfigurationKey<WatchlistSortOrder>(
+            namespace: "watchlists",
+            name: "sort_order",
+            defaultValue: .custom
+        )
+
         static func localWatchlists(scope: String) -> AppConfigurationKey<[AlpacaWatchlist]> {
             AppConfigurationKey(
                 namespace: "watchlists",
@@ -194,60 +215,14 @@ enum AppConfigurationKeys {
     }
 }
 
-final class CloudControlledConfigurationStore: AppConfigurationStoring {
-    private let localStore: any AppConfigurationStoring
-    private let cloudStore: any CloudConfigurationStoring
-
-    init(
-        localStore: any AppConfigurationStoring,
-        cloudStore: any CloudConfigurationStoring
-    ) {
-        self.localStore = localStore
-        self.cloudStore = cloudStore
-    }
-
-    func value<Value: Codable & Sendable>(for key: AppConfigurationKey<Value>) -> Value {
-        if key.allowsCloudOverride, let cloudValue = cloudStore.cloudValue(for: key) {
-            return cloudValue
-        }
-
-        return localStore.value(for: key)
-    }
-
-    func optionalValue<Value: Codable & Sendable>(for key: AppConfigurationKey<Value>) -> Value? {
-        if key.allowsCloudOverride, let cloudValue = cloudStore.cloudValue(for: key) {
-            return cloudValue
-        }
-
-        return localStore.optionalValue(for: key)
-    }
-
-    func setValue<Value: Codable & Sendable>(_ value: Value, for key: AppConfigurationKey<Value>) {
-        localStore.setValue(value, for: key)
-    }
-
-    func removeValue<Value: Codable & Sendable>(for key: AppConfigurationKey<Value>) {
-        localStore.removeValue(for: key)
-    }
-
-    func setCloudOverride<Value: Codable & Sendable>(_ value: Value?, for key: AppConfigurationKey<Value>) {
-        cloudStore.setCloudValue(value, for: key)
-    }
-
-    func clearCloudOverrides() {
-        cloudStore.clearCloudValues()
-    }
-}
-
 final class SQLiteAppConfigurationStore: AppConfigurationStoring {
     private let database: SQLiteDatabase
-    private let scope: AppConfigurationScope
+    private let scope = "local"
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    init(database: SQLiteDatabase, scope: AppConfigurationScope = .local) throws {
+    init(database: SQLiteDatabase) throws {
         self.database = database
-        self.scope = scope
         try Self.prepareSchema(in: database)
     }
 
@@ -280,7 +255,7 @@ final class SQLiteAppConfigurationStore: AppConfigurationStoring {
                     updated_at = excluded.updated_at
                 """,
                 bindings: [
-                    .text(scope.rawValue),
+                    .text(scope),
                     .text(key.namespace),
                     .text(key.name),
                     .blob(data),
@@ -299,18 +274,7 @@ final class SQLiteAppConfigurationStore: AppConfigurationStoring {
                 DELETE FROM configuration_values
                 WHERE scope = ? AND namespace = ? AND key = ?
                 """,
-                bindings: [.text(scope.rawValue), .text(key.namespace), .text(key.name)]
-            )
-        } catch {
-            reportFailure(error)
-        }
-    }
-
-    func clearValues() {
-        do {
-            try database.execute(
-                "DELETE FROM configuration_values WHERE scope = ?",
-                bindings: [.text(scope.rawValue)]
+                bindings: [.text(scope), .text(key.namespace), .text(key.name)]
             )
         } catch {
             reportFailure(error)
@@ -325,7 +289,7 @@ final class SQLiteAppConfigurationStore: AppConfigurationStoring {
             WHERE scope = ? AND namespace = ? AND key = ?
             LIMIT 1
             """,
-            bindings: [.text(scope.rawValue), .text(key.namespace), .text(key.name)]
+            bindings: [.text(scope), .text(key.namespace), .text(key.name)]
         ).first?.data("encoded_value")
     }
 
@@ -350,38 +314,6 @@ final class SQLiteAppConfigurationStore: AppConfigurationStoring {
         #if DEBUG
         print("Configuration store error: \(error.localizedDescription)")
         #endif
-    }
-}
-
-final class SQLiteCloudConfigurationStore: CloudConfigurationStoring {
-    private let store: SQLiteAppConfigurationStore
-
-    init(database: SQLiteDatabase) throws {
-        self.store = try SQLiteAppConfigurationStore(database: database, scope: .cloud)
-    }
-
-    func cloudValue<Value: Codable & Sendable>(for key: AppConfigurationKey<Value>) -> Value? {
-        guard key.allowsCloudOverride else {
-            return nil
-        }
-
-        return store.optionalValue(for: key)
-    }
-
-    func setCloudValue<Value: Codable & Sendable>(_ value: Value?, for key: AppConfigurationKey<Value>) {
-        guard key.allowsCloudOverride else {
-            return
-        }
-
-        if let value {
-            store.setValue(value, for: key)
-        } else {
-            store.removeValue(for: key)
-        }
-    }
-
-    func clearCloudValues() {
-        store.clearValues()
     }
 }
 
@@ -425,71 +357,24 @@ final class MemoryAppConfigurationStore: AppConfigurationStoring, @unchecked Sen
         values.removeValue(forKey: storageID)
         lock.unlock()
     }
-
-    func clearValues() {
-        lock.lock()
-        values.removeAll()
-        lock.unlock()
-    }
-}
-
-final class MemoryCloudConfigurationStore: CloudConfigurationStoring {
-    private let store = MemoryAppConfigurationStore()
-
-    func cloudValue<Value: Codable & Sendable>(for key: AppConfigurationKey<Value>) -> Value? {
-        guard key.allowsCloudOverride else {
-            return nil
-        }
-
-        return store.optionalValue(for: key)
-    }
-
-    func setCloudValue<Value: Codable & Sendable>(_ value: Value?, for key: AppConfigurationKey<Value>) {
-        guard key.allowsCloudOverride else {
-            return
-        }
-
-        if let value {
-            store.setValue(value, for: key)
-        } else {
-            store.removeValue(for: key)
-        }
-    }
-
-    func clearCloudValues() {
-        store.clearValues()
-    }
 }
 
 enum AppConfigurationStoreFactory {
     static func live() -> any AppConfigurationStoring {
-        let store: any AppConfigurationStoring
-
         do {
-            let database = try SQLiteDatabase()
-            let localStore = try SQLiteAppConfigurationStore(database: database)
-            let cloudStore = try SQLiteCloudConfigurationStore(database: database)
-            store = CloudControlledConfigurationStore(localStore: localStore, cloudStore: cloudStore)
+            let store = try SQLiteAppConfigurationStore(database: SQLiteDatabase())
+            LegacyPreferenceImporter(defaults: .standard, storage: store).run()
+            return store
         } catch {
             #if DEBUG
             print("Falling back to in-memory configuration store: \(error.localizedDescription)")
             #endif
-            store = CloudControlledConfigurationStore(
-                localStore: MemoryAppConfigurationStore(),
-                cloudStore: MemoryCloudConfigurationStore()
-            )
+            return MemoryAppConfigurationStore()
         }
-
-        return store
     }
 }
 
-enum AppConfigurationScope: String, Sendable {
-    case local
-    case cloud
-}
-
-private struct AppConfigurationStorageID: Hashable {
+struct AppConfigurationStorageID: Hashable {
     let namespace: String
     let name: String
 

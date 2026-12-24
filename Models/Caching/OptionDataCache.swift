@@ -16,7 +16,4 @@ final class OptionDataCache {
 
     var barsPageCache: [OptionBarsPageCacheKey: TimedCacheEntry<AlpacaOptionBarsPage>] = [:]
     let barsPageCacheTTL: TimeInterval = 45
-
-    var tradesPageCache: [OptionTradesPageCacheKey: TimedCacheEntry<AlpacaOptionTradesPage>] = [:]
-    let tradesPageCacheTTL: TimeInterval = 30
 }

@@ -178,3 +178,17 @@ extension String {
         return [".HK", ".SG", ".SH", ".SZ"].contains { normalized.hasSuffix($0) }
     }
 }
+
+extension Holding {
+    var isShort: Bool {
+        switch side?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "short": true
+        case "long": false
+        default: (NumberParser.decimal(from: quantity) ?? 0) < 0
+        }
+    }
+
+    var signedQuantity: Decimal? {
+        NumberParser.decimal(from: quantity).map { isShort ? -abs($0) : abs($0) }
+    }
+}

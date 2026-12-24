@@ -61,7 +61,7 @@ struct DevEndpointsView: View {
                     Spacer(minLength: 8)
                     if isActive {
                         Image(systemName: "checkmark")
-                            .foregroundStyle(AppTheme.ColorToken.brandText)
+                            .foregroundStyle(.primary)
                             .accessibilityLabel(Text(verbatim: "当前"))
                     }
                 }
@@ -76,7 +76,7 @@ struct DevEndpointsView: View {
                     editing = endpoint
                 } label: {
                     Image(systemName: "info.circle")
-                        .foregroundStyle(AppTheme.ColorToken.brandText)
+                        .foregroundStyle(.primary)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }

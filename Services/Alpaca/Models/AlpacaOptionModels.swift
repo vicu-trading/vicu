@@ -38,11 +38,6 @@ struct AlpacaOptionBarsPage: Sendable {
     let nextPageToken: String?
 }
 
-struct AlpacaOptionTradesPage: Sendable {
-    let trades: [AlpacaOptionTrade]
-    let nextPageToken: String?
-}
-
 struct AlpacaOptionContractsPage: Sendable {
     let contracts: [AlpacaOptionContract]
     let nextPageToken: String?

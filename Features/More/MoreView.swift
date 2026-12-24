@@ -126,8 +126,7 @@ struct MoreView: View {
         Button { app.presentBrokerConnectSheet() } label: {
             BrokerActionLabel(
                 title: user.connections.isEmpty ? "acct.connectAccount" : "acct.connectMore",
-                systemImage: "plus",
-                tint: AppTheme.ColorToken.brandText
+                systemImage: "plus"
             )
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())

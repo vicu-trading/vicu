@@ -186,7 +186,6 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
                 .foregroundStyle(.primary)
                 .contentTransition(.symbolEffect(.replace))
         }
-        .tint(.primary)
         .accessibilityLabel(L10n.SharePoster.copyLink(locale: locale))
     }
 
@@ -226,7 +225,6 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
                 .foregroundStyle(.primary)
                 .accessibilityLabel(L10n.SharePoster.optionsMenu(locale: locale))
         }
-        .tint(.primary)
         .disabled(isSavingImage)
     }
 

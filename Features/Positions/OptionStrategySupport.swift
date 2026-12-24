@@ -2,19 +2,13 @@ import SwiftUI
 
 extension OptionStrategyLegInput {
     init?(position: Holding) {
-        guard let magnitude = NumberParser.decimal(from: position.quantity).map({ abs($0) }), magnitude > 0 else {
+        guard let quantity = position.signedQuantity, abs(quantity) > 0 else {
             return nil
-        }
-
-        let isShort: Bool = switch position.side?.lowercased() {
-        case "short": true
-        case "long": false
-        default: (NumberParser.decimal(from: position.quantity) ?? 0) < 0
         }
 
         self.init(
             occSymbol: position.symbol,
-            quantity: isShort ? -magnitude : magnitude,
+            quantity: quantity,
             averageCost: NumberParser.decimal(from: position.averageEntryPrice),
             price: NumberParser.decimal(from: position.currentPrice).flatMap { $0 >= 0 ? $0 : nil }
         )
@@ -25,8 +19,7 @@ extension OptionStrategyStockInput {
     init?(position: Holding) {
         guard (position.assetCategory == .stock || position.assetCategory == .etf),
               position.isUSMarketTradable,
-              position.side?.lowercased() != "short",
-              let quantity = NumberParser.decimal(from: position.quantity), quantity > 0 else {
+              let quantity = position.signedQuantity, quantity > 0 else {
             return nil
         }
 

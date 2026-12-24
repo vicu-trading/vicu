@@ -7,6 +7,7 @@ struct PortfolioState: Sendable {
             rebuildOptionStrategyCache()
             if !isReplacingPositionsForPriceOnly {
                 rebuildClosingCombinations()
+                rebuildPositionIntents()
             }
         }
     }
@@ -16,6 +17,7 @@ struct PortfolioState: Sendable {
     var orders: [AlpacaOrder] = [] {
         didSet {
             rebuildClosingCombinations()
+            rebuildPositionIntents()
         }
     }
     var livePrices: [String: LivePriceQuote] = [:]
@@ -24,6 +26,7 @@ struct PortfolioState: Sendable {
     private(set) var structuralRevision = 0
     private var isReplacingPositionsForPriceOnly = false
     private(set) var closingCombinationIDs: Set<String> = []
+    private(set) var positionIntents: [String: OrderPositionIntent] = [:]
     var historyRange: PortfolioHistoryRange = .oneDay
     var isDailyHistory = false
     var history: [PortfolioHistoryPoint] = []
@@ -61,19 +64,6 @@ struct PortfolioState: Sendable {
         return now.timeIntervalSince(updatedAt) < range.cacheFreshTTL
     }
 
-    mutating func applySnapshot(
-        account: AlpacaAccount,
-        positions: [Holding],
-        orders: [AlpacaOrder],
-        history: [PortfolioHistoryPoint]
-    ) {
-        applyAccount(account)
-        applyPositions(positions)
-        self.orders = orders
-        applyHistory(history, for: historyRange)
-        hasLoadedOrders = true
-    }
-
     mutating func applyAccount(_ account: AlpacaAccount, fetchedAt: Date? = nil) {
         self.account = account
         report.account = account
@@ -89,6 +79,7 @@ struct PortfolioState: Sendable {
         if let fetchedAt {
             pruneLivePrices(olderThan: fetchedAt)
         }
+        hasLoadedPositions = true
         self.positions = positions
         report.positions = positions
         if report.accountPositions.isEmpty ||
@@ -96,7 +87,6 @@ struct PortfolioState: Sendable {
             (report.accountFetchedAt.map { $0 >= fetchedAt! } ?? false) {
             report.accountPositions = positions
         }
-        hasLoadedPositions = true
         structuralRevision &+= 1
         valuationRevision &+= 1
         applyPrices()
@@ -165,6 +155,16 @@ struct PortfolioState: Sendable {
         optionStrategiesByID[id]
     }
 
+    private mutating func rebuildPositionIntents() {
+        let updated = OrderPositionEffect.intents(
+            in: orders,
+            held: hasLoadedPositions ? OrderPositionEffect.heldQuantities(in: positions) : nil
+        )
+        if positionIntents != updated {
+            positionIntents = updated
+        }
+    }
+
     private mutating func rebuildClosingCombinations() {
         guard orders.contains(where: \.isMultiLegOptionOrder) else {
             if !closingCombinationIDs.isEmpty {
@@ -174,7 +174,7 @@ struct PortfolioState: Sendable {
         }
         let updated = OrderPositionEffect.closingCombinationIDs(
             in: orders,
-            heldContracts: OrderPositionEffect.heldContracts(in: positions)
+            heldContracts: OrderPositionEffect.heldQuantities(in: positions)
         )
         if closingCombinationIDs != updated {
             closingCombinationIDs = updated

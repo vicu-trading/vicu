@@ -164,9 +164,8 @@ struct ThemeDetailView: View {
                     app.toggleFollowTheme(initialTheme.slug)
                 } label: {
                     Image(systemName: isFollowing ? "star.fill" : "star")
-                        .foregroundStyle(isFollowing ? AppTheme.ColorToken.brandText : .primary)
+                        .foregroundStyle(.primary)
                 }
-                .tint(.primary)
                 .disabled(detail == nil && errorMessage != nil && !isFollowing)
                 .sensoryFeedback(.selection, trigger: isFollowing)
                 .accessibilityLabel(L10n.string(isFollowing ? "markets.theme.unfollow" : "markets.theme.follow", locale: locale))
@@ -195,7 +194,6 @@ struct ThemeDetailView: View {
                     Image(systemName: "ellipsis")
                         .foregroundStyle(.primary)
                 }
-                .tint(.primary)
                 .accessibilityLabel(L10n.AssetDetailMore.actions(locale: locale))
             }
         }
@@ -436,7 +434,7 @@ struct ThemeDetailView: View {
 
                     Text(AppFormatter.percent(exposure.portfolioWeightFraction))
                         .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(AppTheme.ColorToken.brandText)
+                        .foregroundStyle(.primary)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -487,7 +485,7 @@ struct ThemeDetailView: View {
                     Image(systemName: AppIcon.Intelligence.copilot)
                         .font(.caption2.weight(.semibold))
                 }
-                .foregroundStyle(AppTheme.ColorToken.brandText)
+                .foregroundStyle(.primary)
 
                 Spacer(minLength: 8)
 
@@ -890,10 +888,10 @@ private struct ThemeMemberRow: View {
                         if isHeld {
                             Text(L10n.Markets.themeHeldBadge)
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(AppTheme.ColorToken.brandText)
+                                .foregroundStyle(.primary)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 1.5)
-                                .background(AppTheme.ColorToken.brand.opacity(0.12), in: Capsule())
+                                .background(Color(.tertiarySystemFill), in: Capsule())
                         }
 
                         if hasBuySignal {

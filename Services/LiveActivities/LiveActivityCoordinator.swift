@@ -103,18 +103,6 @@ final class LiveActivityCoordinator {
         )
     }
 
-    func marketOverviewDidChange(_ overview: MarketOverview?) async {
-        guard isRunning else {
-            return
-        }
-
-        guard await ensureActiveScope() != nil else {
-            return
-        }
-
-        await refreshSessionCard(overview: overview)
-    }
-
     func sceneDidBecomeActive() async {
         guard let app, app.canUseAlpacaAPI, app.activeAccountContext != nil else {
             await stop()

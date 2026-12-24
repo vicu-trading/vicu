@@ -281,7 +281,7 @@ struct ThemePerformanceChartCard: View {
                         x: .value("Date", Double(point.index)),
                         y: .value("Rank", -Double(point.rank))
                     )
-                    .foregroundStyle(AppTheme.ColorToken.brand)
+                    .foregroundStyle(Color.primary)
                     .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
                     .interpolationMethod(.linear)
 
@@ -289,7 +289,7 @@ struct ThemePerformanceChartCard: View {
                         x: .value("Date", Double(point.index)),
                         y: .value("Rank", -Double(point.rank))
                     )
-                    .foregroundStyle(AppTheme.ColorToken.brand)
+                    .foregroundStyle(Color.primary)
                     .symbolSize(points.count <= ThemeHistoryRange.oneMonth.pointLimit ? 18 : 8)
                 }
             }

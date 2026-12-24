@@ -206,23 +206,36 @@ struct AssetDetailNavPrincipalView: View {
     }
 }
 
-struct AssetDetailShareToolbarButton: View {
+struct AssetDetailActionsToolbarMenu: View {
+    @Environment(\.locale) private var locale
+    let supportsSignals: Bool
     let isPreparingShare: Bool
-    let action: () -> Void
+    let showSignals: () -> Void
+    let share: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Menu {
+            if supportsSignals {
+                Button(action: showSignals) {
+                    Label(L10n.Signals.text("toolbar", locale: locale), systemImage: "waveform.path.ecg")
+                }
+            }
+
+            Button(action: share) {
+                Label(L10n.Common.share, systemImage: "square.and.arrow.up")
+            }
+        } label: {
             if isPreparingShare {
                 ProgressView()
                     .controlSize(.small)
                     .tint(.primary)
             } else {
-                Image(systemName: "square.and.arrow.up")
+                Image(systemName: "ellipsis")
                     .foregroundStyle(.primary)
             }
         }
         .disabled(isPreparingShare)
-        .accessibilityLabel(L10n.Common.share)
+        .accessibilityLabel(L10n.AssetDetailMore.actions(locale: locale))
     }
 }
 
@@ -261,7 +274,7 @@ struct AssetDetailFavoriteToolbarButton: View {
             }
         } label: {
             Image(systemName: isFavorite ? "heart.fill" : "heart")
-                .foregroundStyle(isFavorite ? AppTheme.ColorToken.brandText : .primary)
+                .foregroundStyle(.primary)
         } primaryAction: {
             Task { await toggleFavorite() }
         }
@@ -328,9 +341,7 @@ private struct AssetRealtimeStatusPill: View {
         switch status {
         case .live:
             AppTheme.ColorToken.positive
-        case .connecting, .authenticating, .subscribing, .reconnecting:
-            AppTheme.ColorToken.brandAlt
-        case .disconnected:
+        case .connecting, .authenticating, .subscribing, .reconnecting, .disconnected:
             AppTheme.ColorToken.icon
         case .failed:
             AppTheme.ColorToken.negative

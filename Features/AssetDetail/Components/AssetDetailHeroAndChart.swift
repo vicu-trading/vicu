@@ -446,6 +446,7 @@ private struct AssetChartSection: View {
                     AssetRangePicker(selection: store.selectedRange) { range in
                         chartSelection = nil
                         isChartScrubbing = false
+                        app.preferences[AppConfigurationKeys.Chart.assetDetailRange] = range
                         store.selectRange(range)
                     }
 

@@ -36,7 +36,7 @@ struct TechnicalPatternCard: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(shape.fill(Color(.secondarySystemBackground)))
+            .background(shape.fill(AppTheme.ColorToken.plainSurface))
             .contentShape(shape)
         }
         .buttonStyle(AppSheetPressButtonStyle())

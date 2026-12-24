@@ -21,10 +21,6 @@ struct OrderActivityCardModel: Hashable, Sendable {
         VicuDeepLink.order(orderID: orderID, symbol: symbol, armsCancellation: true)
     }
 
-    var detailURL: URL? {
-        VicuDeepLink.order(orderID: orderID, symbol: symbol)
-    }
-
     var footerSummary: String {
         [orderTypeLabel, additionalOrdersText, asOfText]
             .compactMap { value in

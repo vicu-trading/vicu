@@ -12,8 +12,6 @@ enum VicuSignatureSpec {
         static let signature = "Vicu-Signature"
     }
 
-    static let allowedClockSkewSeconds: TimeInterval = 5 * 60
-
     static let nonceByteLength = 18
     static let minNonceLength = 16
     static let maxNonceLength = 64
@@ -27,10 +25,6 @@ final class VicuSigningClock: @unchecked Sendable {
 
     init(nowProvider: @escaping @Sendable () -> Date = { Date() }) {
         self.nowProvider = nowProvider
-    }
-
-    var offsetSeconds: TimeInterval {
-        offsetLock.withLock { $0 }
     }
 
     func correctClock(serverUnixSeconds: Int64) {
@@ -78,14 +72,6 @@ struct VicuSignatureHeaders: Equatable, Sendable {
     let timestamp: String
     let nonce: String
     let signature: String
-
-    var asDictionary: [String: String] {
-        [
-            VicuSignatureSpec.Header.timestamp: timestamp,
-            VicuSignatureSpec.Header.nonce: nonce,
-            VicuSignatureSpec.Header.signature: signature
-        ]
-    }
 
     func apply(to request: inout URLRequest) {
         request.setValue(timestamp, forHTTPHeaderField: VicuSignatureSpec.Header.timestamp)

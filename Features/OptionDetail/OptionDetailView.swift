@@ -102,6 +102,7 @@ struct OptionDetailView: View {
 
 private struct OptionDetailContent: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.locale) private var locale
     let store: OptionDetailStore
     @Binding var chartSelection: AssetChartSelection?
     @Binding var isChartScrubbing: Bool
@@ -120,13 +121,14 @@ private struct OptionDetailContent: View {
             }
             OptionQuoteSection(model: store.snapshotModel)
             OptionMetricsSection(title: store.snapshotModel.metricsTitle, metrics: store.snapshotModel.metrics)
-            OptionMetricsSection(title: "Contract", metrics: store.snapshotModel.specs)
+            OptionMetricsSection(title: L10n.AssetDetail.optionContractTitle, metrics: store.snapshotModel.specs(locale: locale))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 private struct OptionDetailHeader: View {
+    @Environment(\.locale) private var locale
     let model: OptionDetailSnapshotModel
 
     var body: some View {
@@ -139,14 +141,14 @@ private struct OptionDetailHeader: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.68)
 
-                    Text(verbatim: "\(model.descriptor.expirationText)  \(model.descriptor.strikeText)")
+                    Text(verbatim: "\(model.descriptor.expirationText(locale: locale))  \(model.descriptor.strikeText)")
                         .font(AppTypography.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                Text(model.descriptor.typeText)
+                Text(model.descriptor.typeText(locale: locale))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(model.typeTint)
                     .padding(.horizontal, 10)
@@ -209,7 +211,7 @@ private struct OptionPriceHeroSection: View {
                         isPositive: periodChange.isPositive
                     )
                 } else {
-                    Text(L10n.AssetDetail.optionUpdated(store.snapshotModel.updatedText, locale: locale))
+                    Text(L10n.AssetDetail.optionUpdated(store.snapshotModel.updatedText(locale: locale), locale: locale))
                         .font(AppTypography.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -295,41 +297,37 @@ private struct OptionQuoteSection: View {
     let model: OptionDetailSnapshotModel
 
     var body: some View {
-        AssetDetailSection(title: "Quote") {
-            VStack(spacing: 12) {
-                AssetLevelOneQuoteContent(
-                    bidPrice: model.bidPrice,
-                    askPrice: model.askPrice,
-                    bidSize: model.bidSize,
-                    askSize: model.askSize,
-                    spread: model.spread,
-                    sizeUnit: "contracts",
-                    priceFormatter: OptionValueText.money
-                )
-
-                HStack {
-                    Text(L10n.MarketDataStatus.indicativeQuote(locale: locale))
-                    Spacer()
-                    Text(model.updatedText)
-                }
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
-            }
+        AssetDetailSection(L10n.AssetDetail.levelOneTitle) {
+            AssetLevelOneQuoteContent(
+                bidPrice: model.bidPrice,
+                askPrice: model.askPrice,
+                bidSize: model.bidSize,
+                askSize: model.askSize,
+                spread: model.spread,
+                sizeUnit: L10n.PositionDetail.quantityUnitContracts(locale: locale),
+                priceFormatter: OptionValueText.money
+            )
             .padding(14)
-            .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .assetDetailCard()
+        } trailing: {
+            AssetQuoteMetaLine(
+                label: L10n.MarketDataStatus.indicativeQuote(locale: locale),
+                time: model.updatedText(locale: locale)
+            )
         }
     }
 }
 
 private struct OptionMetricsSection: View {
-    let title: String
+    @Environment(\.locale) private var locale
+    let title: LocalizedStringKey
     let metrics: [OptionDetailMetricModel]
 
     var body: some View {
-        AssetDetailSection(title: title) {
+        AssetDetailSection(title) {
             LazyVGrid(columns: AssetDetailGrid.twoColumns, spacing: 12) {
                 ForEach(metrics) { metric in
-                    AssetMetricTile(title: metric.title, value: metric.value)
+                    AssetMetricTile(title: metric.metric.title(locale: locale), value: metric.value)
                 }
             }
         }
@@ -337,6 +335,7 @@ private struct OptionMetricsSection: View {
 }
 
 private struct OptionDetailTradeBar: View {
+    @Environment(\.locale) private var locale
     let requiresBrokerAccount: Bool
     let connectBroker: () -> Void
     let openTrade: (OrderPositionIntent) -> Void
@@ -373,7 +372,7 @@ private struct OptionDetailTradeBar: View {
             HStack(spacing: 12) {
                 OptionTradeIntentButton(
                     intent: .buyToOpen,
-                    title: "Buy",
+                    title: L10n.Order.sideBuyText(locale: locale),
                     tint: OrderSide.buy.tradeActionTint,
                     usesGlass: usesGlass,
                     openTrade: openTrade
@@ -381,7 +380,7 @@ private struct OptionDetailTradeBar: View {
 
                 OptionTradeIntentButton(
                     intent: .sellToOpen,
-                    title: "Sell",
+                    title: L10n.Order.sideSellText(locale: locale),
                     tint: OrderSide.sell.tradeActionTint,
                     usesGlass: usesGlass,
                     openTrade: openTrade
@@ -446,73 +445,5 @@ private struct OptionTradeIntentButtonGlassModifier: ViewModifier {
                 }
                 .shadow(color: tint.opacity(0.14), radius: 10, y: 4)
         }
-    }
-}
-
-private struct OptionTradesSection: View {
-    let store: OptionDetailStore
-
-    var body: some View {
-        AssetDetailSection(title: "Trades") {
-            VStack(spacing: 0) {
-                if store.isLoadingTrades && store.tradeRows.isEmpty {
-                    OptionTradesSkeleton(rowCount: 5)
-                } else if store.tradeRows.isEmpty {
-                    ContentUnavailableView(
-                        L10n.AssetDetailEmpty.optionTradesTitle,
-                        systemImage: "clock.arrow.circlepath",
-                        description: Text(L10n.AssetDetailEmpty.optionTradesDescription)
-                    )
-                    .frame(maxWidth: .infinity, minHeight: 220)
-                } else {
-                    let rows = store.tradeRows
-                    let lastID = rows.last?.id
-
-                    ForEach(rows) { row in
-                        OptionTradeRow(row: row)
-                            .equatable()
-
-                        if row.id != lastID {
-                            Divider()
-                        }
-                    }
-
-                }
-            }
-            .padding(.horizontal, 14)
-            .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-    }
-}
-
-private struct OptionTradeRow: Equatable, View {
-    let row: OptionTradeRowModel
-
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(row.priceText)
-                    .font(.callout.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.primary)
-
-                Text(row.timeText)
-                    .font(.caption2.monospacedDigit().weight(.medium))
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 12)
-
-            VStack(alignment: .trailing, spacing: 5) {
-                Text(row.sizeText)
-                    .font(.callout.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.primary)
-
-                Text(row.exchangeText)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 12)
-        .contentShape(Rectangle())
     }
 }

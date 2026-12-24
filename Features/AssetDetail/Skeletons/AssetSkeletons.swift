@@ -29,77 +29,6 @@ struct OptionsChainSkeleton: View {
     }
 }
 
-struct AssetPeriodChartSkeleton: View {
-    let mode: AssetChartMode
-    let tint: Color
-    let showsMockSeries: Bool
-
-    init(
-        mode: AssetChartMode = .line,
-        tint: Color = AppTheme.ColorToken.brand,
-        showsMockSeries: Bool = true
-    ) {
-        self.mode = mode
-        self.tint = tint
-        self.showsMockSeries = showsMockSeries
-    }
-
-    var body: some View {
-        ZStack {
-            Color(.systemBackground)
-
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(tint.opacity(0.08))
-
-            AssetChartSkeletonGrid()
-                .stroke(Color(.tertiaryLabel).opacity(0.14), lineWidth: 1)
-                .padding(.horizontal, 2)
-                .padding(.vertical, 16)
-
-            if showsMockSeries {
-                switch mode {
-                case .line:
-                    AssetChartSkeletonLine()
-                        .stroke(tint.opacity(0.72), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 22)
-
-                    Circle()
-                        .fill(tint.opacity(0.82))
-                        .frame(width: 11, height: 11)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                        .padding(.trailing, 22)
-                        .padding(.bottom, 52)
-                case .candles:
-                    HStack(alignment: .center, spacing: 7) {
-                        ForEach(0..<26, id: \.self) { index in
-                            AssetChartCandleSkeleton(index: index, tint: tint)
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 24)
-                }
-            }
-
-            VStack {
-                Spacer()
-
-                HStack(spacing: 18) {
-                    ForEach(0..<5, id: \.self) { index in
-                        AssetSkeletonCapsule(width: [38, 46, 42, 52, 40][index], height: 7, fill: Color(.tertiarySystemFill))
-                    }
-                }
-                .padding(.bottom, 10)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .redacted(reason: .placeholder)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
 private struct OptionsChainSkeletonRow: View {
     let index: Int
 
@@ -158,90 +87,6 @@ private struct OptionsChainSkeletonRow: View {
     }
 }
 
-private struct AssetChartCandleSkeleton: View {
-    let index: Int
-    let tint: Color
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: topSpacer)
-
-            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                .fill(tint.opacity(index.isMultiple(of: 2) ? 0.62 : 0.34))
-                .frame(width: 3, height: wickHeight)
-
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(tint.opacity(index.isMultiple(of: 2) ? 0.76 : 0.44))
-                .frame(width: 7, height: bodyHeight)
-
-            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                .fill(tint.opacity(index.isMultiple(of: 2) ? 0.62 : 0.34))
-                .frame(width: 3, height: lowerWickHeight)
-
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var topSpacer: CGFloat {
-        [18, 46, 32, 24, 62, 40, 28, 54][index % 8]
-    }
-
-    private var wickHeight: CGFloat {
-        [18, 26, 16, 22, 30, 19, 24, 17][index % 8]
-    }
-
-    private var bodyHeight: CGFloat {
-        [32, 24, 42, 28, 22, 38, 30, 46][index % 8]
-    }
-
-    private var lowerWickHeight: CGFloat {
-        [22, 14, 28, 18, 24, 16, 30, 20][index % 8]
-    }
-}
-
-private struct AssetChartSkeletonGrid: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-
-        for offset in [0.25, 0.5, 0.75] {
-            let y = rect.minY + rect.height * offset
-            path.move(to: CGPoint(x: rect.minX, y: y))
-            path.addLine(to: CGPoint(x: rect.maxX, y: y))
-        }
-
-        return path
-    }
-}
-
-private struct AssetChartSkeletonLine: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let points: [CGPoint] = [
-            CGPoint(x: rect.minX, y: rect.minY + rect.height * 0.56),
-            CGPoint(x: rect.minX + rect.width * 0.12, y: rect.minY + rect.height * 0.50),
-            CGPoint(x: rect.minX + rect.width * 0.24, y: rect.minY + rect.height * 0.62),
-            CGPoint(x: rect.minX + rect.width * 0.36, y: rect.minY + rect.height * 0.44),
-            CGPoint(x: rect.minX + rect.width * 0.48, y: rect.minY + rect.height * 0.52),
-            CGPoint(x: rect.minX + rect.width * 0.60, y: rect.minY + rect.height * 0.36),
-            CGPoint(x: rect.minX + rect.width * 0.72, y: rect.minY + rect.height * 0.42),
-            CGPoint(x: rect.minX + rect.width * 0.84, y: rect.minY + rect.height * 0.30),
-            CGPoint(x: rect.maxX, y: rect.minY + rect.height * 0.24)
-        ]
-
-        guard let firstPoint = points.first else {
-            return path
-        }
-
-        path.move(to: firstPoint)
-        for point in points.dropFirst() {
-            path.addLine(to: point)
-        }
-
-        return path
-    }
-}
-
 struct AssetSkeletonCapsule: View {
     let width: CGFloat?
     let height: CGFloat
@@ -266,16 +111,4 @@ struct AssetSkeletonCapsule: View {
 #Preview("Options Chain") {
     OptionsChainSkeleton(rowCount: 5)
         .background(Color(.systemBackground))
-}
-
-#Preview("Period Chart") {
-    VStack(spacing: 24) {
-        AssetPeriodChartSkeleton(mode: .line)
-            .frame(height: 260)
-
-        AssetPeriodChartSkeleton(mode: .candles, tint: AppTheme.ColorToken.positive)
-            .frame(height: 260)
-    }
-    .padding(20)
-    .background(Color(.systemBackground))
 }

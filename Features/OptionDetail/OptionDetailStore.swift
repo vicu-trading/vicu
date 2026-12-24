@@ -14,16 +14,10 @@ final class OptionDetailStore {
     private(set) var snapshotModel: OptionDetailSnapshotModel
     private(set) var chartRenderModels: AssetChartRenderModels = .empty
     private(set) var chartTradeMarkers: AssetChartTradeMarkerSet = .empty
-    private(set) var tradeRows: [OptionTradeRowModel] = []
-    private(set) var nextTradePageToken: String?
     private(set) var isLoadingSnapshot = false
     private(set) var isLoadingChart = false
-    private(set) var isLoadingTrades = false
-    private(set) var isLoadingMoreTrades = false
     private(set) var snapshotErrorMessage: String?
     private(set) var chartErrorMessage: String?
-    private(set) var tradesErrorMessage: String?
-    private(set) var tradeLoadMoreErrorMessage: String?
     private(set) var lastUpdatedAt: Date?
 
     @ObservationIgnored private var snapshot: AlpacaOptionSnapshot?
@@ -33,14 +27,9 @@ final class OptionDetailStore {
     @ObservationIgnored private var isChartPipelineBound = false
     @ObservationIgnored private var snapshotDisposeBag = DisposeBag()
     @ObservationIgnored private var chartDisposeBag = DisposeBag()
-    @ObservationIgnored private var tradeDisposeBag = DisposeBag()
-    @ObservationIgnored private var tradeLoadMoreDisposeBag = DisposeBag()
     @ObservationIgnored private let snapshotRefreshRequests = PublishSubject<Bool>()
     @ObservationIgnored private let chartRequests = PublishSubject<OptionDetailChartRequest>()
-    @ObservationIgnored private let tradeRequests = PublishSubject<OptionDetailTradesRequest>()
-    @ObservationIgnored private let tradeLoadMoreRequests = PublishSubject<OptionDetailTradesRequest>()
     @ObservationIgnored private var activeChartRequest: OptionDetailChartRequest?
-    @ObservationIgnored private var activeTradeRequest: OptionDetailTradesRequest?
     @ObservationIgnored private var quoteTask: Task<Void, Never>?
     @ObservationIgnored private var chartRenderTask: Task<Void, Never>?
     @ObservationIgnored private var tradeExecutionsLoadTask: Task<Void, Never>?
@@ -49,7 +38,6 @@ final class OptionDetailStore {
     @ObservationIgnored private var hasLoadedTradeExecutions = false
     @ObservationIgnored private var chartRenderRevision = 0
     @ObservationIgnored private var chartCache: [OptionDetailChartCacheKey: OptionDetailChartCacheEntry] = [:]
-    @ObservationIgnored private var tradeKeys = Set<String>()
 
     init(contractSymbol: String, initialSnapshot: AlpacaOptionSnapshot? = nil) {
         let normalizedSymbol = contractSymbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -59,21 +47,6 @@ final class OptionDetailStore {
         snapshotModel = OptionDetailSnapshotModel(
             descriptor: descriptor,
             snapshot: initialSnapshot
-        )
-    }
-
-    var canLoadMoreTrades: Bool {
-        nextTradePageToken != nil
-            && tradeLoadMoreErrorMessage == nil
-            && !isLoadingTrades
-            && !isLoadingMoreTrades
-    }
-
-    var tradesLoadMoreTrigger: OptionTradesLoadMoreTrigger {
-        OptionTradesLoadMoreTrigger(
-            range: selectedRange,
-            pageToken: nextTradePageToken,
-            count: tradeRows.count
         )
     }
 
@@ -106,8 +79,6 @@ final class OptionDetailStore {
     func stop() {
         snapshotDisposeBag = DisposeBag()
         chartDisposeBag = DisposeBag()
-        tradeDisposeBag = DisposeBag()
-        tradeLoadMoreDisposeBag = DisposeBag()
         quoteTask?.cancel()
         quoteTask = nil
         chartRenderTask?.cancel()
@@ -117,13 +88,10 @@ final class OptionDetailStore {
         tradeExecutionsGeneration += 1
         chartRenderRevision += 1
         activeChartRequest = nil
-        activeTradeRequest = nil
         isStarted = false
         isChartPipelineBound = false
         isLoadingSnapshot = false
         isLoadingChart = false
-        isLoadingTrades = false
-        isLoadingMoreTrades = false
     }
 
     func handleAccountContextChanged() {
@@ -256,45 +224,11 @@ final class OptionDetailStore {
         )
     }
 
-    func loadMoreTradesIfNeeded(force: Bool = false) {
-        guard let nextTradePageToken else {
-            return
-        }
-
-        guard !isLoadingTrades, !isLoadingMoreTrades else {
-            return
-        }
-
-        if tradeLoadMoreErrorMessage != nil, !force {
-            return
-        }
-
-        tradeLoadMoreRequests.onNext(
-            OptionDetailTradesRequest(
-                symbol: contractSymbol,
-                range: selectedRange,
-                pageToken: nextTradePageToken,
-                forceReload: force
-            )
-        )
-    }
-
     private func reloadChart(forceReload: Bool) {
         chartRequests.onNext(
             OptionDetailChartRequest(
                 symbol: contractSymbol,
                 range: selectedRange,
-                forceReload: forceReload
-            )
-        )
-    }
-
-    private func reloadTrades(forceReload: Bool) {
-        tradeRequests.onNext(
-            OptionDetailTradesRequest(
-                symbol: contractSymbol,
-                range: selectedRange,
-                pageToken: nil,
                 forceReload: forceReload
             )
         )
@@ -369,55 +303,6 @@ final class OptionDetailStore {
             .disposed(by: chartDisposeBag)
     }
 
-    private func bindTradePipeline(app: AppModel) {
-        tradeDisposeBag = DisposeBag()
-
-        tradeRequests
-            .observe(on: MainScheduler.instance)
-            .do(onNext: { [weak self] request in
-                self?.beginTradeReset(request)
-            })
-            .debounce(.milliseconds(60), scheduler: MainScheduler.instance)
-            .flatMapLatest { [weak app] request -> Observable<OptionDetailTradesLoadResult> in
-                guard let app else {
-                    return .empty()
-                }
-
-                return optionDetailTradesLoad(app: app, request: request)
-            }
-            .observe(on: MainScheduler.instance)
-            .subscribe(onNext: { [weak self] result in
-                self?.applyTradesResult(result)
-            })
-            .disposed(by: tradeDisposeBag)
-    }
-
-    private func bindTradeLoadMorePipeline(app: AppModel) {
-        tradeLoadMoreDisposeBag = DisposeBag()
-
-        tradeLoadMoreRequests
-            .observe(on: MainScheduler.instance)
-            .filter { $0.pageToken != nil }
-            .filter { [weak self] request in
-                self?.canBeginTradeLoadMore(request) == true
-            }
-            .do(onNext: { [weak self] request in
-                self?.beginTradeLoadMore(request)
-            })
-            .flatMapFirst { [weak app] request -> Observable<OptionDetailTradesLoadResult> in
-                guard let app else {
-                    return .empty()
-                }
-
-                return optionDetailTradesLoad(app: app, request: request)
-            }
-            .observe(on: MainScheduler.instance)
-            .subscribe(onNext: { [weak self] result in
-                self?.applyTradesResult(result)
-            })
-            .disposed(by: tradeLoadMoreDisposeBag)
-    }
-
     private func beginSnapshotLoad(forceReload: Bool) {
         isLoadingSnapshot = true
         if forceReload {
@@ -434,35 +319,6 @@ final class OptionDetailStore {
             "[OptionChart][Store] begin symbol=\(request.symbol) range=\(request.range.title) forceReload=\(request.forceReload) selectedRange=\(selectedRange.title) mode=\(effectiveChartMode.rawValue)"
         )
         #endif
-    }
-
-    private func beginTradeReset(_ request: OptionDetailTradesRequest) {
-        activeTradeRequest = request
-        tradeRows = []
-        tradeKeys = []
-        nextTradePageToken = nil
-        isLoadingTrades = true
-        isLoadingMoreTrades = false
-        tradesErrorMessage = nil
-        tradeLoadMoreErrorMessage = nil
-    }
-
-    private func canBeginTradeLoadMore(_ request: OptionDetailTradesRequest) -> Bool {
-        request.symbol == contractSymbol
-            && request.range == selectedRange
-            && request.pageToken == nextTradePageToken
-            && request.pageToken != nil
-            && !isLoadingTrades
-            && !isLoadingMoreTrades
-    }
-
-    private func beginTradeLoadMore(_ request: OptionDetailTradesRequest) {
-        guard canBeginTradeLoadMore(request) else {
-            return
-        }
-
-        isLoadingMoreTrades = true
-        tradeLoadMoreErrorMessage = nil
     }
 
     private func applySnapshotResult(_ result: OptionDetailSnapshotLoadResult) {
@@ -530,73 +386,8 @@ final class OptionDetailStore {
         }
     }
 
-    private func applyTradesResult(_ result: OptionDetailTradesLoadResult) {
-        switch result {
-        case .success(let request, let page):
-            guard isCurrentTradesRequest(request) else {
-                return
-            }
-
-            let newRows = page.trades.enumerated().map { index, trade in
-                OptionTradeRowModel(trade: trade, offset: tradeRows.count + index)
-            }
-            nextTradePageToken = page.nextPageToken
-            tradesErrorMessage = nil
-            tradeLoadMoreErrorMessage = nil
-
-            if request.isReset {
-                tradeRows = newRows
-                tradeKeys = Set(newRows.map(\.dedupeKey))
-                activeTradeRequest = nil
-                isLoadingTrades = false
-            } else {
-                appendUniqueTrades(newRows)
-                isLoadingMoreTrades = false
-            }
-        case .failure(let request, let error):
-            guard isCurrentTradesRequest(request) else {
-                return
-            }
-
-            if request.isReset {
-                tradeRows = []
-                tradeKeys = []
-                nextTradePageToken = nil
-                tradesErrorMessage = displayErrorMessage(for: error)
-                activeTradeRequest = nil
-                isLoadingTrades = false
-            } else {
-                tradeLoadMoreErrorMessage = displayErrorMessage(for: error)
-                isLoadingMoreTrades = false
-            }
-        }
-    }
-
     private func displayErrorMessage(for error: Error) -> String {
         APIErrorDisplayMessage.message(for: error, locale: app?.appLanguage.locale ?? AppLocale.current)
-    }
-
-    private func isCurrentTradesRequest(_ request: OptionDetailTradesRequest) -> Bool {
-        guard request.symbol == contractSymbol,
-              request.range == selectedRange else {
-            return false
-        }
-
-        if request.isReset {
-            return activeTradeRequest == nil || activeTradeRequest == request
-        }
-
-        return !isLoadingTrades && activeTradeRequest == nil
-    }
-
-    private func appendUniqueTrades(_ rows: [OptionTradeRowModel]) {
-        var uniqueRows: [OptionTradeRowModel] = []
-        for row in rows where !tradeKeys.contains(row.dedupeKey) {
-            uniqueRows.append(row)
-            tradeKeys.insert(row.dedupeKey)
-        }
-
-        tradeRows.append(contentsOf: uniqueRows)
     }
 
     @discardableResult
@@ -828,17 +619,6 @@ private struct OptionDetailChartRequest: Equatable {
     let forceReload: Bool
 }
 
-private struct OptionDetailTradesRequest: Equatable {
-    let symbol: String
-    let range: AssetChartRange
-    let pageToken: String?
-    let forceReload: Bool
-
-    var isReset: Bool {
-        pageToken == nil
-    }
-}
-
 private enum OptionDetailSnapshotLoadResult {
     case success(AlpacaOptionSnapshot?, AlpacaOptionTrade?)
     case failure(Error)
@@ -847,11 +627,6 @@ private enum OptionDetailSnapshotLoadResult {
 private enum OptionDetailChartLoadResult {
     case success(OptionDetailChartRequest, AlpacaOptionBarsPage)
     case failure(OptionDetailChartRequest, Error)
-}
-
-private enum OptionDetailTradesLoadResult {
-    case success(OptionDetailTradesRequest, AlpacaOptionTradesPage)
-    case failure(OptionDetailTradesRequest, Error)
 }
 
 private final class OptionDetailSnapshotLoadObserverBox: @unchecked Sendable {
@@ -876,19 +651,6 @@ private final class OptionDetailChartLoadObserverBox: @unchecked Sendable {
 
     @MainActor
     func onNext(_ result: OptionDetailChartLoadResult) {
-        observer.onNext(result)
-    }
-}
-
-private final class OptionDetailTradesLoadObserverBox: @unchecked Sendable {
-    private let observer: AnyObserver<OptionDetailTradesLoadResult>
-
-    init(_ observer: AnyObserver<OptionDetailTradesLoadResult>) {
-        self.observer = observer
-    }
-
-    @MainActor
-    func onNext(_ result: OptionDetailTradesLoadResult) {
         observer.onNext(result)
     }
 }
@@ -1030,39 +792,6 @@ private func optionDetailChartLoad(
                     "[OptionChart][Load] failure symbol=\(request.symbol) range=\(request.range.title) error=\(error.localizedDescription)"
                 )
                 #endif
-                observerBox.onNext(.failure(request, error))
-            }
-        }
-
-        return Disposables.create {
-            task.cancel()
-        }
-    }
-}
-
-private func optionDetailTradesLoad(
-    app: AppModel,
-    request: OptionDetailTradesRequest
-) -> Observable<OptionDetailTradesLoadResult> {
-    Observable.create { observer in
-        let observerBox = OptionDetailTradesLoadObserverBox(observer)
-        let task = Task { @MainActor [app, request, observerBox] in
-            do {
-                let page = try await app.fetchOptionTrades(
-                    symbol: request.symbol,
-                    range: request.range,
-                    pageToken: request.pageToken,
-                    forceReload: request.forceReload
-                )
-                try Task.checkCancellation()
-                observerBox.onNext(.success(request, page))
-            } catch where error.isRequestCancellation {
-                return
-            } catch {
-                guard !Task.isCancelled else {
-                    return
-                }
-
                 observerBox.onNext(.failure(request, error))
             }
         }

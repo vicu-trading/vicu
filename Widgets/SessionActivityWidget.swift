@@ -28,7 +28,7 @@ struct SessionActivityWidget: Widget {
             } minimal: {
                 SessionActivityMinimal(model: model)
             }
-            .keylineTint(ActivityDesign.brand)
+            .keylineTint(Color.white.opacity(0.65))
         }
         .supplementalActivityFamilies([.small, .medium])
     }

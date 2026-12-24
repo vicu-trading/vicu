@@ -41,9 +41,13 @@ private enum BrokerRoute: Hashable {
     }
 }
 
-private enum BrokerAction {
+private enum BrokerAction: Equatable {
     case use(VicuLinkedIdentity)
     case disconnect(VicuLinkedIdentity)
+
+    static func == (lhs: BrokerAction, rhs: BrokerAction) -> Bool {
+        lhs.identity.id == rhs.identity.id && lhs.disconnects == rhs.disconnects
+    }
 
     var identity: VicuLinkedIdentity {
         switch self {
@@ -156,7 +160,7 @@ struct BrokerManager: View {
             Button { detail = identity } label: {
                 Image(systemName: "info.circle")
                     .font(.title3)
-                    .foregroundStyle(AppTheme.ColorToken.brandText)
+                    .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -220,7 +224,7 @@ struct BrokerConnectionRow: View {
     private var reconnectLabel: some View {
         Text("acct.reconnect")
             .font(AppTypography.rowMeta)
-            .foregroundStyle(AppTheme.ColorToken.brandText)
+            .foregroundStyle(.primary)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
     }
@@ -228,7 +232,7 @@ struct BrokerConnectionRow: View {
     private var checkmark: some View {
         Image(systemName: "checkmark")
             .font(.body.weight(.semibold))
-            .foregroundStyle(AppTheme.ColorToken.brandText)
+            .foregroundStyle(.primary)
             .accessibilityHidden(true)
     }
 
@@ -286,7 +290,6 @@ struct BrokerActionLabel: View {
     @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 36
     let title: LocalizedStringKey
     let systemImage: String
-    var tint: Color = .primary
 
     var body: some View {
         let size = min(markSize, 52)
@@ -299,7 +302,7 @@ struct BrokerActionLabel: View {
             Text(title)
                 .font(AppTypography.rowTitle)
         }
-        .foregroundStyle(tint)
+        .foregroundStyle(.primary)
         .frame(minHeight: 48)
     }
 }
@@ -398,15 +401,19 @@ private struct BrokerActionModifier: ViewModifier {
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
     @Binding var action: BrokerAction?
+    @State private var displayedAction: BrokerAction?
     @State private var actionFailed = false
     let onDisconnect: () -> Void
 
     func body(content: Content) -> some View {
         content
-            .alert(action?.disconnects == true ? "acct.disconnect" : "acct.switch", isPresented: Binding(
+            .onChange(of: action, initial: true) { _, next in
+                if let next { displayedAction = next }
+            }
+            .alert(Text(verbatim: title), isPresented: Binding(
                 get: { action != nil }, set: { if !$0 { action = nil } }
             ), presenting: action) { target in
-                Button(confirmTitle(target), role: target.disconnects ? .destructive : nil) {
+                Button(target.disconnects ? "acct.disconnect" : "acct.confirm", role: target.disconnects ? .destructive : nil) {
                     Task { await perform(target) }
                 }
                 Button("acct.cancel", role: .cancel) {}
@@ -418,17 +425,18 @@ private struct BrokerActionModifier: ViewModifier {
             }
     }
 
-    private func confirmTitle(_ target: BrokerAction) -> LocalizedStringKey {
-        guard !target.disconnects else { return "acct.disconnect" }
-        return target.identity.tradeEnvironment == .live ? "acct.useLive" : "acct.usePaper"
+    private var title: String {
+        switch action ?? displayedAction {
+        case .use(let identity):
+            L10n.format("acct.switchTo", locale: locale, identity.brokerName(locale))
+        case .disconnect, nil:
+            L10n.string("acct.disconnect", locale: locale)
+        }
     }
 
     private func message(_ target: BrokerAction) -> String {
-        var lines: [String] = []
-        if !target.disconnects, let active = app.activeLinkedIdentity { lines.append(active.brokerSummary(locale) + " →") }
-        lines.append(target.identity.brokerSummary(locale))
-        lines.append(L10n.string(target.disconnects ? "acct.removeHint" : "acct.switchHint", locale: locale))
-        return lines.joined(separator: "\n")
+        guard target.disconnects else { return target.identity.brokerAccountDetail(locale) }
+        return [target.identity.brokerSummary(locale), L10n.string("acct.removeHint", locale: locale)].joined(separator: "\n")
     }
 
     private func perform(_ target: BrokerAction) async {

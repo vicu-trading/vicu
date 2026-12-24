@@ -22,18 +22,6 @@ struct MarketOverviewSkeleton: View {
     }
 }
 
-struct MarketSymbolRowsSkeleton: View {
-    let rowCount: Int
-
-    var body: some View {
-        ForEach(Array(MarketOverview.skeleton.mostActive.prefix(rowCount))) { symbol in
-            MarketSymbolRow(item: MarketSymbolItem(activeSymbol: symbol))
-        }
-        .redacted(reason: .placeholder)
-        .allowsHitTesting(false)
-    }
-}
-
 struct MarketSearchResultsSkeleton: View {
     let rowCount: Int
 
@@ -59,18 +47,6 @@ struct MarketSearchResultsSkeleton: View {
 
     private func symbolWidth(for index: Int) -> CGFloat {
         [48, 58, 52, 44, 64, 54][index % 6]
-    }
-}
-
-private struct MarketSymbolSectionSkeleton: View {
-    let rowCount: Int
-
-    var body: some View {
-        VStack(spacing: 0) {
-            MarketSymbolRowsSkeleton(rowCount: rowCount)
-        }
-        .padding(.horizontal, 14)
-        .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
@@ -142,11 +118,6 @@ private extension MarketOverview {
         ],
         gainers: [],
         losers: [],
-        mostActive: [
-            MarketActiveSymbol(symbol: "QQQ", companyName: "Invesco QQQ Trust, Series 1", price: 722.10, change: 5.43, percentChange: 0.0076, volume: nil, tradeCount: nil),
-            MarketActiveSymbol(symbol: "SNDK", companyName: "Sandisk Corporation Common Stock", price: 1969.21, change: 89.31, percentChange: 0.0475, volume: nil, tradeCount: nil),
-            MarketActiveSymbol(symbol: "NVDA", companyName: "NVIDIA Corporation Common Stock", price: 205.10, change: 0.24, percentChange: 0.0012, volume: nil, tradeCount: nil),
-            MarketActiveSymbol(symbol: "SQQQ", companyName: "ProShares UltraPro Short QQQ", price: 39.92, change: -0.84, percentChange: -0.0206, volume: nil, tradeCount: nil)
-        ]
+        mostActive: []
     )
 }

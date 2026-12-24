@@ -8,6 +8,7 @@ enum AppIcon {
         static let ordersFilled = "TabOrdersFilled"
         static let more = "TabMore"
         static let moreFilled = "TabMoreFilled"
+        static let search = "magnifyingglass"
 
         static func assetName(for tab: AppTab, isSelected: Bool) -> String {
             switch tab {
@@ -19,29 +20,21 @@ enum AppIcon {
                 return isSelected ? ordersFilled : orders
             case .more:
                 return isSelected ? moreFilled : more
+            case .search:
+                return search
             }
         }
     }
 
     enum Portfolio {
-        static let connected = "checkmark.seal.fill"
-        static let warning = "exclamationmark.triangle.fill"
         static let history = "chart.xyaxis.line"
         static let modeValue = "dollarsign"
         static let modePerformance = "percent"
-        static let missingCredentials = "key.slash"
-        static let allocation = "chart.pie.fill"
-        static let leverage = "gauge.with.dots.needle.67percent"
     }
 
     enum Intelligence {
         static let copilot = "sparkles"
-        static let health = "waveform.path.ecg.rectangle"
-        static let rebalance = "scale.3d"
-        static let attribution = "chart.bar.xaxis"
         static let shield = "shield.lefthalf.filled"
-        static let insight = "lightbulb.max.fill"
-        static let send = "arrow.up.circle.fill"
     }
 
     enum Account {
@@ -58,8 +51,6 @@ enum AppIcon {
         static let activityFee = "minus.circle.fill"
         static let activityOption = "slider.horizontal.3"
         static let activityCorporateAction = "building.columns.circle"
-        static let activityFailure = "exclamationmark.triangle.fill"
-        static let activityMore = "ellipsis.circle"
     }
 
     enum Position {
@@ -73,7 +64,6 @@ enum AppIcon {
     enum More {
         static let orders = "list.bullet.rectangle"
         static let alpaca = "key.fill"
-        static let activity = "clock.arrow.circlepath"
         static let notifications = "bell.badge.fill"
         static let settings = "gearshape.fill"
     }
@@ -87,7 +77,6 @@ enum AppIcon {
         static let signalMarkers = "waveform.path.ecg"
         static let logoDev = "photo.on.rectangle.angled"
         static let apiKey = "key.horizontal.fill"
-        static let oauth = "person.badge.shield.checkmark.fill"
         static let privacyPolicy = "hand.raised.fill"
         static let termsOfUse = "doc.text.fill"
         static let support = "questionmark.circle.fill"
@@ -95,34 +84,20 @@ enum AppIcon {
         static let endpoint = "server.rack"
         static let notifications = "bell.badge.fill"
         static let tradeNotifications = "paperplane.fill"
-        static let orderStatusNotifications = "checklist"
-        static let accountActivityNotifications = "clock.arrow.circlepath"
     }
 
     enum VicuOAuth {
         static let shield = "checkmark.shield.fill"
-        static let pie = "chart.pie.fill"
-        static let ai = "sparkles"
-        static let secureEnclave = "lock.shield.fill"
-        static let warning = "exclamationmark.triangle.fill"
-        static let refresh = "arrow.clockwise"
-        static let logout = "rectangle.portrait.and.arrow.right"
-        static let deleteAccount = "person.crop.circle.badge.xmark"
     }
 
     enum Market {
         static let overviewEmpty = "chart.line.uptrend.xyaxis"
-        static let equity = "building.columns"
-        static let crypto = "bitcoinsign.circle"
         static let regular = "sun.max.fill"
         static let preMarket = "sunrise.fill"
         static let afterHours = "sunset.fill"
         static let overnight = "moon.fill"
         static let closed = "pause.fill"
-        static let favorites = "star.fill"
         static let watchlists = "star.square.on.square"
-        static let popular = "flame.fill"
-        static let leaders = "crown.fill"
         static let more = "ellipsis"
     }
 }

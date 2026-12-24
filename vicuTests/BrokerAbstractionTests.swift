@@ -686,7 +686,7 @@ final class BrokerAbstractionTests: XCTestCase {
         XCTAssertNil(emptyBars.stockSnapshot)
         XCTAssertTrue(emptyBars.bars.isEmpty)
 
-        let mostActive = try await marketClient.fetchMostActiveMarketSymbols(top: 5, sort: .volume)
+        let mostActive = try await marketClient.fetchMostActiveMarketSymbols(top: 5)
         XCTAssertEqual(mostActive.count, 5)
         XCTAssertTrue(mostActive.allSatisfy { $0.price == nil })
     }
@@ -1803,7 +1803,7 @@ private struct StubVicuMarketService: VicuMarketServicing {
     func fetchLatestOptionTrades(symbols: [String]) async throws -> [String: AlpacaOptionTrade] { [:] }
     func fetchOptionExpirations(symbol: String) async throws -> [String] { [] }
     func fetchMarketSymbols(symbols: [String]) async throws -> [MarketActiveSymbol] { [] }
-    func fetchMostActiveMarketSymbols(top: Int, sort: MarketMostActiveSort) async throws -> [MarketActiveSymbol] { [] }
+    func fetchMostActiveMarketSymbols(top: Int) async throws -> [MarketActiveSymbol] { [] }
 }
 
 private struct StubVicuAuthService: VicuAuthServicing {
@@ -1850,7 +1850,7 @@ private struct ConfigurableVicuMarketService: VicuMarketServicing {
     func fetchLatestOptionTrades(symbols: [String]) async throws -> [String: AlpacaOptionTrade] { [:] }
     func fetchOptionExpirations(symbol: String) async throws -> [String] { [] }
     func fetchMarketSymbols(symbols: [String]) async throws -> [MarketActiveSymbol] { [] }
-    func fetchMostActiveMarketSymbols(top: Int, sort: MarketMostActiveSort) async throws -> [MarketActiveSymbol] { [] }
+    func fetchMostActiveMarketSymbols(top: Int) async throws -> [MarketActiveSymbol] { [] }
 }
 
 private final class FailingDeviceKeyStore: DeviceKeyStoring, @unchecked Sendable {

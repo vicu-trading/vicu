@@ -37,6 +37,7 @@ struct OrderDetailView: View {
     @State private var activeActionSheet: OrderDetailActionSheet?
     @State private var actionFeedbackCounter = 0
     @State private var performanceSnapshot: OrderPerformanceSnapshot?
+    @State private var historyPositionIntent: OrderPositionIntent?
     @State private var resolvedStrategy: OrderOptionStrategy?
 
     init(order: AlpacaOrder) {
@@ -90,11 +91,8 @@ struct OrderDetailView: View {
         if let position = app.portfolio.positions.first(where: {
             $0.symbol.caseInsensitiveCompare(order.symbol) == .orderedSame
         }),
-           let qty = NumberParser.decimal(from: position.quantity) {
-            if position.side?.lowercased() == "short", qty > 0 {
-                return -qty
-            }
-            return qty
+           let quantity = position.signedQuantity {
+            return quantity
         }
         return app.portfolio.hasLoadedPositions ? 0 : nil
     }
@@ -157,6 +155,16 @@ struct OrderDetailView: View {
             return nil
         }
         return OrderPayoffContext(spec: spec, underlying: OCCOptionSymbol.baseUnderlying(from: strategy.underlying))
+    }
+
+    private var positionIntent: OrderPositionIntent? {
+        if let reported = order.reportedPositionIntent {
+            return reported
+        }
+        if hasFilledExecution, effectiveSymbolOrders != nil {
+            return historyPositionIntent
+        }
+        return app.portfolio.positionIntents[order.id]
     }
 
     private var performanceInputs: OrderPerformanceInputs? {
@@ -260,6 +268,7 @@ struct OrderDetailView: View {
                         reservesCompanyNameLine: reservesCompanyNameLine,
                         bracketRole: order.isMultiLegOptionOrder ? nil : OrderBracketRole.resolve(for: order, in: mergedSymbolOrders),
                         strategy: strategy,
+                        positionIntent: positionIntent,
                         locale: locale
                     )
                     .padding(.top, 8)
@@ -317,6 +326,7 @@ struct OrderDetailView: View {
         .animation(.easeOut(duration: 0.2), value: isLoading)
         .onChange(of: performanceInputs, initial: true) { _, inputs in
             performanceSnapshot = inputs?.resolve()
+            historyPositionIntent = hasFilledExecution ? inputs?.resolvePositionIntent() : nil
         }
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
@@ -353,28 +363,31 @@ struct OrderDetailView: View {
                             }
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Image(systemName: "ellipsis")
                     }
                     .accessibilityLabel(L10n.Orders.actionMenu(locale: locale))
                 }
             }
         }
         .sheet(item: $activeActionSheet) { sheet in
-            switch sheet {
-            case .replacePrice(let draft):
-                OrderModificationSheet(draft: draft) { replacedOrder in
-                    order = replacedOrder
-                    resolvedStrategy = OrderOptionStrategy.resolve(replacedOrder)
-                    loadState = .loaded(replacedOrder)
-                    actionFeedbackCounter += 1
-                    Task { await loadOrder() }
+            Group {
+                switch sheet {
+                case .replacePrice(let draft):
+                    OrderModificationSheet(draft: draft) { replacedOrder in
+                        order = replacedOrder
+                        resolvedStrategy = OrderOptionStrategy.resolve(replacedOrder)
+                        loadState = .loaded(replacedOrder)
+                        actionFeedbackCounter += 1
+                        Task { await loadOrder() }
+                    }
+                case .cancelOrder(let draft):
+                    OrderCancellationConfirmationSheet(draft: draft) {
+                        await cancelCurrentOrder(draft.order)
+                    }
                 }
-            case .cancelOrder(let draft):
-                OrderCancellationConfirmationSheet(draft: draft) {
-                    await cancelCurrentOrder(draft.order)
-                }
-                .environment(\.closingCombinationIDs, app.portfolio.closingCombinationIDs)
             }
+            .environment(\.closingCombinationIDs, app.portfolio.closingCombinationIDs)
+            .environment(\.positionIntents, positionIntent.map { [order.id: $0] } ?? [:])
         }
         .sensoryFeedback(.success, trigger: actionFeedbackCounter)
         .refreshable {
@@ -643,7 +656,7 @@ struct OrderDetailView: View {
             identifierField(id: "assetID", title: L10n.Orders.Detail.assetID, value: order.assetID),
             textField(id: "assetClass", title: L10n.Orders.Detail.assetClass, value: OrderDisplay.assetClassTextIfPresent(order.assetClass, locale: locale)),
             apiField(id: "source", title: L10n.Orders.Detail.source, value: order.source),
-            textField(id: "positionIntent", title: L10n.Orders.Detail.positionIntent, value: OrderDisplay.positionIntentTextIfPresent(order.positionIntent, locale: locale)),
+            textField(id: "positionIntent", title: L10n.Orders.Detail.positionIntent, value: OrderDisplay.positionIntentTextIfPresent(positionIntent?.rawValue ?? order.positionIntent, locale: locale)),
             textField(id: "orderClass", title: L10n.Orders.Detail.orderClass, value: OrderDisplay.orderClassTextIfPresent(order.orderClass, locale: locale)),
             moneyField(id: "trailPrice", title: L10n.Orders.Detail.trailPrice, value: order.trailPrice),
             percentField(id: "trailPercent", title: L10n.Orders.Detail.trailPercent, value: order.trailPercent),
@@ -1057,7 +1070,7 @@ enum OrderPerformanceSnapshot: Equatable {
 
         let order: AlpacaOrder
         let side: Side
-        let intent: String?
+        let intent: OrderPositionIntent?
         let filledQty: Decimal
         let fillPrice: Decimal
         let executionDate: Date
@@ -1091,6 +1104,19 @@ enum OrderPerformanceSnapshot: Equatable {
 
     private static let quantityDustThreshold = Decimal(string: "0.0000001") ?? Decimal(0)
 
+    static func positionIntents(
+        for order: AlpacaOrder,
+        symbolOrders: [AlpacaOrder],
+        currentPositionQuantity: Decimal?
+    ) -> [String: OrderPositionIntent] {
+        let normalized = order.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let symbol = OCCOptionSymbol(normalized)?.symbol ?? normalized
+        return OrderPositionEffect.intents(
+            in: symbolOrders.filter { $0.id != order.id } + [order],
+            held: currentPositionQuantity.map { [symbol: $0] }
+        )
+    }
+
     static func resolve(
         order: AlpacaOrder,
         symbolOrders: [AlpacaOrder] = [],
@@ -1102,6 +1128,11 @@ enum OrderPerformanceSnapshot: Equatable {
         guard !order.isMultiLegOptionOrder else {
             return nil
         }
+        let intents = positionIntents(
+            for: order,
+            symbolOrders: symbolOrders,
+            currentPositionQuantity: currentPositionQuantity
+        )
         let symbolOrders = symbolOrders.filter { !$0.isMultiLegOptionOrder }
         let isOption = order.assetClass?.lowercased() == "us_option" || order.symbol.count > 10
         let multiplier: Decimal = isOption ? 100 : 1
@@ -1116,6 +1147,7 @@ enum OrderPerformanceSnapshot: Equatable {
                 targetFillPrice: fillPrice,
                 multiplier: multiplier,
                 symbolOrders: symbolOrders,
+                intents: intents,
                 currentPrice: currentPrice,
                 currentPositionQuantity: currentPositionQuantity,
                 historyMayBeTruncated: historyMayBeTruncated,
@@ -1153,6 +1185,7 @@ enum OrderPerformanceSnapshot: Equatable {
         targetFillPrice: Decimal,
         multiplier: Decimal,
         symbolOrders: [AlpacaOrder],
+        intents: [String: OrderPositionIntent],
         currentPrice: Decimal?,
         currentPositionQuantity: Decimal?,
         historyMayBeTruncated: Bool,
@@ -1193,7 +1226,7 @@ enum OrderPerformanceSnapshot: Equatable {
             return FilledLedgerEntry(
                 order: item,
                 side: side,
-                intent: item.positionIntent?.lowercased(),
+                intent: intents[item.id],
                 filledQty: qty,
                 fillPrice: price,
                 executionDate: executionDate,
@@ -1210,7 +1243,7 @@ enum OrderPerformanceSnapshot: Equatable {
             return lhs.order.id < rhs.order.id
         }
 
-        let hasExplicitShortCoverHistory = chronologicalEntries.contains { $0.intent == "buy_to_close" }
+        let hasExplicitShortCoverHistory = chronologicalEntries.contains { $0.intent == .buyToClose }
         let holdsCurrentShort = (currentPositionQuantity ?? 0) < -quantityDustThreshold
 
         var longLots: [TaxLot] = []
@@ -1237,7 +1270,7 @@ enum OrderPerformanceSnapshot: Equatable {
 
             switch entry.side {
             case .buy:
-                if entry.intent != "buy_to_open" {
+                if entry.intent != .buyToOpen {
                     while remaining > quantityDustThreshold, !shortLots.isEmpty {
                         let matched = min(remaining, shortLots[0].remainingQty)
                         guard shortLots[0].isKnown else {
@@ -1269,12 +1302,12 @@ enum OrderPerformanceSnapshot: Equatable {
                     }
                 }
 
-                if remaining > quantityDustThreshold, entry.intent != "buy_to_close" {
+                if remaining > quantityDustThreshold, entry.intent != .buyToClose {
                     longLots.append(TaxLot(orderID: entry.order.id, remainingQty: remaining, price: entry.fillPrice))
                 }
 
             case .sell:
-                if entry.intent != "sell_to_open" {
+                if entry.intent != .sellToOpen {
                     while remaining > quantityDustThreshold, !longLots.isEmpty {
                         let matched = min(remaining, longLots[0].remainingQty)
                         guard longLots[0].isKnown else {
@@ -1306,8 +1339,8 @@ enum OrderPerformanceSnapshot: Equatable {
                     }
                 }
 
-                let canOpenShort = entry.intent == "sell_to_open"
-                    || (entry.intent != "sell_to_close" && (holdsCurrentShort || hasExplicitShortCoverHistory))
+                let canOpenShort = entry.intent == .sellToOpen
+                    || (entry.intent != .sellToClose && (holdsCurrentShort || hasExplicitShortCoverHistory))
                 if remaining > quantityDustThreshold, canOpenShort {
                     shortLots.append(TaxLot(orderID: entry.order.id, remainingQty: remaining, price: entry.fillPrice))
                 }
@@ -1419,7 +1452,7 @@ enum OrderPerformanceSnapshot: Equatable {
             }
 
             if rawOpenShortQty > quantityDustThreshold {
-                let isExplicitShortOpen = targetOrder.positionIntent?.lowercased() == "sell_to_open"
+                let isExplicitShortOpen = intents[targetOrder.id] == .sellToOpen
                 if let posQty = currentPositionQuantity {
                     if posQty >= -quantityDustThreshold {
                         return (isFreshFill && isExplicitShortOpen) ? (true, rawOpenShortQty) : nil
@@ -1524,6 +1557,14 @@ struct OrderPerformanceInputs: Equatable {
         historyFingerprint = Set(symbolOrders.map(Fingerprint.init))
     }
 
+    func resolvePositionIntent() -> OrderPositionIntent? {
+        OrderPerformanceSnapshot.positionIntents(
+            for: order,
+            symbolOrders: symbolOrders,
+            currentPositionQuantity: currentPositionQuantity
+        )[order.id]
+    }
+
     func resolve() -> OrderPerformanceSnapshot? {
         OrderPerformanceSnapshot.resolve(
             order: order,
@@ -1588,6 +1629,7 @@ private struct OrderDetailHeroHeader: View {
     let reservesCompanyNameLine: Bool
     var bracketRole: OrderBracketRole? = nil
     var strategy: OrderOptionStrategy? = nil
+    var positionIntent: OrderPositionIntent? = nil
     let locale: Locale
     var isPlaceholder: Bool = false
 
@@ -1654,7 +1696,7 @@ private struct OrderDetailHeroHeader: View {
                         .minimumScaleFactor(0.8)
                         .truncationMode(.tail)
                 } else {
-                    Text(OrderDisplay.sideText(order.side, locale: locale))
+                    Text(OrderDisplay.sideText(of: order, intent: positionIntent, locale: locale))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(isPlaceholder ? Color.secondary : OrderDisplay.sideTint(order.side))
                 }
@@ -2350,6 +2392,20 @@ enum OrderDisplay {
         }
     }
 
+    static func sideText(of order: AlpacaOrder, intent: OrderPositionIntent?, locale: Locale) -> String {
+        guard OCCOptionSymbol(order.symbol) == nil, order.assetClass?.lowercased() != "us_option" else {
+            return sideText(order.side, locale: locale)
+        }
+        return switch intent {
+        case .sellToOpen:
+            L10n.Orders.Detail.sideShortSell(locale: locale)
+        case .buyToClose:
+            L10n.Orders.Detail.sideBuyToCover(locale: locale)
+        case .buyToOpen, .sellToClose, nil:
+            sideText(order.side, locale: locale)
+        }
+    }
+
     static func positionIntentTextIfPresent(_ value: String?, locale: Locale) -> String? {
         guard let cleaned = clean(value) else {
             return nil
@@ -2452,23 +2508,6 @@ enum OrderDisplay {
         }
     }
 
-    static func orderTypeBadge(_ type: String?) -> String? {
-        switch type?.lowercased() {
-        case "market":
-            "MKT"
-        case "limit":
-            "LMT"
-        case "stop":
-            "STP"
-        case "stop_limit":
-            "STP LMT"
-        case "trailing_stop":
-            "TRAIL"
-        default:
-            nil
-        }
-    }
-
     static func timeInForceText(_ value: String?, locale: Locale) -> String {
         switch value?.lowercased() {
         case "day":
@@ -2498,27 +2537,10 @@ enum OrderDisplay {
             : L10n.Orders.Detail.regularSession(locale: locale)
     }
 
-    static func boolean(_ value: Bool?, locale: Locale) -> String {
-        guard let value else {
-            return AppFormatter.placeholder
-        }
-
-        return value ? L10n.Orders.Detail.yes(locale: locale) : L10n.Orders.Detail.no(locale: locale)
-    }
-
     static func dateTime(_ value: String?, locale: Locale) -> String {
         let lines = dateLines(value, locale: locale)
         guard lines.date != AppFormatter.placeholder else {
             return AppFormatter.placeholder
-        }
-
-        return [lines.date, lines.time].compactMap { $0 }.joined(separator: " ")
-    }
-
-    static func dateTimeIfPresent(_ value: String?, locale: Locale) -> String? {
-        let lines = dateLines(value, locale: locale)
-        guard lines.date != AppFormatter.placeholder else {
-            return nil
         }
 
         return [lines.date, lines.time].compactMap { $0 }.joined(separator: " ")
@@ -2588,22 +2610,6 @@ enum OrderDisplay {
             AppTheme.ColorToken.warning
         default:
             .secondary
-        }
-    }
-
-    static func statusSymbol(_ status: String?) -> String? {
-        switch status?.lowercased() {
-        case "filled":
-            "checkmark.circle.fill"
-        case "canceled", "expired":
-            "xmark.circle.fill"
-        case "failed", "rejected":
-            "exclamationmark.circle.fill"
-        case "accepted", "new", "pending_new", "partially_filled",
-             "held", "pending_cancel", "pending_replace", "accepted_for_bidding", "calculated":
-            "clock.badge.checkmark"
-        default:
-            nil
         }
     }
 

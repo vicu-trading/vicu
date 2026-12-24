@@ -63,6 +63,8 @@ struct WatchlistBuySignalsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(8)
+        .contentMargins(.top, AppTheme.Spacing.pageTop, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .overlay { emptyOrError }
@@ -115,6 +117,7 @@ struct WatchlistBuySignalsView: View {
                     )
                 }
                 .buttonStyle(.plain)
+                .listRowInsets(AppTheme.Spacing.assetRowInsets)
             }
         } header: {
             HStack(spacing: 12) {
@@ -128,7 +131,7 @@ struct WatchlistBuySignalsView: View {
             .font(.footnote)
             .textCase(nil)
         } footer: {
-            Text(L10n.Signals.text("disclaimer", locale: locale))
+            Text(L10n.Signals.text(result?.isRankedByModel == true ? "disclaimer.model.rank" : "disclaimer", locale: locale))
         }
     }
 
@@ -201,7 +204,7 @@ private struct BuySignalRow: View {
                         .font(AppTypography.rowTitle.weight(.semibold))
                         .minimumScaleFactor(0.7)
                     if isHeld {
-                        SearchMicroTag(text: L10n.Search.badgeHeld, tint: AppTheme.ColorToken.brand)
+                        SearchMicroTag(text: L10n.Search.badgeHeld, tint: .primary)
                     }
                 }
                 Text(verbatim: companyName ?? " ")

@@ -350,7 +350,7 @@ struct AssetChartModePicker: View {
 
                     if showsTradeMarkers?.wrappedValue == true || showsSignalMarkers?.wrappedValue == true {
                         Circle()
-                            .fill(AppTheme.ColorToken.positive)
+                            .fill(Color.primary)
                             .frame(width: 5, height: 5)
                             .offset(x: -6, y: 6)
                     }

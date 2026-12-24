@@ -73,13 +73,13 @@ struct OptionTradeView: View {
 
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 1) {
-                    Text("\(store.descriptor.underlyingSymbol) \(store.descriptor.strikeText) \(store.descriptor.typeText)")
+                    Text("\(store.descriptor.underlyingSymbol) \(store.descriptor.strikeText) \(store.descriptor.typeText(locale: locale))")
                         .font(.subheadline.weight(.bold).monospacedDigit())
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
 
-                    Text(store.descriptor.expirationText)
+                    Text(store.descriptor.expirationText(locale: locale))
                         .font(.caption.weight(.medium).monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -1572,7 +1572,7 @@ private struct OptionTradeConfirmationHeroHeader: View {
                 .minimumScaleFactor(0.78)
                 .padding(.top, 6)
 
-            Text(L10n.Trade.optionExpiration(snapshot.descriptor.expirationText, locale: locale))
+            Text(L10n.Trade.optionExpiration(snapshot.descriptor.expirationText(locale: locale), locale: locale))
                 .font(AppTypography.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -1598,7 +1598,7 @@ private struct OptionTradeConfirmationHeroHeader: View {
     private var contractSummaryText: String {
         let qty = OrderDraft.normalizedSizeText(snapshot.order.quantityText)
         let unit = L10n.Trade.optionContractUnit(locale: locale)
-        return "\(qty) \(unit) · \(snapshot.descriptor.underlyingSymbol) \(snapshot.descriptor.strikeText) \(snapshot.descriptor.typeText)"
+        return "\(qty) \(unit) · \(snapshot.descriptor.underlyingSymbol) \(snapshot.descriptor.strikeText) \(snapshot.descriptor.typeText(locale: locale))"
     }
 }
 

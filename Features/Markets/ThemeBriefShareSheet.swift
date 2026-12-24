@@ -87,7 +87,7 @@ struct ThemeBriefShareCard: View {
     }
 
     private var accentTint: Color {
-        guard let change = brief.changePercent else { return AppTheme.ColorToken.brand }
+        guard let change = brief.changePercent else { return style.secondaryText }
         return ThemeSharePayload.direction(for: change).tint(neutral: style.secondaryText)
     }
 
@@ -127,7 +127,7 @@ struct ThemeBriefShareCard: View {
             HStack(spacing: 8) {
                 Image(systemName: AppIcon.Intelligence.copilot)
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(AppTheme.ColorToken.brandText)
+                    .foregroundStyle(style.primaryText)
                 Text(L10n.string("markets.theme.brief_title", locale: locale))
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundStyle(style.secondaryText)

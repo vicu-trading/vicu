@@ -164,7 +164,7 @@ final class MarketSearchEngineTests: XCTestCase {
         store.isLoadingPopular = true
         store.recentSymbols = ["NVDA"]
         store.popularSymbols = [
-            MarketActiveSymbol(symbol: "NVDA", companyName: "NVIDIA", price: 140, change: 1, percentChange: 0.01, volume: nil, tradeCount: nil)
+            MarketActiveSymbol(symbol: "NVDA", companyName: "NVIDIA", price: 140, change: 1, percentChange: 0.01, volume: nil)
         ]
 
         store.onDisappear()
@@ -223,10 +223,10 @@ final class MarketSearchEngineTests: XCTestCase {
     }
 
     func testTabBarDualStateAssetsAndUnifiedOrder() {
-        XCTAssertEqual(AppTab.allCases, [.home, .markets, .orders, .more])
+        XCTAssertEqual(AppTab.allCases, [.home, .markets, .orders, .more, .search])
         XCTAssertNotNil(UIImage(named: AppIcon.Account.avatar))
 
-        for tab in AppTab.allCases {
+        for tab in AppTab.allCases where tab != .search {
             let unselectedName = AppIcon.Tab.assetName(for: tab, isSelected: false)
             let selectedName = AppIcon.Tab.assetName(for: tab, isSelected: true)
             XCTAssertNotEqual(unselectedName, selectedName)

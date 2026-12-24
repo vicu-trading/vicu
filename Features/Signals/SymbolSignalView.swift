@@ -13,7 +13,7 @@ struct SymbolSignalView: View {
     let onSubmittedOrder: (AlpacaOrder) -> Void
     let onSignalsUpdated: ((SymbolSignals) -> Void)?
 
-    @AppStorage("signals.selected_horizon") private var horizonRaw = SignalHorizon.medium.rawValue
+    @UserPreference(AppConfigurationKeys.Signals.selectedHorizon) private var selectedHorizon
     @State private var requestedHorizon: SignalHorizon?
     @State private var signals: SymbolSignals?
     @State private var loadError = false
@@ -52,7 +52,7 @@ struct SymbolSignalView: View {
     }
 
     private var preferredHorizon: SignalHorizon {
-        requestedHorizon ?? SignalHorizon(rawValue: horizonRaw) ?? .medium
+        requestedHorizon ?? selectedHorizon
     }
 
     private var activeHorizon: SignalHorizon {
@@ -88,12 +88,12 @@ struct SymbolSignalView: View {
         return "\(name) \(status)"
     }
 
-    private var horizonBinding: Binding<String> {
+    private var horizonBinding: Binding<SignalHorizon> {
         Binding(
-            get: { activeHorizon.rawValue },
+            get: { activeHorizon },
             set: {
                 requestedHorizon = nil
-                horizonRaw = $0
+                selectedHorizon = $0
             }
         )
     }
@@ -110,11 +110,11 @@ struct SymbolSignalView: View {
                 if availableHorizons.count > 1 {
                     Picker(L10n.Signals.text("horizon.title", locale: locale), selection: horizonBinding) {
                         ForEach(availableHorizons) { item in
-                            Text(horizonTitle(item)).tag(item.rawValue)
+                            Text(horizonTitle(item)).tag(item)
                         }
                     }
                     .pickerStyle(.segmented)
-                    .sensoryFeedback(.selection, trigger: horizonRaw)
+                    .sensoryFeedback(.selection, trigger: selectedHorizon)
                 }
 
                 content

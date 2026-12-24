@@ -62,28 +62,6 @@ struct HomeOverviewMetricsSkeleton: View {
     }
 }
 
-struct HomeAccountMetricsSkeleton: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: AppTheme.Spacing.group) {
-            HomeSkeletonSectionHeader(titleWidth: 86)
-
-            VStack(spacing: 0) {
-                ForEach(0..<4, id: \.self) { index in
-                    HomeMetricRowSkeleton(index: index)
-
-                    if index < 3 {
-                        Divider().padding(.leading, 44)
-                    }
-                }
-            }
-            .padding(.horizontal, 16)
-            .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .homeSkeletonPresentation()
-    }
-}
-
 struct HomeHoldingsRingSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.group) {
@@ -170,32 +148,6 @@ struct HomeChartSkeleton: View {
         }
         .padding(.vertical, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-private struct HomeMetricRowSkeleton: View {
-    let index: Int
-
-    var body: some View {
-        HStack(spacing: 14) {
-            HomeSkeletonBlock(width: 24, height: 24, fill: Color(.tertiarySystemFill), cornerRadius: 8)
-                .frame(width: 30)
-
-            HomeSkeletonBlock(width: titleWidth, height: 16, fill: Color(.secondarySystemFill), cornerRadius: 5)
-
-            Spacer(minLength: 12)
-
-            HomeSkeletonBlock(width: valueWidth, height: 18, fill: Color(.secondarySystemFill), cornerRadius: 5)
-        }
-        .padding(.vertical, AppTheme.Spacing.rowVertical)
-    }
-
-    private var titleWidth: CGFloat {
-        [104, 58, 132, 136][index % 4]
-    }
-
-    private var valueWidth: CGFloat {
-        [112, 88, 104, 78][index % 4]
     }
 }
 
@@ -411,7 +363,6 @@ private extension View {
     ScrollView {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
             HomeHeroSkeleton()
-            HomeAccountMetricsSkeleton()
             HomeHoldingsRingSkeleton()
             HomeRecentOrdersSummarySkeleton()
         }

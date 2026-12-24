@@ -32,29 +32,74 @@ struct AssetPriceChangeLine: View {
     }
 }
 
-struct AssetDetailSection<Content: View>: View {
-    let title: Text
+struct AssetDetailSection<Content: View, Trailing: View>: View {
+    let title: LocalizedStringKey
+    let trailing: Trailing
     let content: Content
 
-    init(title: String, @ViewBuilder content: () -> Content) {
-        self.title = Text(title)
-        self.content = content()
-    }
-
-    init(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
-        self.title = Text(title)
+    init(
+        _ title: LocalizedStringKey,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder trailing: () -> Trailing = { EmptyView() }
+    ) {
+        self.title = title
+        self.trailing = trailing()
         self.content = content()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            title
-                .font(.title3.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.group) {
+            AssetDetailSectionHeader(title) { trailing }
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct AssetDetailSectionHeader<Trailing: View>: View {
+    let title: LocalizedStringKey
+    let alignment: VerticalAlignment
+    let trailing: Trailing
+
+    init(
+        _ title: LocalizedStringKey,
+        alignment: VerticalAlignment = .firstTextBaseline,
+        @ViewBuilder trailing: () -> Trailing
+    ) {
+        self.title = title
+        self.alignment = alignment
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: alignment, spacing: 8) {
+                titleText
+                Spacer(minLength: 8)
+                trailing
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                titleText
+                trailing
+            }
+        }
+    }
+
+    private var titleText: some View {
+        Text(title)
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(.primary)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension View {
+    func assetDetailCard() -> some View {
+        background(
+            AppTheme.ColorToken.plainSurface,
+            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+        )
     }
 }
 
@@ -83,6 +128,6 @@ struct AssetMetricTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(AppTheme.ColorToken.plainSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }

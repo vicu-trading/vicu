@@ -310,10 +310,10 @@ private struct AccountActivityRow: View, Equatable {
                 ForEach(row.tags, id: \.self) { tag in
                     Text(tag)
                         .font(AppTypography.badge.monospaced())
-                        .foregroundStyle(AppTheme.ColorToken.brandText)
+                        .foregroundStyle(.primary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(AppTheme.ColorToken.brandText.opacity(0.12), in: Capsule())
+                        .background(Color(.tertiarySystemFill), in: Capsule())
                 }
             }
         }

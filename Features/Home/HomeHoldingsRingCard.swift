@@ -92,15 +92,7 @@ enum HomeHoldingsSegments {
         guard let marketValue = NumberParser.decimal(from: position.marketValue) else {
             return nil
         }
-        switch position.side?.lowercased() {
-        case "short":
-            return -abs(marketValue)
-        case "long":
-            return abs(marketValue)
-        default:
-            let qty = NumberParser.decimal(from: position.quantity) ?? 0
-            return qty < 0 ? -abs(marketValue) : abs(marketValue)
-        }
+        return position.isShort ? -abs(marketValue) : abs(marketValue)
     }
 
     static func byHolding(
@@ -302,7 +294,7 @@ enum HomeHoldingsSegments {
 extension PortfolioAllocationCategory {
     var chartColor: Color {
         switch self {
-        case .stock: AppTheme.ColorToken.brandAlt
+        case .stock: Color.primary.opacity(0.85)
         case .etf: Color(.systemIndigo).opacity(0.75)
         case .option: Color(.systemTeal).opacity(0.8)
         case .crypto: Color(.systemPurple).opacity(0.78)

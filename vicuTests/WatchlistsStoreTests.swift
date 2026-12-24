@@ -9,8 +9,7 @@ final class WatchlistsStoreTests: XCTestCase {
             price: price,
             change: percent.flatMap { pct in price.map { $0 * pct } },
             percentChange: percent,
-            volume: nil,
-            tradeCount: nil
+            volume: nil
         )
     }
 
@@ -672,7 +671,7 @@ final class WatchlistsStoreTests: XCTestCase {
         XCTAssertTrue(store.isFavorite("TSLA"))
     }
 
-    func testUpdateUsesSingleAtomicRPC() async throws {
+    func testRenameKeepsSymbols() async throws {
         let service = StubWatchlistsService(initial: [
             UserWatchlist(id: "wl-1", name: "", isDefault: true, symbols: ["AAPL"]),
             UserWatchlist(id: "wl-2", name: "Tech", isDefault: false, symbols: ["MSFT", "NVDA"])
@@ -681,20 +680,18 @@ final class WatchlistsStoreTests: XCTestCase {
         app.vicuSession = makeSession()
         let store = WatchlistsStore()
         await store.load(app: app)
-
-        let opened = try XCTUnwrap(store.watchlist(id: "wl-2"))
-        try await store.addSymbols(["TSLA"], to: "wl-2", app: app)
         await service.resetCalls()
-        try await store.update(opened, name: "Semis", symbols: ["NVDA", "AMD"], app: app)
 
+        try await store.rename(XCTUnwrap(store.watchlist(id: "wl-2")), to: " Tech ", app: app)
+        let unchangedCalls = await service.calls
+        XCTAssertEqual(unchangedCalls, [])
+
+        try await store.rename(XCTUnwrap(store.watchlist(id: "wl-2")), to: "Semis", app: app)
         let calls = await service.calls
-        XCTAssertEqual(calls.filter { $0 == "update" }.count, 1)
-        XCTAssertFalse(calls.contains("rename"))
-        XCTAssertFalse(calls.contains("remove"))
-        XCTAssertFalse(calls.contains("add"))
-        let updated = try XCTUnwrap(store.watchlist(id: "wl-2"))
-        XCTAssertEqual(updated.name, "Semis")
-        XCTAssertEqual(updated.symbols, ["NVDA", "AMD", "TSLA"])
+        XCTAssertEqual(calls, ["rename"])
+        let renamed = try XCTUnwrap(store.watchlist(id: "wl-2"))
+        XCTAssertEqual(renamed.name, "Semis")
+        XCTAssertEqual(renamed.symbols, ["MSFT", "NVDA"])
     }
 
     private let alpacaIdentity = VicuLinkedIdentity(
@@ -813,7 +810,7 @@ private actor RecordingMarketsService: MarketsServicing {
             throw failure
         }
         return symbols.map { sym in
-            MarketActiveSymbol(symbol: sym, price: 100, change: 1, percentChange: 0.01, volume: nil, tradeCount: nil)
+            MarketActiveSymbol(symbol: sym, price: 100, change: 1, percentChange: 0.01, volume: nil)
         }
     }
 
@@ -827,11 +824,10 @@ private actor RecordingMarketsService: MarketsServicing {
     func fetchOptionChain(symbol: String, feed: AlpacaOptionFeed, type: AlpacaOptionContractType?, expirationDate: String?, limit: Int, pageToken: String?, context: MarketContext) async throws -> AlpacaOptionChainPage { AlpacaOptionChainPage(snapshots: [], nextPageToken: nil) }
     func fetchOptionSnapshots(symbols: [String], feed: AlpacaOptionFeed, limit: Int, pageToken: String?, context: MarketContext) async throws -> AlpacaOptionSnapshotsPage { AlpacaOptionSnapshotsPage(snapshots: [], nextPageToken: nil) }
     func fetchOptionBars(symbol: String, range: AssetChartRange, feed: AlpacaOptionFeed, limit: Int, pageToken: String?, sort: AlpacaSortDirection, context: MarketContext) async throws -> AlpacaOptionBarsPage { AlpacaOptionBarsPage(bars: [], nextPageToken: nil) }
-    func fetchOptionTrades(symbol: String, range: AssetChartRange, feed: AlpacaOptionFeed, limit: Int, pageToken: String?, sort: AlpacaSortDirection, context: MarketContext) async throws -> AlpacaOptionTradesPage { AlpacaOptionTradesPage(trades: [], nextPageToken: nil) }
     func fetchLatestOptionTrades(symbols: [String], feed: AlpacaOptionFeed, context: MarketContext) async throws -> [String: AlpacaOptionTrade] { [:] }
     func fetchOptionContracts(symbol: String, expirationDateGTE: String?, expirationDateLTE: String?, limit: Int, pageToken: String?, context: MarketContext) async throws -> AlpacaOptionContractsPage { AlpacaOptionContractsPage(contracts: [], nextPageToken: nil) }
     func fetchNews(symbols: [String], start: Date?, end: Date?, limit: Int, pageToken: String?, context: MarketContext) async throws -> AlpacaNewsPage { AlpacaNewsPage(articles: [], nextPageToken: nil) }
-    func fetchMostActiveMarketSymbols(top: Int, sort: MarketMostActiveSort, context: MarketContext) async throws -> [MarketActiveSymbol] { [] }
+    func fetchMostActiveMarketSymbols(top: Int, context: MarketContext) async throws -> [MarketActiveSymbol] { [] }
 }
 
 actor StubWatchlistsService: WatchlistsServicing {
@@ -904,16 +900,6 @@ actor StubWatchlistsService: WatchlistsServicing {
 
     func renameWatchlist(id: String, name: String) async throws -> UserWatchlist {
         try await edit("rename", id) { $0.name = name }
-    }
-
-    func updateWatchlist(id: String, name: String?, baseSymbols: [String], symbols: [String]) async throws -> UserWatchlist {
-        try await edit("update", id) { list in
-            if let name {
-                list.name = name
-            }
-            let unseen = list.symbols.filter { !baseSymbols.contains($0) && !symbols.contains($0) }
-            list.symbols = symbols + unseen
-        }
     }
 
     func resetCalls() {
@@ -1043,5 +1029,5 @@ struct StubVicuMarket: VicuMarketServicing {
     func fetchLatestOptionTrades(symbols: [String]) async throws -> [String: AlpacaOptionTrade] { [:] }
     func fetchOptionExpirations(symbol: String) async throws -> [String] { [] }
     func fetchMarketSymbols(symbols: [String]) async throws -> [MarketActiveSymbol] { [] }
-    func fetchMostActiveMarketSymbols(top: Int, sort: MarketMostActiveSort) async throws -> [MarketActiveSymbol] { [] }
+    func fetchMostActiveMarketSymbols(top: Int) async throws -> [MarketActiveSymbol] { [] }
 }

@@ -43,13 +43,6 @@ struct OptionBarsPageCacheKey: Hashable {
     let pageToken: String?
 }
 
-struct OptionTradesPageCacheKey: Hashable {
-    let symbol: String
-    let range: AssetChartRange
-    let limit: Int
-    let pageToken: String?
-}
-
 enum PageCacheNamespace: String, CaseIterable, Identifiable, Codable, Sendable {
     case homePortfolio = "home.portfolio"
     case marketOverview = "markets.overview"
@@ -173,26 +166,6 @@ extension PageCacheStoring {
         for key: PageCacheKey
     ) -> PageCacheLookup<Value>? {
         value(type, for: key, allowStale: true)
-    }
-
-    func valueAsync<Value: Codable & Sendable>(
-        _ type: Value.Type,
-        for key: PageCacheKey,
-        allowStale: Bool
-    ) async -> PageCacheLookup<Value>? {
-        await Task.detached(priority: .userInitiated) {
-            self.value(type, for: key, allowStale: allowStale)
-        }.value
-    }
-
-    func setValueAsync<Value: Codable & Sendable>(
-        _ value: Value,
-        for key: PageCacheKey,
-        policy: PageCachePolicy
-    ) async {
-        await Task.detached(priority: .utility) {
-            self.setValue(value, for: key, policy: policy)
-        }.value
     }
 }
 
@@ -694,14 +667,6 @@ enum AppPageCacheKeys {
 
     static func scope(context: MarketContext) -> String { context.cacheScopeID }
 
-    static func scope(context: ActiveAccountContext) -> String {
-        context.cacheScopeID
-    }
-
-    static func homePortfolio(context: ActiveAccountContext) -> PageCacheKey {
-        PageCacheKey(scope: scope(context: context), namespace: .homePortfolio, key: "summary")
-    }
-
     static func marketOverview(context: MarketContext) -> PageCacheKey {
         PageCacheKey(scope: scope(context: context), namespace: .marketOverview, key: "overview")
     }
@@ -725,111 +690,5 @@ enum AppPageCacheKeys {
     static func marketThemeDetail(slug: String, context: MarketContext) -> PageCacheKey {
         let normalized = slug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return PageCacheKey(scope: scope(context: context), namespace: .marketThemeDetail, key: normalized)
-    }
-
-    static func assetDetail(
-        symbol: String,
-        range: AssetChartRange,
-        feed: AlpacaMarketDataFeed,
-        context: ActiveAccountContext
-    ) -> PageCacheKey {
-        PageCacheKey(
-            scope: scope(context: context),
-            namespace: .assetDetail,
-            key: [
-                normalizedSymbol(symbol),
-                range.rawValue,
-                feed.rawValue
-            ].joined(separator: ".")
-        )
-    }
-
-    static func assetPosition(symbol: String, context: ActiveAccountContext) -> PageCacheKey {
-        PageCacheKey(
-            scope: scope(context: context),
-            namespace: .assetPosition,
-            key: normalizedSymbol(symbol)
-        )
-    }
-
-    private static func normalizedSymbol(_ symbol: String) -> String {
-        symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-    }
-}
-
-struct HomePortfolioCacheSegment<Value: Codable & Sendable>: Codable, Sendable {
-    let value: Value
-    let cachedAt: Date
-
-    func isUsable(now: Date = Date(), maximumAge: TimeInterval) -> Bool {
-        cachedAt.addingTimeInterval(maximumAge) >= now
-    }
-}
-
-struct HomePortfolioHistoryCacheSegment: Codable, Sendable {
-    let range: PortfolioHistoryRange
-    let value: [PortfolioHistoryPoint]
-    let cachedAt: Date
-
-    func isUsable(
-        for requestedRange: PortfolioHistoryRange,
-        now: Date = Date(),
-        maximumAge: TimeInterval
-    ) -> Bool {
-        range == requestedRange && cachedAt.addingTimeInterval(maximumAge) >= now
-    }
-
-    func isUsable(now: Date = Date(), maximumAge: TimeInterval) -> Bool {
-        cachedAt.addingTimeInterval(maximumAge) >= now
-    }
-}
-
-struct HomePortfolioCacheSnapshot: Codable, Sendable {
-    var account: HomePortfolioCacheSegment<AlpacaAccount>? = nil
-    var positions: HomePortfolioCacheSegment<[Holding]>? = nil
-    var orders: HomePortfolioCacheSegment<[AlpacaOrder]>? = nil
-    var history: HomePortfolioHistoryCacheSegment? = nil
-
-    var isEmpty: Bool {
-        account == nil && positions == nil && orders == nil && history == nil
-    }
-
-    func pruned(now: Date = Date(), policy: PageCachePolicy = .homePortfolio) -> Self {
-        Self(
-            account: account?.isUsable(now: now, maximumAge: policy.maximumAge) == true ? account : nil,
-            positions: positions?.isUsable(now: now, maximumAge: policy.maximumAge) == true ? positions : nil,
-            orders: orders?.isUsable(now: now, maximumAge: policy.maximumAge) == true ? orders : nil,
-            history: history?.isUsable(now: now, maximumAge: policy.maximumAge) == true ? history : nil
-        )
-    }
-}
-
-struct AssetPositionCacheSnapshot: Codable, Sendable {
-    let position: Holding?
-}
-
-enum AssetDetailCacheFeedPolicy {
-    static func lookupFeeds(requestedFeed: AlpacaMarketDataFeed) -> [AlpacaMarketDataFeed] {
-        switch requestedFeed {
-        case .iex:
-            [.iex, .overnight]
-        case .overnight:
-            [.overnight, .iex]
-        case .boats:
-            [.boats, .iex]
-        case .sip, .delayedSIP, .vicuServer:
-            [requestedFeed]
-        }
-    }
-
-    static func shouldStoreResolvedKey(
-        requestedFeed: AlpacaMarketDataFeed,
-        resolvedFeed: AlpacaMarketDataFeed
-    ) -> Bool {
-        guard requestedFeed != resolvedFeed else {
-            return false
-        }
-
-        return lookupFeeds(requestedFeed: requestedFeed).contains(resolvedFeed)
     }
 }

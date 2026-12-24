@@ -40,7 +40,7 @@ struct SessionActivityLockScreenCard: View {
             HStack(alignment: .center, spacing: 11) {
                 ActivitySymbolBadge(
                     symbol: model.phaseSymbol,
-                    tint: ActivityDesign.brand
+                    tint: Color.primary
                 )
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -117,7 +117,7 @@ struct SessionActivityLockScreenCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Image(systemName: model.phaseSymbol)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(ActivityDesign.brand)
+                    .foregroundStyle(.primary)
                     .widgetAccentable()
 
                 Text(model.phaseTitle)
@@ -178,7 +178,7 @@ struct SessionActivityIslandLeading: View {
             HStack(spacing: 5) {
                 Image(systemName: model.phaseSymbol)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(ActivityDesign.brand)
+                    .foregroundStyle(.primary)
                     .widgetAccentable()
 
                 Text(model.phaseTitle)
@@ -260,7 +260,7 @@ struct SessionActivityCompactLeading: View {
         HStack(spacing: 4) {
             Image(systemName: model.phaseSymbol)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(ActivityDesign.brand)
+                .foregroundStyle(.primary)
                 .widgetAccentable()
 
             Text(model.shortPhaseTitle)
@@ -290,7 +290,7 @@ struct SessionActivityMinimal: View {
     let model: SessionActivityCardModel
 
     var body: some View {
-        ActivityBrandMark(size: 15, tint: ActivityDesign.brand)
+        ActivityBrandMark(size: 15, tint: Color.primary)
             .widgetAccentable()
     }
 }

@@ -78,6 +78,7 @@ extension AppModel {
             await liveActivities.stop()
             connectionDiagnostics = nil
             resetMarketOverviewCache()
+            resetMarketSearchCaches()
             credentialsStatus = .missing
             portfolio.clear()
             if canBrowseMarkets {

@@ -46,7 +46,10 @@ extension AppModel {
             }()
             async let watchlistsWarmup: Void = self.watchlistsStore.load(app: self)
             async let searchIndexWarmup: Void = self.prewarmSearchIndexIfNeeded()
-            _ = await (overviewWarmup, themesWarmup, watchlistsWarmup, searchIndexWarmup)
+            async let popularWarmup: Void = {
+                _ = try? await self.fetchSearchPopularMarketSymbols()
+            }()
+            _ = await (overviewWarmup, themesWarmup, watchlistsWarmup, searchIndexWarmup, popularWarmup)
         }
     }
 
@@ -147,14 +150,9 @@ extension AppModel {
         })?.companyName) {
             return activeName
         }
-        for list in searchCache.popularSymbolsCache.values {
-            if let popularName = clean(list.first(where: {
-                normalizedMarketSymbol($0.symbol) == normalized
-            })?.companyName) {
-                return popularName
-            }
-        }
-        return nil
+        return clean(cachedPopularMarketSymbols()?.first(where: {
+            normalizedMarketSymbol($0.symbol) == normalized
+        })?.companyName)
     }
 
     func localFallbackSearchRecords() -> [SearchableAssetRecord] {
@@ -197,16 +195,14 @@ extension AppModel {
             )
         }
 
-        for cachedPopular in searchCache.popularSymbolsCache.values {
-            for item in cachedPopular {
-                appendRecord(
-                    SearchableAssetRecord(
-                        id: item.symbol,
-                        symbol: normalizedMarketSymbol(item.symbol),
-                        name: item.companyName
-                    )
+        for item in cachedPopularMarketSymbols() ?? [] {
+            appendRecord(
+                SearchableAssetRecord(
+                    id: item.symbol,
+                    symbol: normalizedMarketSymbol(item.symbol),
+                    name: item.companyName
                 )
-            }
+            )
         }
 
         return records
@@ -216,10 +212,8 @@ extension AppModel {
         var quotes: [String: MarketActiveSymbol] = [:]
         let now = Date()
 
-        for list in searchCache.popularSymbolsCache.values {
-            for item in list where item.price != nil {
-                quotes[normalizedMarketSymbol(item.symbol)] = item
-            }
+        for item in freshPopularMarketSymbols(now: now) ?? [] where item.price != nil {
+            quotes[normalizedMarketSymbol(item.symbol)] = item
         }
 
         if let overview = cachedMarketOverview {
@@ -231,8 +225,7 @@ extension AppModel {
                     price: indexQuote.price,
                     change: indexQuote.change,
                     percentChange: indexQuote.percentChange,
-                    volume: nil,
-                    tradeCount: nil
+                    volume: nil
                 )
             }
 
@@ -252,8 +245,7 @@ extension AppModel {
                 price: price,
                 change: lastday.map { price - $0 },
                 percentChange: pct,
-                volume: nil,
-                tradeCount: nil
+                volume: nil
             )
         }
 
@@ -292,8 +284,7 @@ extension AppModel {
                 price: price,
                 change: change,
                 percentChange: pct,
-                volume: nil,
-                tradeCount: nil
+                volume: nil
             )
         }
 
@@ -310,19 +301,13 @@ extension AppModel {
                 price: indexQuote.price,
                 change: indexQuote.change,
                 percentChange: indexQuote.percentChange,
-                volume: nil,
-                tradeCount: nil
+                volume: nil
             )
         }
 
-        for list in searchCache.popularSymbolsCache.values {
-            if let popular = list.first(where: { normalizedMarketSymbol($0.symbol) == key }),
-               popular.price != nil {
-                return popular
-            }
+        return freshPopularMarketSymbols()?.first {
+            normalizedMarketSymbol($0.symbol) == key && $0.price != nil
         }
-
-        return nil
     }
 
     func fetchSearchQuotes(forSymbols symbols: [String]) async -> [String: MarketActiveSymbol] {
@@ -511,11 +496,16 @@ extension AppModel {
         )
     }
 
-    func cachedPopularMarketSymbols(sort: MarketMostActiveSort, limit: Int = 12) -> [MarketActiveSymbol]? {
-        if let cached = searchCache.popularSymbolsCache[sort], !cached.isEmpty {
-            return Array(cached.prefix(limit))
+    func cachedPopularMarketSymbols() -> [MarketActiveSymbol]? {
+        searchCache.popularSymbols?.value
+    }
+
+    private func freshPopularMarketSymbols(now: Date = Date()) -> [MarketActiveSymbol]? {
+        guard let cached = searchCache.popularSymbols,
+              now.timeIntervalSince(cached.cachedAt) < searchCache.popularSymbolsTTL else {
+            return nil
         }
-        return nil
+        return cached.value
     }
 
     func fetchMarketOverview(forceRefresh: Bool = false) async throws -> MarketOverview {
@@ -871,49 +861,6 @@ extension AppModel {
         return page
     }
 
-    func fetchOptionTrades(
-        symbol: String,
-        range: AssetChartRange,
-        limit: Int = 100,
-        pageToken: String? = nil,
-        forceReload: Bool = false
-    ) async throws -> AlpacaOptionTradesPage {
-        guard let activeContext = marketContext else {
-            throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
-        }
-
-        let normalizedSymbol = normalizedMarketSymbol(symbol)
-        guard !normalizedSymbol.isEmpty else {
-            return AlpacaOptionTradesPage(trades: [], nextPageToken: nil)
-        }
-
-        let resolvedLimit = min(max(limit, 1), 500)
-        let cacheKey = OptionTradesPageCacheKey(
-            symbol: normalizedSymbol,
-            range: range,
-            limit: resolvedLimit,
-            pageToken: pageToken
-        )
-
-        if !forceReload,
-           let cachedEntry = optionCache.tradesPageCache[cacheKey],
-           Date().timeIntervalSince(cachedEntry.cachedAt) < optionCache.tradesPageCacheTTL {
-            return cachedEntry.value
-        }
-
-        let page = try await services.markets.fetchOptionTrades(
-            symbol: normalizedSymbol,
-            range: range,
-            feed: .indicative,
-            limit: resolvedLimit,
-            pageToken: pageToken,
-            sort: .desc,
-            context: activeContext
-        )
-        optionCache.tradesPageCache[cacheKey] = TimedCacheEntry(value: page, cachedAt: Date())
-        return page
-    }
-
     func fetchAssetNews(
         symbol: String,
         start: Date,
@@ -1042,29 +989,25 @@ extension AppModel {
         )
     }
 
-    func fetchSearchPopularMarketSymbols(limit: Int = 12, sort: MarketMostActiveSort = .volume) async throws -> [MarketActiveSymbol] {
+    func fetchSearchPopularMarketSymbols() async throws -> [MarketActiveSymbol] {
         guard let activeContext = marketContext else {
             throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
         }
 
-        if let searchPopularSymbolsCache = searchCache.popularSymbolsCache[sort],
-           let searchPopularSymbolsCacheDate = searchCache.popularSymbolsCacheDate[sort],
-           Date().timeIntervalSince(searchPopularSymbolsCacheDate) < searchCache.popularSymbolsCacheTTL {
-            let enriched = enrichPopularSymbolsWithCompanyNames(searchPopularSymbolsCache)
-            return Array(enriched.prefix(limit))
+        if let cached = searchCache.popularSymbols,
+           Date().timeIntervalSince(cached.cachedAt) < searchCache.popularSymbolsTTL {
+            return enrichPopularSymbolsWithCompanyNames(cached.value)
         }
 
         let rankedSymbols = try await services.markets.fetchMostActiveMarketSymbols(
-            top: limit,
-            sort: sort,
+            top: 12,
             context: activeContext
         )
         try Task.checkCancellation()
         guard isCurrentMarketContext(activeContext) else { throw CancellationError() }
         let symbols = Self.normalizedMarketSymbols(rankedSymbols.map(\.symbol))
         guard !symbols.isEmpty else {
-            searchCache.popularSymbolsCache[sort] = []
-            searchCache.popularSymbolsCacheDate[sort] = Date()
+            searchCache.popularSymbols = TimedCacheEntry(value: [], cachedAt: Date())
             return []
         }
 
@@ -1074,6 +1017,8 @@ extension AppModel {
         }
 
         let quotes = (try? await quotesRequest) ?? []
+        try Task.checkCancellation()
+        guard isCurrentMarketContext(activeContext) else { throw CancellationError() }
         let now = Date()
         let quotesBySymbol = quotes.reduce(into: [String: MarketActiveSymbol]()) { result, quote in
             let key = normalizedMarketSymbol(quote.symbol)
@@ -1099,15 +1044,13 @@ extension AppModel {
                 price: quote?.price ?? rankedSymbol?.price,
                 change: quote?.change ?? rankedSymbol?.change,
                 percentChange: quote?.percentChange ?? rankedSymbol?.percentChange,
-                volume: rankedSymbol?.volume ?? quote?.volume,
-                tradeCount: rankedSymbol?.tradeCount ?? quote?.tradeCount
+                volume: rankedSymbol?.volume ?? quote?.volume
             )
         }
 
         try Task.checkCancellation()
         guard isCurrentMarketContext(activeContext) else { throw CancellationError() }
-        searchCache.popularSymbolsCache[sort] = popularSymbols
-        searchCache.popularSymbolsCacheDate[sort] = Date()
+        searchCache.popularSymbols = TimedCacheEntry(value: popularSymbols, cachedAt: Date())
         return popularSymbols
     }
 
@@ -1131,8 +1074,7 @@ extension AppModel {
                 price: item.price,
                 change: item.change,
                 percentChange: item.percentChange,
-                volume: item.volume,
-                tradeCount: item.tradeCount
+                volume: item.volume
             )
         }
     }
@@ -1151,8 +1093,7 @@ extension AppModel {
         assetCache.searchIndex = nil
         assetCache.searchIndexDate = nil
         assetCache.isSearchIndexStale = false
-        searchCache.popularSymbolsCache = [:]
-        searchCache.popularSymbolsCacheDate = [:]
+        searchCache.popularSymbols = nil
         searchCache.quoteCache = [:]
         newsCache.pageCache = [:]
         optionCache.chainPageCache = [:]
@@ -1160,7 +1101,6 @@ extension AppModel {
         optionCache.snapshotCache = [:]
         optionCache.latestTradeCache = [:]
         optionCache.barsPageCache = [:]
-        optionCache.tradesPageCache = [:]
         symbolOrdersCache = [:]
         resolvedCompanyNameCache = [:]
     }

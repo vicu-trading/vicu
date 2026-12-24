@@ -71,18 +71,6 @@ struct FinancialChartPoint: Identifiable, Equatable, Sendable {
         self.close = value
         self.volume = max(volume, 0)
     }
-
-    func withX(_ newX: Double) -> FinancialChartPoint {
-        FinancialChartPoint(
-            date: date,
-            x: newX,
-            open: open,
-            high: high,
-            low: low,
-            close: close,
-            volume: volume
-        )
-    }
 }
 
 enum FinancialChartBaselinePolicy: Hashable, Sendable {
@@ -139,14 +127,6 @@ struct FinancialChartYScaleConfig: Hashable, Sendable {
         hardLowerBound: nil
     )
 
-    static let portfolioProfitLoss = FinancialChartYScaleConfig(
-        minRelativeSpan: 0.002,
-        minAbsoluteSpan: 1.0,
-        topPaddingFraction: 0.08,
-        bottomPaddingFraction: 0.08,
-        hardLowerBound: nil
-    )
-
     static let portfolioPerformance = FinancialChartYScaleConfig(
         minRelativeSpan: 0.02,
         minAbsoluteSpan: 0.002,
@@ -183,23 +163,6 @@ struct FinancialChartInsets: Equatable, Sendable {
     static let compact = FinancialChartInsets(top: 24, leading: 2, bottom: 10, trailing: 6)
     static let sparkline = FinancialChartInsets(top: 12, leading: 10, bottom: 12, trailing: 14)
     static let minimal = FinancialChartInsets(top: 6, leading: 2, bottom: 6, trailing: 2)
-}
-
-enum FinancialChartLayoutMetrics {
-    static func recommendedHeight(
-        forWidth width: CGFloat,
-        showsVolume: Bool = false,
-        minHeight: CGFloat = 224,
-        maxHeight: CGFloat = 268
-    ) -> CGFloat {
-        let baseHeight: CGFloat
-        if width.isFinite, width > 0 {
-            baseHeight = min(max(width / 1.56, minHeight), maxHeight)
-        } else {
-            baseHeight = 244
-        }
-        return showsVolume ? baseHeight + 48 : baseHeight
-    }
 }
 
 struct FinancialChartStyle: Sendable {

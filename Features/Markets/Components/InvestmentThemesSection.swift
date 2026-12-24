@@ -214,7 +214,7 @@ struct InvestmentThemesSection: View {
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
             }
-            .foregroundStyle(AppTheme.ColorToken.brandText)
+            .foregroundStyle(.primary)
             .frame(minHeight: 32)
             .contentShape(Rectangle())
         }

@@ -59,8 +59,6 @@ struct ThemeHeat: Codable, Equatable, Hashable, Sendable {
 
     var change5DFraction: Double { change5DPercent / 100.0 }
     var change20DFraction: Double { change20DPercent / 100.0 }
-    var excess5DFraction: Double? { excess5DPercent.map { $0 / 100.0 } }
-    var excess20DFraction: Double? { excess20DPercent.map { $0 / 100.0 } }
     var is5DPositive: Bool { change5DPercent >= 0 }
     var is20DPositive: Bool { change20DPercent >= 0 }
 }

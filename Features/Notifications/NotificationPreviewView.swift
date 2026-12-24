@@ -154,7 +154,7 @@ struct NotificationPreviewView: View {
                                         : (isChinese ? "测试" : "Test")
                                 )
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(isSent ? Color.green : Color.primary)
+                                .foregroundStyle(isSent ? Color.secondary : Color.primary)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 4)
                                 .background(Color.primary.opacity(0.08), in: Capsule())

@@ -1,19 +1,24 @@
 import SwiftUI
 
+enum MarketSearchRoute: Hashable {
+    case asset(symbol: String)
+    case theme(ThemeNavigationDestination)
+}
+
 struct MarketSearchView: View {
-    let store: MarketSearchStore
-    @Binding var navigationPath: [MarketsRoute]
+    @Binding var navigationPath: [MarketSearchRoute]
 
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var store = MarketSearchStore()
     @State private var searchText = ""
-    @State private var isSearchFieldActive = false
-    @State private var hasActivatedSearchField = false
+    @FocusState private var isSearchFieldFocused: Bool
 
     private var normalizedQuery: String {
-        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        searchText
+            .replacingOccurrences(of: "\u{2006}", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var favoriteSymbolSet: Set<String> {
@@ -37,36 +42,22 @@ struct MarketSearchView: View {
     }
 
     var body: some View {
+        NavigationStack(path: $navigationPath) {
+            content
+        }
+    }
+
+    private var content: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
-                if normalizedQuery.isEmpty {
-                    MarketSearchLandingView(
-                        store: store,
-                        favoriteSymbols: favoriteSymbolSet,
-                        ownedSymbols: ownedSymbolSet,
-                        onSelectRecent: { openAsset($0, recordRecent: true) },
-                        onRemoveRecent: { store.removeRecentSymbol($0, app: app) },
-                        onClearRecents: { store.clearRecentSymbols(app: app) },
-                        onChangePopularSort: { store.updatePopularSort($0, app: app) },
-                        onExpandPopular: {
-                            withAnimation(.snappy(duration: 0.2)) {
-                                store.showsAllPopular = true
-                            }
-                        },
-                        onSelectPopular: { openAsset($0, recordRecent: false) },
-                        onToggleFavorite: toggleFavorite(_:)
-                    )
+                if app.canBrowseMarkets {
+                    searchContent
                 } else {
-                    MarketSearchResultsView(
-                        query: normalizedQuery,
-                        store: store,
-                        matchingThemes: matchingThemes,
-                        favoriteSymbols: favoriteSymbolSet,
-                        onSelectScope: { store.updateScope($0, app: app) },
-                        onOpenAsset: { openAsset($0, recordRecent: true) },
-                        onOpenTheme: { navigationPath.append(.theme(ThemeNavigationDestination(theme: $0))) },
-                        onToggleFavorite: toggleFavorite(_:),
-                        onRetry: { store.updateQuery(normalizedQuery, app: app, immediate: true, retry: true) }
+                    AppEmptyStateView(
+                        title: "acct.noTrading",
+                        message: "acct.connectBrokerDetail",
+                        systemImage: "building.columns",
+                        style: .page
                     )
                 }
             }
@@ -77,42 +68,97 @@ struct MarketSearchView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded(dismissKeyboard))
         .navigationTitle(L10n.Markets.searchTitle)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
-        .searchable(
-            text: $searchText,
-            isPresented: $isSearchFieldActive,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: Text(L10n.Search.prompt)
-        )
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
-        .submitLabel(.search)
-        .onSubmit(of: .search, handleSubmit)
-        .task {
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                MarketSearchField(text: $searchText, isFocused: $isSearchFieldFocused, submit: handleSubmit)
+            }
+        }
+        .navigationDestination(for: MarketSearchRoute.self) { route in
+            switch route {
+            case .asset(let symbol):
+                AssetDetailView(symbol: symbol)
+            case .theme(let destination):
+                ThemeDetailView(theme: destination.theme)
+            }
+        }
+        .task(id: marketContextID) {
+            store.updateContext(marketContextID)
             if !normalizedQuery.isEmpty {
                 store.resumePendingEnrichmentIfNeeded(query: normalizedQuery, app: app)
             }
-            await store.onAppear(app: app)
-        }
-        .task {
-            guard !hasActivatedSearchField else { return }
-            hasActivatedSearchField = true
-            let delay = reduceMotion ? Duration.milliseconds(100) : Self.pushTransitionDuration
-            try? await Task.sleep(for: delay)
-            guard !Task.isCancelled else { return }
-            isSearchFieldActive = true
+            async let storeTask: Void = store.onAppear(app: app)
+            async let themesTask: Void = loadThemes()
+            _ = await (storeTask, themesTask)
         }
         .onDisappear {
+            dismissKeyboard()
             store.onDisappear()
         }
         .onChange(of: normalizedQuery) { _, newValue in
-            store.updateQuery(newValue, app: app, immediate: false)
+            if newValue.isEmpty {
+                store.clearActiveSearch()
+            } else {
+                store.updateQuery(newValue, app: app, immediate: false)
+            }
+        }
+        .onChange(of: store.lastCatalogErrorMessage, initial: true) { _, _ in
+            if let message = store.consumeCatalogErrorMessage() {
+                toastCenter.showErrorMessage(message)
+            }
         }
     }
 
-    private static let pushTransitionDuration: Duration = .milliseconds(450)
+    @ViewBuilder
+    private var searchContent: some View {
+        if normalizedQuery.isEmpty {
+            MarketSearchLandingView(
+                store: store,
+                favoriteSymbols: favoriteSymbolSet,
+                ownedSymbols: ownedSymbolSet,
+                onSelectRecent: { openAsset($0, recordRecent: true) },
+                onRemoveRecent: { store.removeRecentSymbol($0, app: app) },
+                onClearRecents: { store.clearRecentSymbols(app: app) },
+                onExpandPopular: {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        store.showsAllPopular = true
+                    }
+                },
+                onSelectPopular: { openAsset($0, recordRecent: false) },
+                onToggleFavorite: toggleFavorite(_:)
+            )
+        } else {
+            MarketSearchResultsView(
+                query: normalizedQuery,
+                store: store,
+                matchingThemes: matchingThemes,
+                favoriteSymbols: favoriteSymbolSet,
+                onSelectScope: { store.updateScope($0, app: app) },
+                onOpenAsset: { openAsset($0, recordRecent: true) },
+                onOpenTheme: { navigationPath.append(.theme(ThemeNavigationDestination(theme: $0))) },
+                onToggleFavorite: toggleFavorite(_:),
+                onRetry: { store.updateQuery(normalizedQuery, app: app, immediate: true, retry: true) }
+            )
+        }
+    }
+
+    private var marketContextID: String {
+        "\(app.pageCacheScopeID ?? "none")-\(app.environment.rawValue)-\(app.canBrowseMarkets)"
+    }
+
+    private func loadThemes() async {
+        guard app.canBrowseMarkets, app.investmentThemes.isEmpty else { return }
+        await app.hydrateCachedThemesFromDisk()
+        _ = try? await app.fetchInvestmentThemes(forceRefresh: false)
+    }
+
+    private func dismissKeyboard() {
+        guard isSearchFieldFocused else { return }
+        isSearchFieldFocused = false
+    }
 
     private func handleSubmit() {
         let query = normalizedQuery
@@ -130,6 +176,7 @@ struct MarketSearchView: View {
         let normalizedSymbol = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !normalizedSymbol.isEmpty else { return }
 
+        dismissKeyboard()
         if recordRecent {
             store.recordRecentSelection(normalizedSymbol, app: app)
         }
@@ -146,6 +193,52 @@ struct MarketSearchView: View {
                 toastCenter.showError(error, locale: app.appLanguage.locale)
             }
         }
+    }
+}
+
+private struct MarketSearchField: View {
+    @Binding var text: String
+    @FocusState.Binding var isFocused: Bool
+    let submit: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.body.weight(.medium))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+
+            TextField(L10n.Search.prompt, text: $text)
+                .font(.body)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($isFocused)
+                .onSubmit(submit)
+                .accessibilityAddTraits(.isSearchField)
+
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                    isFocused = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.Common.clear)
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, text.isEmpty ? 14 : 0)
+        .frame(idealWidth: 1000, maxWidth: .infinity)
+        .frame(height: 44)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .background(AppTheme.ColorToken.groupedSurface, in: Capsule())
+        .contentShape(Capsule())
+        .onTapGesture { isFocused = true }
     }
 }
 

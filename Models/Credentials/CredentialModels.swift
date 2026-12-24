@@ -66,14 +66,6 @@ enum CredentialsStatus: Equatable {
 
         return false
     }
-
-    var isFailure: Bool {
-        if case .failed = self {
-            return true
-        }
-
-        return false
-    }
 }
 
 struct ConnectionDiagnostics: Equatable, Sendable {

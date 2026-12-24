@@ -492,7 +492,7 @@ private struct AssetNewsRow: View {
             if let symbolsText = row.symbolsText {
                 Text(symbolsText)
                     .font(.caption2.monospaced().weight(.semibold))
-                    .foregroundStyle(AppTheme.ColorToken.brandText)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
             }
         }

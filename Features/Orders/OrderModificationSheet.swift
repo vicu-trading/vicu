@@ -280,6 +280,7 @@ struct OrderModificationSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.positionIntents) private var positionIntents
     @Environment(\.locale) private var locale
 
     let draft: OrderModificationDraft
@@ -438,13 +439,13 @@ struct OrderModificationSheet: View {
             let descriptor = OptionContractDescriptor(symbol: order.symbol)
             if !descriptor.underlyingSymbol.isEmpty {
                 VStack(spacing: 2) {
-                    Text("\(descriptor.underlyingSymbol) \(descriptor.strikeText) \(descriptor.typeText)")
+                    Text("\(descriptor.underlyingSymbol) \(descriptor.strikeText) \(descriptor.typeText(locale: locale))")
                         .font(.title2.weight(.bold).monospacedDigit())
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
 
-                    Text(descriptor.expirationText)
+                    Text(descriptor.expirationText(locale: locale))
                         .font(.caption.weight(.medium).monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -567,7 +568,7 @@ struct OrderModificationSheet: View {
     }
 
     private var sideOrderBadgeText: String {
-        let side = OrderDisplay.sideText(order.side, locale: locale)
+        let side = OrderDisplay.sideText(of: order, intent: positionIntents[order.id], locale: locale)
         let type = OrderDisplay.orderTypeText(order.type ?? order.orderType, locale: locale)
         return "\(side) · \(type)"
     }

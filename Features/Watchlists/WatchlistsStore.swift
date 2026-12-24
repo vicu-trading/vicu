@@ -516,40 +516,14 @@ final class WatchlistsStore {
         return created
     }
 
-    func update(_ original: UserWatchlist, name: String, symbols: [String], app: AppModel) async throws {
-        guard let current = watchlist(id: original.id) else {
+    func rename(_ watchlist: UserWatchlist, to name: String, app: AppModel) async throws {
+        let name = try Self.validatedName(name, app: app)
+        guard isStoredOnServer, name != watchlist.displayName(locale: app.appLanguage.locale) else {
             return
         }
-
-        let validated = try Self.validatedName(name, app: app)
-        let next = WatchlistSymbolParser.quotableEquitySymbols(from: symbols)
-        guard isStoredOnServer else {
-            saveLocally({ $0 = next }, app: app)
-            return
-        }
-
-        let newName = validated == original.displayName(locale: app.appLanguage.locale) ? nil : validated
         let service = app.services.watchlists
-        do {
-            _ = try await perform(app: app) {
-                try await service.updateWatchlist(
-                    id: current.id,
-                    name: newName,
-                    baseSymbols: original.symbols,
-                    symbols: next
-                )
-            }
-        } catch let error as VicuServerError where error.isUnimplemented {
-            if let newName {
-                _ = try await perform(app: app) {
-                    try await service.renameWatchlist(id: current.id, name: newName)
-                }
-            }
-            let removed = Set(original.symbols).subtracting(next)
-            if !removed.isEmpty {
-                try await removeSymbols(removed, from: current.id, app: app)
-            }
-            try await addSymbols(next.filter { !original.symbols.contains($0) }, to: current.id, app: app)
+        _ = try await perform(app: app) {
+            try await service.renameWatchlist(id: watchlist.id, name: name)
         }
     }
 
@@ -985,8 +959,7 @@ final class WatchlistsStore {
                 price: price,
                 change: previousClose.map { price - $0 } ?? baseline?.change,
                 percentChange: percentChange,
-                volume: baseline?.volume,
-                tradeCount: baseline?.tradeCount
+                volume: baseline?.volume
             )
             guard quote != next[symbol] else { continue }
             next[symbol] = quote
@@ -1057,7 +1030,7 @@ extension WatchlistGroup {
     }
 }
 
-enum WatchlistSortOrder: String, CaseIterable, Identifiable {
+enum WatchlistSortOrder: String, CaseIterable, Codable, Identifiable {
     case custom
     case gainers
     case losers
@@ -1066,7 +1039,7 @@ enum WatchlistSortOrder: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-enum WatchlistChangeDisplay: String {
+enum WatchlistChangeDisplay: String, Codable {
     case percent
     case amount
 

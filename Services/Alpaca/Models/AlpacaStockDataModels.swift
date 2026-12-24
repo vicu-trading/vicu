@@ -69,7 +69,6 @@ struct MarketActiveSymbol: Codable, Equatable, Identifiable, Sendable {
     let change: Double?
     let percentChange: Double?
     let volume: Double?
-    let tradeCount: Double?
 
     var id: String { symbol }
     var isPositive: Bool {
@@ -82,8 +81,7 @@ struct MarketActiveSymbol: Codable, Equatable, Identifiable, Sendable {
         price: Double?,
         change: Double?,
         percentChange: Double?,
-        volume: Double?,
-        tradeCount: Double?
+        volume: Double?
     ) {
         self.symbol = symbol
         self.companyName = companyName
@@ -91,7 +89,6 @@ struct MarketActiveSymbol: Codable, Equatable, Identifiable, Sendable {
         self.change = change
         self.percentChange = percentChange
         self.volume = volume
-        self.tradeCount = tradeCount
     }
 
     enum CodingKeys: String, CodingKey {
@@ -101,36 +98,6 @@ struct MarketActiveSymbol: Codable, Equatable, Identifiable, Sendable {
         case change
         case percentChange = "percent_change"
         case volume
-        case tradeCount = "trade_count"
-    }
-}
-
-enum MarketMostActiveSort: String, CaseIterable, Identifiable, Sendable {
-    case volume
-    case trades
-
-    static var displayCases: [MarketMostActiveSort] {
-        [.trades, .volume]
-    }
-
-    var id: String { rawValue }
-
-    var title: LocalizedStringKey {
-        switch self {
-        case .volume:
-            L10n.Markets.sortVolume
-        case .trades:
-            L10n.Markets.sortTrades
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .volume:
-            "chart.bar.fill"
-        case .trades:
-            "flame"
-        }
     }
 }
 
@@ -211,21 +178,6 @@ enum AssetChartRange: String, Codable, CaseIterable, Identifiable, Hashable, Sen
         }
     }
 
-    var requestLimit: Int {
-        switch self {
-        case .oneDay:
-            10000
-        case .oneWeek:
-            900
-        case .oneMonth:
-            160
-        case .threeMonths:
-            260
-        case .oneYear, .yearToDate:
-            260
-        }
-    }
-
     func startDate(now: Date = Date()) -> Date {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/New_York") ?? TimeZone(secondsFromGMT: 0) ?? .current
@@ -299,16 +251,6 @@ struct AlpacaStockSnapshot: Codable, Sendable {
         self.minuteBar = minuteBar
         self.dailyBar = dailyBar
         self.previousDailyBar = previousDailyBar
-    }
-
-    func withLatestTrade(_ trade: AlpacaStockTrade?) -> AlpacaStockSnapshot {
-        AlpacaStockSnapshot(
-            latestTrade: trade ?? latestTrade,
-            latestQuote: latestQuote,
-            minuteBar: minuteBar,
-            dailyBar: dailyBar,
-            previousDailyBar: previousDailyBar
-        )
     }
 
     func withLatestQuote(_ quote: AlpacaStockQuote?) -> AlpacaStockSnapshot {

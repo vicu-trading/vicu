@@ -289,7 +289,7 @@ struct VicuAssistantSheet: View {
                 } label: {
                     Text(L10n.Assistant.newTask)
                         .font(AppTypography.control)
-                        .foregroundStyle(AppTheme.ColorToken.brandText)
+                        .foregroundStyle(.primary)
                         .padding(.horizontal, 4)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
@@ -554,7 +554,7 @@ private struct AssistantTurnView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "checkmark")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppTheme.ColorToken.brandText)
+                        .foregroundStyle(.primary)
                         .accessibilityHidden(true)
                     Text(sources)
                         .font(AppTypography.detail)

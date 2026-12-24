@@ -175,6 +175,7 @@ struct OrdersFilterSheet: View {
 
     private func compactDatePicker(title: String, selection: Binding<Date>) -> some View {
         DatePicker(title, selection: selection, displayedComponents: .date)
+            .tint(Color(.systemGray))
             .font(AppTypography.rowMeta)
             .padding(.horizontal, 10)
             .frame(height: 40)
@@ -358,7 +359,7 @@ private struct OrdersSymbolPickerView: View {
             if isSelected {
                 Image(systemName: "checkmark")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppTheme.ColorToken.brandText)
+                    .foregroundStyle(.primary)
             }
         }
         .contentShape(Rectangle())
@@ -395,7 +396,7 @@ private struct CompactFilterChip: View {
 
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(isSelected ? AppTheme.ColorToken.brandForeground : .primary)
+            .foregroundStyle(isSelected ? AppTheme.ColorToken.actionPrimaryForeground : .primary)
             .padding(.horizontal, 10)
             .frame(height: 36)
             .frame(maxWidth: .infinity)
@@ -411,10 +412,10 @@ private struct CompactFilterChip: View {
     }
 
     private var chipBackground: Color {
-        isSelected ? AppTheme.ColorToken.brand : Color(.tertiarySystemGroupedBackground)
+        isSelected ? AppTheme.ColorToken.actionPrimary : Color(.tertiarySystemGroupedBackground)
     }
 
     private var chipBorder: Color {
-        isSelected ? AppTheme.ColorToken.brand.opacity(0.2) : Color(.separator).opacity(0.25)
+        isSelected ? .clear : Color(.separator).opacity(0.25)
     }
 }

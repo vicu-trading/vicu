@@ -72,7 +72,6 @@ final class DevToolkitStore {
 
     #if DEBUG
     var builtInEndpoints: [DevEndpoint] { DevEndpointRegistry.builtIns }
-    var allEndpoints: [DevEndpoint] { builtInEndpoints + customEndpoints }
     var activeEndpoint: DevEndpoint { currentEndpoint }
     var activeRuleCount: Int { headerRules.filter(\.isEffective).count }
     #endif

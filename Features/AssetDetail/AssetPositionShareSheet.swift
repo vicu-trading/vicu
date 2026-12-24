@@ -123,7 +123,7 @@ struct AssetPositionShareCard: View {
             timestampText: ShareCardFooter.timestamp(payload.capturedAt, locale: locale),
             title: ShareCardTitle(
                 title: payload.symbol,
-                badges: payload.exchange == AppFormatter.placeholder ? [] : [payload.exchange],
+                badges: badges,
                 subtitle: subtitle,
                 emphasis: .large
             ),
@@ -149,6 +149,11 @@ struct AssetPositionShareCard: View {
                 emphasis: .large
             )
         }
+    }
+
+    private var badges: [String] {
+        let side = payload.position.isShort ? [L10n.PositionDetail.short(locale: locale)] : []
+        return side + [payload.exchange].filter { $0 != AppFormatter.placeholder }
     }
 
     private func price(_ value: String?) -> String {
@@ -251,14 +256,6 @@ struct AssetPositionSharePerformance {
     }
 
     private static func positionDirection(_ position: Holding) -> Decimal {
-        if position.side?.lowercased() == "short" {
-            return -1
-        }
-
-        if let quantity = NumberParser.decimal(from: position.quantity), quantity < 0 {
-            return -1
-        }
-
-        return 1
+        position.isShort ? -1 : 1
     }
 }

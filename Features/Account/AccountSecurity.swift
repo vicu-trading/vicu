@@ -222,7 +222,7 @@ struct AccountSecurityView: View {
                     try await app.services.account.registerPasskey(using: PlatformPasskeys(controller: controller))
                 } label: {
                     Label { Text("acct.addKey") } icon: { SecurityRowIcon("plus") }
-                        .foregroundStyle(AppTheme.ColorToken.brandText)
+                        .foregroundStyle(.primary)
                 }
             }
         }
@@ -238,7 +238,7 @@ struct AccountSecurityView: View {
                     SecurityRowIcon("building.columns")
                 } accessory: {
                     if user.connections.isEmpty {
-                        Text("acct.connect").foregroundStyle(AppTheme.ColorToken.brandText)
+                        Text("acct.connect").foregroundStyle(.primary)
                     } else {
                         Image(systemName: "chevron.forward")
                             .font(.footnote.weight(.semibold))
@@ -270,7 +270,7 @@ struct AccountSecurityView: View {
                     MethodRow(title: Text("acct.email"), value: nil) {
                         SecurityRowIcon("envelope")
                     } accessory: {
-                        Text("acct.link").foregroundStyle(AppTheme.ColorToken.brandText)
+                        Text("acct.link").foregroundStyle(.primary)
                     }
                 }
                 .disabled(app.isOAuthAuthorizing)
@@ -349,7 +349,7 @@ struct AccountSecurityView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         if let trailingKey {
-                            Text(trailingKey).foregroundStyle(AppTheme.ColorToken.brandText)
+                            Text(trailingKey).foregroundStyle(.primary)
                         }
                     }
                 } else {
@@ -367,7 +367,7 @@ struct AccountSecurityView: View {
                         if pending == method {
                             ProgressView().accessibilityLabel("common.loading")
                         } else if let trailingKey {
-                            Text(trailingKey).foregroundStyle(AppTheme.ColorToken.brandText)
+                            Text(trailingKey).foregroundStyle(.primary)
                         }
                     }
                 }

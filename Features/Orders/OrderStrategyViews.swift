@@ -2,6 +2,7 @@ import SwiftUI
 
 extension EnvironmentValues {
     @Entry var closingCombinationIDs: Set<String> = []
+    @Entry var positionIntents: [String: OrderPositionIntent] = [:]
 }
 
 enum OrderStrategyDisplay {

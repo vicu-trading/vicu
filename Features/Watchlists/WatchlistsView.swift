@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 
 struct WatchlistsView: View {
@@ -5,38 +6,23 @@ struct WatchlistsView: View {
     @Binding var isEditingBinding: Bool
     let isVisible: Bool
     let openAsset: (String) -> Void
-    let openSearch: () -> Void
     let openBuySignals: () -> Void
 
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("watchlists.sortOrder") private var sortOrder: WatchlistSortOrder = .custom
-    @AppStorage("watchlists.changeDisplay") private var changeDisplay: WatchlistChangeDisplay = .percent
+    @UserPreference(AppConfigurationKeys.Watchlists.sortOrder) private var sortOrder
+    @UserPreference(AppConfigurationKeys.Watchlists.changeDisplay) private var changeDisplay
     @State private var presentedSheet: WatchlistsSheet?
     @State private var pendingDelete: UserWatchlist?
     @State private var editMode: EditMode = .inactive
-    @State private var selection = Set<String>()
-    @State private var isConfirmingBulkRemove = false
     @State private var activeTrade: WatchlistTradeRequest?
     @State private var completedActionCount = 0
-
-    init(
-        store: WatchlistsStore,
-        isEditingBinding: Binding<Bool> = .constant(false),
-        isVisible: Bool = true,
-        openAsset: @escaping (String) -> Void,
-        openSearch: @escaping () -> Void,
-        openBuySignals: @escaping () -> Void
-    ) {
-        self.store = store
-        self._isEditingBinding = isEditingBinding
-        self.isVisible = isVisible
-        self.openAsset = openAsset
-        self.openSearch = openSearch
-        self.openBuySignals = openBuySignals
-    }
+    @State private var editingWatchlistID: String?
+    @State private var draftName = ""
+    @State private var isSavingName = false
+    @FocusState private var isNameFocused: Bool
 
     private var selectedWatchlist: UserWatchlist? {
         store.selectedWatchlist
@@ -115,16 +101,16 @@ struct WatchlistsView: View {
                     isEditingBinding = editing
                 }
             }
-            .onChange(of: store.selectedWatchlistID) { _, _ in
-                endEditing()
+            .onChange(of: store.selectedWatchlistID) { _, watchlistID in
+                if watchlistID != editingWatchlistID {
+                    endEditing()
+                }
             }
             .sensoryFeedback(.success, trigger: completedActionCount)
             .sheet(item: $presentedSheet) { sheet in
                 switch sheet {
                 case .create:
-                    WatchlistEditorSheet(store: store, mode: .create, locale: locale)
-                case .edit(let watchlist):
-                    WatchlistEditorSheet(store: store, mode: .edit(watchlist), locale: locale)
+                    WatchlistCreateSheet(store: store)
                 case .addSymbol(let watchlist):
                     WatchlistSymbolSheet(store: store, watchlist: watchlist)
                 }
@@ -166,48 +152,43 @@ struct WatchlistsView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         if isEditing {
-            ToolbarItem(placement: .topBarLeading) {
-                Button(selection.count == selectedSymbols.count ? L10n.Watchlists.deselectAll : L10n.Watchlists.selectAll) {
-                    toggleSelectAll()
+            ToolbarItem(placement: .principal) {
+                if store.isStoredOnServer {
+                    WatchlistNameField(
+                        name: $draftName,
+                        isFocused: $isNameFocused,
+                        isDisabled: isSavingName,
+                        submit: finishEditing
+                    )
+                } else {
+                    Text(verbatim: draftName)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
 
             ToolbarItem(placement: .topBarTrailing) {
-                Button(L10n.Watchlists.editDone, action: endEditing)
-                    .fontWeight(.semibold)
+                if isSavingName {
+                    ProgressView()
+                } else {
+                    Button(L10n.Watchlists.editDone, action: finishEditing)
+                        .fontWeight(.semibold)
+                }
             }
         } else {
-            ToolbarItemGroup(placement: .topBarLeading) {
-                Button(action: openSearch) {
-                    Image(systemName: "magnifyingglass")
-                }
-                .accessibilityLabel(L10n.Markets.searchTitle)
-
-                Button(action: openBuySignals) {
-                    Image(systemName: "waveform.path.ecg")
-                }
-                .accessibilityLabel(L10n.Signals.text("buys.title", locale: locale))
-                .disabled(store.needsInitialLoad || store.allSymbols.isEmpty)
-            }
-
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button(action: presentPrimaryAdd) {
-                    Image(systemName: "plus")
-                }
-                .accessibilityLabel(L10n.Watchlists.addSymbolTitle)
-                .disabled(selectedWatchlist == nil || store.needsInitialLoad)
-
+            ToolbarItem(placement: .topBarTrailing) {
                 WatchlistsMenuButton(
                     selectedWatchlist: selectedWatchlist,
-                    canEditSymbols: !selectedSymbols.isEmpty,
-                    canEditList: store.isStoredOnServer,
+                    canEdit: store.isStoredOnServer || !selectedSymbols.isEmpty,
+                    canDelete: store.isStoredOnServer,
                     importConnections: store.isStoredOnServer ? app.watchlistImportConnections : [],
-                    editSymbols: beginEditing,
+                    canAddSymbol: !store.needsInitialLoad,
+                    addSymbol: { presentedSheet = .addSymbol($0) },
                     create: presentCreate,
-                    edit: presentSelectedWatchlistEditor,
-                    delete: presentSelectedWatchlistDelete,
-                    importFromBroker: importFromBroker,
-                    refresh: { Task { await refresh() } }
+                    edit: beginEditing,
+                    delete: { pendingDelete = $0 },
+                    importFromBroker: importFromBroker
                 )
             }
         }
@@ -251,9 +232,8 @@ struct WatchlistsView: View {
                         selectedWatchlistID: store.selectedWatchlist?.id,
                         canEditLists: store.isStoredOnServer,
                         select: { store.select($0) },
-                        create: presentCreate,
                         addSymbol: { presentedSheet = .addSymbol($0) },
-                        edit: { presentedSheet = .edit($0) },
+                        edit: beginEditing,
                         delete: { pendingDelete = $0 }
                     )
                 }
@@ -275,7 +255,7 @@ struct WatchlistsView: View {
         let otherWatchlists = store.watchlists.filter { $0.id != watchlist.id }
         let held = heldSymbols
 
-        return List(selection: $selection) {
+        return List {
             Section {
                 if store.quotesFailed && !isEditing {
                     WatchlistQuotesErrorRow {
@@ -294,6 +274,7 @@ struct WatchlistsView: View {
                         open: { openAsset(symbol) },
                         toggleChange: { changeDisplay = changeDisplay.toggled }
                     )
+                    .listRowInsets(AppTheme.Spacing.assetRowInsets)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) {
                             remove(symbol, from: watchlist)
@@ -312,6 +293,9 @@ struct WatchlistsView: View {
                         )
                     }
                 }
+                .onDelete { offsets in
+                    offsets.map { displayedSymbols[$0] }.forEach { remove($0, from: watchlist) }
+                }
                 .onMove { source, destination in
                     moveSymbols(source, destination, in: watchlist)
                 }
@@ -320,40 +304,20 @@ struct WatchlistsView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .contentMargins(.top, 4, for: .scrollContent)
+        .contentMargins(.top, isEditing ? 8 : 4, for: .scrollContent)
+        .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .top, spacing: 0) {
             if !isEditing {
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    WatchlistSummaryHeader(
-                        summary: summaryText(for: watchlist, at: context.date),
-                        sortOrder: $sortOrder
-                    )
-                }
+                WatchlistListHeader(
+                    openBuySignals: openBuySignals,
+                    sortOrder: $sortOrder
+                )
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal + 4)
                 .background(AppTheme.ColorToken.pageBackground)
             }
         }
         .refreshable {
             await refresh()
-        }
-        .safeAreaInset(edge: .bottom) {
-            if isEditing {
-                WatchlistEditBar(
-                    selectionCount: selection.count,
-                    otherWatchlists: otherWatchlists,
-                    addToList: { addSelection(to: $0) },
-                    remove: { isConfirmingBulkRemove = true }
-                )
-            }
-        }
-        .confirmationDialog(
-            L10n.Watchlists.removeSelectedConfirm(selection.count, name: watchlist.displayName(locale: locale), locale: locale),
-            isPresented: $isConfirmingBulkRemove,
-            titleVisibility: .visible
-        ) {
-            Button(L10n.Watchlists.removeSelected(selection.count, locale: locale), role: .destructive) {
-                removeSelection(from: watchlist)
-            }
         }
     }
 
@@ -452,9 +416,7 @@ struct WatchlistsView: View {
                             Button {
                                 add([symbol], to: watchlist)
                             } label: {
-                                Image(systemName: "plus.circle")
-                                    .font(.title3)
-                                    .foregroundStyle(AppTheme.ColorToken.brandText)
+                                WatchlistAddIcon()
                                     .frame(width: 44, height: 44)
                                     .contentShape(Rectangle())
                             }
@@ -481,62 +443,6 @@ struct WatchlistsView: View {
         }
 
         return store.isLoadingQuotes ? .loading : .idle
-    }
-
-    private func summaryText(for watchlist: UserWatchlist, at date: Date) -> String {
-        guard let overview = app.cachedMarketOverview else {
-            return L10n.Watchlists.assetCount(watchlist.symbols.count, locale: locale)
-        }
-
-        let snapshot = MarketSessionSnapshot.current(for: overview, now: date)
-        switch snapshot.session {
-        case .regular, .unknown:
-            return L10n.Watchlists.assetCount(watchlist.symbols.count, locale: locale)
-        case .preMarket, .afterHours, .overnight:
-            let label = sessionLabel(snapshot.session)
-            guard let time = Self.easternTime(snapshot.nextBoundary) else {
-                return label
-            }
-
-            return L10n.Watchlists.sessionEnds(session: label, time: time, locale: locale)
-        case .closed:
-            let label = L10n.string("markets.closed", locale: locale)
-            guard let time = Self.easternTime(snapshot.nextBoundary) else {
-                return label
-            }
-
-            return L10n.Watchlists.sessionOpens(session: label, time: time, locale: locale)
-        }
-    }
-
-    private func sessionLabel(_ session: MarketSession) -> String {
-        switch session {
-        case .preMarket:
-            L10n.string("markets.pre_market", locale: locale)
-        case .afterHours:
-            L10n.string("markets.after_hours", locale: locale)
-        case .overnight:
-            L10n.string("markets.overnight", locale: locale)
-        case .regular:
-            L10n.string("markets.regular_session", locale: locale)
-        case .closed, .unknown:
-            L10n.string("markets.closed", locale: locale)
-        }
-    }
-
-    private static let easternTimeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "America/New_York") ?? TimeZone(secondsFromGMT: -5 * 3600)
-        formatter.dateFormat = "HH:mm"
-        return formatter
-    }()
-
-    private static func easternTime(_ date: Date?) -> String? {
-        guard let date else {
-            return nil
-        }
-        return easternTimeFormatter.string(from: date)
     }
 
     private func followQuotes() async {
@@ -567,12 +473,6 @@ struct WatchlistsView: View {
         }
     }
 
-    private func presentPrimaryAdd() {
-        if let selectedWatchlist {
-            presentedSheet = .addSymbol(selectedWatchlist)
-        }
-    }
-
     private func presentCreate() {
         guard app.requireRegisteredAccount() else {
             return
@@ -580,47 +480,57 @@ struct WatchlistsView: View {
         presentedSheet = .create
     }
 
-    private func presentSelectedWatchlistEditor() {
-        guard let selectedWatchlist else {
-            return
-        }
-
-        presentedSheet = .edit(selectedWatchlist)
-    }
-
-    private func presentSelectedWatchlistDelete() {
-        guard let selectedWatchlist else {
-            return
-        }
-
-        pendingDelete = selectedWatchlist
-    }
-
-    private func beginEditing() {
-        guard !selectedSymbols.isEmpty else {
-            return
-        }
-
-        selection = []
+    private func beginEditing(_ watchlist: UserWatchlist) {
+        draftName = watchlist.displayName(locale: locale)
+        editingWatchlistID = watchlist.id
+        store.select(watchlist.id)
         withAnimation(.easeOut(duration: 0.15)) {
             editMode = .active
         }
     }
 
-    private func endEditing() {
-        guard isEditing || !selection.isEmpty else {
+    private func finishEditing() {
+        guard !isSavingName else {
+            return
+        }
+        let normalizedName = WatchlistSymbolParser.normalizedName(draftName)
+        guard store.isStoredOnServer,
+              let editingWatchlistID,
+              let watchlist = store.watchlist(id: editingWatchlistID),
+              normalizedName.isEmpty || normalizedName != watchlist.displayName(locale: locale) else {
+            endEditing()
             return
         }
 
-        selection = []
-        withAnimation(.easeOut(duration: 0.15)) {
-            editMode = .inactive
+        isSavingName = true
+        Task { @MainActor in
+            defer { isSavingName = false }
+
+            do {
+                try await store.rename(watchlist, to: draftName, app: app)
+                completedActionCount += 1
+                endEditing()
+            } catch where error.isRequestCancellation {
+                return
+            } catch {
+                toastCenter.showError(error, locale: locale)
+                if self.editingWatchlistID == watchlist.id && isEditing {
+                    isNameFocused = true
+                }
+            }
         }
     }
 
-    private func toggleSelectAll() {
-        let all = Set(selectedSymbols)
-        selection = selection.count == all.count ? [] : all
+    private func endEditing() {
+        guard isEditing else {
+            return
+        }
+
+        editingWatchlistID = nil
+        isNameFocused = false
+        withAnimation(.easeOut(duration: 0.15)) {
+            editMode = .inactive
+        }
     }
 
     private func delete(_ watchlist: UserWatchlist) async -> Bool {
@@ -639,105 +549,61 @@ struct WatchlistsView: View {
     }
 
     private func remove(_ symbol: String, from watchlist: UserWatchlist) {
-        Task { @MainActor in
-            do {
-                try await store.removeSymbols([symbol], from: watchlist.id, app: app)
+        perform {
+            try await store.removeSymbols([symbol], from: watchlist.id, app: app)
+            if !isEditing {
                 toastCenter.show(
                     L10n.Watchlists.symbolRemovedToast(symbol: symbol, locale: locale),
                     systemImage: "minus.circle.fill"
                 )
-            } catch where error.isRequestCancellation {
-                return
-            } catch {
-                toastCenter.showError(error, locale: locale)
             }
         }
     }
 
     private func add(_ symbols: [String], to watchlist: UserWatchlist) {
-        Task { @MainActor in
-            do {
-                let added = try await store.addSymbols(symbols, to: watchlist.id, app: app)
-                guard added else {
-                    return
-                }
-                completedActionCount += 1
-                toastCenter.show(
-                    L10n.Watchlists.symbolsAddedToast(name: watchlist.displayName(locale: locale), locale: locale),
-                    systemImage: "plus.circle.fill"
-                )
-            } catch where error.isRequestCancellation {
+        perform {
+            guard try await store.addSymbols(symbols, to: watchlist.id, app: app) else {
                 return
-            } catch {
-                toastCenter.showError(error, locale: locale)
             }
-        }
-    }
-
-    private func addSelection(to watchlist: UserWatchlist) {
-        let symbols = selectedSymbols.filter(selection.contains)
-        guard !symbols.isEmpty else {
-            return
-        }
-
-        add(symbols, to: watchlist)
-        endEditing()
-    }
-
-    private func removeSelection(from watchlist: UserWatchlist) {
-        let symbols = selection
-        guard !symbols.isEmpty else {
-            return
-        }
-
-        Task { @MainActor in
-            do {
-                try await store.removeSymbols(symbols, from: watchlist.id, app: app)
-                completedActionCount += 1
-                endEditing()
-            } catch where error.isRequestCancellation {
-                return
-            } catch {
-                toastCenter.showError(error, locale: locale)
-            }
+            completedActionCount += 1
+            toastCenter.show(
+                L10n.Watchlists.symbolsAddedToast(name: watchlist.displayName(locale: locale), locale: locale),
+                systemImage: "plus.circle.fill"
+            )
         }
     }
 
     private func moveToTop(_ symbol: String, in watchlist: UserWatchlist) {
-        Task { @MainActor in
-            do {
-                try await store.moveSymbolToTop(symbol, in: watchlist.id, app: app)
-            } catch where error.isRequestCancellation {
-                return
-            } catch {
-                toastCenter.showError(error, locale: locale)
-            }
+        perform {
+            try await store.moveSymbolToTop(symbol, in: watchlist.id, app: app)
         }
     }
 
     private func moveSymbols(_ source: IndexSet, _ destination: Int, in watchlist: UserWatchlist) {
-        Task { @MainActor in
-            do {
-                try await store.moveSymbols(in: watchlist.id, from: source, to: destination, app: app)
-            } catch where error.isRequestCancellation {
-                return
-            } catch {
-                toastCenter.showError(error, locale: locale)
-            }
+        perform {
+            try await store.moveSymbols(in: watchlist.id, from: source, to: destination, app: app)
         }
     }
 
     private func importFromBroker(_ identity: VicuLinkedIdentity) {
-        Task { @MainActor in
+        perform {
             do {
                 let notice = try await store.importFromBroker(identity, app: app)
                 if notice.hasChanges {
                     completedActionCount += 1
                 }
                 toastCenter.show(notice.message(locale: locale), systemImage: "tray.and.arrow.down.fill")
-            } catch where error.isRequestCancellation {
-                return
             } catch WatchlistServiceError.permissionRequired {
+                return
+            }
+        }
+    }
+
+    private func perform(_ operation: @escaping @MainActor () async throws -> Void) {
+        Task { @MainActor in
+            do {
+                try await operation()
+            } catch where error.isRequestCancellation {
                 return
             } catch {
                 toastCenter.showError(error, locale: locale)
@@ -761,43 +627,29 @@ private enum WatchlistQuotesState {
 
 private struct WatchlistsMenuButton: View {
     let selectedWatchlist: UserWatchlist?
-    let canEditSymbols: Bool
-    let canEditList: Bool
+    let canEdit: Bool
+    let canDelete: Bool
     let importConnections: [VicuLinkedIdentity]
-    let editSymbols: () -> Void
+    let canAddSymbol: Bool
+    let addSymbol: (UserWatchlist) -> Void
     let create: () -> Void
-    let edit: () -> Void
-    let delete: () -> Void
+    let edit: (UserWatchlist) -> Void
+    let delete: (UserWatchlist) -> Void
     let importFromBroker: (VicuLinkedIdentity) -> Void
-    let refresh: () -> Void
     @Environment(\.locale) private var locale
 
     var body: some View {
         Menu {
-            Button(action: editSymbols) {
-                Label(L10n.Watchlists.editSymbolsAction, systemImage: "checklist")
+            Button {
+                if let selectedWatchlist { addSymbol(selectedWatchlist) }
+            } label: {
+                Label(L10n.Watchlists.addSymbolTitle, systemImage: "plus")
             }
-            .disabled(!canEditSymbols)
-
-            Divider()
+            .disabled(selectedWatchlist == nil || !canAddSymbol)
 
             Button(action: create) {
                 Label(L10n.Watchlists.createTitle, systemImage: "plus.rectangle.on.rectangle")
             }
-
-            if let selectedWatchlist, canEditList {
-                Button(action: edit) {
-                    Label(L10n.Watchlists.editTitle, systemImage: "pencil")
-                }
-
-                if !selectedWatchlist.isDefault {
-                    Button(role: .destructive, action: delete) {
-                        Label(L10n.Watchlists.deleteListAction, systemImage: "trash")
-                    }
-                }
-            }
-
-            Divider()
 
             if importConnections.count == 1, let connection = importConnections.first {
                 Button {
@@ -817,14 +669,60 @@ private struct WatchlistsMenuButton: View {
                 }
             }
 
-            Button(action: refresh) {
-                Label(L10n.Common.refresh, systemImage: "arrow.clockwise")
+            Divider()
+
+            Button {
+                if let selectedWatchlist { edit(selectedWatchlist) }
+            } label: {
+                Label(L10n.Watchlists.editTitle, systemImage: "pencil")
+            }
+            .disabled(selectedWatchlist == nil || !canEdit)
+
+            if let selectedWatchlist, canDelete, !selectedWatchlist.isDefault {
+                Button(role: .destructive) {
+                    delete(selectedWatchlist)
+                } label: {
+                    Label(L10n.Watchlists.deleteListAction, systemImage: "trash")
+                }
             }
         } label: {
             Image(systemName: AppIcon.Market.more)
+                .foregroundStyle(.primary)
         }
         .accessibilityLabel(L10n.Watchlists.actionsTitle)
     }
+}
+
+private struct WatchlistNameField: View {
+    @Binding var name: String
+    @FocusState.Binding var isFocused: Bool
+    let isDisabled: Bool
+    let submit: () -> Void
+
+    var body: some View {
+        TextField(L10n.Watchlists.namePlaceholder, text: $name)
+            .font(.headline)
+            .multilineTextAlignment(.center)
+            .focused($isFocused)
+            .textInputAutocapitalization(.words)
+            .submitLabel(.done)
+            .onSubmit(submit)
+            .disabled(isDisabled)
+            .padding(.horizontal, 16)
+            .frame(minWidth: 160, idealWidth: 200, maxWidth: 240)
+            .frame(minHeight: 36)
+            .background(Color(.tertiarySystemFill), in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .onTapGesture { isFocused = true }
+            .accessibilityLabel(L10n.Watchlists.nameTitle)
+    }
+}
+
+enum WatchlistChipMetrics {
+    static let height: CGFloat = 34
+    static let hitHeight: CGFloat = 44
+    static let barTopPadding = AppTheme.Spacing.pageTop - (hitHeight - height) / 2
 }
 
 private struct WatchlistChipBar: View {
@@ -832,7 +730,6 @@ private struct WatchlistChipBar: View {
     let selectedWatchlistID: String?
     let canEditLists: Bool
     let select: (String) -> Void
-    let create: () -> Void
     let addSymbol: (UserWatchlist) -> Void
     let edit: (UserWatchlist) -> Void
     let delete: (UserWatchlist) -> Void
@@ -846,18 +743,6 @@ private struct WatchlistChipBar: View {
                         chip(watchlist)
                             .id(watchlist.id)
                     }
-
-                    Button(action: create) {
-                        Image(systemName: "plus")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 34, height: 34)
-                            .background(AppTheme.ColorToken.groupedSurface, in: Circle())
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.Watchlists.createTitle)
                 }
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
             }
@@ -873,7 +758,7 @@ private struct WatchlistChipBar: View {
                 }
             }
         }
-        .padding(.top, 2)
+        .padding(.top, WatchlistChipMetrics.barTopPadding)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.Watchlists.title)
     }
@@ -897,12 +782,12 @@ private struct WatchlistChipBar: View {
             .font(.subheadline.weight(isSelected ? .semibold : .medium))
             .foregroundStyle(isSelected ? AppTheme.ColorToken.actionPrimaryForeground : .primary)
             .padding(.horizontal, 14)
-            .frame(height: 34)
+            .frame(height: WatchlistChipMetrics.height)
             .background(
                 isSelected ? AppTheme.ColorToken.actionPrimary : AppTheme.ColorToken.groupedSurface,
                 in: Capsule()
             )
-            .frame(minHeight: 44)
+            .frame(minHeight: WatchlistChipMetrics.hitHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -936,17 +821,29 @@ private struct WatchlistChipBar: View {
     }
 }
 
-private struct WatchlistSummaryHeader: View {
-    let summary: String
+private struct WatchlistListHeader: View {
+    let openBuySignals: () -> Void
     @Binding var sortOrder: WatchlistSortOrder
+    @Environment(\.locale) private var locale
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(verbatim: summary)
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: 16) {
+            Button(action: openBuySignals) {
+                HStack(spacing: 4) {
+                    Text(verbatim: L10n.Signals.text("buys.title", locale: locale))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.primary)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 0)
 
             Menu {
                 Picker(selection: $sortOrder) {
@@ -965,7 +862,7 @@ private struct WatchlistSummaryHeader: View {
                         .accessibilityHidden(true)
                 }
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(AppTheme.ColorToken.brandText)
+                .foregroundStyle(.primary)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
@@ -1100,7 +997,7 @@ private struct WatchlistQuoteRow: View {
                         .lineLimit(1)
 
                     if isHeld {
-                        SearchMicroTag(text: L10n.Search.badgeHeld, tint: AppTheme.ColorToken.brand)
+                        SearchMicroTag(text: L10n.Search.badgeHeld, tint: .primary)
                     }
                 }
 
@@ -1183,60 +1080,54 @@ private struct WatchlistQuoteRow: View {
     }
 }
 
-private struct WatchlistEditBar: View {
-    let selectionCount: Int
-    let otherWatchlists: [UserWatchlist]
-    let addToList: (UserWatchlist) -> Void
-    let remove: () -> Void
-    @Environment(\.locale) private var locale
+@MainActor
+@Observable
+private final class WatchlistAssetSearch {
+    var text = ""
+    private(set) var results: [AlpacaAsset] = []
+    private(set) var errorMessage: String?
+    private(set) var isSearching = false
 
-    var body: some View {
-        HStack(spacing: 4) {
-            Menu {
-                ForEach(otherWatchlists) { watchlist in
-                    Button {
-                        addToList(watchlist)
-                    } label: {
-                        Text(verbatim: watchlist.displayName(locale: locale))
-                    }
-                }
-            } label: {
-                Label(L10n.Watchlists.addToListAction, systemImage: "text.badge.plus")
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .contentShape(Rectangle())
-            }
-            .disabled(selectionCount == 0 || otherWatchlists.isEmpty)
+    var query: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
-            Button(role: .destructive, action: remove) {
-                Label(L10n.Watchlists.removeSelected(selectionCount, locale: locale), systemImage: "trash")
-                    .foregroundStyle(selectionCount == 0 ? Color.secondary : AppTheme.ColorToken.negative)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .contentShape(Rectangle())
-            }
-            .disabled(selectionCount == 0)
+    func run(app: AppModel, locale: Locale) async {
+        let query = query
+        errorMessage = nil
+        guard !query.isEmpty else {
+            results = []
+            isSearching = false
+            return
         }
-        .font(.subheadline.weight(.medium))
-        .foregroundStyle(.primary)
-        .padding(4)
-        .modifier(AppGlassCapsuleModifier())
-        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-        .padding(.bottom, 8)
+
+        isSearching = true
+        do {
+            try await Task.sleep(for: .milliseconds(240))
+            let found = try await app.searchWatchlistAssets(query: query)
+            guard !Task.isCancelled else {
+                return
+            }
+            results = found
+        } catch where error.isRequestCancellation {
+            return
+        } catch {
+            results = []
+            errorMessage = APIErrorDisplayMessage.message(for: error, locale: locale)
+        }
+        isSearching = false
     }
 }
 
-private struct WatchlistEditorSheet: View {
+private struct WatchlistCreateSheet: View {
     let store: WatchlistsStore
-    let mode: WatchlistEditorMode
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
-    @State private var name: String
-    @State private var selectedAssets: [WatchlistEditorAsset]
-    @State private var assetSearchText = ""
-    @State private var assetSearchResults: [AlpacaAsset] = []
-    @State private var assetSearchError: String?
-    @State private var isSearchingAssets = false
+    @State private var name = ""
+    @State private var selectedAssets: [AlpacaAsset] = []
+    @State private var search = WatchlistAssetSearch()
     @State private var isSaving = false
     @FocusState private var isNameFocused: Bool
 
@@ -1244,108 +1135,69 @@ private struct WatchlistEditorSheet: View {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSaving
     }
 
-    private var normalizedAssetSearchQuery: String {
-        assetSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
     private var selectedSymbols: [String] {
-        selectedAssets.map(\.symbol)
+        selectedAssets.map { WatchlistSymbolParser.listSymbol(from: $0.symbol) }
     }
 
     private var selectedSymbolSet: Set<String> {
         Set(selectedSymbols)
     }
 
-    private var visibleAssetSearchResults: [AlpacaAsset] {
-        assetSearchResults.filter { asset in
-            !selectedSymbolSet.contains(WatchlistSymbolParser.listSymbol(from: asset.symbol))
-        }
-    }
-
-    private var visibleSelectedAssets: [WatchlistEditorAsset] {
-        guard !normalizedAssetSearchQuery.isEmpty else {
-            return selectedAssets
-        }
-
-        return selectedAssets.filter { asset in
-            asset.matches(normalizedAssetSearchQuery)
-        }
-    }
-
-    init(store: WatchlistsStore, mode: WatchlistEditorMode, locale: Locale) {
-        self.store = store
-        self.mode = mode
-
-        switch mode {
-        case .create:
-            _name = State(initialValue: "")
-            _selectedAssets = State(initialValue: [])
-        case .edit(let watchlist):
-            _name = State(initialValue: watchlist.displayName(locale: locale))
-            _selectedAssets = State(initialValue: watchlist.symbols.map {
-                WatchlistEditorAsset(symbol: $0, assetClass: "us_equity", name: store.companyNames[$0])
-            })
-        }
-    }
-
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField(L10n.Watchlists.namePlaceholder, text: $name)
-                        .focused($isNameFocused)
-                        .textInputAutocapitalization(.words)
-                        .submitLabel(.done)
-                } header: {
-                    Text(L10n.Watchlists.nameTitle)
-                }
-
-                Section {
-                    if selectedAssets.isEmpty {
-                        Text(L10n.Watchlists.noAssetsTitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else if visibleSelectedAssets.isEmpty {
-                        Text(L10n.Markets.searchNoResults)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(visibleSelectedAssets) { asset in
-                            WatchlistEditorAssetRow(asset: asset)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                    Button(role: .destructive) {
-                                        removeSelectedAsset(asset)
-                                    } label: {
-                                        Label(L10n.Watchlists.removeSymbolAction, systemImage: "trash")
-                                    }
-                                    .tint(AppTheme.ColorToken.negative)
-                                }
-                                .disabled(isSaving)
-                        }
+                if search.query.isEmpty {
+                    Section {
+                        TextField(L10n.Watchlists.namePlaceholder, text: $name)
+                            .focused($isNameFocused)
+                            .textInputAutocapitalization(.words)
+                            .submitLabel(.done)
+                    } header: {
+                        Text(L10n.Watchlists.nameTitle)
                     }
-                } header: {
-                    Text(L10n.Watchlists.currentAssetsTitle)
-                }
 
-                if !normalizedAssetSearchQuery.isEmpty {
+                    Section {
+                        if selectedAssets.isEmpty {
+                            Text(L10n.Watchlists.noAssetsTitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(selectedAssets) { asset in
+                                WatchlistAssetIdentity(asset: asset)
+                                    .frame(minHeight: 52)
+                                    .listRowInsets(AppTheme.Spacing.assetRowInsets)
+                                    .accessibilityElement(children: .combine)
+                                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                        Button(role: .destructive) {
+                                            selectedAssets.removeAll { $0.id == asset.id }
+                                        } label: {
+                                            Label(L10n.Watchlists.removeSymbolAction, systemImage: "trash")
+                                        }
+                                        .tint(AppTheme.ColorToken.negative)
+                                    }
+                            }
+                        }
+                    } header: {
+                        Text(L10n.Watchlists.currentAssetsTitle)
+                    }
+                } else {
                     WatchlistAssetSearchResultsSection(
-                        isSearching: isSearchingAssets,
-                        errorMessage: assetSearchError,
-                        results: visibleAssetSearchResults,
-                        isSaving: isSaving,
-                        select: addAsset
+                        search: search,
+                        addedSymbols: selectedSymbolSet,
+                        toggle: toggleAsset
                     )
                 }
             }
+            .disabled(isSaving)
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
             .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
-            .navigationTitle(mode.title)
+            .navigationTitle(L10n.Watchlists.createTitle)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(
-                text: $assetSearchText,
+                text: $search.text,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: L10n.Watchlists.assetSearchPrompt
+                prompt: L10n.Search.prompt
             )
             .scrollDismissesKeyboard(.interactively)
             .interactiveDismissDisabled(isSaving)
@@ -1358,7 +1210,7 @@ private struct WatchlistEditorSheet: View {
                     if isSaving {
                         ProgressView()
                     } else {
-                        Button(mode.actionTitle) {
+                        Button(L10n.Watchlists.createAction) {
                             Task { await save() }
                         }
                         .fontWeight(.semibold)
@@ -1366,14 +1218,11 @@ private struct WatchlistEditorSheet: View {
                     }
                 }
             }
-            .tint(.accentColor)
             .onAppear {
-                if case .create = mode {
-                    isNameFocused = true
-                }
+                isNameFocused = true
             }
-            .task(id: normalizedAssetSearchQuery) {
-                await searchAssets()
+            .task(id: search.query) {
+                await search.run(app: app, locale: locale)
             }
         }
         .presentationDragIndicator(.visible)
@@ -1388,20 +1237,8 @@ private struct WatchlistEditorSheet: View {
         defer { isSaving = false }
 
         do {
-            switch mode {
-            case .create:
-                let watchlist = try await store.create(name: name, symbols: selectedSymbols, app: app)
-                toastCenter.show(L10n.Watchlists.createdToast(name: watchlist.displayName(locale: locale), locale: locale))
-            case .edit(let watchlist):
-                try await store.update(
-                    watchlist,
-                    name: name,
-                    symbols: selectedSymbols,
-                    app: app
-                )
-                toastCenter.show(L10n.Watchlists.updatedToast(name: WatchlistSymbolParser.normalizedName(name), locale: locale))
-            }
-
+            let watchlist = try await store.create(name: name, symbols: selectedSymbols, app: app)
+            toastCenter.show(L10n.Watchlists.createdToast(name: watchlist.displayName(locale: locale), locale: locale))
             dismiss()
         } catch where error.isRequestCancellation {
             return
@@ -1410,170 +1247,102 @@ private struct WatchlistEditorSheet: View {
         }
     }
 
-    private func searchAssets() async {
-        let query = normalizedAssetSearchQuery
-        guard !query.isEmpty else {
-            assetSearchResults = []
-            assetSearchError = nil
-            isSearchingAssets = false
-            return
+    private func toggleAsset(_ asset: AlpacaAsset) {
+        let symbol = WatchlistSymbolParser.listSymbol(from: asset.symbol)
+        if selectedSymbolSet.contains(symbol) {
+            selectedAssets.removeAll { WatchlistSymbolParser.listSymbol(from: $0.symbol) == symbol }
+        } else {
+            selectedAssets.append(asset)
         }
-
-        isSearchingAssets = true
-        assetSearchError = nil
-
-        do {
-            try await Task.sleep(nanoseconds: 240_000_000)
-            let results = try await app.searchWatchlistAssets(query: query)
-            guard !Task.isCancelled else {
-                return
-            }
-
-            assetSearchResults = results
-        } catch is CancellationError {
-            return
-        } catch {
-            assetSearchResults = []
-            assetSearchError = APIErrorDisplayMessage.message(for: error, locale: locale)
-        }
-
-        isSearchingAssets = false
-    }
-
-    private func addAsset(_ asset: AlpacaAsset) {
-        let editorAsset = WatchlistEditorAsset(asset: asset)
-        guard !selectedSymbolSet.contains(editorAsset.symbol) else {
-            toastCenter.show(
-                L10n.Watchlists.duplicateSymbol(symbol: editorAsset.symbol, locale: locale),
-                systemImage: "exclamationmark.triangle.fill",
-                tone: .warning
-            )
-            return
-        }
-
-        selectedAssets.append(editorAsset)
-        assetSearchError = nil
-    }
-
-    private func removeSelectedAsset(_ asset: WatchlistEditorAsset) {
-        selectedAssets.removeAll { $0.id == asset.id }
     }
 }
 
-private struct WatchlistEditorAsset: Identifiable, Equatable {
-    let id: String
-    let symbol: String
-    let assetClass: String?
-    let name: String?
-    let exchange: String?
-
-    init(asset: AlpacaAsset) {
-        symbol = WatchlistSymbolParser.listSymbol(from: asset.symbol)
-        id = symbol
-        assetClass = asset.assetClass
-        name = asset.name
-        exchange = asset.exchange
-    }
-
-    init(symbol: String, assetClass: String? = nil, name: String? = nil, exchange: String? = nil) {
-        self.symbol = WatchlistSymbolParser.listSymbol(from: symbol)
-        id = self.symbol
-        self.assetClass = assetClass
-        self.name = name
-        self.exchange = exchange
-    }
-
-    func matches(_ query: String) -> Bool {
-        let normalizedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalizedQuery.isEmpty else {
-            return true
-        }
-
-        let foldedQuery = normalizedQuery.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-        let foldedName = (name ?? "").folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-        return symbol.localizedCaseInsensitiveContains(normalizedQuery)
-            || foldedName.localizedCaseInsensitiveContains(foldedQuery)
-            || (exchange ?? "").localizedCaseInsensitiveContains(normalizedQuery)
-    }
-}
-
-private struct WatchlistEditorAssetRow: View {
-    let asset: WatchlistEditorAsset
-
-    var body: some View {
-        HStack(spacing: 14) {
-            SymbolLogoView(
-                symbol: asset.symbol,
-                size: 34,
-                assetClass: asset.assetClass,
-                assetName: asset.name,
-                exchange: asset.exchange
-            )
-            .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: asset.symbol)
-                    .font(AppTypography.rowTitle.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-
-                Text(AppFormatter.displayText(asset.name))
-                    .font(AppTypography.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if let exchange = asset.exchange, !exchange.isEmpty {
-                Text(verbatim: exchange)
-                    .font(AppTypography.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .frame(minHeight: 56)
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct WatchlistEditorAssetSearchRow: View {
+private struct WatchlistAssetIdentity: View {
     let asset: AlpacaAsset
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             SymbolLogoView(
                 symbol: asset.symbol,
-                size: 34,
+                size: 36,
                 assetClass: asset.assetClass,
                 assetName: asset.name,
                 exchange: asset.exchange
             )
             .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: asset.symbol)
-                    .font(AppTypography.rowTitle.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(verbatim: asset.symbol)
+                        .font(AppTypography.rowTitle.weight(.semibold))
+                        .foregroundStyle(.primary)
 
-                Text(AppFormatter.displayText(asset.name))
-                    .font(AppTypography.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    if let exchange = asset.exchange, !exchange.isEmpty {
+                        SearchMicroTag(text: LocalizedStringKey(exchange), tint: .secondary)
+                    }
+                }
+                .lineLimit(1)
+
+                if let name = asset.name, !name.isEmpty {
+                    Text(verbatim: name)
+                        .font(AppTypography.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            Image(systemName: "plus.circle.fill")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(AppTheme.ColorToken.brandText)
-                .accessibilityHidden(true)
         }
-        .frame(minHeight: 56)
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
+    }
+}
+
+private struct WatchlistAddIcon: View {
+    var body: some View {
+        Image(systemName: "plus")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.primary)
+            .frame(width: 30, height: 30)
+            .background(Color(.tertiarySystemFill), in: Circle())
+    }
+}
+
+private struct WatchlistAddAssetRow: View {
+    let asset: AlpacaAsset
+    let isAdded: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 12) {
+                WatchlistAssetIdentity(asset: asset)
+                status
+            }
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isAdded ? .isSelected : [])
+        .listRowInsets(AppTheme.Spacing.assetRowInsets)
+        .sensoryFeedback(.selection, trigger: isAdded)
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        if isAdded {
+            HStack(spacing: 4) {
+                Image(systemName: "checkmark")
+                    .font(.footnote.weight(.semibold))
+                    .accessibilityHidden(true)
+
+                Text(L10n.Watchlists.addedStatus)
+                    .font(.footnote.weight(.medium))
+            }
+            .foregroundStyle(.secondary)
+            .fixedSize()
+        } else {
+            WatchlistAddIcon()
+                .accessibilityLabel(L10n.Watchlists.addAction)
+        }
     }
 }
 
@@ -1583,31 +1352,18 @@ private struct WatchlistSymbolSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.locale) private var locale
-    @State private var assetSearchText = ""
-    @State private var assetSearchResults: [AlpacaAsset] = []
-    @State private var assetSearchError: String?
-    @State private var isSearchingAssets = false
-    @State private var isSaving = false
+    @State private var search = WatchlistAssetSearch()
+    @State private var suggestedAssets: [AlpacaAsset] = []
 
     private var currentWatchlist: UserWatchlist {
         store.watchlist(id: watchlist.id) ?? watchlist
-    }
-
-    private var normalizedAssetSearchQuery: String {
-        assetSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var currentSymbolSet: Set<String> {
         Set(currentWatchlist.symbols)
     }
 
-    private var visibleAssetSearchResults: [AlpacaAsset] {
-        assetSearchResults.filter { asset in
-            !currentSymbolSet.contains(WatchlistSymbolParser.listSymbol(from: asset.symbol))
-        }
-    }
-
-    private var suggestedAssets: [AlpacaAsset] {
+    private func makeSuggestedAssets() -> [AlpacaAsset] {
         var seen = currentSymbolSet
         var candidates: [AlpacaAsset] = []
 
@@ -1654,35 +1410,31 @@ private struct WatchlistSymbolSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if normalizedAssetSearchQuery.isEmpty {
+                if search.query.isEmpty {
                     if suggestedAssets.isEmpty {
                         Section {
-                            Text(L10n.Watchlists.assetSearchPrompt)
+                            Text(L10n.Search.prompt)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
                     } else {
                         Section {
                             ForEach(suggestedAssets) { asset in
-                                Button {
-                                    addAsset(asset)
-                                } label: {
-                                    WatchlistEditorAssetSearchRow(asset: asset)
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(isSaving)
+                                WatchlistAddAssetRow(
+                                    asset: asset,
+                                    isAdded: currentSymbolSet.contains(WatchlistSymbolParser.listSymbol(from: asset.symbol)),
+                                    toggle: { toggleAsset(asset) }
+                                )
                             }
                         } header: {
-                            Text(L10n.Watchlists.availableAssetsTitle)
+                            Text(L10n.Watchlists.suggestedAssetsTitle)
                         }
                     }
                 } else {
                     WatchlistAssetSearchResultsSection(
-                        isSearching: isSearchingAssets,
-                        errorMessage: assetSearchError,
-                        results: visibleAssetSearchResults,
-                        isSaving: isSaving,
-                        select: addAsset
+                        search: search,
+                        addedSymbols: currentSymbolSet,
+                        toggle: toggleAsset
                     )
                 }
             }
@@ -1693,75 +1445,37 @@ private struct WatchlistSymbolSheet: View {
             .navigationTitle(L10n.Watchlists.addSymbolTitle)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(
-                text: $assetSearchText,
+                text: $search.text,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: L10n.Watchlists.assetSearchPrompt
+                prompt: L10n.Search.prompt
             )
-            .interactiveDismissDisabled(isSaving)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    AppSheetCloseButton(isDisabled: isSaving)
+                    AppSheetCloseButton()
                 }
             }
-            .tint(.accentColor)
-            .task(id: normalizedAssetSearchQuery) {
-                await searchAssets()
+            .onChange(of: app.cachedMarketOverviewAt, initial: true) { _, _ in
+                if suggestedAssets.isEmpty {
+                    suggestedAssets = makeSuggestedAssets()
+                }
+            }
+            .task(id: search.query) {
+                await search.run(app: app, locale: locale)
             }
         }
         .presentationDragIndicator(.visible)
     }
 
-    private func searchAssets() async {
-        let query = normalizedAssetSearchQuery
-        guard !query.isEmpty else {
-            assetSearchResults = []
-            assetSearchError = nil
-            isSearchingAssets = false
-            return
-        }
-
-        isSearchingAssets = true
-        assetSearchError = nil
-
-        do {
-            try await Task.sleep(nanoseconds: 240_000_000)
-            let results = try await app.searchWatchlistAssets(query: query)
-            guard !Task.isCancelled else {
-                return
-            }
-
-            assetSearchResults = results
-        } catch is CancellationError {
-            return
-        } catch {
-            assetSearchResults = []
-            assetSearchError = APIErrorDisplayMessage.message(for: error, locale: locale)
-        }
-
-        isSearchingAssets = false
-    }
-
-    private func addAsset(_ asset: AlpacaAsset) {
-        let normalizedSymbol = WatchlistSymbolParser.listSymbol(from: asset.symbol)
-        guard !currentSymbolSet.contains(normalizedSymbol) else {
-            toastCenter.show(
-                L10n.Watchlists.duplicateSymbol(symbol: normalizedSymbol, locale: locale),
-                systemImage: "exclamationmark.triangle.fill",
-                tone: .warning
-            )
-            return
-        }
-
-        isSaving = true
+    private func toggleAsset(_ asset: AlpacaAsset) {
+        let symbol = WatchlistSymbolParser.listSymbol(from: asset.symbol)
+        let isAdded = currentSymbolSet.contains(symbol)
         Task { @MainActor in
-            defer { isSaving = false }
-
             do {
-                try await store.addSymbols([normalizedSymbol], to: currentWatchlist.id, app: app)
-                toastCenter.show(
-                    L10n.Watchlists.symbolAddedToast(symbol: normalizedSymbol, locale: locale),
-                    systemImage: "plus.circle.fill"
-                )
+                if isAdded {
+                    try await store.removeSymbols([symbol], from: watchlist.id, app: app)
+                } else {
+                    try await store.addSymbols([symbol], to: watchlist.id, app: app)
+                }
             } catch where error.isRequestCancellation {
                 return
             } catch {
@@ -1772,86 +1486,61 @@ private struct WatchlistSymbolSheet: View {
 }
 
 private struct WatchlistAssetSearchResultsSection: View {
-    let isSearching: Bool
-    let errorMessage: String?
-    let results: [AlpacaAsset]
-    let isSaving: Bool
-    let select: (AlpacaAsset) -> Void
+    let search: WatchlistAssetSearch
+    let addedSymbols: Set<String>
+    let toggle: (AlpacaAsset) -> Void
+    @Environment(AppModel.self) private var app
+    @Environment(\.locale) private var locale
 
     var body: some View {
         Section {
-            if isSearching {
-                HStack {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(L10n.Markets.searchTitle)
-                        .foregroundStyle(.secondary)
+            if !search.results.isEmpty {
+                ForEach(search.results) { asset in
+                    WatchlistAddAssetRow(
+                        asset: asset,
+                        isAdded: addedSymbols.contains(WatchlistSymbolParser.listSymbol(from: asset.symbol)),
+                        toggle: { toggle(asset) }
+                    )
                 }
-            } else if let errorMessage {
-                Text(errorMessage)
-                    .font(.subheadline)
-                    .foregroundStyle(AppTheme.ColorToken.negative)
-            } else if results.isEmpty {
+            } else if let errorMessage = search.errorMessage {
+                HStack(spacing: 12) {
+                    Text(verbatim: errorMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Button(L10n.Common.retry) {
+                        Task { await search.run(app: app, locale: locale) }
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+                }
+            } else if search.isSearching {
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 52)
+            } else {
                 Text(L10n.Markets.searchNoResults)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-            } else {
-                ForEach(results) { asset in
-                    Button {
-                        select(asset)
-                    } label: {
-                        WatchlistEditorAssetSearchRow(asset: asset)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isSaving)
-                }
             }
-        } header: {
-            Text(L10n.Watchlists.availableAssetsTitle)
         }
     }
 }
 
 private enum WatchlistsSheet: Identifiable {
     case create
-    case edit(UserWatchlist)
     case addSymbol(UserWatchlist)
 
     var id: String {
         switch self {
         case .create:
             "create"
-        case .edit(let watchlist):
-            "edit-\(watchlist.id)"
         case .addSymbol(let watchlist):
             "add-symbol-\(watchlist.id)"
         }
     }
 }
-
-private enum WatchlistEditorMode {
-    case create
-    case edit(UserWatchlist)
-
-    var title: LocalizedStringKey {
-        switch self {
-        case .create:
-            L10n.Watchlists.createTitle
-        case .edit:
-            L10n.Watchlists.editTitle
-        }
-    }
-
-    var actionTitle: LocalizedStringKey {
-        switch self {
-        case .create:
-            L10n.Watchlists.createAction
-        case .edit:
-            L10n.Watchlists.saveAction
-        }
-    }
-}
-
 
 private struct WatchlistDeleteConfirmationSheet: View {
     @Environment(\.dismiss) private var dismiss

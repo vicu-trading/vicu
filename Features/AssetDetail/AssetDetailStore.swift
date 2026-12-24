@@ -43,7 +43,6 @@ final class AssetDetailStore {
     @ObservationIgnored private var signalExecutions: [AssetTradeExecution] = []
     @ObservationIgnored private var chartSignalMarkers: AssetChartTradeMarkerSet = .empty
     var currentTradeExecutions: [AssetTradeExecution] { tradeExecutions }
-    var tradingStatus: AlpacaRealtimeTradingStatus?
     var connectionStatus: AssetRealtimeConnectionStatus = .disconnected
     var latestCoreSessionClose: Double?
     var sessionProgress: MarketSessionProgress? {
@@ -266,10 +265,6 @@ final class AssetDetailStore {
         return extendedPriceChange / coreSessionPrice
     }
 
-    var isExtendedPositive: Bool {
-        (extendedPriceChange ?? 0) >= 0
-    }
-
     private var completedExtendedTradingPrice: (session: AssetExtendedTradingSession, price: Double)? {
         guard !cachedHasActiveSessionProgress,
               let sessionProgress,
@@ -373,7 +368,7 @@ final class AssetDetailStore {
         selectedRange == .oneDay ? .line : chartMode
     }
 
-    func start(service: any AssetDetailServicing) {
+    func start(service: any AssetDetailServicing, range: AssetChartRange? = nil) {
         self.service = service
 
         if asset != nil {
@@ -384,9 +379,30 @@ final class AssetDetailStore {
             if showsTradeMarkers, !hasLoadedTradeExecutions {
                 loadTradeExecutions(service: service, forceRefresh: true)
             }
-            let isOneDayStale = selectedRange == .oneDay
+            let isOneDayStale = (range ?? selectedRange) == .oneDay
                 && (stoppedAt.map { Date().timeIntervalSince($0) > Self.oneDayResumeReloadThreshold } ?? false)
-            if needsSnapshotReloadOnResume || isOneDayStale {
+            stoppedAt = nil
+            if let range, range != selectedRange {
+                if needsSnapshotReloadOnResume || isOneDayStale {
+                    needsSnapshotReloadOnResume = false
+                    selectedRange = range
+                    if !chartSignalMarkers.isEmpty {
+                        chartSignalMarkers = .empty
+                        refreshChartDisplayMarkers()
+                    }
+                    startSnapshotLoad(
+                        service: service,
+                        range: range,
+                        feed: feed,
+                        showsBlockingLoading: false
+                    )
+                } else {
+                    selectRange(range)
+                    if !isLoadingChart {
+                        refreshSnapshot()
+                    }
+                }
+            } else if needsSnapshotReloadOnResume || isOneDayStale {
                 needsSnapshotReloadOnResume = false
                 startSnapshotLoad(
                     service: service,
@@ -397,8 +413,10 @@ final class AssetDetailStore {
             } else {
                 refreshSnapshot()
             }
-            stoppedAt = nil
         } else {
+            if let range {
+                selectedRange = range
+            }
             reload(service: service)
         }
     }
@@ -1190,10 +1208,6 @@ final class AssetDetailStore {
             if startsNewDay {
                 reloadAfterGap()
             }
-        }
-
-        if let status = batch.tradingStatus, tradingStatus != status {
-            tradingStatus = status
         }
 
         if batch.hasMarketData {

@@ -113,7 +113,6 @@ enum APIPaths {
             static let list = "vicu.app.v1.WatchlistService/ListUserWatchlists"
             static let create = "vicu.app.v1.WatchlistService/CreateUserWatchlist"
             static let rename = "vicu.app.v1.WatchlistService/RenameUserWatchlist"
-            static let update = "vicu.app.v1.WatchlistService/UpdateUserWatchlist"
             static let delete = "vicu.app.v1.WatchlistService/DeleteUserWatchlist"
             static let addSymbols = "vicu.app.v1.WatchlistService/AddUserWatchlistSymbols"
             static let removeSymbols = "vicu.app.v1.WatchlistService/RemoveUserWatchlistSymbols"
@@ -125,10 +124,7 @@ enum APIPaths {
         enum Market {
             static let getQuotes = "vicu.app.v1.MarketService/GetQuotes"
             static let getCandlesticks = "vicu.app.v1.MarketService/GetCandlesticks"
-            static let getIntraday = "vicu.app.v1.MarketService/GetIntraday"
             static let getDepth = "vicu.app.v1.MarketService/GetDepth"
-            static let getTrades = "vicu.app.v1.MarketService/GetTrades"
-            static let getStaticInfo = "vicu.app.v1.MarketService/GetStaticInfo"
             static let getOptionChainExpiries = "vicu.app.v1.MarketService/GetOptionChainExpiries"
             static let getOptionChain = "vicu.app.v1.MarketService/GetOptionChain"
             static let getOptionQuotes = "vicu.app.v1.MarketService/GetOptionQuotes"

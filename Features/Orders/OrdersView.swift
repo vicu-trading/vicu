@@ -50,6 +50,7 @@ struct OrdersView: View {
             content
         }
         .environment(\.closingCombinationIDs, app.portfolio.closingCombinationIDs)
+        .environment(\.positionIntents, app.portfolio.positionIntents)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {
@@ -472,6 +473,7 @@ private struct OrderCancellationHeroHeader: View {
 
     let order: AlpacaOrder
     let strategy: OrderOptionStrategy?
+    @Environment(\.positionIntents) private var positionIntents
 
     var body: some View {
         VStack(alignment: .center, spacing: 0) {
@@ -516,7 +518,7 @@ private struct OrderCancellationHeroHeader: View {
         if let strategy {
             return "\(OrderStrategyDisplay.name(strategy, locale: locale)) · \(type)"
         }
-        let side = OrderDisplay.sideText(order.side, locale: locale)
+        let side = OrderDisplay.sideText(of: order, intent: positionIntents[order.id], locale: locale)
         return "\(side) · \(type)"
     }
 
@@ -662,6 +664,7 @@ private struct OrderActionList: View {
     let onCancelRequested: (AlpacaOrder) -> Void
     let onReplacePrice: (AlpacaOrder, AlpacaOrderPriceField) -> Void
     @Environment(\.closingCombinationIDs) private var closingCombinationIDs
+    @Environment(\.positionIntents) private var positionIntents
     @State private var selectedOrder: SelectedActionOrder?
 
     private var hasActionableRow: Bool {
@@ -679,6 +682,7 @@ private struct OrderActionList: View {
                     siblingOrders: orders,
                     reservesActionSlot: reservesActionSlot,
                     isClosingCombination: closingCombinationIDs.contains(order.id),
+                    positionIntent: positionIntents[order.id],
                     onSelect: {
                         selectedOrder = SelectedActionOrder(order: order)
                     },
@@ -713,6 +717,7 @@ private struct OrderListRow: View {
     let siblingOrders: [AlpacaOrder]
     let reservesActionSlot: Bool
     let isClosingCombination: Bool
+    let positionIntent: OrderPositionIntent?
     let onSelect: () -> Void
     let onCancelRequested: () -> Void
     let onReplacePrice: (AlpacaOrderPriceField) -> Void
@@ -723,6 +728,7 @@ private struct OrderListRow: View {
         siblingOrders: [AlpacaOrder],
         reservesActionSlot: Bool,
         isClosingCombination: Bool,
+        positionIntent: OrderPositionIntent?,
         onSelect: @escaping () -> Void,
         onCancelRequested: @escaping () -> Void,
         onReplacePrice: @escaping (AlpacaOrderPriceField) -> Void
@@ -731,6 +737,7 @@ private struct OrderListRow: View {
         self.siblingOrders = siblingOrders
         self.reservesActionSlot = reservesActionSlot
         self.isClosingCombination = isClosingCombination
+        self.positionIntent = positionIntent
         self.onSelect = onSelect
         self.onCancelRequested = onCancelRequested
         self.onReplacePrice = onReplacePrice
@@ -830,7 +837,7 @@ private struct OrderListRow: View {
                             .minimumScaleFactor(0.8)
                             .truncationMode(.tail)
                     } else {
-                        Text(OrderDisplay.sideText(order.side, locale: locale))
+                        Text(OrderDisplay.sideText(of: order, intent: positionIntent, locale: locale))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(sideTint)
                             .lineLimit(1)

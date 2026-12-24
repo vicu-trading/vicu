@@ -375,13 +375,6 @@ final class TradeStore {
             ?? context?.snapshot?.latestQuote?.askSize
     }
 
-    var quoteTimestamp: String? {
-        realtimeTrade?.timestamp
-            ?? context?.snapshot?.latestTrade?.timestamp
-            ?? realtimeQuote?.timestamp
-            ?? context?.snapshot?.latestQuote?.timestamp
-    }
-
     var currencyCode: String {
         currentAccount?.currency ?? "USD"
     }
@@ -544,14 +537,6 @@ final class TradeStore {
         guard assetSupportsFractionalShares else { return false }
         guard let attributes = currentAsset?.attributes else { return true }
         return attributes.contains("fractional_eh_enabled")
-    }
-
-    var supportsFractionalShares: Bool {
-        allowsFractionalShares && assetSupportsFractionalShares
-    }
-
-    var supportsExtendedHoursFractionalShares: Bool {
-        allowsFractionalShares && assetSupportsExtendedHoursFractionalShares
     }
 
     var canLiquidateFractionalPositionOnSellMax: Bool {

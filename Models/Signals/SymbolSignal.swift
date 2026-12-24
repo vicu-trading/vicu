@@ -1,6 +1,6 @@
 import Foundation
 
-enum SignalHorizon: String, CaseIterable, Identifiable, Sendable, Hashable {
+enum SignalHorizon: String, CaseIterable, Codable, Identifiable, Sendable, Hashable {
     case short
     case medium
     case long

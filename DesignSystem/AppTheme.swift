@@ -2,11 +2,6 @@ import SwiftUI
 
 enum AppTheme {
     enum ColorToken {
-        static let brand = Color(red: 0.063, green: 0.725, blue: 0.506)
-        static let brandText = Color.accentColor
-        static let brandForeground = Color.white
-        static let brandAlt = Color(red: 0.020, green: 0.588, blue: 0.412)
-        static let brandDark = Color(red: 0.204, green: 0.827, blue: 0.600)
         static let actionPrimary = Color(
             uiColor: UIColor { $0.userInterfaceStyle == .dark ? .white : .black }
         )
@@ -19,6 +14,7 @@ enum AppTheme {
         static let icon = Color(.secondaryLabel)
         static let pageBackground = Color(.systemGroupedBackground)
         static let groupedSurface = Color(.secondarySystemGroupedBackground)
+        static let plainSurface = Color(.secondarySystemBackground)
 
         static let temperatureFreezing = dynamic(light: (0.10, 0.36, 0.86), dark: (0.36, 0.56, 1.00))
         static let temperatureCold = dynamic(light: (0.30, 0.58, 0.95), dark: (0.42, 0.70, 1.00))
@@ -43,12 +39,11 @@ enum AppTheme {
     enum Spacing {
         static let pageHorizontal: CGFloat = 20
         static let pageTop: CGFloat = 12
-        static let pageTitleTop: CGFloat = 8
-        static let pageTitleBottom: CGFloat = 6
         static let pageBottom: CGFloat = 36
         static let section: CGFloat = 28
         static let group: CGFloat = 12
         static let rowVertical: CGFloat = 14
+        static let assetRowInsets = EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20)
     }
 
     enum CornerRadius {

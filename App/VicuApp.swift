@@ -62,6 +62,7 @@ private struct RootView: View {
     @State private var ordersNavigationPath: [OrdersRoute] = []
     @State private var marketsNavigationPath: [MarketsRoute] = []
     @State private var marketsStackID = UUID()
+    @State private var searchNavigationPath: [MarketSearchRoute] = []
     @State private var showsNotificationPrimer = false
     @State private var shouldRequestNotificationsAfterPrimer = false
     @State private var isRequestingNotificationsAfterPrimer = false
@@ -178,14 +179,19 @@ private struct RootView: View {
         brokerPresentation
         .onChange(of: NavigationResetKey(owner: app.vicuSession?.userID, scope: app.pageCacheScopeID)) { old, new in
             ordersNavigationPath = []
-            guard old.owner == new.owner, new.owner != nil, let current = marketsNavigationPath.last else {
+            guard old.owner == new.owner, new.owner != nil else {
                 marketsNavigationPath = []
+                searchNavigationPath = []
+                return
+            }
+            searchNavigationPath = searchNavigationPath.suffix(1)
+            guard let current = marketsNavigationPath.last else {
                 return
             }
             switch current {
             case .asset, .theme, .signals:
                 marketsNavigationPath = [current]
-            case .search, .buySignals:
+            case .buySignals:
                 marketsNavigationPath = []
             }
         }
@@ -305,6 +311,8 @@ private struct RootView: View {
             && app.pendingCancellationOrderID == nil
             && ordersNavigationPath.isEmpty
             && marketsNavigationPath.isEmpty
+            && app.selectedTab != .search
+            && searchNavigationPath.isEmpty
     }
 
     private func appTabs(selection: Binding<AppTab>) -> some View {
@@ -319,7 +327,6 @@ private struct RootView: View {
                 NavigationStack {
                     HomeView()
                 }
-                .tint(.accentColor)
             }
 
             Tab(
@@ -331,7 +338,6 @@ private struct RootView: View {
                     MarketsView(navigationPath: $marketsNavigationPath)
                 }
                 .id(marketsStackID)
-                .tint(.accentColor)
             }
 
             Tab(
@@ -348,7 +354,6 @@ private struct RootView: View {
                             }
                         }
                 }
-                .tint(.accentColor)
             }
 
             Tab(
@@ -359,10 +364,17 @@ private struct RootView: View {
                 NavigationStack {
                     MoreView()
                 }
-                .tint(.accentColor)
+            }
+
+            Tab(
+                L10n.Markets.searchTitle,
+                systemImage: AppIcon.Tab.search,
+                value: AppTab.search,
+                role: Self.searchTabRole
+            ) {
+                MarketSearchView(navigationPath: $searchNavigationPath)
             }
         }
-        .tint(.primary)
         .task(id: app.selectedTab) {
             let targetTab = app.selectedTab
             guard let currentTab = displayedSelectedTab, !reduceMotion else {
@@ -399,6 +411,14 @@ private struct RootView: View {
     }
 
     private static let tabIconSwapDelay: Duration = .milliseconds(260)
+
+    private static var searchTabRole: TabRole {
+        if #available(iOS 27.0, *) {
+            .prominent
+        } else {
+            .search
+        }
+    }
 
     private func openPendingSignals(_ request: SignalNavigationRequest?) {
         guard let request else { return }

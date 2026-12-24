@@ -377,8 +377,8 @@ private struct PositionCloseHeroHeader: View {
     var body: some View {
         VStack(alignment: .center, spacing: 0) {
             AppSheetBadgePill(
-                title: PositionDisplay.sideText(snapshot.position.side, locale: locale),
-                tint: PositionDisplay.sideTint(snapshot.position.side)
+                title: PositionDisplay.sideText(of: snapshot.position, locale: locale),
+                tint: PositionDisplay.sideTint(of: snapshot.position)
             )
 
             Text(heroPrimaryText)
@@ -423,15 +423,18 @@ struct PositionOverviewPanel: View {
 
     let position: Holding
     let title: LocalizedStringKey
+    let surface: Color
     let onShare: (() -> Void)?
 
     init(
         position: Holding,
         title: LocalizedStringKey = L10n.PositionDetail.yourPosition,
+        surface: Color = AppTheme.ColorToken.groupedSurface,
         onShare: (() -> Void)? = nil
     ) {
         self.position = position
         self.title = title
+        self.surface = surface
         self.onShare = onShare
     }
 
@@ -465,13 +468,8 @@ struct PositionOverviewPanel: View {
 
     var body: some View {
         let precision = activePrecision
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 12) {
-                Text(title)
-                    .font(.title3.weight(.semibold))
-
-                Spacer()
-
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.group) {
+            AssetDetailSectionHeader(title, alignment: .center) {
                 if let onShare {
                     PositionShareIconButton(action: onShare)
                 }
@@ -480,7 +478,7 @@ struct PositionOverviewPanel: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(PositionDisplay.sideText(position.side, locale: locale))
+                        Text(PositionDisplay.sideText(of: position, locale: locale))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
 
@@ -566,12 +564,8 @@ struct PositionOverviewPanel: View {
                     )
                 }
             }
-            .padding(16)
-            .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color(.separator).opacity(0.10))
-            }
+            .padding(14)
+            .background(surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -583,23 +577,17 @@ private struct PositionShareIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "square.and.arrow.up")
-                .font(.system(size: 18, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.primary)
-                .frame(width: 44, height: 44, alignment: .center)
                 .offset(y: -1)
-                .contentShape(Circle())
+                .frame(width: 32, height: 32)
+                .background(Color(.tertiarySystemFill), in: Circle())
+                .frame(width: 44, height: 44, alignment: .trailing)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .modifier(PositionShareGlassCircleModifier())
+        .padding(.vertical, -10)
         .accessibilityLabel(L10n.PositionDetail.share)
-    }
-}
-
-private struct PositionShareGlassCircleModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .background(Color(.tertiarySystemFill), in: Circle())
     }
 }
 
@@ -743,9 +731,9 @@ private struct PositionDetailSectionModel: Identifiable {
                 PositionDetailRowModel(
                     id: "side",
                     title: L10n.PositionDetail.side,
-                    value: PositionDisplay.sideText(position.side, locale: locale),
-                    systemImage: position.side?.lowercased() == "short" ? "arrow.down.right.circle" : "arrow.up.right.circle",
-                    valueTint: PositionDisplay.sideTint(position.side)
+                    value: PositionDisplay.sideText(of: position, locale: locale),
+                    systemImage: position.isShort ? "arrow.down.right.circle" : "arrow.up.right.circle",
+                    valueTint: PositionDisplay.sideTint(of: position)
                 ),
                 PositionDetailRowModel(
                     id: "quantity",
@@ -947,26 +935,14 @@ enum PositionDisplay {
             .uppercased()
     }
 
-    static func sideText(_ side: String?, locale: Locale) -> String {
-        switch side?.lowercased() {
-        case "long":
-            L10n.PositionDetail.long(locale: locale)
-        case "short":
-            L10n.PositionDetail.short(locale: locale)
-        default:
-            apiValue(side)
-        }
+    static func sideText(of position: Holding, locale: Locale) -> String {
+        position.isShort
+            ? L10n.PositionDetail.short(locale: locale)
+            : L10n.PositionDetail.long(locale: locale)
     }
 
-    static func sideTint(_ side: String?) -> Color {
-        switch side?.lowercased() {
-        case "long":
-            AppTheme.ColorToken.positive
-        case "short":
-            AppTheme.ColorToken.negative
-        default:
-            .secondary
-        }
+    static func sideTint(of position: Holding) -> Color {
+        position.isShort ? AppTheme.ColorToken.negative : AppTheme.ColorToken.positive
     }
 
     static func quantityText(

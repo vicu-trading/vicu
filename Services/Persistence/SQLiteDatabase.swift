@@ -50,14 +50,6 @@ struct SQLiteRow: Sendable {
 
         return Int(value)
     }
-
-    func int64(_ column: String) -> Int64? {
-        guard case .integer(let value) = values[column] else {
-            return nil
-        }
-
-        return value
-    }
 }
 
 final class SQLiteDatabase: @unchecked Sendable {

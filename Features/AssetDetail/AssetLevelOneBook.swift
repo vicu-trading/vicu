@@ -34,7 +34,7 @@ struct AssetLevelOneBook: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
+        AssetDetailSection(L10n.AssetDetail.levelOneTitle) {
             AssetLevelOneQuoteContent(
                 bidPrice: sanitizedBidPrice,
                 askPrice: sanitizedAskPrice,
@@ -44,21 +44,16 @@ struct AssetLevelOneBook: View {
                 sizeUnit: L10n.MarketDataStatus.sharesUnit(locale: locale),
                 isLive: isLive
             )
-
-            HStack {
-                Text(
-                    isLive
-                        ? L10n.MarketDataStatus.indicativeQuote(locale: locale)
-                        : L10n.MarketDataStatus.lastIndicativeQuote(locale: locale)
-                )
-                Spacer()
-                Text(AssetQuoteTimeFormatter.shortTime(quoteTime) ?? AppFormatter.placeholder)
-            }
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(.secondary)
+            .padding(14)
+            .assetDetailCard()
+        } trailing: {
+            AssetQuoteMetaLine(
+                label: isLive
+                    ? L10n.MarketDataStatus.indicativeQuote(locale: locale)
+                    : L10n.MarketDataStatus.lastIndicativeQuote(locale: locale),
+                time: AssetQuoteTimeFormatter.shortTime(quoteTime) ?? AppFormatter.placeholder
+            )
         }
-        .padding(14)
-        .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private static func validPrice(_ value: Double?) -> Double? {
@@ -66,6 +61,24 @@ struct AssetLevelOneBook: View {
             return nil
         }
         return value
+    }
+}
+
+struct AssetQuoteMetaLine: View {
+    let label: String
+    let time: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(label)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+            Text(time)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.tertiary)
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -86,7 +99,7 @@ struct AssetLevelOneQuoteContent: View {
         bidSize: Double?,
         askSize: Double?,
         spread: Double?,
-        sizeUnit: String = "shares",
+        sizeUnit: String,
         isLive: Bool = true,
         priceFormatter: @escaping (Double?) -> String = { AppFormatter.price($0, category: .stock) }
     ) {
@@ -103,7 +116,7 @@ struct AssetLevelOneQuoteContent: View {
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
             AssetBookQuoteSide(
-                title: "Bid",
+                title: L10n.Trade.limitBid(locale: locale),
                 price: bidPrice,
                 size: bidSize,
                 sizeUnit: sizeUnit,
@@ -123,7 +136,7 @@ struct AssetLevelOneQuoteContent: View {
             .frame(width: 92)
 
             AssetBookQuoteSide(
-                title: "Ask",
+                title: L10n.Trade.limitAsk(locale: locale),
                 price: askPrice,
                 size: askSize,
                 sizeUnit: sizeUnit,
@@ -152,9 +165,9 @@ private struct AssetBookQuoteSide: View {
 
     var body: some View {
         VStack(alignment: horizontalAlignment, spacing: 5) {
-            Text(title.uppercased())
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.primary)
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
 
             Text(priceFormatter(price))
                 .font(.callout.monospacedDigit().weight(.bold))

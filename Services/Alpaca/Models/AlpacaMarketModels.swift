@@ -12,29 +12,6 @@ struct MarketOverview: Codable, Sendable {
     var isEmpty: Bool {
         indexQuotes.isEmpty && gainers.isEmpty && losers.isEmpty && mostActive.isEmpty
     }
-
-    func nextCoreOpen() -> String? {
-        nextCalendarValue(\.coreStart)
-    }
-
-    func nextCoreClose() -> String? {
-        nextCalendarValue(\.coreEnd)
-    }
-
-    private func nextCalendarValue(_ keyPath: KeyPath<AlpacaCalendarDay, String>) -> String? {
-        let referenceDate = AlpacaDateParser.date(clock.timestamp) ?? Date()
-        return calendar
-            .compactMap { day -> (value: String, date: Date)? in
-                let value = day[keyPath: keyPath]
-                guard let date = AlpacaDateParser.date(value), date > referenceDate else {
-                    return nil
-                }
-
-                return (value, date)
-            }
-            .min { $0.date < $1.date }?
-            .value
-    }
 }
 
 struct AlpacaCalendarDay: Codable, Identifiable, Sendable {
@@ -149,26 +126,6 @@ enum MarketSessionSchedule {
 
                 return lhs.session.activePriority < rhs.session.activePriority
             }
-    }
-
-    static func latestRegularInterval(
-        before date: Date,
-        in days: [AlpacaCalendarDay],
-        overnightDays: [AlpacaCalendarDay] = []
-    ) -> MarketSessionInterval? {
-        intervals(from: days, overnightDays: overnightDays)
-            .filter { $0.session == .regular && $0.start <= date }
-            .map { interval in
-                MarketSessionInterval(
-                    session: interval.session,
-                    start: interval.start,
-                    end: min(date, interval.end),
-                    marketDate: interval.marketDate
-                )
-            }
-            .filter { $0.start < $0.end }
-            .sorted { $0.start < $1.start }
-            .last
     }
 
     static func progress(

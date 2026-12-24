@@ -22,7 +22,7 @@ struct OptionDetailSkeleton: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
-                    .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(AppTheme.ColorToken.plainSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
             }
         }
@@ -48,50 +48,10 @@ struct OptionChartLoadingBackground: View {
     }
 }
 
-struct OptionTradesSkeleton: View {
-    let rowCount: Int
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(0..<rowCount, id: \.self) { index in
-                HStack {
-                    VStack(alignment: .leading, spacing: 8) {
-                        AssetSkeletonCapsule(width: [74, 86, 66][index % 3], height: 16, fill: Color(.secondarySystemFill), cornerRadius: 5)
-                        AssetSkeletonCapsule(width: [90, 72, 82][index % 3], height: 11, fill: Color(.tertiarySystemFill), cornerRadius: 4)
-                    }
-
-                    Spacer()
-
-                    VStack(alignment: .trailing, spacing: 8) {
-                        AssetSkeletonCapsule(width: [42, 54, 36][index % 3], height: 16, fill: Color(.secondarySystemFill), cornerRadius: 5)
-                        AssetSkeletonCapsule(width: 34, height: 11, fill: Color(.tertiarySystemFill), cornerRadius: 4)
-                    }
-                }
-                .padding(.vertical, 12)
-
-                if index < rowCount - 1 {
-                    Divider()
-                }
-            }
-        }
-        .redacted(reason: .placeholder)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
 #Preview("Option Detail Skeleton") {
     ScrollView {
         OptionDetailSkeleton()
             .padding(20)
     }
     .background(Color(.systemBackground))
-}
-
-#Preview("Option Trades Skeleton") {
-    OptionTradesSkeleton(rowCount: 5)
-        .padding(.horizontal, 14)
-        .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .padding(20)
-        .background(AppTheme.ColorToken.pageBackground)
 }

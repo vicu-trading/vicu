@@ -85,12 +85,6 @@ struct ThemesDirectoryView: View {
 
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 0) {
-                    filterRow
-                    sortRow
-                }
-                .padding(.vertical, -8)
-
                 if app.investmentThemes.isEmpty {
                     catalogStatus
                 } else if themes.isEmpty {
@@ -98,10 +92,17 @@ struct ThemesDirectoryView: View {
                         ContentUnavailableView.search(text: searchText)
                             .frame(maxWidth: .infinity, minHeight: 240)
                     } else {
-                        ContentUnavailableView(
-                            L10n.string(filter == .following ? "markets.themes.empty_following" : "markets.themes.empty_held", locale: locale),
-                            systemImage: filter == .following ? "star" : "briefcase"
-                        )
+                        ContentUnavailableView {
+                            Label(
+                                L10n.string(filter == .following ? "markets.themes.empty_following" : "markets.themes.empty_held", locale: locale),
+                                systemImage: filter == .following ? "star" : "briefcase"
+                            )
+                        } actions: {
+                            Button(L10n.string("markets.themes.show_all", locale: locale)) {
+                                filter = .all
+                            }
+                            .buttonStyle(.bordered)
+                        }
                         .frame(maxWidth: .infinity, minHeight: 240)
                     }
                 } else {
@@ -111,6 +112,7 @@ struct ThemesDirectoryView: View {
                                 theme: theme,
                                 heldCount: exposures[theme.slug]?.matchedSymbols.count ?? 0,
                                 isFollowing: app.isFollowingTheme(theme.slug),
+                                showsMonthlyChange: sort == .change20D,
                                 locale: locale,
                                 onTap: { selectedTheme = theme }
                             )
@@ -137,20 +139,33 @@ struct ThemesDirectoryView: View {
         .navigationTitle(L10n.Markets.themesTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    rotationSharePayload = ThemeRotationSharePayload(
-                        themes: app.investmentThemes,
-                        temperatureScore: app.cloudMarketTemperature?.score
-                    )
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
-                        .foregroundStyle(.primary)
+            if let arrangementText {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 0) {
+                        Text(L10n.Markets.themesTitle)
+                            .font(.headline)
+                            .minimumScaleFactor(0.75)
+                            .truncationMode(.tail)
+                        Text(arrangementText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .minimumScaleFactor(0.75)
+                            .truncationMode(.tail)
+                    }
+                    .lineLimit(1)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
                 }
-                .disabled(!app.investmentThemes.contains { $0.quote != nil })
-                .accessibilityLabel(L10n.Common.share)
+            }
+
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                sortMenu
+                actionsMenu
             }
         }
+        .sensoryFeedback(.selection, trigger: filter)
+        .sensoryFeedback(.selection, trigger: sort)
         .searchable(
             text: $searchText,
             placement: .navigationBarDrawer(displayMode: .always),
@@ -197,30 +212,62 @@ struct ThemesDirectoryView: View {
         }
     }
 
-    private var filterRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(ThemeDirectoryFilter.allCases) { option in
-                    ThemeFilterPill(title: filterTitle(option), isSelected: filter == option) {
-                        filter = option
-                    }
-                }
-            }
-        }
-        .sensoryFeedback(.selection, trigger: filter)
+    private var arrangementText: String? {
+        let parts = [
+            filter == .all ? nil : filterTitle(filter),
+            sort == .hot ? nil : sortTitle(sort)
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private var sortRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+    private var sortMenu: some View {
+        Menu {
+            Picker(selection: $sort) {
                 ForEach(ThemeDirectorySort.allCases) { option in
-                    ThemeFilterPill(title: sortTitle(option), isSelected: sort == option) {
-                        sort = option
-                    }
+                    Text(sortTitle(option)).tag(option)
                 }
+            } label: {
+                Text(L10n.Watchlists.sortTitle)
             }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+                .foregroundStyle(.primary)
         }
-        .sensoryFeedback(.selection, trigger: sort)
+        .accessibilityLabel(L10n.Watchlists.sortTitle)
+        .accessibilityValue(sortTitle(sort))
+    }
+
+    private var actionsMenu: some View {
+        Menu {
+            Picker(selection: $filter) {
+                ForEach(ThemeDirectoryFilter.allCases) { option in
+                    Text(filterTitle(option)).tag(option)
+                }
+            } label: {
+                Text(L10n.Markets.themesTitle)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+
+            Divider()
+
+            Button {
+                rotationSharePayload = ThemeRotationSharePayload(
+                    themes: app.investmentThemes,
+                    temperatureScore: app.cloudMarketTemperature?.score
+                )
+            } label: {
+                Label(L10n.Common.share, systemImage: "square.and.arrow.up")
+            }
+            .disabled(!app.investmentThemes.contains { $0.quote != nil })
+        } label: {
+            Image(systemName: AppIcon.Market.more)
+                .foregroundStyle(.primary)
+        }
+        .accessibilityLabel(L10n.AssetDetailMore.actions(locale: locale))
+        .accessibilityValue(filterTitle(filter))
     }
 
     private func filterTitle(_ option: ThemeDirectoryFilter) -> String {
@@ -236,8 +283,8 @@ struct ThemesDirectoryView: View {
         case .hot: L10n.string("markets.themes.sort.hot", locale: locale)
         case .gainers: L10n.string("markets.themes.sort.gainers", locale: locale)
         case .losers: L10n.string("markets.themes.sort.losers", locale: locale)
-        case .change5D: L10n.string("markets.themes.heat.change_5d", locale: locale)
-        case .change20D: L10n.string("markets.themes.heat.change_20d", locale: locale)
+        case .change5D: L10n.string("markets.themes.sort.change_5d", locale: locale)
+        case .change20D: L10n.string("markets.themes.sort.change_20d", locale: locale)
         case .breadth: L10n.string("markets.themes.sort.breadth", locale: locale)
         }
     }
@@ -247,6 +294,7 @@ private struct ThemeDirectoryRow: View {
     let theme: InvestmentTheme
     let heldCount: Int
     let isFollowing: Bool
+    let showsMonthlyChange: Bool
     let locale: Locale
     let onTap: () -> Void
 
@@ -270,7 +318,7 @@ private struct ThemeDirectoryRow: View {
                             if isFollowing {
                                 Image(systemName: "star.fill")
                                     .font(.caption2)
-                                    .foregroundStyle(AppTheme.ColorToken.brandText)
+                                    .foregroundStyle(.primary)
                             }
 
                             Text(L10n.format("markets.themes_member_count_format", locale: locale, theme.memberCount))
@@ -280,10 +328,10 @@ private struct ThemeDirectoryRow: View {
                             if heldCount > 0 {
                                 Text(L10n.format("markets.themes_held_badge_format", locale: locale, heldCount))
                                     .font(.caption2.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(AppTheme.ColorToken.brandText)
+                                    .foregroundStyle(.primary)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .background(AppTheme.ColorToken.brand.opacity(0.12), in: Capsule())
+                                    .background(Color(.tertiarySystemFill), in: Capsule())
                             }
                         }
 
@@ -304,7 +352,7 @@ private struct ThemeDirectoryRow: View {
                                 .foregroundStyle(quote.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative)
                             HStack(spacing: 6) {
                                 if let heat = theme.heat {
-                                    Text("\(L10n.string("markets.themes.heat.change_5d", locale: locale)) \(ThemeSharePayload.formattedPercent(heat.change5DPercent))")
+                                    Text("\(L10n.string(showsMonthlyChange ? "markets.themes.heat.change_20d" : "markets.themes.heat.change_5d", locale: locale)) \(ThemeSharePayload.formattedPercent(showsMonthlyChange ? heat.change20DPercent : heat.change5DPercent))")
                                         .foregroundStyle(.secondary)
                                 }
                                 Text(L10n.format("markets.themes_breadth_format", locale: locale, quote.advancers, quote.decliners))

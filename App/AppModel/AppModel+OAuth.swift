@@ -257,7 +257,7 @@ extension AppModel {
         recomputeActiveAccountContext()
         portfolio.applyAccount(account)
         credentialsStatus = .connected(env)
-        if selectedTab != .markets { selectedTab = .home }
+        if selectedTab != .markets, selectedTab != .search { selectedTab = .home }
         showsBrokerManager = false
         await refresh()
     }
@@ -565,7 +565,7 @@ extension AppModel {
         guard let activeContext = activeAccountContext else {
             credentialsStatus = .missing
             if canBrowseMarkets {
-                selectedTab = .markets
+                if selectedTab != .search { selectedTab = .markets }
                 prewarmMarketsIfNeeded()
             }
             return

@@ -253,7 +253,9 @@ final class AssetOptionsStore {
                 return
             }
 
-            expirationErrorMessage = "Expirations unavailable"
+            expirationErrorMessage = L10n.AssetDetail.optionExpirationsUnavailable(
+                locale: app?.appLanguage.locale ?? AppLocale.current
+            )
         }
     }
 

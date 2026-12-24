@@ -2,14 +2,13 @@ import Observation
 import SwiftUI
 
 enum MarketsRoute: Hashable {
-    case search
     case asset(symbol: String)
     case signals(SignalNavigationRequest)
     case buySignals
     case theme(ThemeNavigationDestination)
 }
 
-enum MarketsSegment: String, CaseIterable, Identifiable {
+enum MarketsSegment: String, CaseIterable, Codable, Identifiable {
     case discover
     case watchlist
 
@@ -27,7 +26,7 @@ enum MarketsSegment: String, CaseIterable, Identifiable {
 
 struct MarketsView: View {
     @Binding var navigationPath: [MarketsRoute]
-    @AppStorage("markets.segment") private var segment: MarketsSegment = .discover
+    @UserPreference(AppConfigurationKeys.Markets.segment) private var segment
     @State private var isEditingWatchlist = false
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
@@ -35,7 +34,6 @@ struct MarketsView: View {
     @State private var isLoading = false
     @State private var hasLoadError = false
     @State private var themeShelfSort: ThemeShelfSort = .gainers
-    @State private var searchStore = MarketSearchStore()
     @State private var isThemesDirectoryPresented = false
     @State private var assistantLaunch: AssistantLaunch?
     @State private var isDynamicsDetailPresented = false
@@ -84,7 +82,6 @@ struct MarketsView: View {
                     isEditingBinding: $isEditingWatchlist,
                     isVisible: navigationPath.isEmpty && app.selectedTab == .markets,
                     openAsset: { symbol in navigationPath.append(.asset(symbol: symbol)) },
-                    openSearch: { navigationPath.append(.search) },
                     openBuySignals: { navigationPath.append(.buySignals) }
                 )
             } else {
@@ -100,8 +97,6 @@ struct MarketsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(for: MarketsRoute.self) { route in
             switch route {
-            case .search:
-                MarketSearchView(store: searchStore, navigationPath: $navigationPath)
             case .asset(let symbol):
                 AssetDetailView(symbol: symbol)
             case .signals(let request):
@@ -168,32 +163,18 @@ struct MarketsView: View {
             }
         }
         .task(id: marketContextID) {
-            searchStore.syncRecentSymbols(app: app)
-
             try? await Task.sleep(for: .milliseconds(180))
             guard !Task.isCancelled else {
                 return
             }
 
-            async let marketsLoad: Void = loadInitialOrRevalidate()
-            async let searchLoad: Void = searchStore.handleContextAppearance(contextID: marketContextID, app: app)
-            _ = await (marketsLoad, searchLoad)
+            await loadInitialOrRevalidate()
         }
         .task(id: app.cachedMarketOverviewAt) {
             await refreshMarketDataAtNextBoundary()
         }
         .task(id: liveContentID) {
             await followLiveContent()
-        }
-        .onChange(of: searchStore.lastCatalogErrorMessage) { _, _ in
-            if let message = searchStore.consumeCatalogErrorMessage() {
-                toastCenter.showErrorMessage(message)
-            }
-        }
-        .onChange(of: navigationPath) { oldPath, newPath in
-            if oldPath.contains(.search), !newPath.contains(.search) {
-                searchStore.clearActiveSearch()
-            }
         }
     }
 
@@ -207,9 +188,6 @@ struct MarketsView: View {
                     style: .page
                 )
             } else {
-                MarketSearchEntryButton {
-                    navigationPath.append(.search)
-                }
                 marketDiscoveryContent
             }
         }
@@ -334,8 +312,7 @@ struct MarketsView: View {
         async let pulseTask: Void = app.fetchCloudMarketPulse(forceRefresh: forceRefresh)
         async let temperatureTask: Void = app.fetchCloudMarketTemperature(forceRefresh: forceRefresh)
         async let watchlistsTask: Void = app.watchlistsStore.load(app: app, forceReload: forceRefresh)
-        async let searchRefreshTask: Void = refreshSearchIfNeeded(forceRefresh: forceRefresh)
-        _ = await (overviewTask, themesTask, pulseTask, temperatureTask, watchlistsTask, searchRefreshTask)
+        _ = await (overviewTask, themesTask, pulseTask, temperatureTask, watchlistsTask)
     }
 
     private func loadInvestmentThemes(forceRefresh: Bool) async {
@@ -345,11 +322,6 @@ struct MarketsView: View {
             return
         } catch {
         }
-    }
-
-    private func refreshSearchIfNeeded(forceRefresh: Bool) async {
-        guard forceRefresh else { return }
-        await searchStore.refresh(app: app)
     }
 
     private func loadMarketData(forceRefresh: Bool, isUserInitiated: Bool = false) async {
@@ -419,45 +391,9 @@ struct MarketsView: View {
     }
 }
 
-private extension MarketsView {
-    func showErrorMessage(_ message: String?) {
-        guard let message else {
-            return
-        }
-
-        toastCenter.showErrorMessage(message)
-    }
-}
-
 struct ThemeNavigationDestination: Identifiable, Hashable {
     let theme: InvestmentTheme
     var id: String { theme.slug }
-}
-
-private struct MarketSearchEntryButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.body.weight(.medium))
-                    .accessibilityHidden(true)
-                Text(L10n.Search.prompt)
-                    .font(.body)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .background(Color(.tertiarySystemFill), in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L10n.Markets.searchTitle)
-        .accessibilityAddTraits(.isSearchField)
-    }
 }
 
 struct MarketStatusCard: View {
@@ -658,9 +594,9 @@ enum MarketSession {
     var tint: Color {
         switch self {
         case .regular:
-            AppTheme.ColorToken.brand
+            AppTheme.ColorToken.positive
         case .preMarket:
-            AppTheme.ColorToken.brand
+            Color.yellow
         case .afterHours:
             Color.orange
         case .overnight:
@@ -729,110 +665,6 @@ struct MarketSessionSnapshot {
         case .closed: return AlpacaDateParser.date(clock.nextOpen)
         default: return nil
         }
-    }
-}
-
-struct MarketSymbolRow: View, Equatable {
-    let item: MarketSymbolItem
-
-    var body: some View {
-        NavigationLink {
-            AssetDetailView(symbol: item.symbol)
-        } label: {
-            HStack(spacing: 14) {
-                SymbolLogoView(
-                    symbol: item.symbol,
-                    size: 38,
-                    assetClass: item.assetClass,
-                    assetName: item.companyName,
-                    usesGlass: false
-                )
-
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(verbatim: item.symbol)
-                        .font(AppTypography.rowTitle.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-
-                    Text(item.companyName)
-                        .font(AppTypography.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                VStack(alignment: .trailing, spacing: 5) {
-                    Text(AppFormatter.price(item.price, category: .stock))
-                        .font(AppTypography.rowValue)
-                        .lineLimit(1)
-                    Text(AppFormatter.signedPercent(item.percentChange))
-                        .font(AppTypography.caption.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(percentTint)
-                        .lineLimit(1)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .frame(minHeight: 62)
-        .padding(.vertical, 12)
-    }
-
-    private var percentTint: Color {
-        guard item.percentChange != nil else {
-            return .secondary
-        }
-
-        return item.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
-    }
-}
-
-struct MarketSymbolItem: Identifiable, Equatable {
-    let symbol: String
-    let companyName: String
-    let assetClass: String?
-    let price: Double?
-    let percentChange: Double?
-    let isPositive: Bool
-
-    var id: String {
-        symbol
-    }
-
-    init(symbol: String, companyName: String? = nil, assetClass: String? = nil, price: Double?, percentChange: Double?, isPositive: Bool) {
-        self.symbol = symbol
-        self.companyName = AppFormatter.displayText(companyName)
-        self.assetClass = assetClass
-        self.price = price
-        self.percentChange = percentChange
-        self.isPositive = isPositive
-    }
-
-    init(activeSymbol: MarketActiveSymbol, assetClass: String? = nil) {
-        self.symbol = activeSymbol.symbol
-        self.companyName = AppFormatter.displayText(activeSymbol.companyName)
-        self.assetClass = assetClass
-        self.price = activeSymbol.price
-        self.percentChange = activeSymbol.percentChange
-        self.isPositive = activeSymbol.isPositive
-    }
-
-    init(activeSymbol: MarketActiveSymbol, companyName fallbackCompanyName: String?, assetClass: String? = nil) {
-        self.symbol = activeSymbol.symbol
-        self.companyName = AppFormatter.displayText(activeSymbol.companyName ?? fallbackCompanyName)
-        self.assetClass = assetClass
-        self.price = activeSymbol.price
-        self.percentChange = activeSymbol.percentChange
-        self.isPositive = activeSymbol.isPositive
-    }
-
-    init(indexQuote: MarketIndexQuote, companyName fallbackCompanyName: String?, assetClass: String? = nil) {
-        self.symbol = indexQuote.symbol
-        self.companyName = fallbackCompanyName ?? indexQuote.title
-        self.assetClass = assetClass
-        self.price = indexQuote.price
-        self.percentChange = indexQuote.percentChange
-        self.isPositive = indexQuote.isPositive
     }
 }
 

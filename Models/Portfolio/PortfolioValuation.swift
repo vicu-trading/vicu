@@ -107,11 +107,6 @@ private extension Holding {
         }
         return valued
     }
-
-    private var signedQuantity: Decimal? {
-        guard let quantity = NumberParser.decimal(from: quantity) else { return nil }
-        return side?.lowercased() == "short" ? -abs(quantity) : quantity
-    }
 }
 
 private extension String? {

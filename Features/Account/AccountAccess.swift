@@ -321,7 +321,7 @@ struct EmailCodeField: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(AppTheme.ColorToken.groupedSurface, in: shape)
                             .overlay {
-                                if active { shape.strokeBorder(AppTheme.ColorToken.brandText, lineWidth: 1.5) }
+                                if active { shape.strokeBorder(Color.primary, lineWidth: 1.5) }
                             }
                     }
                 }
@@ -591,7 +591,7 @@ private struct EmailAddressField: View {
             if failed {
                 shape.strokeBorder(AppTheme.ColorToken.negative, lineWidth: 1.5)
             } else if editing {
-                shape.strokeBorder(AppTheme.ColorToken.brandText, lineWidth: 1.5)
+                shape.strokeBorder(Color.primary, lineWidth: 1.5)
             }
         }
         .environment(\.layoutDirection, .leftToRight)
@@ -1059,7 +1059,7 @@ private struct AccountAccessFlow: View {
                 VStack(spacing: 8) {
                     Image(systemName: "envelope.open")
                         .font(.system(size: 38, weight: .medium))
-                        .foregroundStyle(AppTheme.ColorToken.brandText)
+                        .foregroundStyle(.primary)
                         .accessibilityHidden(true)
                     Text("acct.sent").font(AppTypography.rowMeta).foregroundStyle(Color(.secondaryLabel))
                     Text(verbatim: pending.address).font(AppTypography.rowValue).lineLimit(1).truncationMode(.middle)

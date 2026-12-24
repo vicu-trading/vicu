@@ -2,8 +2,6 @@ import Foundation
 
 enum PortfolioIntelligenceEngineMode: String, Sendable, Equatable {
     case localQuant
-    case onDeviceFoundation
-    case cloudLLM
 }
 
 enum PortfolioHealthGrade: String, Sendable, Equatable {
@@ -72,7 +70,6 @@ enum PortfolioTagTone: Sendable, Equatable {
     case positive
     case negative
     case warning
-    case brand
 }
 
 struct PortfolioAIBriefing: Sendable, Equatable {

@@ -6,14 +6,12 @@ struct AssetRealtimeBatch: Sendable {
     var latestTrade: AlpacaRealtimeTrade?
     var latestQuote: AlpacaRealtimeQuote?
     var dailyBar: AlpacaRealtimeBar?
-    var tradingStatus: AlpacaRealtimeTradingStatus?
     var bars: [AlpacaMarketBar] = []
 
     var hasMarketData: Bool {
         latestTrade != nil
             || latestQuote != nil
             || dailyBar != nil
-            || tradingStatus != nil
             || !bars.isEmpty
     }
 
@@ -50,9 +48,6 @@ struct AssetRealtimeBatch: Sendable {
             case .dailyBar(let bar):
                 guard bar.symbol == normalizedSymbol else { continue }
                 dailyBar = bar
-            case .status(let status):
-                guard status.symbol == normalizedSymbol else { continue }
-                tradingStatus = status
             }
         }
 

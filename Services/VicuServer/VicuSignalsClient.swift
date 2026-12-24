@@ -37,16 +37,6 @@ struct VicuSignalsClient: VicuSignalsServicing {
     }
 }
 
-struct NoopVicuSignalsClient: VicuSignalsServicing {
-    func fetchSymbolSignals(symbol: String) async throws -> SymbolSignals {
-        SymbolSignals(symbol: symbol, asOfDate: "", signals: [])
-    }
-
-    func fetchBuySignals(symbols: [String], horizon: SignalHorizon) async throws -> BuySignalList {
-        BuySignalList(signals: [], unavailableSymbols: [])
-    }
-}
-
 private struct ListBuySignalsRequestDTO: Encodable, Sendable {
     let symbols: [String]
     let horizon: String

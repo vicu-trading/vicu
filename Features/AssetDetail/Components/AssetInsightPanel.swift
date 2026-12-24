@@ -13,24 +13,7 @@ struct AssetInsightPanel: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    titleLabel
-                    Spacer(minLength: 8)
-                    if let snapshot {
-                        ThemeBriefMetaLine(slot: snapshot.slot, generatedAt: snapshot.generatedAt)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    titleLabel
-                    if let snapshot {
-                        ThemeBriefMetaLine(slot: snapshot.slot, generatedAt: snapshot.generatedAt)
-                    }
-                }
-            }
-
+        AssetDetailSection(L10n.Markets.insightTitle) {
             if let snapshot {
                 Button(action: openDetail) {
                     AssetInsightCard(snapshot: snapshot, showsDisclosure: true)
@@ -44,14 +27,11 @@ struct AssetInsightPanel: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(L10n.Markets.insightPending))
             }
+        } trailing: {
+            if let snapshot {
+                ThemeBriefMetaLine(slot: snapshot.slot, generatedAt: snapshot.generatedAt)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var titleLabel: some View {
-        Text(L10n.Markets.insightTitle)
-            .font(.title3.weight(.semibold))
-            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -118,7 +98,7 @@ private struct AssetInsightCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .assetDetailCard()
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
