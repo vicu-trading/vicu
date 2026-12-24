@@ -156,8 +156,8 @@ struct MarketSearchView: View {
     }
 
     private func dismissKeyboard() {
-        guard isSearchFieldFocused else { return }
         isSearchFieldFocused = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     private func handleSubmit() {
