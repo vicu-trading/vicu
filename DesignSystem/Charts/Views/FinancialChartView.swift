@@ -255,7 +255,8 @@ struct FinancialChartView: View {
             points: visibleSlice,
             kind: series.kind,
             baselinePolicy: series.baselinePolicy,
-            config: series.yScaleConfig
+            config: series.yScaleConfig,
+            overlay: series.annotations.overlay
         )
         let showsVolume = style.showsVolume && hasVolumeData(in: displayPoints)
         let coordinateSystem = FinancialChartCoordinateSystem(

@@ -12,7 +12,8 @@ enum FinancialChartYAxisSolver {
         points: ArraySlice<FinancialChartPoint>,
         kind: FinancialChartKind,
         baselinePolicy: FinancialChartBaselinePolicy,
-        config: FinancialChartYScaleConfig
+        config: FinancialChartYScaleConfig,
+        overlay: FinancialChartOverlay = .none
     ) -> FinancialChartYAxisSolution {
         var rawMin = Double.greatestFiniteMagnitude
         var rawMax = -Double.greatestFiniteMagnitude
@@ -27,6 +28,18 @@ enum FinancialChartYAxisSolver {
             for point in points where point.low.isFinite && point.high.isFinite {
                 rawMin = min(rawMin, point.low)
                 rawMax = max(rawMax, point.high)
+            }
+        }
+        if !overlay.isEmpty {
+            for stroke in overlay.strokes {
+                for vertex in stroke.vertices where vertex.price.isFinite {
+                    rawMin = min(rawMin, vertex.price)
+                    rawMax = max(rawMax, vertex.price)
+                }
+            }
+            for anchor in overlay.anchors where anchor.price.isFinite {
+                rawMin = min(rawMin, anchor.price)
+                rawMax = max(rawMax, anchor.price)
             }
         }
 
@@ -115,9 +128,16 @@ enum FinancialChartYAxisSolver {
         points: [FinancialChartPoint],
         kind: FinancialChartKind,
         baselinePolicy: FinancialChartBaselinePolicy,
-        config: FinancialChartYScaleConfig
+        config: FinancialChartYScaleConfig,
+        overlay: FinancialChartOverlay = .none
     ) -> FinancialChartYAxisSolution {
-        solve(points: points[...], kind: kind, baselinePolicy: baselinePolicy, config: config)
+        solve(
+            points: points[...],
+            kind: kind,
+            baselinePolicy: baselinePolicy,
+            config: config,
+            overlay: overlay
+        )
     }
 
     private static func adaptiveMinimumSpan(

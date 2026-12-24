@@ -131,6 +131,9 @@ final class AppModel: AssetDetailServicing {
         }
     }
     var otherAccountHoldings: [String: OtherAccountHoldings] = [:]
+    var technicalSnapshots: [String: CachedTechnicalSnapshot] = [:]
+    @ObservationIgnored var inFlightTechnicalTasks: [String: (generation: Int, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored var technicalRefreshGenerations: [String: Int] = [:]
     var dismissedSignalHintIDs: [String] = [] {
         didSet {
             services.configurationStore.setValue(dismissedSignalHintIDs, for: AppConfigurationKeys.Signals.dismissedHintIDs)

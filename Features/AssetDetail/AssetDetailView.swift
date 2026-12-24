@@ -206,7 +206,11 @@ struct AssetDetailView: View {
             async let signalsRefresh: SymbolSignals? = isUSEquity
                 ? (try? await app.fetchSymbolSignals(symbol: store.symbol))
                 : nil
+            async let technicalsRefresh: Void = isUSEquity
+                ? app.refreshTechnicals(symbol: store.symbol, force: true)
+                : ()
             await store.refresh(service: app)
+            await technicalsRefresh
             if let refreshedSignals = await signalsRefresh {
                 symbolSignals = refreshedSignals
                 applySignalMarkers()

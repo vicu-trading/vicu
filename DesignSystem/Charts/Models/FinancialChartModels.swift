@@ -297,6 +297,32 @@ struct FinancialChartPlacedTradeMarker: Equatable, Sendable {
     var isSignal = false
 }
 
+struct FinancialChartOverlay: Hashable, Sendable {
+    enum StrokeStyle: Hashable, Sendable {
+        case primary
+        case secondary
+        case dashed
+    }
+
+    struct Vertex: Hashable, Sendable {
+        let x: Double
+        let price: Double
+    }
+
+    struct Stroke: Hashable, Sendable {
+        let style: StrokeStyle
+        let vertices: [Vertex]
+    }
+
+    let strokes: [Stroke]
+    let area: [Vertex]
+    let anchors: [Vertex]
+
+    static let none = FinancialChartOverlay(strokes: [], area: [], anchors: [])
+
+    var isEmpty: Bool { strokes.isEmpty && area.isEmpty && anchors.isEmpty }
+}
+
 struct FinancialChartAnnotations: Hashable, Sendable {
     enum Tone: Hashable, Sendable {
         case neutral
@@ -318,6 +344,7 @@ struct FinancialChartAnnotations: Hashable, Sendable {
     let emphasizedRange: ClosedRange<Double>?
     let priceLevels: [PriceLevel]
     let axisMarks: [AxisMark]
+    var overlay: FinancialChartOverlay = .none
 
     static let none = FinancialChartAnnotations(emphasizedRange: nil, priceLevels: [], axisMarks: [])
 }

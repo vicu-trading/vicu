@@ -356,6 +356,32 @@
 		0BA00000000000000000010D /* vicuTests/BrokerAbstractionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA00000000000000000020D /* vicuTests/BrokerAbstractionTests.swift */; };
 		0AF5A00000000000000001A4 /* vicuTests/OptionStrategyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AF5A00000000000000002A4 /* vicuTests/OptionStrategyTests.swift */; };
 		0ADE70000000000000000109 /* vicuTests/DevToolkitAccessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ADE70000000000000000209 /* vicuTests/DevToolkitAccessTests.swift */; };
+		0F5000000000000000000100 /* TechnicalKit/Engine/Detectors/TechnicalBoundaryDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000200 /* TechnicalKit/Engine/Detectors/TechnicalBoundaryDetector.swift */; };
+		0F5000000000000000000101 /* TechnicalKit/Engine/Detectors/TechnicalCupHandleDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000201 /* TechnicalKit/Engine/Detectors/TechnicalCupHandleDetector.swift */; };
+		0F5000000000000000000102 /* TechnicalKit/Engine/Detectors/TechnicalFlagDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000202 /* TechnicalKit/Engine/Detectors/TechnicalFlagDetector.swift */; };
+		0F5000000000000000000103 /* TechnicalKit/Engine/Detectors/TechnicalAverageCrossDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000203 /* TechnicalKit/Engine/Detectors/TechnicalAverageCrossDetector.swift */; };
+		0F5000000000000000000104 /* TechnicalKit/Engine/Detectors/TechnicalDoubleDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000204 /* TechnicalKit/Engine/Detectors/TechnicalDoubleDetector.swift */; };
+		0F5000000000000000000182 /* TechnicalKit/Engine/TechnicalReversalRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000282 /* TechnicalKit/Engine/TechnicalReversalRules.swift */; };
+		0F5000000000000000000181 /* TechnicalKit/Engine/Detectors/TechnicalSqueezeDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000281 /* TechnicalKit/Engine/Detectors/TechnicalSqueezeDetector.swift */; };
+		0F5000000000000000000180 /* TechnicalKit/Engine/Detectors/TechnicalHeadShouldersDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000280 /* TechnicalKit/Engine/Detectors/TechnicalHeadShouldersDetector.swift */; };
+		0F5000000000000000000105 /* TechnicalKit/Engine/TechnicalBreakout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000205 /* TechnicalKit/Engine/TechnicalBreakout.swift */; };
+		0F5000000000000000000106 /* TechnicalKit/Engine/TechnicalGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000206 /* TechnicalKit/Engine/TechnicalGeometry.swift */; };
+		0F5000000000000000000107 /* TechnicalKit/Engine/TechnicalIndicators.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000207 /* TechnicalKit/Engine/TechnicalIndicators.swift */; };
+		0F5000000000000000000108 /* TechnicalKit/Engine/TechnicalPatternAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000208 /* TechnicalKit/Engine/TechnicalPatternAnalyzer.swift */; };
+		0F5000000000000000000109 /* TechnicalKit/Engine/TechnicalSeries.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000209 /* TechnicalKit/Engine/TechnicalSeries.swift */; };
+		0F500000000000000000010A /* TechnicalKit/Models/TechnicalBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F500000000000000000020A /* TechnicalKit/Models/TechnicalBar.swift */; };
+		0F500000000000000000010B /* TechnicalKit/Models/TechnicalPattern.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F500000000000000000020B /* TechnicalKit/Models/TechnicalPattern.swift */; };
+		0F500000000000000000010C /* TechnicalKit/Models/TechnicalSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F500000000000000000020C /* TechnicalKit/Models/TechnicalSnapshot.swift */; };
+		0F500000000000000000010D /* TechnicalKit/Views/TechnicalPatternCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F500000000000000000020D /* TechnicalKit/Views/TechnicalPatternCard.swift */; };
+		0F500000000000000000010E /* TechnicalKit/Views/TechnicalPatternCarousel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F500000000000000000020E /* TechnicalKit/Views/TechnicalPatternCarousel.swift */; };
+		0F500000000000000000010F /* TechnicalKit/Views/TechnicalPatternFigure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F500000000000000000020F /* TechnicalKit/Views/TechnicalPatternFigure.swift */; };
+		0F5000000000000000000110 /* TechnicalKit/Views/TechnicalPatternPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000210 /* TechnicalKit/Views/TechnicalPatternPreview.swift */; };
+		0F5000000000000000000111 /* TechnicalKit/Views/TechnicalPatternSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000211 /* TechnicalKit/Views/TechnicalPatternSheet.swift */; };
+		0F5000000000000000000112 /* TechnicalKit/Views/TechnicalPatternText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000212 /* TechnicalKit/Views/TechnicalPatternText.swift */; };
+		0F5000000000000000000113 /* DesignSystem/Charts/Rendering/FinancialChartOverlayRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000213 /* DesignSystem/Charts/Rendering/FinancialChartOverlayRenderer.swift */; };
+		0F5000000000000000000114 /* App/AppModel/AppModel+Technicals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000214 /* App/AppModel/AppModel+Technicals.swift */; };
+		0F5000000000000000000115 /* Features/AssetDetail/Components/AssetTechnicalsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000215 /* Features/AssetDetail/Components/AssetTechnicalsPanel.swift */; };
+		0F5000000000000000000301 /* vicuTests/TechnicalPatternTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000302 /* TechnicalPatternTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -735,6 +761,32 @@
 		0ADE70000000000000000209 /* vicuTests/DevToolkitAccessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/DevToolkitAccessTests.swift; sourceTree = "<group>"; };
 		0A0F99000000000000000001 /* Config/Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Config/Debug.xcconfig"; sourceTree = "<group>"; };
 		0A0F99000000000000000002 /* Config/Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Config/Release.xcconfig"; sourceTree = "<group>"; };
+		0F5000000000000000000200 /* TechnicalKit/Engine/Detectors/TechnicalBoundaryDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Engine/Detectors/TechnicalBoundaryDetector.swift; sourceTree = "<group>"; };
+		0F5000000000000000000201 /* TechnicalKit/Engine/Detectors/TechnicalCupHandleDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Engine/Detectors/TechnicalCupHandleDetector.swift; sourceTree = "<group>"; };
+		0F5000000000000000000202 /* TechnicalKit/Engine/Detectors/TechnicalFlagDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Engine/Detectors/TechnicalFlagDetector.swift; sourceTree = "<group>"; };
+		0F5000000000000000000203 /* TechnicalKit/Engine/Detectors/TechnicalAverageCrossDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Engine/Detectors/TechnicalAverageCrossDetector.swift; sourceTree = "<group>"; };
+		0F5000000000000000000204 /* TechnicalKit/Engine/Detectors/TechnicalDoubleDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Engine/Detectors/TechnicalDoubleDetector.swift; sourceTree = "<group>"; };
+		0F5000000000000000000282 /* TechnicalKit/Engine/TechnicalReversalRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Engine/TechnicalReversalRules.swift; sourceTree = "<group>"; };
+		0F5000000000000000000281 /* TechnicalKit/Engine/Detectors/TechnicalSqueezeDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Engine/Detectors/TechnicalSqueezeDetector.swift; sourceTree = "<group>"; };
+		0F5000000000000000000280 /* TechnicalKit/Engine/Detectors/TechnicalHeadShouldersDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Engine/Detectors/TechnicalHeadShouldersDetector.swift; sourceTree = "<group>"; };
+		0F5000000000000000000205 /* TechnicalKit/Engine/TechnicalBreakout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Engine/TechnicalBreakout.swift; sourceTree = "<group>"; };
+		0F5000000000000000000206 /* TechnicalKit/Engine/TechnicalGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Engine/TechnicalGeometry.swift; sourceTree = "<group>"; };
+		0F5000000000000000000207 /* TechnicalKit/Engine/TechnicalIndicators.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Engine/TechnicalIndicators.swift; sourceTree = "<group>"; };
+		0F5000000000000000000208 /* TechnicalKit/Engine/TechnicalPatternAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Engine/TechnicalPatternAnalyzer.swift; sourceTree = "<group>"; };
+		0F5000000000000000000209 /* TechnicalKit/Engine/TechnicalSeries.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Engine/TechnicalSeries.swift; sourceTree = "<group>"; };
+		0F500000000000000000020A /* TechnicalKit/Models/TechnicalBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Models/TechnicalBar.swift; sourceTree = "<group>"; };
+		0F500000000000000000020B /* TechnicalKit/Models/TechnicalPattern.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Models/TechnicalPattern.swift; sourceTree = "<group>"; };
+		0F500000000000000000020C /* TechnicalKit/Models/TechnicalSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Models/TechnicalSnapshot.swift; sourceTree = "<group>"; };
+		0F500000000000000000020D /* TechnicalKit/Views/TechnicalPatternCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Views/TechnicalPatternCard.swift; sourceTree = "<group>"; };
+		0F500000000000000000020E /* TechnicalKit/Views/TechnicalPatternCarousel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Views/TechnicalPatternCarousel.swift; sourceTree = "<group>"; };
+		0F500000000000000000020F /* TechnicalKit/Views/TechnicalPatternFigure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Views/TechnicalPatternFigure.swift; sourceTree = "<group>"; };
+		0F5000000000000000000210 /* TechnicalKit/Views/TechnicalPatternPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Views/TechnicalPatternPreview.swift; sourceTree = "<group>"; };
+		0F5000000000000000000211 /* TechnicalKit/Views/TechnicalPatternSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Views/TechnicalPatternSheet.swift; sourceTree = "<group>"; };
+		0F5000000000000000000212 /* TechnicalKit/Views/TechnicalPatternText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TechnicalKit/Views/TechnicalPatternText.swift; sourceTree = "<group>"; };
+		0F5000000000000000000213 /* DesignSystem/Charts/Rendering/FinancialChartOverlayRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Charts/Rendering/FinancialChartOverlayRenderer.swift; sourceTree = "<group>"; };
+		0F5000000000000000000214 /* App/AppModel/AppModel+Technicals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppModel/AppModel+Technicals.swift"; sourceTree = "<group>"; };
+		0F5000000000000000000215 /* Features/AssetDetail/Components/AssetTechnicalsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/AssetDetail/Components/AssetTechnicalsPanel.swift; sourceTree = "<group>"; };
+		0F5000000000000000000302 /* TechnicalPatternTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/TechnicalPatternTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -810,6 +862,7 @@
 				0D2000000000000000000205 /* VicuAssistantTests.swift */,
 				0D100000000000000000020B /* InvestmentThemesTests.swift */,
 				0D3000000000000000000117 /* SignalIntervalTests.swift */,
+				0F5000000000000000000302 /* TechnicalPatternTests.swift */,
 				0D1000000000000000000705 /* ThemeShareTests.swift */,
 				0C0FA1000000000000000201 /* MarketSearchEngineTests.swift */,
 				0C0FA1999900000000000201 /* WatchlistsStoreTests.swift */,
@@ -1075,6 +1128,31 @@
 				0BA000000000000000000206 /* Services/VicuServer/VicuMarketClient.swift */,
 				0BA000000000000000000208 /* Services/Broker/BrokerGateway.swift */,
 				0E1000000000000000001030 /* BrokerKit/BrokerMark.swift */,
+				0F5000000000000000000200 /* TechnicalKit/Engine/Detectors/TechnicalBoundaryDetector.swift */,
+				0F5000000000000000000201 /* TechnicalKit/Engine/Detectors/TechnicalCupHandleDetector.swift */,
+				0F5000000000000000000202 /* TechnicalKit/Engine/Detectors/TechnicalFlagDetector.swift */,
+				0F5000000000000000000203 /* TechnicalKit/Engine/Detectors/TechnicalAverageCrossDetector.swift */,
+				0F5000000000000000000204 /* TechnicalKit/Engine/Detectors/TechnicalDoubleDetector.swift */,
+				0F5000000000000000000282 /* TechnicalKit/Engine/TechnicalReversalRules.swift */,
+				0F5000000000000000000281 /* TechnicalKit/Engine/Detectors/TechnicalSqueezeDetector.swift */,
+				0F5000000000000000000280 /* TechnicalKit/Engine/Detectors/TechnicalHeadShouldersDetector.swift */,
+				0F5000000000000000000205 /* TechnicalKit/Engine/TechnicalBreakout.swift */,
+				0F5000000000000000000206 /* TechnicalKit/Engine/TechnicalGeometry.swift */,
+				0F5000000000000000000207 /* TechnicalKit/Engine/TechnicalIndicators.swift */,
+				0F5000000000000000000208 /* TechnicalKit/Engine/TechnicalPatternAnalyzer.swift */,
+				0F5000000000000000000209 /* TechnicalKit/Engine/TechnicalSeries.swift */,
+				0F500000000000000000020A /* TechnicalKit/Models/TechnicalBar.swift */,
+				0F500000000000000000020B /* TechnicalKit/Models/TechnicalPattern.swift */,
+				0F500000000000000000020C /* TechnicalKit/Models/TechnicalSnapshot.swift */,
+				0F500000000000000000020D /* TechnicalKit/Views/TechnicalPatternCard.swift */,
+				0F500000000000000000020E /* TechnicalKit/Views/TechnicalPatternCarousel.swift */,
+				0F500000000000000000020F /* TechnicalKit/Views/TechnicalPatternFigure.swift */,
+				0F5000000000000000000210 /* TechnicalKit/Views/TechnicalPatternPreview.swift */,
+				0F5000000000000000000211 /* TechnicalKit/Views/TechnicalPatternSheet.swift */,
+				0F5000000000000000000212 /* TechnicalKit/Views/TechnicalPatternText.swift */,
+				0F5000000000000000000213 /* DesignSystem/Charts/Rendering/FinancialChartOverlayRenderer.swift */,
+				0F5000000000000000000214 /* App/AppModel/AppModel+Technicals.swift */,
+				0F5000000000000000000215 /* Features/AssetDetail/Components/AssetTechnicalsPanel.swift */,
 				0E1000000000000000001024 /* Brokers/Longbridge/LongbridgeFundsSection.swift */,
 				0E1000000000000000001023 /* Brokers/Longbridge/LongbridgeFunds.swift */,
 				0E1000000000000000001022 /* Brokers/Alpaca/AlpacaAccountSection.swift */,
@@ -1598,6 +1676,31 @@
 				0BA000000000000000000106 /* Services/VicuServer/VicuMarketClient.swift in Sources */,
 				0BA000000000000000000108 /* Services/Broker/BrokerGateway.swift in Sources */,
 				0E1000000000000000000030 /* BrokerKit/BrokerMark.swift in Sources */,
+				0F5000000000000000000100 /* TechnicalKit/Engine/Detectors/TechnicalBoundaryDetector.swift in Sources */,
+				0F5000000000000000000101 /* TechnicalKit/Engine/Detectors/TechnicalCupHandleDetector.swift in Sources */,
+				0F5000000000000000000102 /* TechnicalKit/Engine/Detectors/TechnicalFlagDetector.swift in Sources */,
+				0F5000000000000000000103 /* TechnicalKit/Engine/Detectors/TechnicalAverageCrossDetector.swift in Sources */,
+				0F5000000000000000000104 /* TechnicalKit/Engine/Detectors/TechnicalDoubleDetector.swift in Sources */,
+				0F5000000000000000000182 /* TechnicalKit/Engine/TechnicalReversalRules.swift in Sources */,
+				0F5000000000000000000181 /* TechnicalKit/Engine/Detectors/TechnicalSqueezeDetector.swift in Sources */,
+				0F5000000000000000000180 /* TechnicalKit/Engine/Detectors/TechnicalHeadShouldersDetector.swift in Sources */,
+				0F5000000000000000000105 /* TechnicalKit/Engine/TechnicalBreakout.swift in Sources */,
+				0F5000000000000000000106 /* TechnicalKit/Engine/TechnicalGeometry.swift in Sources */,
+				0F5000000000000000000107 /* TechnicalKit/Engine/TechnicalIndicators.swift in Sources */,
+				0F5000000000000000000108 /* TechnicalKit/Engine/TechnicalPatternAnalyzer.swift in Sources */,
+				0F5000000000000000000109 /* TechnicalKit/Engine/TechnicalSeries.swift in Sources */,
+				0F500000000000000000010A /* TechnicalKit/Models/TechnicalBar.swift in Sources */,
+				0F500000000000000000010B /* TechnicalKit/Models/TechnicalPattern.swift in Sources */,
+				0F500000000000000000010C /* TechnicalKit/Models/TechnicalSnapshot.swift in Sources */,
+				0F500000000000000000010D /* TechnicalKit/Views/TechnicalPatternCard.swift in Sources */,
+				0F500000000000000000010E /* TechnicalKit/Views/TechnicalPatternCarousel.swift in Sources */,
+				0F500000000000000000010F /* TechnicalKit/Views/TechnicalPatternFigure.swift in Sources */,
+				0F5000000000000000000110 /* TechnicalKit/Views/TechnicalPatternPreview.swift in Sources */,
+				0F5000000000000000000111 /* TechnicalKit/Views/TechnicalPatternSheet.swift in Sources */,
+				0F5000000000000000000112 /* TechnicalKit/Views/TechnicalPatternText.swift in Sources */,
+				0F5000000000000000000113 /* DesignSystem/Charts/Rendering/FinancialChartOverlayRenderer.swift in Sources */,
+				0F5000000000000000000114 /* App/AppModel/AppModel+Technicals.swift in Sources */,
+				0F5000000000000000000115 /* Features/AssetDetail/Components/AssetTechnicalsPanel.swift in Sources */,
 				0E1000000000000000000024 /* Brokers/Longbridge/LongbridgeFundsSection.swift in Sources */,
 				0E1000000000000000000023 /* Brokers/Longbridge/LongbridgeFunds.swift in Sources */,
 				0E1000000000000000000022 /* Brokers/Alpaca/AlpacaAccountSection.swift in Sources */,
@@ -1652,6 +1755,7 @@
 				0D2000000000000000000105 /* vicuTests/VicuAssistantTests.swift in Sources */,
 				0D100000000000000000010B /* vicuTests/InvestmentThemesTests.swift in Sources */,
 				0D3000000000000000000116 /* vicuTests/SignalIntervalTests.swift in Sources */,
+				0F5000000000000000000301 /* vicuTests/TechnicalPatternTests.swift in Sources */,
 				0D1000000000000000000704 /* vicuTests/ThemeShareTests.swift in Sources */,
 				0C0FA1000000000000000101 /* vicuTests/MarketSearchEngineTests.swift in Sources */,
 				0C0FA1999900000000000101 /* vicuTests/WatchlistsStoreTests.swift in Sources */,

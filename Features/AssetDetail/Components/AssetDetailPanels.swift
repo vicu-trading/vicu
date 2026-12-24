@@ -9,12 +9,21 @@ struct AssetDetailMarketDataContent: View {
     let sharePosition: (Holding) -> Void
 
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isAwaitingInsight = false
+    @State private var selectedTechnicalPattern: TechnicalPatternPresentation?
+    @State private var technicalsActiveToken = 0
 
     private struct InsightTaskID: Equatable {
         let symbol: String
         let isEligible: Bool
         let refreshToken: Int
+    }
+
+    private struct TechnicalsTaskID: Equatable {
+        let symbol: String
+        let isEligible: Bool
+        let activeToken: Int
     }
 
     var body: some View {
@@ -33,7 +42,9 @@ struct AssetDetailMarketDataContent: View {
                     store: store,
                     sharePosition: sharePosition
                 )
-                AssetDayStatsPanel(store: store)
+                AssetTechnicalsPanel(symbol: store.symbol) { presentation in
+                    selectedTechnicalPattern = presentation
+                }
                 if showsInsight {
                     AssetInsightPanel(
                         symbol: store.symbol,
@@ -47,6 +58,26 @@ struct AssetDetailMarketDataContent: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .task(id: InsightTaskID(symbol: store.symbol, isEligible: isInsightEligible, refreshToken: insightRefreshToken)) {
                 await runInsightLoop()
+            }
+            .task(id: TechnicalsTaskID(
+                symbol: store.symbol,
+                isEligible: isInsightEligible && app.canBrowseMarkets,
+                activeToken: technicalsActiveToken
+            )) {
+                guard isInsightEligible, app.canBrowseMarkets else { return }
+                await app.refreshTechnicals(symbol: store.symbol)
+            }
+            .onChange(of: scenePhase) { oldPhase, newPhase in
+                if newPhase == .active, oldPhase != .active {
+                    technicalsActiveToken += 1
+                }
+            }
+            .sheet(item: $selectedTechnicalPattern) { presented in
+                TechnicalPatternSheet(
+                    symbol: store.symbol,
+                    pattern: presented.pattern,
+                    bars: presented.bars
+                )
             }
             .task(id: app.canBrowseMarkets) {
                 guard app.canBrowseMarkets, app.investmentThemes.isEmpty else { return }
@@ -160,72 +191,6 @@ private struct AssetLevelOnePanel: View {
             quoteTime: store.quote?.timestamp,
             isLive: store.isOneDayLive
         )
-    }
-}
-
-private struct AssetDayStatsPanel: View {
-    let store: AssetDetailStore
-
-    var body: some View {
-        AssetDetailSection(title: "Key statistics") {
-            AssetTodayStatsGrid(
-                open: store.dayOpen,
-                high: store.dayHigh,
-                low: store.dayLow,
-                volume: store.dayVolume,
-                vwap: store.dailyBar?.vwap,
-                trades: store.dailyBar?.tradeCount
-            )
-            .equatable()
-        }
-    }
-}
-
-private struct AssetTodayStatsGrid: View, Equatable {
-    let open: Double?
-    let high: Double?
-    let low: Double?
-    let volume: Double?
-    let vwap: Double?
-    let trades: Double?
-
-    var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 18) {
-            GridRow {
-                AssetDenseMetric(title: "Volume", value: AssetDetailNumber.compact(volume))
-                AssetDenseMetric(title: "Open", value: AppFormatter.price(open, category: .stock))
-                AssetDenseMetric(title: "VWAP", value: AppFormatter.price(vwap, category: .stock))
-            }
-            GridRow {
-                AssetDenseMetric(title: "High", value: AppFormatter.price(high, category: .stock))
-                AssetDenseMetric(title: "Low", value: AppFormatter.price(low, category: .stock))
-                AssetDenseMetric(title: "Trades", value: AssetDetailNumber.compact(trades))
-            }
-        }
-        .padding(14)
-        .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-}
-
-private struct AssetDenseMetric: View {
-    let title: String
-    let value: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-
-            Text(value)
-                .font(.callout.monospacedDigit().weight(.semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.76)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -470,16 +435,6 @@ private struct AssetInfoRow: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-private enum AssetDetailNumber {
-    static func compact(_ value: Double?) -> String {
-        guard let value else {
-            return AppFormatter.placeholder
-        }
-
-        return value.formatted(.number.notation(.compactName).precision(.fractionLength(0...2)))
     }
 }
 

@@ -144,11 +144,12 @@ enum SignalIntervalChartBuilder {
         return result
     }
 
-    private static func signalBars(from bars: [AlpacaMarketBar]) -> [SignalBar] {
+    static func signalBars(from bars: [AlpacaMarketBar]) -> [SignalBar] {
         var byDay: [String: SignalBar] = [:]
         for bar in bars {
             guard let timestamp = AlpacaDateParser.date(bar.timestamp),
                   let open = bar.open, let high = bar.high, let low = bar.low, let close = bar.close,
+                  open.isFinite, high.isFinite, low.isFinite, close.isFinite,
                   open > 0, high > 0, low > 0, close > 0 else { continue }
             let day = SignalDateParser.day(of: timestamp)
             guard let date = SignalDateParser.parse(day) else { continue }
@@ -157,10 +158,10 @@ enum SignalIntervalChartBuilder {
                 day: day,
                 date: date,
                 open: open,
-                high: high,
-                low: low,
+                high: max(high, open, close),
+                low: min(low, open, close),
                 close: close,
-                volume: bar.volume ?? 0
+                volume: bar.volume.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? 0
             )
         }
         return byDay.values.sorted { $0.day < $1.day }

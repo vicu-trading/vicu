@@ -75,6 +75,9 @@ struct FinancialChartBaseCanvas: View, Equatable {
                 return
             }
 
+            if !snapshot.annotations.overlay.isEmpty {
+                FinancialChartOverlayRenderer.drawArea(snapshot.annotations.overlay, context: context, coords: coords)
+            }
             if !snapshot.annotations.priceLevels.isEmpty {
                 drawPriceLevels(context: &context, coords: coords)
             }
@@ -123,6 +126,10 @@ struct FinancialChartBaseCanvas: View, Equatable {
                 if style.showsHighLowCallouts {
                     drawCandleExtremaLabels(context: &context, coords: coords)
                 }
+            }
+
+            if !snapshot.annotations.overlay.isEmpty {
+                FinancialChartOverlayRenderer.drawStrokes(snapshot.annotations.overlay, context: context, coords: coords)
             }
 
             if !snapshot.placedTradeMarkers.isEmpty {
@@ -181,18 +188,38 @@ struct FinancialChartBaseCanvas: View, Equatable {
 
     private static let surroundingCandleOpacity: Double = 0.3
     private static let priceLabelSpacing: CGFloat = 13
-    private static let axisMarkSpacing: CGFloat = 44
+    private static let axisMarkGap: CGFloat = 6
 
     private func drawPriceLevels(
         context: inout GraphicsContext,
         coords: FinancialChartCoordinateSystem
     ) {
         let font = Font.system(size: 11, weight: .medium).monospacedDigit()
-        var previousLabelY: CGFloat?
-        let levels = snapshot.annotations.priceLevels.sorted { $0.price > $1.price }
-        for level in levels {
-            let y = coords.y(for: level.price)
-            guard y >= coords.plotRect.minY, y <= coords.plotRect.maxY else { continue }
+        let visible = snapshot.annotations.priceLevels
+            .sorted { $0.price > $1.price }
+            .compactMap { level -> (FinancialChartAnnotations.PriceLevel, CGFloat)? in
+                let y = coords.y(for: level.price)
+                guard y >= coords.plotRect.minY, y <= coords.plotRect.maxY else { return nil }
+                return (level, y)
+            }
+        guard !visible.isEmpty else { return }
+
+        var labelYs = visible.map(\.1)
+        for index in 1..<labelYs.count {
+            labelYs[index] = max(labelYs[index], labelYs[index - 1] + Self.priceLabelSpacing)
+        }
+        if let last = labelYs.last, last > coords.plotRect.maxY {
+            labelYs[labelYs.count - 1] = coords.plotRect.maxY
+            for index in stride(from: labelYs.count - 2, through: 0, by: -1) {
+                labelYs[index] = max(
+                    min(labelYs[index], labelYs[index + 1] - Self.priceLabelSpacing),
+                    coords.plotRect.minY
+                )
+            }
+        }
+
+        for (index, entry) in visible.enumerated() {
+            let (level, y) = entry
             var path = Path()
             path.move(to: CGPoint(x: coords.x(for: level.startX), y: y))
             path.addLine(to: CGPoint(x: coords.plotRect.maxX, y: y))
@@ -201,15 +228,13 @@ struct FinancialChartBaseCanvas: View, Equatable {
                 with: .color(level.tone == .warning ? AppTheme.ColorToken.warning : Color(.secondaryLabel)),
                 style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [4, 4])
             )
-            let labelY = previousLabelY.map { max(y, $0 + Self.priceLabelSpacing) } ?? y
             context.draw(
                 Text(level.label)
                     .font(font)
                     .foregroundStyle(level.tone == .warning ? AppTheme.ColorToken.warning : Color.primary),
-                at: CGPoint(x: coords.canvasSize.width, y: labelY),
+                at: CGPoint(x: coords.canvasSize.width, y: labelYs[index]),
                 anchor: .trailing
             )
-            previousLabelY = labelY
         }
     }
 
@@ -218,21 +243,41 @@ struct FinancialChartBaseCanvas: View, Equatable {
         coords: FinancialChartCoordinateSystem
     ) {
         let marks = snapshot.annotations.axisMarks
-        let positions = marks.map { coords.x(for: $0.x) }
-        let isCrowded = zip(positions, positions.dropFirst()).contains { $1 - $0 < Self.axisMarkSpacing }
-        for (index, mark) in marks.enumerated() {
-            let anchor: UnitPoint = if isCrowded {
-                index == 0 ? .bottomTrailing : .bottomLeading
-            } else {
-                .bottom
+        guard !marks.isEmpty else { return }
+        let font = Font.system(size: 11, weight: .medium).monospacedDigit()
+        let resolved = marks.map { mark in
+            context.resolve(Text(mark.label).font(font).foregroundStyle(.secondary))
+        }
+        let widths = resolved.map { $0.measure(in: coords.canvasSize).width }
+        var centers = marks.enumerated().map { index, mark in
+            let half = widths[index] / 2
+            let maxX = max(coords.canvasSize.width - half, half)
+            return min(max(coords.x(for: mark.x), half), maxX)
+        }
+        if centers.count >= 2 {
+            let needed = (widths[0] + widths[1]) / 2 + Self.axisMarkGap
+            if centers[1] - centers[0] < needed {
+                let midpoint = (centers[0] + centers[1]) / 2
+                let halfFirst = widths[0] / 2
+                let halfSecond = widths[1] / 2
+                var left = midpoint - Self.axisMarkGap / 2 - halfFirst
+                var right = midpoint + Self.axisMarkGap / 2 + halfSecond
+                if left < halfFirst {
+                    let shift = halfFirst - left
+                    left += shift
+                    right += shift
+                }
+                if right > coords.canvasSize.width - halfSecond {
+                    let shift = right - (coords.canvasSize.width - halfSecond)
+                    left = max(left - shift, halfFirst)
+                    right -= shift
+                }
+                centers[0] = left
+                centers[1] = right
             }
-            context.draw(
-                Text(mark.label)
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.secondary),
-                at: CGPoint(x: positions[index], y: coords.canvasSize.height),
-                anchor: anchor
-            )
+        }
+        for (index, text) in resolved.enumerated() {
+            context.draw(text, at: CGPoint(x: centers[index], y: coords.canvasSize.height), anchor: .bottom)
         }
     }
 

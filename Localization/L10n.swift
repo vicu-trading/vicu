@@ -1042,6 +1042,19 @@ enum L10n {
         }
     }
 
+    enum Technicals {
+        static var title: LocalizedStringKey { "technicals.title" }
+
+        static func text(_ key: String, locale: Locale) -> String {
+            L10n.string("technicals.\(key)", locale: locale)
+        }
+
+        static func format(_ key: String, locale: Locale, _ arguments: CVarArg...) -> String {
+            let resolvedLocale = AppLocale.resolvedLocale(for: locale)
+            return String(format: text(key, locale: resolvedLocale), locale: resolvedLocale, arguments: arguments)
+        }
+    }
+
     enum Chart {
         static var sectionTitle: LocalizedStringKey { "chart.section_title" }
         static var line: LocalizedStringKey { "chart.style.line" }
