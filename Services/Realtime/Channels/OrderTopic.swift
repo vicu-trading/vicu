@@ -14,6 +14,10 @@ struct OrderUpdate: Decodable, Equatable, Sendable {
         ["filled", "partially_filled"].contains(status) || hasFilledQuantity
     }
 
+    var affectsBalances: Bool {
+        hasFill || ["canceled", "expired", "rejected", "replaced"].contains(status)
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         identityID = try container.decode(String.self, forKey: .identityID)

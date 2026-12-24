@@ -99,6 +99,10 @@ struct SubscriptionRegistryTests {
         let requested = Set(registry.open()?.feeds ?? [])
         #expect(Set(registry.applySymbolLimit(200)?.feeds ?? []) == symbols.subtracting(requested))
         #expect(registry.applySymbolLimit(200) == nil)
+        registry.close()
+        let reopened = Set(registry.open()?.feeds ?? [])
+        #expect(reopened.count == 50)
+        #expect(Set(registry.applySymbolLimit(100)?.feeds ?? []) == symbols.subtracting(reopened))
     }
 
     @Test

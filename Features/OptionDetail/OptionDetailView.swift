@@ -63,7 +63,7 @@ struct OptionDetailView: View {
         }
         .navigationTitle(store.descriptor.underlyingSymbol)
         .navigationBarTitleDisplayMode(.inline)
-        .task {
+        .onAppear {
             store.setShowsTradeMarkers(app.showsChartTradeMarkers)
             store.start(app: app)
         }

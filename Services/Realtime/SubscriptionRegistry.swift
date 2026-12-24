@@ -43,6 +43,7 @@ struct SubscriptionRegistry {
     mutating func close() {
         isOpen = false
         pendingReleases.removeAll()
+        symbolLimit = Self.defaultSymbolLimit
         for feed in entries.keys {
             entries[feed]?.phase = .inactive
         }

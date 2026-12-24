@@ -190,6 +190,13 @@ final class AppModel: AssetDetailServicing {
     @ObservationIgnored var inFlightMarketTemperatureTask: Task<CloudMarketTemperature?, Error>?
     @ObservationIgnored var marketIntelGeneration = 0
     @ObservationIgnored var portfolioHistoryTask: Task<Void, Never>?
+    @ObservationIgnored var accountRefreshGeneration = 0
+    @ObservationIgnored var positionsRefreshGeneration = 0
+    @ObservationIgnored var ordersRefreshGeneration = 0
+    @ObservationIgnored var historyRefreshGeneration = 0
+    @ObservationIgnored var holdingPriceFollowerCount = 0
+    @ObservationIgnored var holdingPriceFeedScope: [String] = []
+    @ObservationIgnored var holdingPriceTask: Task<Void, Never>?
     @ObservationIgnored let assetCache = MarketAssetCache()
     @ObservationIgnored let searchCache = SearchDataCache()
     @ObservationIgnored let newsCache = NewsDataCache()

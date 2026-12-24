@@ -98,26 +98,17 @@ struct HomeView: View {
         }
     }
 
-    private var intelligenceSignature: Int {
-        let portfolio = app.portfolio
-        var hasher = Hasher()
-        hasher.combine(portfolio.account)
-        hasher.combine(portfolio.positions)
-        for order in portfolio.orders {
-            hasher.combine(order.id)
-            hasher.combine(order.status)
-            hasher.combine(order.symbol)
-        }
-        hasher.combine(portfolio.historyRange)
-        hasher.combine(portfolio.historyUpdatedAtByRange[portfolio.historyRange])
-        hasher.combine(app.environment)
-        hasher.combine(app.appLanguage)
-        return hasher.finalize()
+    private var intelligenceSignature: HomeIntelligenceKey {
+        HomeIntelligenceKey(
+            valuationRevision: app.portfolio.valuationRevision,
+            environment: app.environment,
+            language: app.appLanguage
+        )
     }
 
     private func recomputeIntelligence() async {
         let next = await app.analyzePortfolioIntelligence()
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, next != intelligenceSnapshot else { return }
         intelligenceSnapshot = next
     }
 }
@@ -233,6 +224,12 @@ struct BrokerLockedPreview<Preview: View>: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 12)
     }
+}
+
+private struct HomeIntelligenceKey: Equatable {
+    let valuationRevision: Int
+    let environment: TradeEnvironment
+    let language: AppLanguage
 }
 
 private enum HomeNavigationRoute: Hashable {

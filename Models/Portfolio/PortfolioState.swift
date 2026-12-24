@@ -5,7 +5,9 @@ struct PortfolioState: Sendable {
     var positions: [Holding] = [] {
         didSet {
             rebuildOptionStrategyCache()
-            rebuildClosingCombinations()
+            if !isReplacingPositionsForPriceOnly {
+                rebuildClosingCombinations()
+            }
         }
     }
     private(set) var optionStrategies: [OptionStrategyGroup] = []
@@ -16,8 +18,11 @@ struct PortfolioState: Sendable {
             rebuildClosingCombinations()
         }
     }
-    var livePrices: [String: Decimal] = [:]
+    var livePrices: [String: LivePriceQuote] = [:]
     private(set) var report = PortfolioReport()
+    private(set) var valuationRevision = 0
+    private(set) var structuralRevision = 0
+    private var isReplacingPositionsForPriceOnly = false
     private(set) var closingCombinationIDs: Set<String> = []
     var historyRange: PortfolioHistoryRange = .oneDay
     var isDailyHistory = false
@@ -69,22 +74,49 @@ struct PortfolioState: Sendable {
         hasLoadedOrders = true
     }
 
-    mutating func applyAccount(_ account: AlpacaAccount) {
+    mutating func applyAccount(_ account: AlpacaAccount, fetchedAt: Date? = nil) {
         self.account = account
-        report = PortfolioReport(account: account, positions: positions)
+        report.account = account
+        report.accountFetchedAt = fetchedAt
+        report.accountPositions = valuedPositions(asOf: fetchedAt)
         hasLoadedAccount = true
+        structuralRevision &+= 1
+        valuationRevision &+= 1
+        applyPrices()
     }
 
-    mutating func applyPositions(_ positions: [Holding]) {
+    mutating func applyPositions(_ positions: [Holding], fetchedAt: Date? = nil) {
+        if let fetchedAt {
+            pruneLivePrices(olderThan: fetchedAt)
+        }
         self.positions = positions
         report.positions = positions
+        if report.accountPositions.isEmpty ||
+            fetchedAt == nil ||
+            (report.accountFetchedAt.map { $0 >= fetchedAt! } ?? false) {
+            report.accountPositions = positions
+        }
         hasLoadedPositions = true
+        structuralRevision &+= 1
+        valuationRevision &+= 1
         applyPrices()
+    }
+
+    mutating func replacePositionsPreservingOrders(_ positions: [Holding]) {
+        isReplacingPositionsForPriceOnly = true
+        defer { isReplacingPositionsForPriceOnly = false }
+        self.positions = positions
+    }
+
+    mutating func recordValuationChange() {
+        valuationRevision &+= 1
     }
 
     mutating func applyOrders(_ orders: [AlpacaOrder]) {
         self.orders = orders
         hasLoadedOrders = true
+        structuralRevision &+= 1
+        valuationRevision &+= 1
     }
 
     mutating func applyHistory(
@@ -101,6 +133,8 @@ struct PortfolioState: Sendable {
             self.historyLoadedRange = targetRange
             self.hasLoadedHistory = true
         }
+        structuralRevision &+= 1
+        valuationRevision &+= 1
     }
 
     mutating func markHistoryFailed(
@@ -123,6 +157,8 @@ struct PortfolioState: Sendable {
             historyLoadedRange = range
             hasLoadedHistory = true
         }
+        structuralRevision &+= 1
+        valuationRevision &+= 1
     }
 
     func optionStrategy(id: String) -> OptionStrategyGroup? {
@@ -188,6 +224,8 @@ struct PortfolioState: Sendable {
         hasLoadedPositions = false
         hasLoadedOrders = false
         hasLoadedHistory = false
+        structuralRevision &+= 1
+        valuationRevision &+= 1
     }
 }
 

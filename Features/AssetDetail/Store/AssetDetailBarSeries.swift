@@ -151,12 +151,12 @@ struct AssetDetailBarSeries: Sendable {
         symbol: String,
         maxCount: Int = AssetIntradaySessionMapper.maxRetainedBars
     ) -> Bool {
-        let minute = Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 60).rounded(.down) * 60)
+        let minuteKey = Int(floor(date.timeIntervalSince1970 / 60))
         if let last = entries.last {
-            guard minute >= last.date else {
+            guard minuteKey >= last.minuteKey else {
                 return false
             }
-            if minute == last.date {
+            if minuteKey == last.minuteKey {
                 let bar = last.bar.including(price: price)
                 guard bar != last.bar else {
                     return false
@@ -165,6 +165,7 @@ struct AssetDetailBarSeries: Sendable {
                 return true
             }
         }
+        let minute = Date(timeIntervalSince1970: Double(minuteKey) * 60)
         let bar = AlpacaMarketBar(
             symbol: symbol,
             open: price,

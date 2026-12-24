@@ -36,6 +36,11 @@ extension AppModel {
             || previousScope != newScope {
             portfolioHistoryTask?.cancel()
             portfolioHistoryTask = nil
+            cancelHoldingPrices()
+            accountRefreshGeneration &+= 1
+            positionsRefreshGeneration &+= 1
+            ordersRefreshGeneration &+= 1
+            historyRefreshGeneration &+= 1
             portfolio.clear()
             accountStore.reset()
             if previousContext != nil, resolution.context == nil {

@@ -18,6 +18,14 @@ extension AppModel {
         }
         let accountCreatedAt = portfolio.account?.createdAt
         let portfolioRequestStartedAt = Date()
+        accountRefreshGeneration &+= 1
+        positionsRefreshGeneration &+= 1
+        ordersRefreshGeneration &+= 1
+        historyRefreshGeneration &+= 1
+        let accountGen = accountRefreshGeneration
+        let positionsGen = positionsRefreshGeneration
+        let ordersGen = ordersRefreshGeneration
+        let historyGen = historyRefreshGeneration
         let displayLocale = appLanguage.locale
         var didReceiveValue = false
         var firstFailure: PortfolioRefreshFailure?
@@ -87,18 +95,20 @@ extension AppModel {
 
                 switch result {
                 case .account(let account):
-                    portfolio.applyAccount(account)
+                    guard accountGen == accountRefreshGeneration else { continue }
+                    portfolio.applyAccount(account, fetchedAt: portfolioRequestStartedAt)
                     credentialsStatus = .connected(activeContext.environment)
                     lastError = nil
                     didReceiveValue = true
                 case .portfolio(let corePortfolio):
+                    guard positionsGen == positionsRefreshGeneration else { continue }
                     if let remotePrecision = corePortfolio.account.precision {
                         applyBrokerPrecision(
                             remotePrecision,
                             for: corePortfolio.account.provider ?? activeContext.brokerProvider
                         )
                     }
-                    portfolio.applyPositions(corePortfolio.holdings)
+                    portfolio.applyPositions(corePortfolio.holdings, fetchedAt: portfolioRequestStartedAt)
                     accountStore.apply(
                         corePortfolio.account,
                         identityID: activeContext.identityID,
@@ -106,9 +116,11 @@ extension AppModel {
                     )
                     didReceiveValue = true
                 case .orders(let orders):
+                    guard ordersGen == ordersRefreshGeneration else { continue }
                     portfolio.applyOrders(orders)
                     didReceiveValue = true
                 case .history(let range, let history):
+                    guard historyGen == historyRefreshGeneration else { continue }
                     portfolio.applyHistory(history, for: range)
                     didReceiveValue = true
                 case .failure(let failure):
@@ -163,6 +175,10 @@ extension AppModel {
         }
 
         let portfolioRequestStartedAt = Date()
+        accountRefreshGeneration &+= 1
+        positionsRefreshGeneration &+= 1
+        let accountGen = accountRefreshGeneration
+        let positionsGen = positionsRefreshGeneration
 
         do {
             async let accountRequest = services.portfolio.fetchAccount(context: activeContext)
@@ -172,13 +188,17 @@ extension AppModel {
                 return
             }
 
-            portfolio.applyAccount(account)
-            portfolio.applyPositions(corePortfolio.holdings)
-            accountStore.apply(
-                corePortfolio.account,
-                identityID: activeContext.identityID,
-                requestedAt: portfolioRequestStartedAt
-            )
+            if accountGen == accountRefreshGeneration {
+                portfolio.applyAccount(account, fetchedAt: portfolioRequestStartedAt)
+            }
+            if positionsGen == positionsRefreshGeneration {
+                portfolio.applyPositions(corePortfolio.holdings, fetchedAt: portfolioRequestStartedAt)
+                accountStore.apply(
+                    corePortfolio.account,
+                    identityID: activeContext.identityID,
+                    requestedAt: portfolioRequestStartedAt
+                )
+            }
             credentialsStatus = .connected(activeContext.environment)
             lastError = nil
         } catch where error.isRequestCancellation {
@@ -344,9 +364,14 @@ extension AppModel {
             throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
         }
 
+        let requestStartedAt = Date()
+        let accountGen = accountRefreshGeneration &+ 1
+        accountRefreshGeneration = accountGen
         let account = try await services.home.fetchAccount(context: activeContext)
         guard isCurrentAccountContext(activeContext) else { throw CancellationError() }
-        portfolio.applyAccount(account)
+        if accountGen == accountRefreshGeneration {
+            portfolio.applyAccount(account, fetchedAt: requestStartedAt)
+        }
         return account
     }
 

@@ -425,6 +425,8 @@ final class AssetDetailStore {
         chartRenderRevision += 1
         snapshotRequestID += 1
         boundStreamFeed = nil
+        interruption = RealtimeInterruption()
+        interruptedAt = nil
         connectionStatus = .disconnected
     }
 
@@ -1131,7 +1133,12 @@ final class AssetDetailStore {
                 let priceChanged = latestTrade?.price != trade.price || latestTrade?.timestamp != trade.timestamp
                 latestTrade = trade
                 if priceChanged {
-                    didChangeChart = mergeLatestTradeIntoChart() || feed == .overnight
+                    if feed == .overnight {
+                        recordLatestOvernightChartBar()
+                        didChangeChart = true
+                    } else if mergeLatestTradeIntoChart() {
+                        didChangeChart = true
+                    }
                 }
             }
 
@@ -1142,6 +1149,9 @@ final class AssetDetailStore {
                 let nextMid = AssetIntradaySessionMapper.chartQuotePrice(incomingQuote)
                 quote = incomingQuote
                 if quoteAffectsChart(previousMid: previousMid, nextMid: nextMid) {
+                    if feed == .overnight {
+                        recordLatestOvernightChartBar()
+                    }
                     didChangeChart = true
                 }
             }
@@ -1216,8 +1226,12 @@ final class AssetDetailStore {
         guard interruption.ends(with: status) else {
             return
         }
-        if selectedRange == .oneDay,
-           interruptedAt.map({ Date().timeIntervalSince($0) > Self.oneDayResumeReloadThreshold }) ?? true {
+        let now = Date()
+        let gapStart = interruptedAt
+        interruptedAt = nil
+        let crossedMinuteBoundary = gapStart.map { Int(floor($0.timeIntervalSince1970 / 60)) != Int(floor(now.timeIntervalSince1970 / 60)) } ?? true
+        let exceededThreshold = gapStart.map { now.timeIntervalSince($0) >= 30 } ?? true
+        if selectedRange == .oneDay, crossedMinuteBoundary || exceededThreshold {
             reloadAfterGap()
         } else {
             refreshSnapshot()
@@ -1569,8 +1583,28 @@ final class AssetDetailStore {
         }
 
         let context = makeIntradaySessionContext(overnightEntries: barSeries.overnightSupplementEntries)
+        if let bar = AssetIntradaySessionMapper.latestOvernightChartBar(context: context) {
+            barSeries.mergeOvernightSupplementBar(bar)
+            return
+        }
+        guard let price = latestTrade?.price,
+              Self.hasValidMarketPrice(price),
+              let date = parsedLatestTradeDate else {
+            return
+        }
+        let minute = Date(timeIntervalSince1970: floor(date.timeIntervalSince1970 / 60) * 60)
         barSeries.mergeOvernightSupplementBar(
-            AssetIntradaySessionMapper.latestOvernightChartBar(context: context)
+            AlpacaMarketBar(
+                symbol: symbol,
+                open: price,
+                high: price,
+                low: price,
+                close: price,
+                volume: nil,
+                vwap: nil,
+                tradeCount: nil,
+                timestamp: VicuProtoJSON.formatTimestamp(minute)
+            )
         )
     }
 

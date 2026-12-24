@@ -1,26 +1,57 @@
 import Foundation
 
+struct LivePriceQuote: Equatable, Sendable {
+    let price: Decimal
+    let receivedAt: Date
+}
+
 struct PortfolioReport: Sendable {
     var account: AlpacaAccount?
+    var accountFetchedAt: Date?
+    var accountPositions: [Holding] = []
     var positions: [Holding] = []
 }
 
 extension PortfolioState {
-    mutating func applyPrices(_ prices: [String: Decimal] = [:]) {
-        livePrices.merge(prices) { _, new in new }
-        guard !livePrices.isEmpty else { return }
+    func valuedPositions(asOf cutoff: Date?) -> [Holding] {
+        guard let cutoff else { return positions }
+        return report.positions.map { base in
+            guard let quote = livePrices[base.symbol], quote.receivedAt <= cutoff else { return base }
+            return base.valued(at: quote.price) ?? base
+        }
+    }
 
-        let valued = positions.map { holding in
-            livePrices[holding.symbol].flatMap(holding.valued) ?? holding
+    mutating func applyPrices(_ prices: [String: Decimal] = [:], at timestamp: Date = Date()) {
+        for (symbol, price) in prices {
+            livePrices[symbol] = LivePriceQuote(price: price, receivedAt: timestamp)
         }
-        if valued != positions {
-            positions = valued
+
+        var didChange = false
+        if !report.positions.isEmpty {
+            let valued: [Holding] = livePrices.isEmpty
+                ? report.positions
+                : report.positions.map { base in
+                    livePrices[base.symbol].flatMap { base.valued(at: $0.price) } ?? base
+                }
+            if valued != positions {
+                replacePositionsPreservingOrders(valued)
+                didChange = true
+            }
         }
-        guard var account = report.account else { return }
-        account.apply(MarketValueChange(from: report.positions, to: positions, currency: account.currency ?? "USD"))
-        if account != self.account {
-            self.account = account
+        if var account = report.account {
+            account.apply(MarketValueChange(from: report.accountPositions, to: positions, currency: account.currency ?? "USD"))
+            if account != self.account {
+                self.account = account
+                didChange = true
+            }
         }
+        if didChange {
+            recordValuationChange()
+        }
+    }
+
+    mutating func pruneLivePrices(olderThan cutoff: Date) {
+        livePrices = livePrices.filter { $0.value.receivedAt >= cutoff }
     }
 
     mutating func forgetPrices() {
@@ -35,11 +66,15 @@ private struct MarketValueChange {
     var net: Decimal { long - short }
 
     init(from old: [Holding], to new: [Holding], currency: String) {
-        for (old, new) in zip(old, new) where new.currencyCode.caseInsensitiveCompare(currency) == .orderedSame {
-            guard let old = NumberParser.decimal(from: old.marketValue),
-                  let new = NumberParser.decimal(from: new.marketValue) else { continue }
-            long += max(new, 0) - max(old, 0)
-            short += max(-new, 0) - max(-old, 0)
+        let oldBySymbol = Dictionary(old.map { ($0.symbol, $0) }, uniquingKeysWith: { first, _ in first })
+        for holding in new where holding.currencyCode.caseInsensitiveCompare(currency) == .orderedSame {
+            guard let previous = oldBySymbol[holding.symbol],
+                  previous.quantity == holding.quantity,
+                  previous.side == holding.side,
+                  let oldValue = NumberParser.decimal(from: previous.marketValue),
+                  let newValue = NumberParser.decimal(from: holding.marketValue) else { continue }
+            long += max(newValue, 0) - max(oldValue, 0)
+            short += max(-newValue, 0) - max(-oldValue, 0)
         }
     }
 }

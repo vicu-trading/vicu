@@ -40,6 +40,23 @@ final class AssetDetailStoreTests: XCTestCase {
         ])
     }
 
+    func testBarSeriesMergePriceMatchesNonZeroSecondsInSameMinute() {
+        var series = AssetDetailBarSeries()
+        let initial = makeBar(timestamp: "2026-06-17T14:00:15Z", close: 100)
+        XCTAssertTrue(series.merge(initial))
+
+        let sameMinuteLater = Date(timeIntervalSince1970: 1_781_704_845)
+        XCTAssertTrue(series.merge(price: 102, at: sameMinuteLater, symbol: "AAPL"))
+        XCTAssertEqual(series.entries.count, 1)
+        XCTAssertEqual(series.entries[0].bar.close, 102)
+        XCTAssertEqual(series.entries[0].bar.high, 102)
+
+        let nextMinute = sameMinuteLater.addingTimeInterval(20)
+        XCTAssertTrue(series.merge(price: 103, at: nextMinute, symbol: "AAPL"))
+        XCTAssertEqual(series.entries.count, 2)
+        XCTAssertEqual(series.entries[1].bar.close, 103)
+    }
+
     func testBarSeriesOvernightSupplementDeduplicatesByMinuteAndKeepsNewest() {
         var series = AssetDetailBarSeries()
         let first = makeBar(timestamp: "2026-06-17T02:05:10Z", close: 200)

@@ -50,18 +50,31 @@ final class MarketIndexProxyStore {
                 channels: AlpacaRealtimeChannel.tradeQuote
             )
             let disposeBag = DisposeBag()
+            var interruption = RealtimeInterruption()
             source
                 .buffer(
                     timeSpan: Self.realtimeVisualRefreshInterval,
                     count: Self.realtimeVisualRefreshMaxBatchSize,
                     scheduler: MainScheduler.instance
                 )
-                .compactMap(MarketIndexRealtimeReducer.latestPrices)
+                .filter { !$0.isEmpty }
+                .map { events in
+                    var hasResumed = false
+                    for case .connection(let status) in events where interruption.ends(with: status) {
+                        hasResumed = true
+                    }
+                    return (updates: MarketIndexRealtimeReducer.latestPrices(from: events), hasResumed: hasResumed)
+                }
                 .observe(on: MainScheduler.instance)
                 .subscribe(
-                    onNext: { [weak self] updates in
-                        Task { @MainActor [weak self] in
-                            self?.apply(updates)
+                    onNext: { [weak self, weak app] batch in
+                        Task { @MainActor [weak self, weak app] in
+                            if let updates = batch.updates {
+                                self?.apply(updates)
+                            }
+                            if batch.hasResumed, let app {
+                                _ = try? await app.fetchMarketOverview(forceRefresh: true)
+                            }
                         }
                     },
                     onError: { _ in }
@@ -128,24 +141,40 @@ final class MarketIndexProxyStore {
 struct MarketIndexProxyPanel: View {
     @Environment(AppModel.self) private var app
     @State private var store: MarketIndexProxyStore?
+    @State private var isVisible = false
 
     let overview: MarketOverview
     var session: MarketSession? = nil
 
     var body: some View {
         IndexProxyGrid(quotes: store?.displayedQuotes ?? overview.indexQuotes)
-            .task(id: baselineID) {
-                if store == nil {
-                    store = MarketIndexProxyStore(overview: overview, app: app)
-                }
-                store?.sync(overview: overview)
+            .onAppear {
+                isVisible = true
+                let current = ensureStore()
+                current.sync(overview: overview)
+                current.bindRealtime()
             }
-            .task(id: realtimeStreamID) {
-                store?.bindRealtime()
+            .onChange(of: baselineID) { _, _ in
+                ensureStore().sync(overview: overview)
+            }
+            .onChange(of: realtimeStreamID) { _, _ in
+                if isVisible {
+                    ensureStore().bindRealtime()
+                }
             }
             .onDisappear {
+                isVisible = false
                 store?.stopRealtime()
             }
+    }
+
+    private func ensureStore() -> MarketIndexProxyStore {
+        if let store {
+            return store
+        }
+        let created = MarketIndexProxyStore(overview: overview, app: app)
+        store = created
+        return created
     }
 
     private var displayedQuotes: [MarketIndexQuote] {

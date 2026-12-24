@@ -14,6 +14,11 @@ extension AppModel {
     func resetActiveSessionState() async {
         portfolioHistoryTask?.cancel()
         portfolioHistoryTask = nil
+        cancelHoldingPrices()
+        accountRefreshGeneration &+= 1
+        positionsRefreshGeneration &+= 1
+        ordersRefreshGeneration &+= 1
+        historyRefreshGeneration &+= 1
         await liveActivities.stop()
         pendingOrdersListRequest = nil
         pendingOrderDetailRequest = nil

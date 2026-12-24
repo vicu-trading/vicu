@@ -37,7 +37,7 @@ extension AppModel {
                 return
             }
         }
-        if !Task.isCancelled, isCurrentAccountContext(context), changes.contains(where: \.hasFill) {
+        if !Task.isCancelled, isCurrentAccountContext(context), changes.contains(where: \.affectsBalances) {
             try? await refreshPositions()
         }
     }

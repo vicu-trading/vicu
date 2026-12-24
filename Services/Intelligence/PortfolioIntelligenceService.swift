@@ -26,7 +26,9 @@ struct LocalPortfolioIntelligenceService: PortfolioIntelligenceServicing {
         environment: TradeEnvironment,
         locale: Locale
     ) async -> PortfolioIntelligenceSnapshot {
-        analyzeSync(portfolio: portfolio, environment: environment, locale: locale)
+        await Task.detached(priority: .userInitiated) {
+            self.analyzeSync(portfolio: portfolio, environment: environment, locale: locale)
+        }.value
     }
 
     func analyzeSync(

@@ -38,6 +38,48 @@ final class PortfolioIntelligenceTests: XCTestCase {
         XCTAssertEqual(state.positions.first?.marketValue, "2000")
     }
 
+    func testLivePricesSurviveReverseRefreshOrderAndPruneStaleQuotes() {
+        let baseAccount = makeAccount(equity: "3000", cash: "1000", buyingPower: "0", longMV: "2000", shortMV: "0")
+        let basePositions = [makePosition(symbol: "AAPL", marketValue: "2000", unrealizedPL: "500", unrealizedPLPC: "0.3333")]
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        let tStart = t0.addingTimeInterval(-10)
+        let t1 = t0.addingTimeInterval(10)
+        let t2 = t0.addingTimeInterval(20)
+
+        var forward = PortfolioState()
+        forward.applyAccount(baseAccount, fetchedAt: tStart)
+        forward.applyPositions(basePositions, fetchedAt: tStart)
+        forward.applyPrices(["AAPL": 22], at: t0)
+
+        var reverse = PortfolioState()
+        reverse.applyPositions(basePositions, fetchedAt: tStart)
+        reverse.applyPrices(["AAPL": 22], at: t0)
+        reverse.applyAccount(baseAccount, fetchedAt: tStart)
+
+        XCTAssertEqual(reverse.account?.equity, forward.account?.equity)
+        XCTAssertEqual(reverse.positions.first?.marketValue, "2200")
+        XCTAssertEqual(reverse.account?.equity, "3200")
+
+        reverse.applyPositions([makePosition(symbol: "AAPL", marketValue: "2500", unrealizedPL: "1000", unrealizedPLPC: "0.6667")], fetchedAt: t1)
+        XCTAssertEqual(reverse.positions.first?.marketValue, "2500")
+        XCTAssertEqual(reverse.account?.equity, "3500")
+
+        reverse.applyPrices(["AAPL": 26], at: t2)
+        reverse.applyPositions([makePosition(symbol: "AAPL", marketValue: "2500", unrealizedPL: "1000", unrealizedPLPC: "0.6667")], fetchedAt: t1)
+        XCTAssertEqual(reverse.positions.first?.marketValue, "2600")
+        XCTAssertEqual(reverse.account?.equity, "3600")
+
+        for _ in 0..<5 {
+            reverse.applyPrices(["AAPL": 26], at: t2)
+        }
+        XCTAssertEqual(reverse.positions.first?.marketValue, "2600")
+        XCTAssertEqual(reverse.account?.equity, "3600")
+
+        let doubled = makePosition(symbol: "AAPL", marketValue: "5200", unrealizedPL: "2200", unrealizedPLPC: "0.7333", quantity: "200")
+        reverse.applyPositions([doubled], fetchedAt: t2.addingTimeInterval(1))
+        XCTAssertEqual(reverse.account?.equity, "3000")
+    }
+
     func testEmptyPortfolioReturnsEmptyGradeAndSafeZeros() async {
         let state = PortfolioState()
         let snapshot = await service.analyze(portfolio: state, environment: .paper, locale: enLocale)
@@ -620,7 +662,8 @@ final class PortfolioIntelligenceTests: XCTestCase {
         unrealizedPL: String?,
         unrealizedPLPC: String?,
         assetClass: String = "us_equity",
-        side: String = "long"
+        side: String = "long",
+        quantity: String = "100"
     ) -> Holding {
         Holding(
             assetID: "asset-\(symbol)",
@@ -628,8 +671,8 @@ final class PortfolioIntelligenceTests: XCTestCase {
             exchange: "NASDAQ",
             assetClass: assetClass,
             assetMarginable: true,
-            quantity: "100",
-            quantityAvailable: "100",
+            quantity: quantity,
+            quantityAvailable: quantity,
             averageEntryPrice: "100",
             side: side,
             marketValue: marketValue,
