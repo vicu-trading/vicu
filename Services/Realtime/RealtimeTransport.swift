@@ -15,6 +15,7 @@ enum RealtimeFailure: Error, Equatable, Sendable {
     case sessionMissing
     case sessionExpired
     case forbidden
+    case unsupported
     case rateLimited(retryAfter: Duration?)
     case lost(String)
 
@@ -34,6 +35,7 @@ enum RealtimeFailure: Error, Equatable, Sendable {
         case .sessionMissing, .sessionExpired: L10n.API.sessionExpired(locale: AppLocale.current)
         case .rateLimited: L10n.API.rateLimited(locale: AppLocale.current)
         case .forbidden: HTTPURLResponse.localizedString(forStatusCode: 403)
+        case .unsupported: HTTPURLResponse.localizedString(forStatusCode: 404)
         case .lost(let message): message
         }
     }

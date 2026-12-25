@@ -19,7 +19,9 @@ final class NoticeStore {
 
     var showsKeyboard = false
     private static let cacheLifetime: TimeInterval = 3600
+    private static let retryPolicy = ReconnectPolicy()
     private(set) var phase = Phase.loading
+    private(set) var scopeRevision = 0
     private var active: [AppNotice] = []
     private var dismissedIDs: [String] = []
     #if DEBUG
@@ -41,6 +43,7 @@ final class NoticeStore {
     @ObservationIgnored private var expiry: Task<Void, Never>?
     @ObservationIgnored private var scheduledRead: Task<Void, Never>?
     @ObservationIgnored private var request: Task<AppNoticeFeed, Error>?
+    @ObservationIgnored private var refreshing: Task<Void, Never>?
 
     init(
         service: any VicuNoticeServicing,
@@ -91,6 +94,8 @@ final class NoticeStore {
         generation += 1
         request?.cancel()
         request = nil
+        refreshing?.cancel()
+        refreshing = nil
         expiry?.cancel()
         scheduledRead?.cancel()
     }
@@ -99,6 +104,7 @@ final class NoticeStore {
         guard scope != next else { return }
         suspend()
         scope = next
+        scopeRevision += 1
         cacheDeadline = nil
         anchor = nil
         active = []
@@ -137,12 +143,47 @@ final class NoticeStore {
     }
 
     func load(for scope: NoticeScope) async throws {
+        refreshing?.cancel()
+        refreshing = nil
+        if phase == .failed { phase = .loading }
+        do {
+            try await read(for: scope)
+        } catch {
+            if refreshing == nil { refresh(for: scope, after: error) }
+            throw error
+        }
+    }
+
+    func refresh(for scope: NoticeScope, after failure: (any Error)? = nil) {
+        guard self.scope == scope, !suspended else { return }
+        refreshing?.cancel()
+        refreshing = Task { [weak self] in
+            var failure = failure
+            var attempt = 0
+            while !Task.isCancelled {
+                if let failure {
+                    let delay = Self.retryPolicy.delay(after: RealtimeFailure(failure), attempt: attempt, jitter: .random(in: 0...1))
+                    attempt += 1
+                    try? await Task.sleep(for: delay)
+                    guard !Task.isCancelled else { return }
+                }
+                do {
+                    try await self?.read(for: scope)
+                    self?.refreshing = nil
+                    return
+                } catch {
+                    failure = error
+                }
+            }
+        }
+    }
+
+    private func read(for scope: NoticeScope) async throws {
         try Task.checkCancellation()
         guard self.scope == scope, !suspended else { throw CancellationError() }
         generation += 1
         let current = generation
         request?.cancel()
-        if phase == .failed { phase = .loading }
         let task = Task { [service] in try await service.fetchActiveNotices(for: scope) }
         request = task
         defer { if generation == current { request = nil } }
@@ -192,17 +233,9 @@ final class NoticeStore {
         let delay = nextStart.timeIntervalSince(now)
         guard !refreshing || delay > 0 else { return }
         scheduledRead = Task { [weak self] in
-            let jitter = Double.random(in: 0.1...1)
-            for wait in [max(0, delay) + jitter, 10, 30] {
-                try? await Task.sleep(for: .seconds(wait))
-                guard !Task.isCancelled, let self else { return }
-                do {
-                    try await self.load(for: scope)
-                    return
-                } catch where error.isRequestCancellation {
-                    return
-                } catch {}
-            }
+            try? await Task.sleep(for: .seconds(max(0, delay) + .random(in: 0.1...1)))
+            guard !Task.isCancelled else { return }
+            self?.refresh(for: scope)
         }
     }
 }

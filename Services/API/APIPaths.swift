@@ -132,6 +132,7 @@ enum APIPaths {
         }
 
         enum Notices {
+            static let publicWebSocket = "ws/v1/notices"
             static let listActive = "vicu.app.v1.NoticeService/ListActiveNotices"
         }
 

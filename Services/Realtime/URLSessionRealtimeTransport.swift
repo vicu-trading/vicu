@@ -12,7 +12,7 @@ struct URLSessionRealtimeTransport: RealtimeTransport {
         try Task.checkCancellation()
         let task = urlSession.webSocketTask(with: request)
         task.resume()
-        return URLSessionRealtimeSocket(task: task, coordinator: coordinator, generation: generation)
+        return URLSessionRealtimeSocket(task: task, session: .init(coordinator: coordinator, generation: generation))
     }
 
     func refreshSession() async throws {
@@ -20,10 +20,41 @@ struct URLSessionRealtimeTransport: RealtimeTransport {
     }
 }
 
+struct PublicNoticeTransport: RealtimeTransport {
+    let baseURL: URL
+    private static let urlSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        return URLSession(configuration: configuration)
+    }()
+
+    func open() async throws -> any RealtimeSocket {
+        try Task.checkCancellation()
+        let url = APIPaths.VicuServer.webSocketBaseURL(from: baseURL)
+            .appendingPathComponent(APIPaths.VicuServer.Notices.publicWebSocket)
+        var request = URLRequest(url: url)
+        #if DEBUG
+        request = DevHeaderRules.apply(to: request)
+        #endif
+        let task = Self.urlSession.webSocketTask(with: request)
+        task.resume()
+        return URLSessionRealtimeSocket(task: task, session: nil)
+    }
+
+    func refreshSession() async throws {
+        throw RealtimeFailure.forbidden
+    }
+}
+
 struct URLSessionRealtimeSocket: RealtimeSocket {
+    struct Session {
+        let coordinator: VicuSessionCoordinator
+        let generation: UInt64
+    }
+
     let task: URLSessionWebSocketTask
-    let coordinator: VicuSessionCoordinator
-    let generation: UInt64
+    let session: Session?
 
     func send(_ text: String) {
         task.send(.string(text)) { [task] error in
@@ -42,11 +73,14 @@ struct URLSessionRealtimeSocket: RealtimeSocket {
             }
         } catch {
             try Task.checkCancellation()
-            if task.closeCode == .policyViolation, task.closeReason == Data("SESSION_ENDED".utf8) {
-                await coordinator.clearSessionAndDeviceKey(expectedGeneration: generation, notifyInvalidation: true)
+            if let session, task.closeCode == .policyViolation, task.closeReason == Data("SESSION_ENDED".utf8) {
+                await session.coordinator.clearSessionAndDeviceKey(expectedGeneration: session.generation, notifyInvalidation: true)
                 throw RealtimeFailure.sessionMissing
             }
             let response = task.response as? HTTPURLResponse
+            if session == nil, response?.statusCode == 404 {
+                throw RealtimeFailure.unsupported
+            }
             throw Self.failure(
                 statusCode: response?.statusCode,
                 closeCode: task.closeCode,

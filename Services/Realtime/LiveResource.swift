@@ -8,7 +8,7 @@ enum LiveReading: Sendable {
 @MainActor
 struct LiveResource<Frame: Sendable> {
     let topic: RealtimeTopic<Frame>
-    let realtime: any RealtimeServicing
+    let realtime: any RealtimeSubscribing
     var patience: Duration?
     var retryDelays: [Duration] = [.seconds(2), .seconds(4)]
 
