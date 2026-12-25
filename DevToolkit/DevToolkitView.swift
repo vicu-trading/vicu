@@ -47,7 +47,6 @@ struct DevToolkitPage: View {
                 }
                 .tint(.green)
             }
-            .sensoryFeedback(.selection, trigger: store.showsFloatingEntry)
 
             DiagnosticsSectionsView()
 

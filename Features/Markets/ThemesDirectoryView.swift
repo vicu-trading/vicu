@@ -164,8 +164,8 @@ struct ThemesDirectoryView: View {
                 actionsMenu
             }
         }
-        .sensoryFeedback(.selection, trigger: filter)
-        .sensoryFeedback(.selection, trigger: sort)
+        .appFeedback(.selection, trigger: filter)
+        .appFeedback(.selection, trigger: sort)
         .searchable(
             text: $searchText,
             placement: .navigationBarDrawer(displayMode: .always),

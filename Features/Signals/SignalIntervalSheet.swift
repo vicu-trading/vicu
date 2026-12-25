@@ -122,7 +122,6 @@ struct SignalIntervalSheet: View {
                 selection: $chartSelection,
                 isScrubbing: $isScrubbing
             ) { _ in "" }
-            .sensoryFeedback(.selection, trigger: isScrubbing)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L10n.Signals.format("interval.chart.accessibility", locale: locale, summaryText))
         } else if loadFailed {

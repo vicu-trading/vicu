@@ -358,6 +358,7 @@ final class MarketSearchStore {
 
     func updateScope(_ newScope: MarketSearchScope, app: AppModel) {
         guard scope != newScope else { return }
+        AppFeedback.play(.selection)
         scope = newScope
         if !activeQuery.isEmpty {
             updateQuery(activeQuery, app: app, immediate: true)

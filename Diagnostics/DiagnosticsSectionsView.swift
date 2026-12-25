@@ -69,7 +69,7 @@ struct DiagnosticsSectionsView: View {
                         .accessibilityHidden(true)
                 }
             }
-            .sensoryFeedback(.success, trigger: copyTrigger)
+            .appFeedback(.copied, trigger: copyTrigger)
 
             ShareLink(
                 item: DiagnosticsReportTransferable(center: center),

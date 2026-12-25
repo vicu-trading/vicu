@@ -161,9 +161,9 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
             }
             .toolbarBackground(.hidden, for: .navigationBar)
             .presentationBackground(.thinMaterial)
-            .sensoryFeedback(.selection, trigger: SelectionFeedbackKey(contentID: contentID, options: options))
-            .sensoryFeedback(.success, trigger: didSaveImage) { _, saved in saved }
-            .sensoryFeedback(.success, trigger: copiedLinkCount)
+            .appFeedback(.selection, trigger: SelectionFeedbackKey(contentID: contentID, options: options))
+            .appFeedback(.saved, trigger: didSaveImage) { _, saved in saved }
+            .appFeedback(.copied, trigger: copiedLinkCount)
             .task(id: copiedLinkCount) {
                 guard showsCopiedLink else { return }
                 try? await Task.sleep(for: .seconds(1.6))
@@ -410,6 +410,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
             try await SharePhotoLibraryWriter.writePNGData(renderedImage.pngData)
             didSaveImage = renderKey == savingKey
         } catch {
+            AppFeedback.play(.error)
             toastCenter.showErrorMessage(L10n.SharePoster.saveFailed(locale: locale))
         }
     }

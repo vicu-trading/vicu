@@ -2306,6 +2306,7 @@ final class TradeStore {
         let currentValidation = validation
         guard currentValidation.canSubmit else {
             let errorMessage = currentValidation.errors.first ?? L10n.Trade.simpleOrderUnavailable(locale: locale)
+            AppFeedback.play(.warning)
             message = errorMessage
             return .failure(errorMessage)
         }

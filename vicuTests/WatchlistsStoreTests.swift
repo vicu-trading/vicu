@@ -447,6 +447,40 @@ final class WatchlistsStoreTests: XCTestCase {
         XCTAssertEqual(store.defaultWatchlist?.symbols, ["AAPL", "NVDA"])
     }
 
+    func testFavoriteFeedbackFollowsTheTapAndIsNotReplayedBySync() async {
+        let sink = FeedbackRecorder()
+        let previous = AppFeedback.shared
+        let feedback = AppFeedback(output: sink)
+        feedback.configure(UserPreferences(storage: MemoryAppConfigurationStore()), active: true) { "id-1" }
+        AppFeedback.shared = feedback
+        defer { AppFeedback.shared = previous }
+
+        let service = StubWatchlistsService()
+        let mergeGate = WatchlistsTestGate()
+        await service.setMergeGate(mergeGate)
+        let app = makeManagedApp(watchlists: service)
+        let session = makeSession()
+        app.vicuSession = session
+        app.services.configurationStore.setValue(["AAPL"], for: session.personalSymbolsKey)
+        let store = WatchlistsStore()
+        store.activate(session: session, services: app.services)
+
+        let loadTask = Task { await store.load(app: app) }
+        await mergeGate.waitUntilEntered()
+        try? await store.toggleFavorite("MSFT", app: app)
+        XCTAssertEqual(sink.patterns, [FeedbackCatalog.pattern(for: .favoriteAdded)])
+        await mergeGate.release()
+        await loadTask.value
+        XCTAssertEqual(store.defaultWatchlist?.symbols, ["AAPL", "MSFT"])
+        XCTAssertEqual(sink.patterns.count, 1)
+
+        await service.setFailure(APIClientError.transport(URLError(.networkConnectionLost)), forCall: "add")
+        try? await Task.sleep(for: .milliseconds(150))
+        try? await store.toggleFavorite("NVDA", app: app)
+        XCTAssertEqual(store.defaultWatchlist?.symbols, ["AAPL", "MSFT"])
+        XCTAssertEqual(sink.patterns.map(\.haptic), [.light, .light, .error])
+    }
+
     func testPreservedLegacyWatchlistsUploadOnNextLoad() async throws {
         let service = StubWatchlistsService()
         let app = makeManagedApp(watchlists: service)

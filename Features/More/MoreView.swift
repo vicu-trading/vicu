@@ -14,6 +14,16 @@ struct MoreView: View {
             : L10n.More.notificationsOff(locale: locale)
     }
 
+    private var feedbackSummary: String {
+        let settings = app.preferences[FeedbackPreferences.key]
+        switch (settings.sounds, settings.haptics) {
+        case (true, true): return L10n.More.notificationsOn(locale: locale)
+        case (false, false): return L10n.More.notificationsOff(locale: locale)
+        case (true, false): return L10n.string("feedback.soundsOnly", locale: locale)
+        case (false, true): return L10n.string("feedback.hapticsOnly", locale: locale)
+        }
+    }
+
     var body: some View {
         List {
             if app.isGuestSession {
@@ -34,6 +44,17 @@ struct MoreView: View {
                             badgeColor: .red
                         )
                     }
+                }
+
+                NavigationLink {
+                    FeedbackSettingsView()
+                } label: {
+                    AppSettingsRow(
+                        title: "feedback.title",
+                        detail: feedbackSummary,
+                        systemImage: "waveform",
+                        badgeColor: .gray
+                    )
                 }
 
                 NavigationLink {

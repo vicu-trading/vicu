@@ -175,7 +175,7 @@ struct AccountSecurityView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("acct.security")
         .navigationBarTitleDisplayMode(.inline)
-        .sensoryFeedback(.success, trigger: completed)
+        .appFeedback(.completed, trigger: completed)
         .task { await reload() }
         .refreshable { await reload() }
     }

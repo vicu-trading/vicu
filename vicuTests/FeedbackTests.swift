@@ -1,0 +1,510 @@
+import AVFAudio
+import XCTest
+@testable import vicu
+
+final class FeedbackTests: XCTestCase {
+    func testAudioResources() throws {
+        let durations: [FeedbackSound: TimeInterval] = [.tick: 0.06, .latch: 0.1, .glass: 0.36, .knock: 0.3]
+        for tone in FeedbackSound.allCases {
+            let url = try XCTUnwrap(tone.url)
+            let player = try AVAudioPlayer(contentsOf: url)
+            XCTAssertEqual(player.duration, try XCTUnwrap(durations[tone]), accuracy: 0.001)
+            XCTAssertEqual(player.numberOfChannels, 1)
+        }
+    }
+
+    func testSilentPreferencesCoverEveryEvent() {
+        for event in FeedbackEvent.allCases {
+            let pattern = FeedbackCatalog.pattern(for: event)
+            let quiet = pattern.applying(.init(sounds: false))
+            XCTAssertNil(quiet.sound)
+            XCTAssertEqual(quiet.haptic, pattern.haptic)
+            let still = pattern.applying(.init(haptics: false))
+            XCTAssertNil(still.haptic)
+            XCTAssertEqual(still.sound, pattern.sound)
+            if pattern.sound != nil {
+                XCTAssertGreaterThan(pattern.volume, 0)
+                XCTAssertLessThanOrEqual(pattern.volume, 1)
+            }
+            var policy = FeedbackPolicy()
+            XCTAssertNil(policy.resolve(event, settings: .init(sounds: false, haptics: false), at: 0))
+        }
+    }
+
+    func testDetailPreferencesAreIndependent() {
+        let settings = FeedbackPreferences(keypadSounds: false, chartHaptics: false, orderSounds: false)
+        for event in [FeedbackEvent.keypadTap, .keypadDelete, .keypadClear, .orderFilled, .orderRejected, .orderSubmitted] {
+            let pattern = FeedbackCatalog.pattern(for: event).applying(settings)
+            XCTAssertNil(pattern.sound)
+            XCTAssertNotNil(pattern.haptic)
+        }
+        for event in [FeedbackEvent.chartTick, .chartStart, .chartDay, .chartSnap] {
+            let pattern = FeedbackCatalog.pattern(for: event).applying(settings)
+            XCTAssertNil(pattern.haptic)
+            XCTAssertNil(pattern.sound)
+        }
+        XCTAssertEqual(FeedbackCatalog.pattern(for: .favoriteAdded).applying(settings).sound, .tick)
+        XCTAssertEqual(FeedbackCatalog.pattern(for: .selection).applying(settings).haptic, .selection)
+    }
+
+    @MainActor
+    func testDefaultAndPersistedPreferences() async {
+        let storage = MemoryAppConfigurationStore()
+        let preferences = UserPreferences(storage: storage)
+        let key = FeedbackPreferences.key
+        XCTAssertEqual(preferences[key], .init(sounds: true, haptics: true, keypadSounds: true, chartHaptics: true, orderSounds: true))
+        preferences[key].chartHaptics = false
+        preferences[key].sounds = false
+        preferences[key].strength = .medium
+        let reopened = UserPreferences(storage: storage)
+        XCTAssertEqual(reopened[key], .init(sounds: false, chartHaptics: false, strength: .medium))
+    }
+
+    func testLegacySettingsPreserveOptOutsAndPreviousStrength() throws {
+        let json = #"{"sounds":false,"haptics":false,"keypadSounds":false,"chartHaptics":false,"orderSounds":false}"#
+        let settings = try JSONDecoder().decode(FeedbackPreferences.self, from: Data(json.utf8))
+        XCTAssertEqual(settings, .init(sounds: false, haptics: false, keypadSounds: false,
+                                       chartHaptics: false, orderSounds: false, strength: .strong))
+    }
+
+    func testStrengthScalesImpactsAndKeepsNotificationPatternsDistinct() {
+        for pulse in [FeedbackHaptic.micro, .tick, .selection, .light, .firm] {
+            XCTAssertLessThan(pulse.intensity(at: .light), pulse.intensity(at: .medium))
+            XCTAssertLessThan(pulse.intensity(at: .medium), pulse.intensity(at: .strong))
+            XCTAssertLessThanOrEqual(pulse.intensity(at: .strong), 1)
+            XCTAssertNil(pulse.reducedSequence)
+        }
+        XCTAssertEqual(FeedbackHaptic.selection.intensity(at: .strong), 0.8)
+        XCTAssertEqual(FeedbackHaptic.success.reducedSequence?.first, .tick)
+        XCTAssertEqual(FeedbackHaptic.success.reducedSequence?.remaining, [.firm])
+        XCTAssertEqual(FeedbackHaptic.warning.reducedSequence?.first, .firm)
+        XCTAssertEqual(FeedbackHaptic.warning.reducedSequence?.remaining, [.tick])
+        XCTAssertEqual(FeedbackHaptic.error.reducedSequence?.remaining, [.tick, .firm])
+    }
+
+    @MainActor
+    func testStrengthAppliesToPreviewAndLiveFeedbackWithoutChangingAudio() async {
+        let sink = FeedbackRecorder()
+        let engine = AppFeedback(output: sink)
+        let settings = UserPreferences(storage: MemoryAppConfigurationStore())
+        engine.configure(settings, active: true) { "a" }
+        for (index, strength) in HapticStrength.allCases.enumerated() {
+            settings[FeedbackPreferences.key].strength = strength
+            engine.preview(.selection)
+            engine.preview(.saved)
+            engine.emit(.saved, at: Double(index))
+            let results = Array(sink.patterns.suffix(3))
+            XCTAssertEqual(results.map(\.strength), [strength, strength, strength])
+            XCTAssertEqual(results.map(\.sound), [nil, .glass, .glass])
+            XCTAssertEqual(results.map(\.haptic), [.selection, .success, .success])
+            XCTAssertEqual(results[1], results[2])
+        }
+        settings[FeedbackPreferences.key].haptics = false
+        engine.preview(.selection)
+        XCTAssertEqual(sink.patterns.count, 9)
+    }
+
+    func testChartThrottlingAndKeypadIndependence() {
+        var policy = FeedbackPolicy()
+        let settings = FeedbackPreferences()
+        XCTAssertEqual(policy.resolve(.chartStart, settings: settings, at: 0)?.haptic, .light)
+        XCTAssertNil(policy.resolve(.chartTick, settings: settings, at: 0.04))
+        XCTAssertEqual(policy.resolve(.chartDay, settings: settings, at: 0.051)?.haptic, .tick)
+        XCTAssertEqual(policy.resolve(.keypadTap, settings: settings, at: 0.052)?.sound, .tick)
+        XCTAssertEqual(policy.resolve(.priceStep, settings: settings, at: 0.1)?.haptic, .tick)
+        XCTAssertEqual(policy.resolve(.priceStep, settings: settings, at: 0.17)?.haptic, .micro)
+        var ticks = 0
+        for i in 0..<1200 {
+            if policy.resolve(.chartTick, settings: settings, at: 1 + Double(i) / 120) != nil { ticks += 1 }
+        }
+        XCTAssertLessThanOrEqual(ticks, 200)
+        XCTAssertGreaterThan(ticks, 160)
+    }
+
+    func testOrderSemantics() {
+        for status in ["new", "accepted", "pending_new", "pending_cancel", "pending_replace", "expired", "unknown"] {
+            XCTAssertNil(OrderFeedbackPolicy.event(status: status))
+        }
+        XCTAssertEqual(OrderFeedbackPolicy.event(status: "new", submission: true), .orderSubmitted)
+        XCTAssertEqual(OrderFeedbackPolicy.event(status: "filled", submission: true), .orderFilled)
+        XCTAssertEqual(OrderFeedbackPolicy.event(status: "partial_fill"), .orderPartial)
+        XCTAssertEqual(OrderFeedbackPolicy.event(status: "rejected"), .orderRejected)
+        XCTAssertEqual(OrderFeedbackPolicy.event(status: "cancelled"), .orderCanceled)
+        XCTAssertEqual(OrderFeedbackPolicy.event(status: "replaced"), .orderReplaced)
+        XCTAssertNil(FeedbackCatalog.pattern(for: .orderUnknown).sound)
+        XCTAssertEqual(FeedbackCatalog.pattern(for: .orderUnknown).haptic, .warning)
+        XCTAssertEqual(FeedbackCatalog.pattern(for: .orderRejected).sound, .knock)
+    }
+
+    func testOnlyExplicitRejectionProducesRejectionFeedback() {
+        let refusal = BrokerError.brokerRejected(message: "Rejected")
+        XCTAssertEqual(OrderFeedbackPolicy.failure(refusal, of: .submission), .orderRejected)
+        XCTAssertEqual(OrderFeedbackPolicy.failure(refusal, of: .change), .error)
+        for request in [OrderFeedbackPolicy.Request.submission, .change] {
+            XCTAssertEqual(OrderFeedbackPolicy.failure(BrokerError.outcomeUnknown, of: request), .orderUnknown)
+            XCTAssertEqual(OrderFeedbackPolicy.failure(URLError(.timedOut), of: request), .orderUnknown)
+            XCTAssertNil(OrderFeedbackPolicy.failure(CancellationError(), of: request))
+        }
+        XCTAssertNil(OrderFeedbackPolicy.event(status: nil, submission: true))
+        XCTAssertNil(OrderFeedbackPolicy.event(status: "pending_replace", submission: true))
+    }
+
+    @MainActor
+    func testExpiredOrderAndAccountSwitchCancelQueuedSounds() async throws {
+        let sink = FeedbackRecorder()
+        let engine = AppFeedback(output: sink)
+        let identity = FeedbackIdentity()
+        engine.configure(UserPreferences(storage: MemoryAppConfigurationStore()), active: true) { identity.id }
+        engine.order(identityID: "a", id: "1", status: "new", submission: true)
+        engine.order(identityID: "a", id: "1", status: "expired")
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertTrue(sink.patterns.isEmpty)
+        engine.order(identityID: "a", id: "2", status: "new", submission: true)
+        identity.id = "b"
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertTrue(sink.patterns.isEmpty)
+    }
+
+    func testDuplicateAndOutOfOrderUpdatesAreScopedToAccount() {
+        var policy = OrderFeedbackPolicy()
+        let key = OrderFeedbackPolicy.Key(identityID: "a", orderID: "7")
+        XCTAssertTrue(policy.record(.orderSubmitted, key: key))
+        XCTAssertTrue(policy.record(.orderPartial, key: key))
+        XCTAssertFalse(policy.record(.orderPartial, key: key))
+        XCTAssertFalse(policy.record(.orderSubmitted, key: key))
+        XCTAssertTrue(policy.record(.orderFilled, key: key))
+        XCTAssertFalse(policy.record(.orderFilled, key: key))
+        XCTAssertFalse(policy.record(.orderSubmitted, key: key))
+        XCTAssertFalse(policy.record(.orderPartial, key: key))
+        XCTAssertTrue(policy.record(.orderFilled, key: .init(identityID: "b", orderID: "7")))
+    }
+
+    @MainActor
+    func testNotificationAndStreamCoalesceWithImmediateFill() async throws {
+        let sink = FeedbackRecorder()
+        let engine = AppFeedback(output: sink)
+        engine.configure(UserPreferences(storage: MemoryAppConfigurationStore()), active: true) { "a" }
+        engine.order(identityID: "a", id: "1", status: "new", submission: true)
+        let notification = try XCTUnwrap(ForegroundOrderFeedback(category: "", userInfo: [
+            "vicu": ["type": "order", "identity_id": "a", "order_id": "1", "status": "filled"]
+        ]))
+        XCTAssertTrue(engine.handleNotification(notification))
+        engine.order(identityID: "a", id: "1", status: "filled")
+        engine.order(identityID: "b", id: "1", status: "canceled")
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertEqual(sink.patterns, [FeedbackCatalog.pattern(for: .orderFilled)])
+        XCTAssertNil(ForegroundOrderFeedback(category: NotificationPolicy.Category.orderSubmitted, userInfo: [
+            "order_id": "1", "identity_id": "a", "status": "filled"
+        ]))
+        XCTAssertNil(ForegroundOrderFeedback(category: "", userInfo: [
+            "vicu": ["type": "signal", "identity_id": "a", "order_id": "1", "status": "filled"]
+        ]))
+    }
+
+    @MainActor
+    func testBackgroundAndSettingsPreventDelayedPlayback() async throws {
+        let sink = FeedbackRecorder()
+        let engine = AppFeedback(output: sink)
+        let settings = UserPreferences(storage: MemoryAppConfigurationStore())
+        engine.configure(settings, active: true) { "a" }
+        engine.order(identityID: "a", id: "1", status: "new", submission: true)
+        engine.setActive(false)
+        engine.emit(.favoriteAdded)
+        engine.setActive(true)
+        engine.order(identityID: "a", id: "2", status: "new", submission: true)
+        settings[FeedbackPreferences.key].sounds = false
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertEqual(sink.patterns.map(\.haptic), [.firm])
+        XCTAssertNil(sink.patterns.first?.sound)
+    }
+
+    @MainActor
+    func testPreviewNeverSuppressesRealOrderAndRespectsPreferences() async {
+        let sink = FeedbackRecorder()
+        let engine = AppFeedback(output: sink)
+        let settings = UserPreferences(storage: MemoryAppConfigurationStore())
+        engine.configure(settings, active: true) { "a" }
+        settings[FeedbackPreferences.key].orderSounds = false
+        engine.preview(.orderRejected)
+        settings[FeedbackPreferences.key].orderSounds = true
+        engine.order(identityID: "a", id: "1", status: "rejected")
+        settings[FeedbackPreferences.key].haptics = false
+        settings[FeedbackPreferences.key].sounds = false
+        engine.preview(.saved)
+        XCTAssertEqual(sink.patterns.map(\.sound), [nil, .knock])
+        XCTAssertEqual(sink.patterns.map(\.haptic), [.error, .error])
+    }
+
+    func testAudioIsCleanAndCompletionCarriesBrightness() throws {
+        for tone in FeedbackSound.allCases {
+            let samples = try samples(of: tone)
+            let peak = samples.map(abs).max() ?? 0
+            XCTAssertGreaterThan(peak, 0.1)
+            XCTAssertLessThan(peak, 0.5)
+            XCTAssertLessThan(abs(try XCTUnwrap(samples.first)), 0.01)
+            XCTAssertLessThan(abs(try XCTUnwrap(samples.last)), 0.01)
+        }
+        let glass = try samples(of: .glass)
+        let bright = zip(glass.dropFirst(), glass).reduce(Float.zero) { $0 + pow($1.0 - $1.1, 2) }
+        let total = glass.reduce(Float.zero) { $0 + $1 * $1 }
+        XCTAssertGreaterThan(bright / total, 0.008)
+    }
+
+    func testEveryStrengthStaysPerceptible() {
+        for strength in HapticStrength.allCases {
+            for pulse in [FeedbackHaptic.micro, .tick, .selection, .light, .firm] {
+                XCTAssertGreaterThanOrEqual(pulse.intensity(at: strength), FeedbackHaptic.minimumIntensity)
+            }
+        }
+        XCTAssertEqual(FeedbackHaptic.micro.intensity(at: .strong), 0.46)
+        XCTAssertEqual(FeedbackHaptic.tick.intensity(at: .strong), 0.72)
+    }
+
+    func testUnknownStrengthFallsBackAndSettingsRoundTrip() throws {
+        let unknown = try JSONDecoder().decode(FeedbackPreferences.self, from: Data(#"{"strength":"extreme","sounds":false}"#.utf8))
+        XCTAssertEqual(unknown, .init(sounds: false))
+        XCTAssertEqual(try JSONDecoder().decode(FeedbackPreferences.self, from: Data("{}".utf8)), .init())
+        for strength in HapticStrength.allCases {
+            let value = FeedbackPreferences(sounds: false, orderSounds: false, strength: strength)
+            XCTAssertEqual(try JSONDecoder().decode(FeedbackPreferences.self, from: JSONEncoder().encode(value)), value)
+        }
+    }
+
+    func testChartBoundaryFollowsATickWithoutWaiting() {
+        var policy = FeedbackPolicy()
+        let settings = FeedbackPreferences()
+        XCTAssertNotNil(policy.resolve(.chartTick, settings: settings, at: 1))
+        XCTAssertEqual(policy.resolve(.chartDay, settings: settings, at: 1.01)?.haptic, .tick)
+        XCTAssertNil(policy.resolve(.chartDay, settings: settings, at: 1.02))
+        XCTAssertNil(policy.resolve(.chartTick, settings: settings, at: 1.03))
+    }
+
+    func testSettledStatusKeepsTheResult() {
+        XCTAssertEqual(OrderFeedbackPolicy.settled("filled", "open"), "filled")
+        XCTAssertEqual(OrderFeedbackPolicy.settled("open", "partially_filled"), "partially_filled")
+        XCTAssertEqual(OrderFeedbackPolicy.settled("partially_filled", "canceled"), "canceled")
+        XCTAssertEqual(OrderFeedbackPolicy.settled("pending_replace", "open"), "open")
+    }
+
+    func testOldestOrderRecordIsForgottenFirst() {
+        var policy = OrderFeedbackPolicy()
+        func key(_ index: Int) -> OrderFeedbackPolicy.Key { .init(identityID: "a", orderID: "\(index)") }
+        for index in 0...OrderFeedbackPolicy.capacity {
+            XCTAssertTrue(policy.record(.orderFilled, key: key(index)))
+        }
+        XCTAssertFalse(policy.hasRecord(of: key(0)))
+        XCTAssertTrue(policy.hasRecord(of: key(1)))
+        XCTAssertFalse(policy.record(.orderFilled, key: key(OrderFeedbackPolicy.capacity)))
+    }
+
+    @MainActor
+    func testStatuslessPushIsMutedOnlyWhenTheAppAlreadyAnnouncedTheResult() async throws {
+        let sink = FeedbackRecorder()
+        let engine = AppFeedback(output: sink)
+        let settings = UserPreferences(storage: MemoryAppConfigurationStore())
+        engine.configure(settings, active: true) { "a" }
+        engine.order(identityID: "a", id: "1", status: "filled")
+        XCTAssertTrue(engine.handleNotification(try push("1")))
+        XCTAssertFalse(engine.handleNotification(try push("2")))
+        XCTAssertFalse(engine.handleNotification(try push("1", identity: "b")))
+        try await Task.sleep(for: .milliseconds(450))
+        engine.order(identityID: "a", id: "2", status: "canceled")
+        XCTAssertEqual(sink.patterns.map(\.sound), [.glass, nil])
+        XCTAssertEqual(sink.patterns.map(\.haptic), [.success, .success])
+
+        settings[FeedbackPreferences.key] = .init(sounds: false, haptics: false)
+        engine.order(identityID: "a", id: "3", status: "filled")
+        XCTAssertFalse(engine.handleNotification(try push("3")))
+        XCTAssertEqual(sink.patterns.count, 2)
+    }
+
+    @MainActor
+    func testResultsFromEarlierStaySilentAndAreNotReplayed() async {
+        let sink = FeedbackRecorder()
+        let engine = AppFeedback(output: sink)
+        engine.configure(UserPreferences(storage: MemoryAppConfigurationStore()), active: true) { "a" }
+        let now = Date()
+        engine.order(identityID: "a", id: "1", status: "filled", changedAt: now.addingTimeInterval(-3600), now: now)
+        engine.order(identityID: "a", id: "1", status: "filled", changedAt: now, now: now)
+        XCTAssertTrue(sink.patterns.isEmpty)
+        engine.order(identityID: "a", id: "2", status: "filled", changedAt: now.addingTimeInterval(-2), now: now)
+        XCTAssertEqual(sink.patterns.map(\.sound), [.glass])
+    }
+
+    @MainActor
+    func testSimultaneousResultsAreSpacedAndIdenticalOnesMerged() async throws {
+        let sink = FeedbackRecorder()
+        let engine = AppFeedback(output: sink)
+        engine.configure(UserPreferences(storage: MemoryAppConfigurationStore()), active: true) { "a" }
+        engine.order(identityID: "a", id: "1", status: "filled")
+        engine.order(identityID: "a", id: "2", status: "filled")
+        engine.order(identityID: "a", id: "3", status: "rejected")
+        engine.order(identityID: "a", id: "4", status: "canceled")
+        XCTAssertEqual(sink.patterns.map(\.sound), [.glass])
+        try await Task.sleep(for: .milliseconds(1100))
+        XCTAssertEqual(sink.patterns.map(\.sound), [.glass, .knock, .latch])
+    }
+
+    @MainActor
+    func testQueuedResultsAreDroppedWhenLeavingTheAccountOrApp() async throws {
+        let sink = FeedbackRecorder()
+        let engine = AppFeedback(output: sink)
+        let identity = FeedbackIdentity()
+        engine.configure(UserPreferences(storage: MemoryAppConfigurationStore()), active: true) { identity.id }
+        engine.order(identityID: "a", id: "1", status: "filled")
+        engine.order(identityID: "a", id: "2", status: "rejected")
+        identity.id = "b"
+        try await Task.sleep(for: .milliseconds(550))
+        XCTAssertEqual(sink.patterns.count, 1)
+        engine.order(identityID: "b", id: "3", status: "filled")
+        engine.order(identityID: "b", id: "4", status: "rejected")
+        engine.setActive(false)
+        engine.setActive(true)
+        try await Task.sleep(for: .milliseconds(550))
+        XCTAssertEqual(sink.patterns.map(\.sound), [.glass, .glass])
+    }
+
+    @MainActor
+    func testInPlaceAmendmentConfirmsOnceAndKeepsTheLaterFill() async throws {
+        let sink = FeedbackRecorder()
+        let engine = AppFeedback(output: sink)
+        engine.configure(UserPreferences(storage: MemoryAppConfigurationStore()), active: true) { "a" }
+        engine.orderAmended(identityID: "a", id: "1", isConfirmed: false)
+        XCTAssertTrue(sink.patterns.isEmpty)
+        engine.order(identityID: "a", id: "1", status: "open")
+        engine.order(identityID: "a", id: "1", status: "open")
+        XCTAssertEqual(sink.patterns.map(\.sound), [.latch])
+        try await Task.sleep(for: .milliseconds(450))
+        engine.order(identityID: "a", id: "1", status: "filled")
+        XCTAssertEqual(sink.patterns.map(\.sound), [.latch, .glass])
+    }
+
+    @MainActor
+    func testLiveOrderUpdateIsAnnouncedAfterItsStatusIsVisible() async throws {
+        let sink = useSharedRecorder(identity: "id-1")
+        let orders = FeedbackOrdersService()
+        let app = makeApp(orders: orders)
+        try orders.set("1", status: "filled", at: .now)
+        var visible: [String?] = []
+        sink.onPlay = { visible.append(app.portfolio.orders.first { $0.id == "1" }?.status) }
+        await app.applyOrderUpdates(.init(isLive: true, frames: [try update("1", "partially_filled")]))
+        XCTAssertEqual(visible, ["filled"])
+        XCTAssertEqual(sink.patterns.map(\.sound), [.glass])
+
+        try orders.set("2", status: "filled", at: .now.addingTimeInterval(-7200))
+        await app.applyOrderUpdates(.init(isLive: true, frames: [try update("2", "filled")]))
+        try orders.set("3", status: "filled", at: .now)
+        await app.applyOrderUpdates(.init(isLive: false, frames: [try update("3", "filled")]))
+        await app.applyOrderUpdates(.init(isLive: true, frames: [try update("4", "filled", identity: "id-2")]))
+        XCTAssertEqual(sink.patterns.count, 1)
+    }
+
+    @MainActor
+    func testAmendmentAndRefusalsUseTheirOwnFeedback() async throws {
+        let sink = useSharedRecorder(identity: "id-1")
+        let orders = FeedbackOrdersService()
+        let app = makeApp(orders: orders)
+        try orders.set("1", status: "new", at: .now, limit: "10.50")
+        let order = try XCTUnwrap(orders.orders["1"])
+        let request = AlpacaReplaceOrderRequest(
+            qty: nil, notional: nil, time_in_force: nil, limit_price: "10.5", stop_price: nil, trail: nil, client_order_id: nil
+        )
+        _ = try await app.replaceOrder(order, request: request)
+        XCTAssertEqual(sink.patterns.map(\.sound), [.latch])
+
+        orders.failure = BrokerError.brokerRejected(message: "too late")
+        do {
+            try await app.cancelOrder(order)
+            XCTFail("the refusal was swallowed")
+        } catch { XCTAssertEqual(error as? BrokerError, .brokerRejected(message: "too late")) }
+        XCTAssertEqual(sink.patterns.map(\.haptic), [.success, .error])
+        XCTAssertNil(sink.patterns.last?.sound)
+    }
+
+    @MainActor
+    private func useSharedRecorder(identity: String) -> FeedbackRecorder {
+        let sink = FeedbackRecorder()
+        let previous = AppFeedback.shared
+        let engine = AppFeedback(output: sink)
+        engine.configure(UserPreferences(storage: MemoryAppConfigurationStore()), active: true) { identity }
+        AppFeedback.shared = engine
+        addTeardownBlock { @MainActor in AppFeedback.shared = previous }
+        return sink
+    }
+
+    @MainActor
+    private func makeApp(orders: FeedbackOrdersService) -> AppModel {
+        let app = AppModel(services: .testing(orders: orders))
+        app.activeAccountContext = ActiveAccountContext(
+            environment: .paper, brokerProvider: .alpaca, identityID: "id-1", brokerAccountID: "acct-1", displayLabel: "1234"
+        )
+        app.hasCredentials = true
+        return app
+    }
+
+    private func push(_ id: String, identity: String = "a") throws -> ForegroundOrderFeedback {
+        try XCTUnwrap(ForegroundOrderFeedback(category: "", userInfo: [
+            "vicu": ["type": "order", "identity_id": identity, "order_id": id, "symbol": "AAPL"]
+        ]))
+    }
+
+    private func update(_ id: String, _ status: String, identity: String = "id-1") throws -> OrderUpdate {
+        try JSONDecoder().decode(OrderUpdate.self, from: JSONEncoder().encode([
+            "identity_id": identity, "order_id": id, "status": status
+        ]))
+    }
+
+    private func samples(of tone: FeedbackSound) throws -> [Float] {
+        let file = try AVAudioFile(forReading: XCTUnwrap(tone.url))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let channel = try XCTUnwrap(buffer.floatChannelData)[0]
+        return Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+    }
+}
+
+private final class FeedbackOrdersService: OrdersServicing, @unchecked Sendable {
+    var orders: [String: AlpacaOrder] = [:]
+    var failure: Error?
+
+    func set(_ id: String, status: String, at date: Date, limit: String = "10") throws {
+        let stamp = date.ISO8601Format()
+        orders[id] = try JSONDecoder().decode(AlpacaOrder.self, from: JSONEncoder().encode([
+            "id": id, "symbol": "AAPL", "status": status, "type": "limit", "side": "buy", "qty": "1",
+            "limit_price": limit, "filled_at": stamp, "updated_at": stamp
+        ]))
+    }
+
+    func fetchRecentOrders(context: ActiveAccountContext) async throws -> [AlpacaOrder] { Array(orders.values) }
+    func fetchSymbolOrders(
+        symbol: String, after: Date?, limit: Int, context: ActiveAccountContext
+    ) async throws -> [AlpacaOrder] { [] }
+    func fetchOrder(id: String, nested: Bool, context: ActiveAccountContext) async throws -> AlpacaOrder {
+        guard let order = orders[id] else { throw APIClientError.emptyResponse }
+        return order
+    }
+    func cancelOrder(id: String, context: ActiveAccountContext) async throws {
+        if let failure { throw failure }
+    }
+    func replaceOrder(
+        id: String, request: AlpacaReplaceOrderRequest, context: ActiveAccountContext
+    ) async throws -> AlpacaOrder { try await fetchOrder(id: id, nested: false, context: context) }
+}
+
+@MainActor
+private final class FeedbackIdentity {
+    var id = "a"
+}
+
+@MainActor
+final class FeedbackRecorder: FeedbackOutput {
+    var patterns: [FeedbackPattern] = []
+    func prepare(sounds: Bool, haptics: Bool) {}
+    func prepareHaptics() {}
+    var onPlay: () -> Void = {}
+    func play(_ pattern: FeedbackPattern) {
+        patterns.append(pattern)
+        onPlay()
+    }
+    func suspend() {}
+}

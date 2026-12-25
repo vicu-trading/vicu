@@ -221,6 +221,7 @@ extension AppModel {
            session.connections.isEmpty || paperAccountConnectedPrompt != nil {
             recordLongbridgePaperPromptIfNeeded(authorizedEnvironment: env)
         }
+        AppFeedback.play(.authenticated)
         watchlistsStore.noteBrokerReauthorized(identityID: id)
         Task { [weak self] in
             guard let self else { return }
@@ -259,6 +260,7 @@ extension AppModel {
         credentialsStatus = .connected(env)
         if selectedTab != .markets, selectedTab != .search { selectedTab = .home }
         showsBrokerManager = false
+        AppFeedback.play(.accountChanged)
         await refresh()
     }
 
@@ -518,6 +520,7 @@ extension AppModel {
         guard session.hasPasskey, session.ready else { throw APIClientError.invalidResponse }
         let target = session.environmentHoldingBrokerAccount(preferring: environment)
         await applyAuthenticatedSession(session, environment: target, previousSession: previous)
+        if session.ready, vicuSession?.userID == session.userID { AppFeedback.play(.authenticated) }
     }
 
     func applyAuthenticatedSession(

@@ -278,7 +278,6 @@ struct AssetDetailFavoriteToolbarButton: View {
         } primaryAction: {
             Task { await toggleFavorite() }
         }
-        .sensoryFeedback(.selection, trigger: isFavorite)
         .accessibilityLabel(L10n.Markets.favorites)
         .accessibilityAddTraits(isFavorite ? .isSelected : [])
         .task(id: app.pageCacheScopeID ?? "none") {

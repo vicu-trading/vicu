@@ -30,7 +30,6 @@ struct PaperAccountConnectedSheet: View {
     let prompt: PaperAccountConnectedPrompt
 
     @State private var errorMessage: String?
-    @State private var successTrigger = 0
 
     private var accountSummary: String {
         let envTitle = TradeEnvironment.paper.titleText(locale: locale)
@@ -127,7 +126,6 @@ struct PaperAccountConnectedSheet: View {
                 .padding(.bottom, 6)
             }
         }
-        .sensoryFeedback(.success, trigger: successTrigger)
         .accessibilityIdentifier("oauth.paper_connected.sheet")
     }
 
@@ -137,7 +135,6 @@ struct PaperAccountConnectedSheet: View {
         case .success(let environment):
             guard app.vicuSession?.ready == true else { return }
             if environment == .live {
-                successTrigger += 1
                 toastCenter.show(app.connectedAccountToastMessage(for: .live, provider: prompt.provider, locale: locale))
                 app.dismissPaperAccountConnectedPrompt()
             }
@@ -197,7 +194,6 @@ struct LongbridgeNetworkNotice: View {
             AppTheme.ColorToken.groupedSurface,
             in: RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous)
         )
-        .sensoryFeedback(.selection, trigger: confirms)
         .onAppear { isConfirmed = confirms }
         .onChange(of: confirms) { isConfirmed = confirms }
     }

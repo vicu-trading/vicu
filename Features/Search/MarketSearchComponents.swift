@@ -248,7 +248,6 @@ struct SearchScopeFilterStrip: View {
             }
         }
         .scrollClipDisabled()
-        .sensoryFeedback(.selection, trigger: selection)
     }
 }
 
@@ -384,7 +383,6 @@ struct SearchFavoriteIconButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .sensoryFeedback(.selection, trigger: isFavorite)
         .accessibilityLabel(L10n.Markets.favorites)
         .accessibilityAddTraits(isFavorite ? .isSelected : [])
     }

@@ -20,7 +20,7 @@ struct DevToolkitUnlockGesture: ViewModifier {
                     }
                 }
             )
-            .sensoryFeedback(.success, trigger: unlockTrigger)
+            .appFeedback(.completed, trigger: unlockTrigger)
     }
 }
 

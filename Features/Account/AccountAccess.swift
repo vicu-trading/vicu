@@ -103,6 +103,7 @@ struct AccountAction: View {
                     }
                     preserveErrorOnDisable = true
                     let message = inlineErrorMessage?(error) ?? app.credentialErrorMessage(for: error)
+                    AppFeedback.play(.error)
                     errorMessage = message
                     onFailure?(error, message)
                 }
@@ -238,6 +239,7 @@ extension AppModel {
         guard previous?.userID == vicuSession?.userID else { throw CancellationError() }
         let next = try await services.account.signIn(.provider(proof), deviceName: UIDevice.current.name, continuing: previous?.userID)
         await applyAuthenticatedSession(next, environment: environment, previousSession: previous)
+        if next.ready, vicuSession?.userID == next.userID { AppFeedback.play(.authenticated) }
     }
 }
 
@@ -955,7 +957,7 @@ private struct AccountAccessFlow: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: address) { _, _ in sendFailure = nil }
-        .sensoryFeedback(.selection, trigger: suggestionPicks)
+        .appFeedback(.selection, trigger: suggestionPicks)
         .task(id: activeRoute == route) {
             if activeRoute == route { editingEmail = true }
         }
@@ -1116,6 +1118,7 @@ private struct AccountAccessFlow: View {
                     dismiss()
                 } else {
                     await app.applyAuthenticatedSession(result, environment: app.environment, previousSession: previous)
+                    if result.ready, app.vicuSession?.userID == result.userID { AppFeedback.play(.authenticated) }
                 }
             }
             .disabled(link == nil && code.count != 6)

@@ -60,7 +60,6 @@ struct DevHeaderRulesView: View {
                 }
             }
         }
-        .sensoryFeedback(.selection, trigger: store.headerRules.map(\.isEnabled))
     }
 }
 
@@ -157,7 +156,7 @@ struct DevHeaderRuleEditView: View {
         .navigationTitle(Text(verbatim: original == nil ? "添加规则" : "编辑规则"))
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .sensoryFeedback(.selection, trigger: rule.action)
+        .appFeedback(.selection, trigger: rule.action)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {

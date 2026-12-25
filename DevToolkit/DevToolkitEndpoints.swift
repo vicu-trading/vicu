@@ -142,7 +142,7 @@ struct DevEndpointSwitchSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { AppSheetCloseButton(isDisabled: isSwitching) } }
             .interactiveDismissDisabled(isSwitching)
-            .sensoryFeedback(.selection, trigger: probeAttempt)
+            .appFeedback(.selection, trigger: probeAttempt)
             .task(id: probeAttempt) { await check() }
         }
         .presentationDetents([.medium, .large])

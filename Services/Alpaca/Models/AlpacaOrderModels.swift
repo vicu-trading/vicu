@@ -273,6 +273,28 @@ extension AlpacaOrder {
         }
     }
 
+    var outcomeDate: Date? {
+        let moment: String? = switch normalizedStatus {
+        case "filled": filledAt
+        case "canceled": canceledAt
+        case "rejected": failedAt
+        case "replaced": replacedAt
+        default: nil
+        }
+        return AlpacaDateParser.date(moment ?? updatedAt)
+    }
+
+    func reflects(_ request: AlpacaReplaceOrderRequest) -> Bool {
+        if let wanted = request.time_in_force, wanted.lowercased() != timeInForce?.lowercased() { return false }
+        return [
+            (request.qty, quantity), (request.limit_price, limitPrice), (request.stop_price, stopPrice),
+            (request.trail, trailPrice ?? trailPercent)
+        ].allSatisfy { wanted, actual in
+            guard let wanted = NumberParser.decimal(from: wanted) else { return true }
+            return NumberParser.decimal(from: actual) == wanted
+        }
+    }
+
     private static let cancellableStatuses: Set<String> = [
         "accepted",
         "accepted_for_bidding",

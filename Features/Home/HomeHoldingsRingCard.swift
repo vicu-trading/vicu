@@ -346,7 +346,7 @@ struct HomeHoldingsRingCard: View {
                         Text(L10n.HomeAI.holdingsByCategory).tag(HomeHoldingsGrouping.category)
                     }
                     .pickerStyle(.segmented)
-                    .sensoryFeedback(.selection, trigger: grouping)
+                    .appFeedback(.selection, trigger: grouping)
 
                     VStack(spacing: 12) {
                         if !ringSegments.isEmpty {
@@ -431,7 +431,7 @@ struct HomeHoldingsRingCard: View {
             }
         )
         .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: selectedIndex)
-        .sensoryFeedback(.selection, trigger: tapSelectionTick)
+        .appFeedback(.selection, trigger: tapSelectionTick)
         .frame(maxWidth: .infinity)
         .accessibilityHidden(true)
     }

@@ -157,6 +157,7 @@ final class AssistantStore {
 
     func select(scope newScope: AssistantScope) {
         guard !newScope.isSameSubject(as: scope) else { return }
+        AppFeedback.play(.selection)
         stop()
         scope = newScope
         turns = []
@@ -226,6 +227,7 @@ final class AssistantStore {
         let turn = AssistantTurn(prompt: prompt, input: input)
         activeTurnID = turn.id
         turns.append(turn)
+        AppFeedback.play(.messageSent)
 
         streamTask = Task { [weak self] in
             guard let self else { return }

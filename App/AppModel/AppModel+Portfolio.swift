@@ -488,12 +488,17 @@ extension AppModel {
             throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
         }
 
-        try await refreshingAfterUncertainWrite {
+        try await refreshingAfterUncertainWrite(.change) {
             try await services.orders.cancelOrder(id: order.id, context: activeContext)
         }
         guard isCurrentAccountContext(activeContext) else { return }
         lastError = nil
         await refresh()
+        if isCurrentAccountContext(activeContext),
+           let latest = portfolio.orders.first(where: { $0.id == order.id }),
+           latest.status != order.status {
+            AppFeedback.shared.order(identityID: activeContext.identityID, id: latest.id, status: latest.status)
+        }
     }
 
     @discardableResult
@@ -507,13 +512,14 @@ extension AppModel {
             throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
         }
 
-        let order = try await refreshingAfterUncertainWrite {
+        let order = try await refreshingAfterUncertainWrite(.submission) {
             try await services.portfolio.closeOpenPosition(
                 symbolOrAssetID: symbolOrAssetID,
                 context: activeContext
             )
         }
         guard isCurrentAccountContext(activeContext) else { return order }
+        AppFeedback.shared.order(identityID: activeContext.identityID, id: order.id, status: order.status, submission: true)
         mergePortfolioOrder(order)
         await liveActivities.orderDidChange(order)
         lastError = nil
@@ -548,7 +554,7 @@ extension AppModel {
             throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
         }
 
-        let replacedOrder = try await refreshingAfterUncertainWrite {
+        let replacedOrder = try await refreshingAfterUncertainWrite(.change) {
             try await services.orders.replaceOrder(
                 id: order.id,
                 request: request,
@@ -556,10 +562,30 @@ extension AppModel {
             )
         }
         guard isCurrentAccountContext(activeContext) else { return replacedOrder }
+        announceReplacement(of: order, with: replacedOrder, request: request, identityID: activeContext.identityID)
         replacePortfolioOrder(oldID: order.id, with: replacedOrder)
         await liveActivities.orderDidChange(replacedOrder)
         lastError = nil
         return replacedOrder
+    }
+
+    private func announceReplacement(
+        of order: AlpacaOrder,
+        with replacement: AlpacaOrder,
+        request: AlpacaReplaceOrderRequest,
+        identityID: String
+    ) {
+        let feedback = AppFeedback.shared
+        guard OrderFeedbackPolicy.event(status: replacement.status) == nil else {
+            feedback.order(identityID: identityID, id: replacement.id, status: replacement.status)
+            return
+        }
+        if replacement.id == order.id {
+            let isConfirmed = OrderFeedbackPolicy.isWorking(replacement.status) && replacement.reflects(request)
+            feedback.orderAmended(identityID: identityID, id: order.id, isConfirmed: isConfirmed)
+        } else if replacement.replaces == order.id, replacement.status == "new" {
+            feedback.order(identityID: identityID, id: order.id, status: "replaced")
+        }
     }
 
     func submit(_ draft: OrderDraft, clientOrderID: String?, confirmedEnvironment: TradeEnvironment) async -> TradeSubmitResult {
@@ -570,13 +596,14 @@ extension AppModel {
         }
 
         guard environment == confirmedEnvironment, activeContext.environment == confirmedEnvironment else {
+            AppFeedback.play(.warning)
             let message = L10n.string("trade.confirm.environment_changed", locale: appLanguage.locale)
             lastError = message
             return .failure(message)
         }
 
         do {
-            let submittedOrder = try await refreshingAfterUncertainWrite {
+            let submittedOrder = try await refreshingAfterUncertainWrite(.submission) {
                 try await services.trade.submitOrder(
                     draft,
                     clientOrderID: clientOrderID,
@@ -584,6 +611,10 @@ extension AppModel {
                 )
             }
             guard isCurrentAccountContext(activeContext) else { return .success(submittedOrder) }
+            AppFeedback.shared.order(
+                identityID: activeContext.identityID, id: submittedOrder.id,
+                status: submittedOrder.status, submission: true
+            )
             mergePortfolioOrder(submittedOrder)
             await liveActivities.orderDidChange(submittedOrder)
             let appNotifier = services.appNotifier
@@ -610,13 +641,20 @@ extension AppModel {
     }
 
     private func refreshingAfterUncertainWrite<T: Sendable>(
+        _ request: OrderFeedbackPolicy.Request,
         _ operation: () async throws -> T
     ) async throws -> T {
+        let context = activeAccountContext
         do {
             return try await operation()
-        } catch let error as BrokerError where error == .outcomeUnknown {
-            Task { @MainActor [weak self] in
-                await self?.refresh()
+        } catch {
+            if context == activeAccountContext, let event = OrderFeedbackPolicy.failure(error, of: request) {
+                AppFeedback.play(event)
+            }
+            if error as? BrokerError == .outcomeUnknown {
+                Task { @MainActor [weak self] in
+                    await self?.refresh()
+                }
             }
             throw error
         }

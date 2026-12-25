@@ -140,11 +140,18 @@ final class AppNotificationCenter: NSObject, AppNotifying, UNUserNotificationCen
 
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification,
-        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
-    ) {
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
         let content = notification.request.content
-        completionHandler(content.threadIdentifier == NotificationPolicy.signalThreadIdentifier ? [.list] : [.banner, .list, .sound])
+        if content.threadIdentifier == NotificationPolicy.signalThreadIdentifier { return [.list] }
+        if content.categoryIdentifier == NotificationPolicy.Category.orderSubmitted {
+            return [.banner, .list]
+        }
+        if let feedback = ForegroundOrderFeedback(category: content.categoryIdentifier, userInfo: content.userInfo),
+           await AppFeedback.shared.handleNotification(feedback) {
+            return [.banner, .list]
+        }
+        return [.banner, .list, .sound]
     }
 
     func userNotificationCenter(

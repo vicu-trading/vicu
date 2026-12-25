@@ -35,6 +35,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check sound and haptic usage
+        run: bash .github/scripts/check-feedback.sh
+
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:

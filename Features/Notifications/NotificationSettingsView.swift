@@ -92,7 +92,6 @@ struct NotificationSettingsView: View {
         .onDisappear {
             app.pushAlerts.abandonEnabling()
         }
-        .sensoryFeedback(.selection, trigger: app.pushAlerts.preferences)
         .permissionSheet($blockedPermission)
     }
 

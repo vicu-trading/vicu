@@ -146,7 +146,7 @@ struct MarketsView: View {
                     }
                     .pickerStyle(.segmented)
                     .frame(minWidth: 144, maxWidth: 220)
-                    .sensoryFeedback(.selection, trigger: segment)
+                    .appFeedback(.selection, trigger: segment)
                 }
             }
 

@@ -189,8 +189,8 @@ struct SettingsView: View {
         .navigationTitle(L10n.Settings.title)
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .sensoryFeedback(.selection, trigger: app.appearanceMode)
-        .sensoryFeedback(.selection, trigger: app.appLanguage)
+        .appFeedback(.selection, trigger: app.appearanceMode)
+        .appFeedback(.selection, trigger: app.appLanguage)
         .inAppWebSheet()
         .onChange(of: app.isLogoDevEnabled) { _, isEnabled in
             if !isEnabled {

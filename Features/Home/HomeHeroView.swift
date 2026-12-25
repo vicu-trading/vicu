@@ -663,7 +663,7 @@ private struct PortfolioChartModePicker: View {
         }
         .buttonStyle(.plain)
         .modifier(PortfolioChartModeButtonStyle())
-        .sensoryFeedback(.selection, trigger: selection)
+        .appFeedback(.selection, trigger: selection)
         .accessibilityLabel(L10n.Portfolio.modePickerAccessibility)
     }
 }

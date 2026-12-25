@@ -348,6 +348,7 @@ private struct PositionCloseConfirmationSheet: View {
             return
         }
 
+        AppFeedback.play(.confirm)
         isSubmitting = true
 
         do {

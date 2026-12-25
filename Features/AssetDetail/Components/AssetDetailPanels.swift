@@ -355,7 +355,6 @@ private struct AssetTradingSupportDisclosure: View {
             .frame(minHeight: 44)
         }
         .tint(Color(.tertiaryLabel))
-        .sensoryFeedback(.selection, trigger: isExpanded)
     }
 
     @ViewBuilder

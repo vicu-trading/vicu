@@ -261,6 +261,7 @@ struct TradeOrderConfirmationSheet: View {
             return
         }
 
+        AppFeedback.play(.confirm)
         isSubmitting = true
         let result = await onSubmit()
         finishSubmission(result)

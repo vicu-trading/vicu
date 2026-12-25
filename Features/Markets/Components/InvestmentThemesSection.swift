@@ -201,7 +201,7 @@ struct InvestmentThemesSection: View {
         }
         .padding(2)
         .background(Color(.tertiarySystemFill), in: Capsule())
-        .sensoryFeedback(.selection, trigger: sort)
+        .appFeedback(.selection, trigger: sort)
     }
 
     private var directoryButton: some View {

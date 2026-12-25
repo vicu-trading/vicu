@@ -310,6 +310,7 @@ extension AppModel {
         } else {
             followedThemeSlugs.insert(normalized)
         }
+        AppFeedback.play(followedThemeSlugs.contains(normalized) ? .favoriteAdded : .favoriteRemoved)
         defaults.set(Array(followedThemeSlugs).sorted(), forKey: Self.followedThemeSlugsKey)
     }
 

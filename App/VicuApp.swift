@@ -116,9 +116,6 @@ private struct RootView: View {
 
     private var brokerPresentation: some View {
         accountPresentation
-        .sensoryFeedback(.success, trigger: app.vicuSession?.hasPasskey) { old, new in
-            old == false && new == true
-        }
         .overlay {
             AppToastOverlay()
         }
@@ -177,7 +174,13 @@ private struct RootView: View {
 
     var body: some View {
         brokerPresentation
+        .onAppear {
+            AppFeedback.shared.configure(app.preferences, active: scenePhase == .active) { [weak model = app] in
+                model?.activeAccountContext?.identityID
+            }
+        }
         .onChange(of: NavigationResetKey(owner: app.vicuSession?.userID, scope: app.pageCacheScopeID)) { old, new in
+            AppFeedback.shared.cancelPending()
             ordersNavigationPath = []
             guard old.owner == new.owner, new.owner != nil else {
                 marketsNavigationPath = []
@@ -244,6 +247,7 @@ private struct RootView: View {
             await app.followOrderUpdates()
         }
         .onChange(of: scenePhase) { _, phase in
+            AppFeedback.shared.setActive(phase == .active)
             switch phase {
             case .background:
                 app.services.realtime.setSuspended(true)
@@ -318,7 +322,7 @@ private struct RootView: View {
     private func appTabs(selection: Binding<AppTab>) -> some View {
         let iconTab = displayedSelectedTab ?? selection.wrappedValue
 
-        return TabView(selection: selection) {
+        return TabView(selection: selection.withFeedback(.selection)) {
             Tab(
                 L10n.Tab.home,
                 image: AppIcon.Tab.assetName(for: .home, isSelected: iconTab == .home),

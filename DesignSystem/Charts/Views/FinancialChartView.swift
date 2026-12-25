@@ -40,7 +40,7 @@ struct FinancialChartView: View {
     @State private var morphGeneration = 0
     @State private var morphFinishTask: Task<Void, Never>?
 
-    private static let feedbackGenerator = UISelectionFeedbackGenerator()
+    private static let marketCalendar = PortfolioHistoryRange.newYorkCalendar
     private static let scrubbedTrailingOpacityDark: Double = 0.24
     private static let scrubbedTrailingOpacityLight: Double = 0.22
     private static let morphDuration: Double = 0.44
@@ -470,7 +470,6 @@ struct FinancialChartView: View {
         if !isScrubbing {
             isScrubbing = true
             scrubAxisDates = coordinateSystem.axisDates(in: lookupPoints, count: 5)
-            Self.feedbackGenerator.prepare()
             if series.annotations.emphasizedRange == nil {
                 let targetDimOpacity = colorScheme == .dark
                     ? Self.scrubbedTrailingOpacityDark
@@ -495,11 +494,25 @@ struct FinancialChartView: View {
         }
 
         if lastHapticPointID != nearest.id {
-            Self.feedbackGenerator.selectionChanged()
+            if let previous = selection?.point {
+                AppFeedback.play(Self.crossesSession(from: previous, to: index, in: lookupPoints) ? .chartDay : .chartTick)
+            } else {
+                AppFeedback.play(.chartStart)
+            }
             lastHapticPointID = nearest.id
         }
 
         selection = FinancialChartSelection(point: nearest, index: index, axisDates: scrubAxisDates)
+    }
+
+    private static func crossesSession(
+        from previous: FinancialChartPoint, to index: Int, in points: [FinancialChartPoint]
+    ) -> Bool {
+        let date = points[index].date
+        guard !marketCalendar.isDate(previous.date, inSameDayAs: date) else { return false }
+        return [index - 1, index + 1].contains { neighbor in
+            points.indices.contains(neighbor) && marketCalendar.isDate(points[neighbor].date, inSameDayAs: date)
+        }
     }
 
     private func clearSelection() {

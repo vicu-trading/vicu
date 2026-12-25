@@ -81,8 +81,7 @@ struct WatchlistBuySignalsView: View {
             result = nil
             loadFailed = false
         }
-        .sensoryFeedback(.selection, trigger: retryCount)
-        .sensoryFeedback(.selection, trigger: horizon)
+        .appFeedback(.selection, trigger: horizon)
     }
 
     @ViewBuilder

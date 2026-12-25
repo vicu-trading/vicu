@@ -306,7 +306,7 @@ private struct MarketTemperatureHistorySection: View {
                     Text(L10n.Markets.temperatureRangeAll).tag(Range.all)
                 }
                 .pickerStyle(.segmented)
-                .sensoryFeedback(.selection, trigger: range)
+                .appFeedback(.selection, trigger: range)
             }
 
             MarketTemperatureHistoryChart(series: visible)

@@ -75,6 +75,7 @@ struct AppRangePicker<Option: Identifiable & Equatable>: View {
         let isSelected = selection == option
 
         return Button {
+            if !isSelected { AppFeedback.play(.selection) }
             select(option)
         } label: {
             Text(title(option))

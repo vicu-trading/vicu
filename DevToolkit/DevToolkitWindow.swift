@@ -513,7 +513,7 @@ final class DevCapsuleView: UIView {
 
     @objc private func tapped() {
         wake()
-        UISelectionFeedbackGenerator().selectionChanged()
+        AppFeedback.play(.selection)
         onTap()
     }
 

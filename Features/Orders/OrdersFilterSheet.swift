@@ -344,7 +344,7 @@ private struct OrdersSymbolPickerView: View {
         )
         .textInputAutocapitalization(.characters)
         .autocorrectionDisabled()
-        .sensoryFeedback(.selection, trigger: selectedSymbols)
+        .appFeedback(.selection, trigger: selectedSymbols)
     }
 
     private func symbolRowContent(title: String, isSelected: Bool) -> some View {

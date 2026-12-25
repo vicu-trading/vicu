@@ -92,7 +92,6 @@ struct VicuAssistantSheet: View {
                 PortfolioLockedPreview { dismiss() }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .sensoryFeedback(.selection, trigger: store.scope)
         } else if let reason = store.unavailability {
             unavailableView(reason, store: store)
         } else {
@@ -116,8 +115,7 @@ struct VicuAssistantSheet: View {
                 }
                 composer(store)
             }
-            .sensoryFeedback(.success, trigger: store.completedAnswers)
-            .sensoryFeedback(.selection, trigger: store.scope)
+            .appFeedback(.answerCompleted, trigger: store.completedAnswers)
         }
     }
 
@@ -685,7 +683,7 @@ private struct AssistantTurnView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.Common.copy)
-            .sensoryFeedback(.success, trigger: didCopy) { _, copied in copied }
+            .appFeedback(.copied, trigger: didCopy) { _, copied in copied }
             .task(id: didCopy) {
                 guard didCopy else { return }
                 try? await Task.sleep(for: .seconds(1.6))

@@ -35,7 +35,6 @@ struct OrderDetailView: View {
     @State private var assetDisplayName: String?
     @State private var hasAttemptedCompanyNameLookup = false
     @State private var activeActionSheet: OrderDetailActionSheet?
-    @State private var actionFeedbackCounter = 0
     @State private var performanceSnapshot: OrderPerformanceSnapshot?
     @State private var historyPositionIntent: OrderPositionIntent?
     @State private var resolvedStrategy: OrderOptionStrategy?
@@ -377,7 +376,6 @@ struct OrderDetailView: View {
                         order = replacedOrder
                         resolvedStrategy = OrderOptionStrategy.resolve(replacedOrder)
                         loadState = .loaded(replacedOrder)
-                        actionFeedbackCounter += 1
                         Task { await loadOrder() }
                     }
                 case .cancelOrder(let draft):
@@ -389,7 +387,6 @@ struct OrderDetailView: View {
             .environment(\.closingCombinationIDs, app.portfolio.closingCombinationIDs)
             .environment(\.positionIntents, positionIntent.map { [order.id: $0] } ?? [:])
         }
-        .sensoryFeedback(.success, trigger: actionFeedbackCounter)
         .refreshable {
             await loadOrder()
         }
@@ -404,7 +401,6 @@ struct OrderDetailView: View {
     private func cancelCurrentOrder(_ targetOrder: AlpacaOrder) async -> Bool {
         do {
             try await app.cancelOrder(targetOrder)
-            actionFeedbackCounter += 1
             let symbol = OrderOptionStrategy.underlyingSymbol(of: targetOrder) ?? targetOrder.symbol
             toastCenter.show(L10n.Orders.cancelRequestedToast(symbol: symbol, locale: locale))
             await loadOrder()

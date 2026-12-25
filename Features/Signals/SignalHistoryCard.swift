@@ -55,7 +55,7 @@ struct SignalHistoryCard: View {
                     }
                 }
             }
-            .sensoryFeedback(.selection, trigger: toggledYears)
+            .appFeedback(.selection, trigger: toggledYears)
             .padding(.horizontal, 16)
             .padding(.top, 16)
             .padding(.bottom, 4)

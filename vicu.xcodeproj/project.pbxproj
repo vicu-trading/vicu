@@ -121,6 +121,10 @@
 		0A0000000000000000000123 /* DesignSystem/Components/AppSectionHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000223 /* DesignSystem/Components/AppSectionHeader.swift */; };
 		0A0000000000000000000125 /* DesignSystem/Components/AppFilterChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000225 /* DesignSystem/Components/AppFilterChip.swift */; };
 		0A0000000000000000000126 /* Localization/L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000226 /* Localization/L10n.swift */; };
+		FAAC00000000000000000601 = {isa = PBXBuildFile; fileRef = FAAC00000000000000000602; };
+		FAAC00000000000000000701 = {isa = PBXBuildFile; fileRef = FAAC00000000000000000702; };
+		FAAC00000000000000000801 = {isa = PBXBuildFile; fileRef = FAAC00000000000000000802; };
+		FAAC00000000000000000901 = {isa = PBXBuildFile; fileRef = FAAC00000000000000000902; };
 		0A0000000000000000000127 /* Resources/Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000227 /* Resources/Localizable.xcstrings */; };
 		0D7000000000000000000207 /* Resources/InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0D7000000000000000000107 /* Resources/InfoPlist.xcstrings */; };
 		0A0000000000000000000128 /* Services/API/APIRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000228 /* Services/API/APIRequest.swift */; };
@@ -169,6 +173,11 @@
 		0A0000000000000000000186 /* Features/AssetDetail/AssetDetailChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000286 /* Features/AssetDetail/AssetDetailChart.swift */; };
 		0A0000000000000000000187 /* Features/Trade/TradeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000287 /* Features/Trade/TradeStore.swift */; };
 		0A0000000000000000000190 /* Features/Orders/OrderDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000290 /* Features/Orders/OrderDetailView.swift */; };
+		FAAC00000000000000000001 = {isa = PBXBuildFile; fileRef = FAAC00000000000000000002; };
+		FAAC00000000000000000101 = {isa = PBXBuildFile; fileRef = FAAC00000000000000000102; };
+		FAAC00000000000000000201 = {isa = PBXBuildFile; fileRef = FAAC00000000000000000202; };
+		FAAC00000000000000000301 = {isa = PBXBuildFile; fileRef = FAAC00000000000000000302; };
+		FAAC00000000000000000401 = {isa = PBXBuildFile; fileRef = FAAC00000000000000000402; };
 		0A0000000000000000000191 /* DesignSystem/Components/AppCopyableIdentifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000291 /* DesignSystem/Components/AppCopyableIdentifier.swift */; };
 		0A0000000000000000000192 /* DesignSystem/Components/MarketSessionTimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000292 /* DesignSystem/Components/MarketSessionTimelineView.swift */; };
 		0A0000000000000000000193 /* Features/Markets/Skeletons/MarketsSkeletons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000293 /* Features/Markets/Skeletons/MarketsSkeletons.swift */; };
@@ -378,6 +387,7 @@
 		0F5000000000000000000113 /* DesignSystem/Charts/Rendering/FinancialChartOverlayRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000213 /* DesignSystem/Charts/Rendering/FinancialChartOverlayRenderer.swift */; };
 		0F5000000000000000000114 /* App/AppModel/AppModel+Technicals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000214 /* App/AppModel/AppModel+Technicals.swift */; };
 		0F5000000000000000000115 /* Features/AssetDetail/Components/AssetTechnicalsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000215 /* Features/AssetDetail/Components/AssetTechnicalsPanel.swift */; };
+		FAAC00000000000000000501 = {isa = PBXBuildFile; fileRef = FAAC00000000000000000502; };
 		0F5000000000000000000301 /* vicuTests/TechnicalPatternTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000302 /* TechnicalPatternTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -526,6 +536,10 @@
 		0A0000000000000000000223 /* DesignSystem/Components/AppSectionHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Components/AppSectionHeader.swift; sourceTree = "<group>"; };
 		0A0000000000000000000225 /* DesignSystem/Components/AppFilterChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Components/AppFilterChip.swift; sourceTree = "<group>"; };
 		0A0000000000000000000226 /* Localization/L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization/L10n.swift; sourceTree = "<group>"; };
+		FAAC00000000000000000602 = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = Resources/Sounds/Glass.wav; sourceTree = "<group>"; };
+		FAAC00000000000000000702 = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = Resources/Sounds/Knock.wav; sourceTree = "<group>"; };
+		FAAC00000000000000000802 = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = Resources/Sounds/Latch.wav; sourceTree = "<group>"; };
+		FAAC00000000000000000902 = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = Resources/Sounds/Tick.wav; sourceTree = "<group>"; };
 		0A0000000000000000000227 /* Resources/Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Resources/Localizable.xcstrings; sourceTree = "<group>"; };
 		0D7000000000000000000107 /* Resources/InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Resources/InfoPlist.xcstrings; sourceTree = "<group>"; };
 		0A0000000000000000000228 /* Services/API/APIRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/API/APIRequest.swift; sourceTree = "<group>"; };
@@ -571,6 +585,11 @@
 		0A0000000000000000000286 /* Features/AssetDetail/AssetDetailChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/AssetDetail/AssetDetailChart.swift; sourceTree = "<group>"; };
 		0A0000000000000000000287 /* Features/Trade/TradeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Trade/TradeStore.swift; sourceTree = "<group>"; };
 		0A0000000000000000000290 /* Features/Orders/OrderDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Orders/OrderDetailView.swift; sourceTree = "<group>"; };
+		FAAC00000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Feedback/AppFeedback.swift; sourceTree = "<group>"; };
+		FAAC00000000000000000102 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Feedback/FeedbackCatalog.swift; sourceTree = "<group>"; };
+		FAAC00000000000000000202 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Feedback/FeedbackEngine.swift; sourceTree = "<group>"; };
+		FAAC00000000000000000302 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Feedback/FeedbackPolicy.swift; sourceTree = "<group>"; };
+		FAAC00000000000000000402 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Settings/FeedbackSettingsView.swift; sourceTree = "<group>"; };
 		0A0000000000000000000291 /* DesignSystem/Components/AppCopyableIdentifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Components/AppCopyableIdentifier.swift; sourceTree = "<group>"; };
 		0A0000000000000000000292 /* DesignSystem/Components/MarketSessionTimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Components/MarketSessionTimelineView.swift; sourceTree = "<group>"; };
 		0A0000000000000000000293 /* Features/Markets/Skeletons/MarketsSkeletons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Markets/Skeletons/MarketsSkeletons.swift; sourceTree = "<group>"; };
@@ -780,6 +799,7 @@
 		0F5000000000000000000213 /* DesignSystem/Charts/Rendering/FinancialChartOverlayRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Charts/Rendering/FinancialChartOverlayRenderer.swift; sourceTree = "<group>"; };
 		0F5000000000000000000214 /* App/AppModel/AppModel+Technicals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppModel/AppModel+Technicals.swift"; sourceTree = "<group>"; };
 		0F5000000000000000000215 /* Features/AssetDetail/Components/AssetTechnicalsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/AssetDetail/Components/AssetTechnicalsPanel.swift; sourceTree = "<group>"; };
+		FAAC00000000000000000502 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/FeedbackTests.swift; sourceTree = "<group>"; };
 		0F5000000000000000000302 /* TechnicalPatternTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/TechnicalPatternTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -856,6 +876,7 @@
 				0D2000000000000000000205 /* VicuAssistantTests.swift */,
 				0D100000000000000000020B /* InvestmentThemesTests.swift */,
 				0D3000000000000000000117 /* SignalIntervalTests.swift */,
+				FAAC00000000000000000502,
 				0F5000000000000000000302 /* TechnicalPatternTests.swift */,
 				0D1000000000000000000705 /* ThemeShareTests.swift */,
 				0C0FA1000000000000000201 /* MarketSearchEngineTests.swift */,
@@ -1008,6 +1029,11 @@
 				0A0F6000000000000000B201 /* Features/Home/HomeHoldingsRingCard.swift */,
 				0A0000000000000000000223 /* DesignSystem/Components/AppSectionHeader.swift */,
 				0A0000000000000000000225 /* DesignSystem/Components/AppFilterChip.swift */,
+				FAAC00000000000000000002,
+				FAAC00000000000000000102,
+				FAAC00000000000000000202,
+				FAAC00000000000000000302,
+				FAAC00000000000000000402,
 				0A0000000000000000000291 /* DesignSystem/Components/AppCopyableIdentifier.swift */,
 				0A0000000000000000000296 /* DesignSystem/Components/AppToast.swift */,
 				0D99000000000000000B0004 /* DesignSystem/Share/SharePosterOptions.swift */,
@@ -1174,6 +1200,10 @@
 				0AC0000000000000000C0001 /* Resources/AppIcon.icon */,
 				0AC0000000000000000C0005 /* Resources/AppIconDev.icon */,
 				0AC0000000000000000C0003 /* Resources/PrivacyInfo.xcprivacy */,
+				FAAC00000000000000000602,
+				FAAC00000000000000000702,
+				FAAC00000000000000000802,
+				FAAC00000000000000000902,
 				0A0000000000000000000227 /* Resources/Localizable.xcstrings */,
 				0D7000000000000000000107 /* Resources/InfoPlist.xcstrings */,
 			);
@@ -1336,6 +1366,10 @@
 				0AC0000000000000000C0002 /* Resources/AppIcon.icon in Resources */,
 				0AC0000000000000000C0006 /* Resources/AppIconDev.icon in Resources */,
 				0AC0000000000000000C0004 /* Resources/PrivacyInfo.xcprivacy in Resources */,
+				FAAC00000000000000000601,
+				FAAC00000000000000000701,
+				FAAC00000000000000000801,
+				FAAC00000000000000000901,
 				0A0000000000000000000127 /* Resources/Localizable.xcstrings in Resources */,
 				0D7000000000000000000207 /* Resources/InfoPlist.xcstrings in Resources */,
 			);
@@ -1545,6 +1579,11 @@
 				0A0F6000000000000000B101 /* Features/Home/HomeHoldingsRingCard.swift in Sources */,
 				0A0000000000000000000123 /* DesignSystem/Components/AppSectionHeader.swift in Sources */,
 				0A0000000000000000000125 /* DesignSystem/Components/AppFilterChip.swift in Sources */,
+				FAAC00000000000000000001,
+				FAAC00000000000000000101,
+				FAAC00000000000000000201,
+				FAAC00000000000000000301,
+				FAAC00000000000000000401,
 				0A0000000000000000000191 /* DesignSystem/Components/AppCopyableIdentifier.swift in Sources */,
 				0A0000000000000000000196 /* DesignSystem/Components/AppToast.swift in Sources */,
 				0D99000000000000000A0004 /* DesignSystem/Share/SharePosterOptions.swift in Sources */,
@@ -1743,6 +1782,7 @@
 				0D2000000000000000000105 /* vicuTests/VicuAssistantTests.swift in Sources */,
 				0D100000000000000000010B /* vicuTests/InvestmentThemesTests.swift in Sources */,
 				0D3000000000000000000116 /* vicuTests/SignalIntervalTests.swift in Sources */,
+				FAAC00000000000000000501,
 				0F5000000000000000000301 /* vicuTests/TechnicalPatternTests.swift in Sources */,
 				0D1000000000000000000704 /* vicuTests/ThemeShareTests.swift in Sources */,
 				0C0FA1000000000000000101 /* vicuTests/MarketSearchEngineTests.swift in Sources */,

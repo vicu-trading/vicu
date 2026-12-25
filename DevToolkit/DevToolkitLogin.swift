@@ -89,8 +89,8 @@ struct DevLoginView: View {
                 Button { focused = false } label: { Text(verbatim: "完成") }
             }
         }
-        .sensoryFeedback(.success, trigger: successTrigger)
-        .sensoryFeedback(.error, trigger: errorTrigger)
+        .appFeedback(.completed, trigger: successTrigger)
+        .appFeedback(.error, trigger: errorTrigger)
         .onAppear { if email.isEmpty { focused = true } }
         .onDisappear { loginTask?.cancel() }
     }

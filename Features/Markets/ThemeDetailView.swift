@@ -167,7 +167,6 @@ struct ThemeDetailView: View {
                         .foregroundStyle(.primary)
                 }
                 .disabled(detail == nil && errorMessage != nil && !isFollowing)
-                .sensoryFeedback(.selection, trigger: isFollowing)
                 .accessibilityLabel(L10n.string(isFollowing ? "markets.theme.unfollow" : "markets.theme.follow", locale: locale))
 
                 Menu {
@@ -566,7 +565,7 @@ struct ThemeDetailView: View {
             Text(L10n.Markets.themesSortLosers).tag(ThemeMemberSort.losers)
         }
         .pickerStyle(.segmented)
-        .sensoryFeedback(.selection, trigger: memberSort)
+        .appFeedback(.selection, trigger: memberSort)
     }
 
     private func membersSection(members: [ThemeMember], totalCount: Int) -> some View {
@@ -595,7 +594,7 @@ struct ThemeDetailView: View {
                 .buttonStyle(.plain)
                 .disabled(!canShowHeatmap)
                 .padding(.vertical, -7)
-                .sensoryFeedback(.selection, trigger: memberLayout)
+                .appFeedback(.selection, trigger: memberLayout)
                 .accessibilityLabel(L10n.string(layout == .list ? "markets.theme.layout_heatmap" : "markets.theme.layout_list", locale: locale))
             }
 
@@ -612,7 +611,7 @@ struct ThemeDetailView: View {
                     }
                 }
                 .padding(.vertical, -8)
-                .sensoryFeedback(.selection, trigger: memberFilter)
+                .appFeedback(.selection, trigger: memberFilter)
             }
 
             if layout == .list {

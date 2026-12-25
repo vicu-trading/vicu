@@ -180,7 +180,7 @@ struct ThemePerformanceChartCard: View {
             .labelsHidden()
             .pickerStyle(.segmented)
             .fixedSize()
-            .sensoryFeedback(.selection, trigger: selectedMetric)
+            .appFeedback(.selection, trigger: selectedMetric)
         }
     }
 
@@ -379,7 +379,7 @@ struct ThemePerformanceChartCard: View {
                 .foregroundStyle(.secondary)
             }
         }
-        .sensoryFeedback(.selection, trigger: selectedRange)
+        .appFeedback(.selection, trigger: selectedRange)
     }
 
     private struct RebasedPoint: Identifiable {

@@ -348,7 +348,7 @@ struct OrderModificationSheet: View {
                 .font(.subheadline.weight(.semibold))
             }
         }
-        .sensoryFeedback(.selection, trigger: selectedTimeInForce)
+        .appFeedback(.selection, trigger: selectedTimeInForce)
         .task {
             await loadQuote()
         }
@@ -707,9 +707,11 @@ struct OrderModificationSheet: View {
             timeInForce: selectedTimeInForce
         ) else {
             hasUserEdited = true
+            AppFeedback.play(.warning)
             return
         }
 
+        AppFeedback.play(.confirm)
         isSubmitting = true
         defer { isSubmitting = false }
 

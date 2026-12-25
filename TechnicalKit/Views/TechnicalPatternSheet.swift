@@ -90,7 +90,6 @@ struct TechnicalPatternSheet: View {
             selection: $selection,
             isScrubbing: $isScrubbing
         ) { _ in "" }
-        .sensoryFeedback(.selection, trigger: isScrubbing)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.Technicals.format(
             "chart.accessibility",

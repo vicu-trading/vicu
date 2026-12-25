@@ -63,7 +63,7 @@ struct MarketDynamicsDetailView: View {
                                 Text(L10n.Markets.dynamicsSegmentTemperature).tag(Segment.temperature)
                             }
                             .pickerStyle(.segmented)
-                            .sensoryFeedback(.selection, trigger: segmentFeedbackTrigger)
+                            .appFeedback(.selection, trigger: segmentFeedbackTrigger)
                         }
                     }
 

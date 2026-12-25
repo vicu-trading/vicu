@@ -191,7 +191,6 @@ struct BrokerConnectSheet: View {
     @State private var selectedEnvironment: TradeEnvironment?
     @State private var errorMessage: String?
     @State private var mismatch = false
-    @State private var successTrigger = 0
 
     static func defaultEnvironment(for provider: BrokerProvider, session: VicuSession?) -> TradeEnvironment {
         session?.connections.contains(where: {
@@ -208,6 +207,7 @@ struct BrokerConnectSheet: View {
             get: { activeEnvironment },
             set: { newEnv in
                 guard newEnv != activeEnvironment, !app.isOAuthAuthorizing else { return }
+                AppFeedback.play(.selection)
                 errorMessage = nil
                 selectedEnvironment = newEnv
             }
@@ -219,6 +219,7 @@ struct BrokerConnectSheet: View {
             get: { provider },
             set: { newProvider in
                 guard newProvider != provider else { return }
+                AppFeedback.play(.selection)
                 errorMessage = nil
                 provider = newProvider
             }
@@ -249,9 +250,6 @@ struct BrokerConnectSheet: View {
                 }
             }
         }
-        .sensoryFeedback(.selection, trigger: provider)
-        .sensoryFeedback(.selection, trigger: activeEnvironment)
-        .sensoryFeedback(.success, trigger: successTrigger)
         .alert("acct.mismatch", isPresented: $mismatch) {
             Button("acct.done") { app.dismissOAuthReconnectSheet() }
         }
@@ -410,7 +408,6 @@ struct BrokerConnectSheet: View {
             }
             switch result {
             case .success(let environment):
-                successTrigger += 1
                 if app.pendingPaperAccountPrompt == nil {
                     toastCenter.show(app.connectedAccountToastMessage(for: environment, provider: provider, locale: locale))
                 }
@@ -424,6 +421,7 @@ struct BrokerConnectSheet: View {
                     dismiss()
                 }
             case .failure(let message):
+                AppFeedback.play(.error)
                 errorMessage = message
                 if message == L10n.string("acct.mismatch", locale: locale) { mismatch = true }
             case .cancelled:
@@ -676,7 +674,7 @@ private struct ConnectionDetailsView: View {
 
             Section {
                 Button {
-                    Task { await app.testSavedConnection() }
+                    Task { await recheck() }
                 } label: {
                     HStack {
                         Text(L10n.BrokerSettings.recheckConnection)
@@ -692,9 +690,13 @@ private struct ConnectionDetailsView: View {
             }
         }
         .tint(.primary)
-        .sensoryFeedback(.success, trigger: diagnostics?.checkedAt) { _, _ in
-            diagnostics?.succeeded == true
-        }
+    }
+
+    private func recheck() async {
+        let previous = app.connectionDiagnostics?.checkedAt
+        await app.testSavedConnection()
+        guard let diagnostics = app.connectionDiagnostics, diagnostics.checkedAt != previous else { return }
+        AppFeedback.play(diagnostics.succeeded ? .completed : .error)
     }
 
     @ViewBuilder

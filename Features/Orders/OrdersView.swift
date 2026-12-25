@@ -458,6 +458,7 @@ struct OrderCancellationConfirmationSheet: View {
             return
         }
 
+        AppFeedback.play(.confirm)
         isSubmitting = true
         let succeeded = await onConfirm()
         isSubmitting = false
@@ -568,7 +569,7 @@ private struct OrdersQuickStatusControl: View {
     private let primaryStatuses: [OrderStatusFilter] = [.all, .open, .filled, .canceled]
 
     var body: some View {
-        Picker(L10n.Orders.filterStatus(locale: locale), selection: $selection) {
+        Picker(L10n.Orders.filterStatus(locale: locale), selection: $selection.withFeedback(.selection)) {
             ForEach(primaryStatuses) { status in
                 Text(status.title(locale: locale))
                     .tag(status)
@@ -576,7 +577,6 @@ private struct OrdersQuickStatusControl: View {
         }
         .pickerStyle(.segmented)
         .controlSize(.large)
-        .sensoryFeedback(.selection, trigger: selection)
     }
 }
 

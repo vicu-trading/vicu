@@ -140,11 +140,13 @@ struct OptionTradeView: View {
 
         let validation = store.validation
         guard validation.canSubmit else {
+            AppFeedback.play(.warning)
             store.message = validation.errors.first
             return
         }
 
         store.message = nil
+        AppFeedback.play(.review)
         confirmation = OptionTradeConfirmationSnapshot(store: store, environment: app.environment)
     }
 
@@ -635,6 +637,7 @@ final class OptionTradeStore {
 
         guard validation.canSubmit else {
             let errorMessage = validation.errors.first ?? L10n.Trade.simpleOrderUnavailable(locale: locale)
+            AppFeedback.play(.warning)
             message = errorMessage
             return .failure(errorMessage)
         }
@@ -1008,7 +1011,7 @@ private struct OptionTradeIntentMenu: View {
         Menu {
             ForEach(OptionTradeStore.supportedIntents) { intentOption in
                 Button {
-                    TradeKeypadHaptics.selection()
+                    if store.intent != intentOption { AppFeedback.play(.selection) }
                     store.intent = intentOption
                 } label: {
                     let label = L10n.Trade.optionIntentTitle(intentOption, locale: locale)
@@ -1234,7 +1237,7 @@ private struct OptionTradeContractsCard: View {
                     HStack {
                         Spacer(minLength: 0)
                         Button {
-                            TradeKeypadHaptics.keyTap()
+                            AppFeedback.play(.keypadClear)
                             store.setContractsText("")
                         } label: {
                             Image(systemName: "xmark.circle.fill")
@@ -1256,7 +1259,7 @@ private struct OptionTradeContractsCard: View {
                 style: .embedded,
                 isDisabled: !store.quickFillAvailable
             ) { percent in
-                TradeKeypadHaptics.selection()
+                AppFeedback.play(.selection)
                 focusedField.wrappedValue = nil
                 store.fillContracts(percent: percent)
             }
@@ -1517,6 +1520,7 @@ private struct OptionTradeConfirmationSheet: View {
             return
         }
 
+        AppFeedback.play(.confirm)
         isSubmitting = true
         let result = await onSubmit()
         finishSubmission(result)

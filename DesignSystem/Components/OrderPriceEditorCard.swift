@@ -246,11 +246,14 @@ struct TradeLimitStepperButton: View {
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            action()
+            AppFeedback.play(.priceStep)
+        } label: {
             Image(systemName: systemImage)
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(isEnabled ? .primary : Color(.tertiaryLabel))
-                .frame(width: 42, height: 42)
+                .frame(width: 44, height: 44)
                 .background(
                     Color(.tertiarySystemFill),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -387,7 +390,6 @@ struct OrderPriceEditorCard<FocusField: Hashable>: View {
                     systemImage: "minus",
                     accessibilityLabel: L10n.Trade.limitDecreasePrice(locale: locale)
                 ) {
-                    TradeKeypadHaptics.keyTap()
                     selectedBookChip = nil
                     onStep(-1)
                 }
@@ -435,7 +437,6 @@ struct OrderPriceEditorCard<FocusField: Hashable>: View {
                     systemImage: "plus",
                     accessibilityLabel: L10n.Trade.limitIncreasePrice(locale: locale)
                 ) {
-                    TradeKeypadHaptics.keyTap()
                     selectedBookChip = nil
                     onStep(1)
                 }
@@ -475,7 +476,7 @@ struct OrderPriceEditorCard<FocusField: Hashable>: View {
             isSelected: selectedBookChip == selection,
             priceFormatter: priceFormatter
         ) {
-            TradeKeypadHaptics.selection()
+            AppFeedback.play(.selection)
             selectedBookChip = selection
             onSelectBookChip(selection)
             focusedField.wrappedValue = nil

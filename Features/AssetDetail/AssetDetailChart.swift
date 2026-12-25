@@ -314,6 +314,7 @@ struct AssetChartModePicker: View {
                     Section {
                         ForEach(AssetChartMode.allCases) { mode in
                             Button {
+                                if selection != mode { AppFeedback.play(.selection) }
                                 selection = mode
                             } label: {
                                 if selection == mode {

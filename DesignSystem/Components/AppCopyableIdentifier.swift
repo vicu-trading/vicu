@@ -41,7 +41,7 @@ struct AppCopyableIdentifier: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .sensoryFeedback(.success, trigger: copyFeedbackTrigger)
+        .appFeedback(.copied, trigger: copyFeedbackTrigger)
         .contextMenu {
             Button(action: copy) {
                 Label(copyLabel, systemImage: "doc.on.doc")

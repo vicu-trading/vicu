@@ -371,10 +371,10 @@ final class WatchlistsStore {
             return
         }
         if !removed.isEmpty {
-            try await removeSymbols(Set(removed), from: defaultID, app: app)
+            try await removeSymbols(Set(removed), from: defaultID, app: app, playsFeedback: false)
         }
         if !added.isEmpty {
-            try await addSymbols(added, to: defaultID, app: app)
+            try await addSymbols(added, to: defaultID, app: app, playsFeedback: false)
             if generation == contextGeneration {
                 if unmergedFavorites.isEmpty {
                     configuration.removeValue(for: session.personalSymbolsKey)
@@ -513,6 +513,7 @@ final class WatchlistsStore {
             try await service.createWatchlist(name: name, symbols: symbols)
         }
         select(created.id)
+        AppFeedback.play(.watchlistSaved)
         return created
     }
 
@@ -534,7 +535,9 @@ final class WatchlistsStore {
     }
 
     @discardableResult
-    func addSymbols(_ symbols: [String], to watchlistID: String, app: AppModel) async throws -> Bool {
+    func addSymbols(
+        _ symbols: [String], to watchlistID: String, app: AppModel, playsFeedback: Bool = true
+    ) async throws -> Bool {
         guard !symbols.isEmpty, let current = watchlist(id: watchlistID) else {
             return false
         }
@@ -550,18 +553,23 @@ final class WatchlistsStore {
         let edit: (inout [String]) -> Void = { symbols in
             symbols.append(contentsOf: additions.filter { !symbols.contains($0) })
         }
+        if playsFeedback { AppFeedback.play(.favoriteAdded) }
         guard isStoredOnServer else {
             saveLocally(edit, app: app)
             return true
         }
         let service = app.services.watchlists
-        _ = try await perform(editing: current.id, edit, app: app) {
-            try await service.addSymbols(additions, toWatchlist: current.id)
+        try await announcingFailure(playsFeedback) {
+            _ = try await perform(editing: current.id, edit, app: app) {
+                try await service.addSymbols(additions, toWatchlist: current.id)
+            }
         }
         return true
     }
 
-    func removeSymbols(_ symbols: Set<String>, from watchlistID: String, app: AppModel) async throws {
+    func removeSymbols(
+        _ symbols: Set<String>, from watchlistID: String, app: AppModel, playsFeedback: Bool = true
+    ) async throws {
         guard let current = watchlist(id: watchlistID) else {
             return
         }
@@ -574,13 +582,25 @@ final class WatchlistsStore {
         let edit: (inout [String]) -> Void = { symbols in
             symbols.removeAll(where: keys.contains)
         }
+        if playsFeedback { AppFeedback.play(.favoriteRemoved) }
         guard isStoredOnServer else {
             saveLocally(edit, app: app)
             return
         }
         let service = app.services.watchlists
-        _ = try await perform(editing: current.id, edit, app: app) {
-            try await service.removeSymbols(removals, fromWatchlist: current.id)
+        try await announcingFailure(playsFeedback) {
+            _ = try await perform(editing: current.id, edit, app: app) {
+                try await service.removeSymbols(removals, fromWatchlist: current.id)
+            }
+        }
+    }
+
+    private func announcingFailure(_ playsFeedback: Bool, _ operation: () async throws -> Void) async throws {
+        do {
+            try await operation()
+        } catch {
+            if playsFeedback, !error.isRequestCancellation { AppFeedback.play(.error) }
+            throw error
         }
     }
 

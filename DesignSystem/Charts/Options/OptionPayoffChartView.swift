@@ -215,7 +215,7 @@ private struct OptionPayoffCanvasPlot: View {
                             normalizedX: normX
                         )
                         if sample.snappedAnchor != nil, sample.snappedAnchor != lastSnappedAnchor {
-                            OptionPayoffHaptics.snap()
+                            AppFeedback.play(.chartSnap)
                         }
                         lastSnappedAnchor = sample.snappedAnchor
                         if scrubSample != sample {
@@ -577,19 +577,6 @@ private struct OptionPayoffCrosshairLayer: View {
             context.stroke(Path(ellipseIn: dot), with: .color(AppTheme.ColorToken.groupedSurface), lineWidth: 1.5)
         }
         .allowsHitTesting(false)
-    }
-}
-
-@MainActor
-private enum OptionPayoffHaptics {
-    private static let generator: UISelectionFeedbackGenerator = {
-        let gen = UISelectionFeedbackGenerator()
-        gen.prepare()
-        return gen
-    }()
-
-    static func snap() {
-        generator.selectionChanged()
     }
 }
 

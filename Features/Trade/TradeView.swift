@@ -117,8 +117,10 @@ struct TradeView: View {
     private func reviewOrder() {
         let validation = store.validation
         if validation.canSubmit {
+            AppFeedback.play(.review)
             confirmation = TradeOrderConfirmationSnapshot(store: store, environment: app.environment)
         } else {
+            AppFeedback.play(.warning)
             store.message = validation.errors.first
         }
     }
@@ -269,7 +271,7 @@ private struct TradeOrderTypeMenu: View {
     var body: some View {
         Menu {
             Button {
-                TradeKeypadHaptics.selection()
+                if store.draft.orderType != .market { AppFeedback.play(.selection) }
                 store.prepareMarketOrder()
             } label: {
                 if store.draft.orderType == .market {
@@ -280,7 +282,7 @@ private struct TradeOrderTypeMenu: View {
             }
 
             Button {
-                TradeKeypadHaptics.selection()
+                if store.draft.orderType != .limit { AppFeedback.play(.selection) }
                 store.prepareLimitOrder()
             } label: {
                 let limitTitle = L10n.Trade.simpleOrderTypeTitle(
@@ -350,6 +352,7 @@ private struct TradeMarketContentLayout: View {
             .padding(.bottom, 8)
 
             TradeNumberPad(action: handleMarketKey(_:))
+                .onAppear { AppFeedback.shared.prepareHaptics() }
                 .padding(.bottom, 6)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -381,6 +384,11 @@ private struct TradeMarketContentLayout: View {
             enableFractionalShares(store: store, app: app, toastCenter: toastCenter, locale: locale)
         }
         store.setSimpleInputText(updated)
+        switch key {
+        case .backspace: AppFeedback.play(.keypadDelete)
+        case .clear: AppFeedback.play(.keypadClear)
+        case .decimal, .digit: AppFeedback.play(.keypadTap)
+        }
     }
 }
 
@@ -422,7 +430,7 @@ private struct TradeSimpleHeroInput: View {
 
             Button {
                 guard canToggleSizingMode else { return }
-                TradeKeypadHaptics.selection()
+                AppFeedback.play(.selection)
                 withAnimation(.easeOut(duration: 0.15)) {
                     store.toggleSizingMode()
                 }
@@ -711,7 +719,6 @@ private struct TradeSimpleOrderCard: View {
         Binding(
             get: { store.draft.extendedHours },
             set: { newValue in
-                TradeKeypadHaptics.selection()
                 withAnimation(.easeOut(duration: 0.18)) {
                     store.setExtendedHours(newValue)
                 }
@@ -723,7 +730,7 @@ private struct TradeSimpleOrderCard: View {
         Binding(
             get: { store.isMarginEnabled },
             set: { newValue in
-                TradeKeypadHaptics.selection()
+                if newValue { AppFeedback.play(.warning) }
                 withAnimation(.easeOut(duration: 0.18)) {
                     store.setMarginEnabled(newValue)
                 }
@@ -796,7 +803,7 @@ private struct TradeSimpleQuickFillSection: View {
             selectedPercent: store.activeQuickFillPercent,
             isDisabled: !store.quickFillAvailable
         ) { percent in
-            TradeKeypadHaptics.selection()
+            AppFeedback.play(.selection)
             store.fillQuickAmount(percent: percent)
         }
     }
@@ -1154,7 +1161,7 @@ private struct TradeLimitQuantityCard: View {
                     HStack {
                         Spacer(minLength: 0)
                         Button {
-                            TradeKeypadHaptics.keyTap()
+                            AppFeedback.play(.keypadClear)
                             store.setLimitQuantityText("")
                         } label: {
                             Image(systemName: "xmark.circle.fill")
@@ -1176,7 +1183,7 @@ private struct TradeLimitQuantityCard: View {
                 style: .embedded,
                 isDisabled: !store.quickFillAvailable
             ) { percent in
-                TradeKeypadHaptics.selection()
+                AppFeedback.play(.selection)
                 store.fillQuickAmount(percent: percent)
                 focusedField.wrappedValue = nil
             }
@@ -1322,15 +1329,14 @@ private struct TradeLimitTakeProfitStopLossCard: View {
             },
             presetsEnabled: store.limitPriceDecimal != nil,
             onStep: { steps in
-                TradeKeypadHaptics.keyTap()
                 store.stepTakeProfitPrice(steps: steps)
             },
             onClear: {
-                TradeKeypadHaptics.keyTap()
+                AppFeedback.play(.keypadClear)
                 store.setTakeProfitPriceText("")
             },
             onPreset: { percent in
-                TradeKeypadHaptics.selection()
+                AppFeedback.play(.selection)
                 store.applyTakeProfitPreset(percent: percent)
                 focusedField.wrappedValue = nil
             }
@@ -1357,15 +1363,14 @@ private struct TradeLimitTakeProfitStopLossCard: View {
             },
             presetsEnabled: store.limitPriceDecimal != nil,
             onStep: { steps in
-                TradeKeypadHaptics.keyTap()
                 store.stepStopLossPrice(steps: steps)
             },
             onClear: {
-                TradeKeypadHaptics.keyTap()
+                AppFeedback.play(.keypadClear)
                 store.setStopLossPriceText("")
             },
             onPreset: { percent in
-                TradeKeypadHaptics.selection()
+                AppFeedback.play(.selection)
                 store.applyStopLossPreset(percent: percent)
                 focusedField.wrappedValue = nil
             }
@@ -1404,7 +1409,6 @@ private struct TradeLimitTakeProfitStopLossCard: View {
         Binding(
             get: { store.draft.takeProfitStopLossEnabled },
             set: { newValue in
-                TradeKeypadHaptics.selection()
                 withAnimation(.easeOut(duration: 0.18)) {
                     store.setTakeProfitStopLossEnabled(newValue)
                 }
@@ -1719,7 +1723,7 @@ private struct TradeLimitOptionsBar: View {
         Binding(
             get: { store.draft.timeInForce == .gtc ? .gtc : .day },
             set: { newValue in
-                TradeKeypadHaptics.selection()
+                AppFeedback.play(.selection)
                 store.setTimeInForce(newValue)
             }
         )
@@ -1729,7 +1733,6 @@ private struct TradeLimitOptionsBar: View {
         Binding(
             get: { store.draft.extendedHours },
             set: { newValue in
-                TradeKeypadHaptics.selection()
                 store.setExtendedHours(newValue)
             }
         )
@@ -1739,7 +1742,7 @@ private struct TradeLimitOptionsBar: View {
         Binding(
             get: { store.isMarginEnabled },
             set: { newValue in
-                TradeKeypadHaptics.selection()
+                if newValue { AppFeedback.play(.warning) }
                 withAnimation(.easeOut(duration: 0.18)) {
                     store.setMarginEnabled(newValue)
                 }
@@ -2181,39 +2184,6 @@ enum TradeNumberPadKey: Identifiable, Equatable {
     }
 }
 
-@MainActor
-enum TradeKeypadHaptics {
-    private static let keyTapGenerator: UIImpactFeedbackGenerator = {
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.prepare()
-        return generator
-    }()
-
-    private static let clearGenerator: UIImpactFeedbackGenerator = {
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.prepare()
-        return generator
-    }()
-
-    private static let selectionGenerator: UISelectionFeedbackGenerator = {
-        let generator = UISelectionFeedbackGenerator()
-        generator.prepare()
-        return generator
-    }()
-
-    static func keyTap() {
-        keyTapGenerator.impactOccurred(intensity: 0.65)
-    }
-
-    static func clear() {
-        clearGenerator.impactOccurred(intensity: 0.85)
-    }
-
-    static func selection() {
-        selectionGenerator.selectionChanged()
-    }
-}
-
 struct TradeNumberPad: View {
     let action: (TradeNumberPadKey) -> Void
 
@@ -2241,7 +2211,6 @@ struct TradeNumberPad: View {
     @ViewBuilder
     private func keyButton(for key: TradeNumberPadKey) -> some View {
         let baseButton = Button {
-            TradeKeypadHaptics.keyTap()
             action(key)
         } label: {
             TradeNumberPadKeyLabel(key: key)
@@ -2256,7 +2225,6 @@ struct TradeNumberPad: View {
             baseButton.simultaneousGesture(
                 LongPressGesture(minimumDuration: 0.4)
                     .onEnded { _ in
-                        TradeKeypadHaptics.clear()
                         action(.clear)
                     }
             )

@@ -18,7 +18,6 @@ struct WatchlistsView: View {
     @State private var pendingDelete: UserWatchlist?
     @State private var editMode: EditMode = .inactive
     @State private var activeTrade: WatchlistTradeRequest?
-    @State private var completedActionCount = 0
     @State private var editingWatchlistID: String?
     @State private var draftName = ""
     @State private var isSavingName = false
@@ -106,7 +105,6 @@ struct WatchlistsView: View {
                     endEditing()
                 }
             }
-            .sensoryFeedback(.success, trigger: completedActionCount)
             .sheet(item: $presentedSheet) { sheet in
                 switch sheet {
                 case .create:
@@ -508,7 +506,7 @@ struct WatchlistsView: View {
 
             do {
                 try await store.rename(watchlist, to: draftName, app: app)
-                completedActionCount += 1
+                AppFeedback.play(.watchlistSaved)
                 endEditing()
             } catch where error.isRequestCancellation {
                 return
@@ -565,7 +563,6 @@ struct WatchlistsView: View {
             guard try await store.addSymbols(symbols, to: watchlist.id, app: app) else {
                 return
             }
-            completedActionCount += 1
             toastCenter.show(
                 L10n.Watchlists.symbolsAddedToast(name: watchlist.displayName(locale: locale), locale: locale),
                 systemImage: "plus.circle.fill"
@@ -590,7 +587,7 @@ struct WatchlistsView: View {
             do {
                 let notice = try await store.importFromBroker(identity, app: app)
                 if notice.hasChanges {
-                    completedActionCount += 1
+                    AppFeedback.play(.watchlistSaved)
                 }
                 toastCenter.show(notice.message(locale: locale), systemImage: "tray.and.arrow.down.fill")
             } catch WatchlistServiceError.permissionRequired {
@@ -747,7 +744,6 @@ private struct WatchlistChipBar: View {
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
             }
             .scrollClipDisabled()
-            .sensoryFeedback(.selection, trigger: selectedWatchlistID)
             .onChange(of: selectedWatchlistID) { _, watchlistID in
                 guard let watchlistID else {
                     return
@@ -767,6 +763,7 @@ private struct WatchlistChipBar: View {
         let isSelected = watchlist.id == selectedWatchlistID
 
         return Button {
+            if !isSelected { AppFeedback.play(.selection) }
             select(watchlist.id)
         } label: {
             HStack(spacing: 6) {
@@ -870,7 +867,7 @@ private struct WatchlistListHeader: View {
             .accessibilityValue(Text(sortOrder.title))
         }
         .textCase(nil)
-        .sensoryFeedback(.selection, trigger: sortOrder)
+        .appFeedback(.selection, trigger: sortOrder)
     }
 }
 
@@ -1249,6 +1246,7 @@ private struct WatchlistCreateSheet: View {
 
     private func toggleAsset(_ asset: AlpacaAsset) {
         let symbol = WatchlistSymbolParser.listSymbol(from: asset.symbol)
+        AppFeedback.play(.selection)
         if selectedSymbolSet.contains(symbol) {
             selectedAssets.removeAll { WatchlistSymbolParser.listSymbol(from: $0.symbol) == symbol }
         } else {
@@ -1323,7 +1321,6 @@ private struct WatchlistAddAssetRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isAdded ? .isSelected : [])
         .listRowInsets(AppTheme.Spacing.assetRowInsets)
-        .sensoryFeedback(.selection, trigger: isAdded)
     }
 
     @ViewBuilder

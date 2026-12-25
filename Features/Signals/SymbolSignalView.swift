@@ -114,7 +114,7 @@ struct SymbolSignalView: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    .sensoryFeedback(.selection, trigger: selectedHorizon)
+                    .appFeedback(.selection, trigger: selectedHorizon)
                 }
 
                 content

@@ -88,7 +88,6 @@ struct SignalPrincipleSection: View {
                 .foregroundStyle(.secondary)
         }
         .disclosureGroupStyle(SignalDisclosureStyle(locale: locale))
-        .sensoryFeedback(.selection, trigger: isExpanded)
     }
 
     private func stepRow(_ step: Int, key: String) -> some View {
