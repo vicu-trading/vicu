@@ -404,7 +404,7 @@ private struct TradeSimpleHeroInput: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(formattedPrimaryText)
                     .font(.system(size: primaryFontSize, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(showsSizeError ? AppTheme.ColorToken.negative : .primary)
+                    .foregroundStyle(showsSizeError ? AppTheme.ColorToken.error : .primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.68)
                     .overlay(alignment: .trailing) {
@@ -473,7 +473,7 @@ private struct TradeSimpleHeroInput: View {
 
     private var estimateColor: Color {
         if showsSizeError {
-            return AppTheme.ColorToken.negative
+            return AppTheme.ColorToken.error
         }
         return canToggleSizingMode ? .primary : .secondary
     }
@@ -582,7 +582,7 @@ private struct TradeSimpleHeroInput: View {
                 return TradeSimpleStatus(
                     systemImage: "exclamationmark.triangle.fill",
                     text: error,
-                    tint: AppTheme.ColorToken.negative
+                    tint: AppTheme.ColorToken.error
                 )
             }
 
@@ -1146,7 +1146,7 @@ private struct TradeLimitQuantityCard: View {
                         .focused(focusedField, equals: .quantity)
                         .multilineTextAlignment(.center)
                         .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(showsSizeError ? AppTheme.ColorToken.negative : .primary)
+                        .foregroundStyle(showsSizeError ? AppTheme.ColorToken.error : .primary)
                         .tint(store.draft.side.tradeActionTint)
                         .frame(maxWidth: 180)
 
@@ -1206,7 +1206,7 @@ private struct TradeLimitQuantityCard: View {
 
     private var estimatedNotionalColor: Color {
         if showsSizeError {
-            return AppTheme.ColorToken.negative
+            return AppTheme.ColorToken.error
         }
         return store.estimatedNotional != nil ? .primary : .secondary
     }
@@ -1794,7 +1794,7 @@ private struct TradeLimitStatusSection: View {
                 return TradeSimpleStatus(
                     systemImage: "exclamationmark.triangle.fill",
                     text: issue.message,
-                    tint: AppTheme.ColorToken.negative
+                    tint: AppTheme.ColorToken.error
                 )
             }
 
@@ -1958,7 +1958,7 @@ struct TradeInlineStatusStrip: View {
 
                 Text(status.text)
                     .font(AppTypography.caption.weight(.medium))
-                    .foregroundStyle(status.tint == AppTheme.ColorToken.negative ? AppTheme.ColorToken.negative : .secondary)
+                    .foregroundStyle(status.tint == AppTheme.ColorToken.error ? AppTheme.ColorToken.error : .secondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .minimumScaleFactor(0.85)

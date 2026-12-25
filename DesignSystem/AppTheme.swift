@@ -11,6 +11,13 @@ enum AppTheme {
         static let positive = Color.green
         static let negative = Color.red
         static let warning = Color.orange
+        static let error = Color(
+            uiColor: UIColor { traits in
+                traits.userInterfaceStyle == .dark
+                    ? .systemRed.resolvedColor(with: traits)
+                    : UIColor(red: 0.863, green: 0.086, blue: 0.063, alpha: 1)
+            }
+        )
         static let icon = Color(.secondaryLabel)
         static let pageBackground = Color(.systemGroupedBackground)
         static let groupedSurface = Color(.secondarySystemGroupedBackground)

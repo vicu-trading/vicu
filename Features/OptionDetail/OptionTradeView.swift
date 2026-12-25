@@ -1232,7 +1232,7 @@ private struct OptionTradeContractsCard: View {
                         .focused(focusedField, equals: .contracts)
                         .multilineTextAlignment(.center)
                         .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(showsSizeError ? AppTheme.ColorToken.negative : .primary)
+                        .foregroundStyle(showsSizeError ? AppTheme.ColorToken.error : .primary)
                         .tint(store.intent.side.tradeActionTint)
                         .frame(maxWidth: 160)
 
@@ -1302,7 +1302,7 @@ private struct OptionTradeContractsCard: View {
 
     private var estimatedNotionalColor: Color {
         if showsSizeError {
-            return AppTheme.ColorToken.negative
+            return AppTheme.ColorToken.error
         }
         return store.estimatedNotional != nil ? .primary : .secondary
     }
@@ -1341,7 +1341,7 @@ private struct OptionTradeErrorSection: View {
 
                 Text(alert.text)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(alert.tint == AppTheme.ColorToken.negative ? AppTheme.ColorToken.negative : .primary)
+                    .foregroundStyle(alert.tint == AppTheme.ColorToken.error ? AppTheme.ColorToken.error : .primary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -1396,7 +1396,7 @@ private struct OptionTradeErrorSection: View {
             return TradeSimpleStatus(
                 systemImage: "exclamationmark.circle.fill",
                 text: error,
-                tint: AppTheme.ColorToken.negative
+                tint: AppTheme.ColorToken.error
             )
         }
 

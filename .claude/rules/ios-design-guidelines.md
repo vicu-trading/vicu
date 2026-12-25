@@ -74,6 +74,7 @@
 | `Color.primary`（`AccentColor` 与其一致：浅色为黑、深色为白） | 所有强调文字、链接、图标、选中态勾选与焦点环的默认颜色 | 未经用户明确指定用途，不得使用翡翠绿或其他彩色作为强调色；翡翠绿仅保留在 App Icon 与 `VicuBrandMark` / `AppAccountAvatar` 品牌标识中 |
 | `actionPrimary` / `actionPrimaryForeground` | `Color.primary` 底 + `Color(.systemBackground)` 字；用于筛选胶囊选中态、快捷仓位选中态等克制黑白反色交互 | — |
 | `positive`（绿）/ `negative`（红） | 严格限定于交易方向（买入 / 卖出）、涨跌幅与盈亏数值、**首页投资组合全模式（总资产 & 收益率）走势图**、破坏性操作 | 禁止用于无金融语义的彩色装饰胶囊 |
+| `error`（报错红，浅色模式比 `negative` 更深） | 下单页的校验报错：错误文字与图标、超限的输入数字和预估值 | 禁止用于涨跌、盈亏与买卖方向 |
 | `warning`（橙） | 严格限定于真实风险提示（融资/融券开关与横幅、进行中状态圆点、权限关闭警告） | 禁止用于普通信息图标 |
 | 系统开关 `.tint` | 常规功能开关使用 `.tint(.green)`；高风险杠杆开关使用 `.tint(AppTheme.ColorToken.warning)` | 禁止使用低对比亮色 |
 
