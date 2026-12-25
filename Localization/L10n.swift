@@ -1201,7 +1201,13 @@ enum L10n {
     enum Permissions {
         static var openSettings: LocalizedStringKey { "permissions.open_settings" }
         static var continueAction: LocalizedStringKey { "permissions.continue" }
+        static var turnOn: LocalizedStringKey { "permissions.turn_on" }
         static var notificationsOff: LocalizedStringKey { "permissions.notifications.off" }
+        static var notificationsHidden: LocalizedStringKey { "permissions.notifications.hidden" }
+        static var alertsSetting: LocalizedStringKey { "permissions.alerts.setting" }
+        static var alertsLockScreen: LocalizedStringKey { "permissions.alerts.lock_screen" }
+        static var alertsNotificationCenter: LocalizedStringKey { "permissions.alerts.notification_center" }
+        static var alertsBanners: LocalizedStringKey { "permissions.alerts.banners" }
         static var notificationsPrimer: LocalizedStringKey { "permissions.notifications.primer" }
         static var sampleOrder: LocalizedStringKey { "permissions.notifications.sample_order" }
         static var sampleSignal: LocalizedStringKey { "permissions.notifications.sample_signal" }
@@ -1212,6 +1218,7 @@ enum L10n {
         static var liveActivitiesOff: LocalizedStringKey { "permissions.live_activities.off" }
         static var liveActivitiesSetting: LocalizedStringKey { "permissions.live_activities.setting" }
         static var signalsOff: LocalizedStringKey { "permissions.signals.off" }
+        static var orderUpdatesOff: LocalizedStringKey { "permissions.order_updates.off" }
     }
 
     enum NotificationSettings {

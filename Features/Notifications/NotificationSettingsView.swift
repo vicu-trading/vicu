@@ -19,6 +19,7 @@ struct NotificationSettingsView: View {
                         badgeColor: .red
                     )
                 }
+                .disabled(app.pushAlerts.isUpdating)
 
                 Toggle(isOn: notificationToggle($app.notificationPreferences.tradeOrderSubmittedNotificationsEnabled)) {
                     AppSettingsRow(
@@ -89,10 +90,8 @@ struct NotificationSettingsView: View {
             await app.permissions.refresh(.liveActivities)
             await app.pushAlerts.load()
         }
-        .onDisappear {
-            app.pushAlerts.abandonEnabling()
-        }
-        .sensoryFeedback(.selection, trigger: app.pushAlerts.preferences)
+        .onChange(of: app.pushAlerts.sessionGeneration) { blockedPermission = nil }
+        .onChange(of: app.pushAlerts.isAuthorized) { app.pushAlerts.syncDevice() }
         .permissionSheet($blockedPermission)
     }
 
@@ -100,8 +99,7 @@ struct NotificationSettingsView: View {
         isOn.requiring(
             .notifications,
             in: app.permissions,
-            blocked: $blockedPermission,
-            onGranted: { app.pushAlerts.syncDevice() }
+            blocked: $blockedPermission
         )
     }
 
@@ -142,7 +140,7 @@ struct NotificationSettingsView: View {
         .accessibilityIdentifier("notifications.signalAlerts")
 
         if alerts.isActive(.signals) {
-            Toggle(isOn: Binding(get: { alerts.preferences.shortSignals }, set: setShortSignals)) {
+            Toggle(isOn: Binding(get: { alerts.displayedPreferences.shortSignals }, set: setShortSignals)) {
                 AppSettingsRow(
                     title: L10n.NotificationSettings.signalAlertsShort,
                     systemImage: "bolt.fill",
@@ -155,18 +153,7 @@ struct NotificationSettingsView: View {
     }
 
     private func setAlert(_ alert: PushAlert, isEnabled: Bool) {
-        Task {
-            do {
-                let change = try await app.pushAlerts.setEnabled(isEnabled, for: alert)
-                if change == .needsSystemSettings {
-                    blockedPermission = AppPermissionGate(.notifications, onDismissWithoutGrant: {
-                        app.pushAlerts.abandonEnabling()
-                    })
-                }
-            } catch {
-                toastCenter.showError(error, locale: app.appLanguage.locale)
-            }
-        }
+        app.changePushAlert(alert, isEnabled: isEnabled, blocked: $blockedPermission, toastCenter: toastCenter)
     }
 
     private func setShortSignals(_ includesShortSignals: Bool) {
@@ -175,6 +162,32 @@ struct NotificationSettingsView: View {
                 try await app.pushAlerts.setIncludesShortSignals(includesShortSignals)
             } catch {
                 toastCenter.showError(error, locale: app.appLanguage.locale)
+            }
+        }
+    }
+}
+
+extension AppModel {
+    func changePushAlert(
+        _ alert: PushAlert,
+        isEnabled: Bool,
+        blocked: Binding<AppPermissionGate?>,
+        toastCenter: AppToastCenter
+    ) {
+        let session = pushAlerts.sessionGeneration
+        Task {
+            guard session == pushAlerts.sessionGeneration else { return }
+            do {
+                let change = isEnabled
+                    ? try await pushAlerts.turnOn(alert)
+                    : try await pushAlerts.setEnabled(false, for: alert)
+                guard change == .needsSystemSettings, session == pushAlerts.sessionGeneration else { return }
+                blocked.wrappedValue = AppPermissionGate(.notifications) {
+                    guard session == self.pushAlerts.sessionGeneration else { return }
+                    self.changePushAlert(alert, isEnabled: true, blocked: blocked, toastCenter: toastCenter)
+                }
+            } catch {
+                toastCenter.showError(error, locale: appLanguage.locale)
             }
         }
     }

@@ -4,9 +4,14 @@ import UserNotifications
 protocol AppNotifying: Sendable {
     func prepare(locale: Locale) async
     func authorizationStatus() async -> UNAuthorizationStatus
+    func permissionStatus() async -> AppPermissionStatus
     func requestAuthorization() async -> Bool
     func notify(orderSubmitted order: AlpacaOrder, locale: Locale, preferences: AppNotificationPreferences, identityID: String?) async
     func deliver(_ payload: NotificationPayload, locale: Locale) async
+}
+
+extension AppNotifying {
+    func permissionStatus() async -> AppPermissionStatus { AppPermissionStatus(await authorizationStatus()) }
 }
 
 final class AppNotificationCenter: NSObject, AppNotifying, UNUserNotificationCenterDelegate, @unchecked Sendable {
@@ -91,11 +96,18 @@ final class AppNotificationCenter: NSObject, AppNotifying, UNUserNotificationCen
     }
 
     func authorizationStatus() async -> UNAuthorizationStatus {
-        await withCheckedContinuation { continuation in
-            center.getNotificationSettings { settings in
-                continuation.resume(returning: settings.authorizationStatus)
-            }
-        }
+        await center.notificationSettings().authorizationStatus
+    }
+
+    func permissionStatus() async -> AppPermissionStatus {
+        let settings = await center.notificationSettings()
+        return AppPermissionStatus(
+            settings.authorizationStatus,
+            alerts: settings.alertSetting,
+            style: settings.alertStyle,
+            lockScreen: settings.lockScreenSetting,
+            notificationCenter: settings.notificationCenterSetting
+        )
     }
 
     func notify(

@@ -15,6 +15,8 @@ final class AppPermissionCenter {
     private var activeRequests: Set<AppPermission.ID> = []
     private var dismissedReminders: [String]
 
+    @ObservationIgnored private var refreshID = 0
+    @ObservationIgnored private var appliedRefresh: [AppPermission.ID: Int] = [:]
     @ObservationIgnored private var tracked: [AppPermission.ID: AppPermission] = [:]
     @ObservationIgnored private let services: AppServices
 
@@ -36,7 +38,11 @@ final class AppPermissionCenter {
     }
 
     func isDenied(_ permission: AppPermission) -> Bool {
-        status(of: permission) == .denied
+        status(of: permission) == .denied || isMuted(permission)
+    }
+
+    func isMuted(_ permission: AppPermission) -> Bool {
+        status(of: permission) == .muted
     }
 
     func ensureTracked(_ permission: AppPermission) {
@@ -52,7 +58,13 @@ final class AppPermissionCenter {
     @discardableResult
     func refresh(_ permission: AppPermission) async -> AppPermissionStatus {
         tracked[permission.id] = permission
+        refreshID += 1
+        let requestID = refreshID
         let status = await permission.status(services)
+        if let applied = appliedRefresh[permission.id], applied > requestID, let latest = statuses[permission.id] {
+            return latest
+        }
+        appliedRefresh[permission.id] = requestID
         if statuses[permission.id] != status {
             statuses[permission.id] = status
         }
@@ -62,9 +74,9 @@ final class AppPermissionCenter {
         return status
     }
 
-    func refreshTracked() async {
+    func refreshTracked(excluding excluded: AppPermission? = nil) async {
         let permissions = Array(tracked.values)
-        for permission in permissions {
+        for permission in permissions where permission.id != excluded?.id {
             await refresh(permission)
         }
     }
@@ -74,7 +86,7 @@ final class AppPermissionCenter {
         switch await refresh(permission) {
         case .granted:
             return .granted
-        case .denied:
+        case .denied, .muted:
             return .blocked
         case .restricted:
             return .restricted
@@ -102,6 +114,13 @@ final class AppPermissionCenter {
         let id = Self.reminderID(permission, context)
         guard !dismissedReminders.contains(id) else { return }
         dismissedReminders.append(id)
+        saveDismissedReminders()
+    }
+
+    func restoreReminder(for permission: AppPermission, context: String) {
+        let id = Self.reminderID(permission, context)
+        guard let index = dismissedReminders.firstIndex(of: id) else { return }
+        dismissedReminders.remove(at: index)
         saveDismissedReminders()
     }
 

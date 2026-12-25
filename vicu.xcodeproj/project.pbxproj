@@ -218,6 +218,7 @@
 		0D7000000000000000000204 /* DesignSystem/Permissions/AppPermissionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7000000000000000000104 /* DesignSystem/Permissions/AppPermissionSheet.swift */; };
 		0D7000000000000000000205 /* DesignSystem/Permissions/AppPermissionPrimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7000000000000000000105 /* DesignSystem/Permissions/AppPermissionPrimer.swift */; };
 		0D7000000000000000000206 /* Features/Notifications/NotificationPermissionPrimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7000000000000000000106 /* Features/Notifications/NotificationPermissionPrimer.swift */; };
+		0D7000000000000000000208 /* Features/Notifications/OrderUpdatesPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7000000000000000000108 /* Features/Notifications/OrderUpdatesPrompt.swift */; };
 		0D4000000000000000000022 /* Services/Notifications/PushRegistrar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4000000000000000000021 /* Services/Notifications/PushRegistrar.swift */; };
 		0B7A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B6A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift */; };
 		0B7A00000000000000000006 /* vicuTests/NotificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B6A00000000000000000006 /* vicuTests/NotificationTests.swift */; };
@@ -620,6 +621,7 @@
 		0D7000000000000000000104 /* DesignSystem/Permissions/AppPermissionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Permissions/AppPermissionSheet.swift; sourceTree = "<group>"; };
 		0D7000000000000000000105 /* DesignSystem/Permissions/AppPermissionPrimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Permissions/AppPermissionPrimer.swift; sourceTree = "<group>"; };
 		0D7000000000000000000106 /* Features/Notifications/NotificationPermissionPrimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Notifications/NotificationPermissionPrimer.swift; sourceTree = "<group>"; };
+		0D7000000000000000000108 /* Features/Notifications/OrderUpdatesPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Notifications/OrderUpdatesPrompt.swift; sourceTree = "<group>"; };
 		0D4000000000000000000021 /* Services/Notifications/PushRegistrar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Notifications/PushRegistrar.swift; sourceTree = "<group>"; };
 		0B6A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Notifications/NotificationPreviewView.swift; sourceTree = "<group>"; };
 		0B6A00000000000000000006 /* vicuTests/NotificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/NotificationTests.swift; sourceTree = "<group>"; };
@@ -1077,6 +1079,7 @@
 				0D7000000000000000000104 /* DesignSystem/Permissions/AppPermissionSheet.swift */,
 				0D7000000000000000000105 /* DesignSystem/Permissions/AppPermissionPrimer.swift */,
 				0D7000000000000000000106 /* Features/Notifications/NotificationPermissionPrimer.swift */,
+				0D7000000000000000000108 /* Features/Notifications/OrderUpdatesPrompt.swift */,
 				0D4000000000000000000021 /* Services/Notifications/PushRegistrar.swift */,
 				0B6A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift */,
 				0B6A00000000000000000006 /* vicuTests/NotificationTests.swift */,
@@ -1607,6 +1610,7 @@
 				0D7000000000000000000204 /* DesignSystem/Permissions/AppPermissionSheet.swift in Sources */,
 				0D7000000000000000000205 /* DesignSystem/Permissions/AppPermissionPrimer.swift in Sources */,
 				0D7000000000000000000206 /* Features/Notifications/NotificationPermissionPrimer.swift in Sources */,
+				0D7000000000000000000208 /* Features/Notifications/OrderUpdatesPrompt.swift in Sources */,
 				0D4000000000000000000022 /* Services/Notifications/PushRegistrar.swift in Sources */,
 				0B7A00000000000000000005 /* Features/Notifications/NotificationPreviewView.swift in Sources */,
 				0A0000000000000000000146 /* Shared/Layouts/BasicLayout.swift in Sources */,

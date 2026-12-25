@@ -7,7 +7,7 @@ struct MoreView: View {
     private var notificationsEnabledSummary: String {
         let prefs = app.notificationPreferences
         let hasActiveChannel = prefs.isEnabled
-            && app.permissions.isGranted(.notifications)
+            && app.pushAlerts.isAuthorized
             && (prefs.tradeOrderSubmittedNotificationsEnabled || app.pushAlerts.preferences.isAnyEnabled)
         return hasActiveChannel
             ? L10n.More.notificationsOn(locale: locale)
