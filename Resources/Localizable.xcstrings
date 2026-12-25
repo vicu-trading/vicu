@@ -7572,7 +7572,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 当前浮亏 %2$@（%3$@），建议复核投资逻辑并控制下行敞口。"
+            "value": "%1$@ 当前浮亏 %2$@（%3$@），建议重新评估投资逻辑并控制下行敞口。"
           }
         }
       }
@@ -7588,7 +7588,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "复核 %@ 回撤风险"
+            "value": "留意 %@ 回撤风险"
           }
         }
       }
@@ -20576,7 +20576,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "复核订单"
+            "value": "确认订单"
           }
         }
       }
@@ -20593,7 +20593,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "复核%@"
+            "value": "%@"
           }
         }
       }
