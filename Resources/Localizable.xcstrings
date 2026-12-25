@@ -18217,6 +18217,22 @@
         }
       }
     },
+    "settings.appearance.icon_changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App icon changed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App 图标已更换"
+          }
+        }
+      }
+    },
     "settings.appearance.icon_error": {
       "localizations": {
         "en": {

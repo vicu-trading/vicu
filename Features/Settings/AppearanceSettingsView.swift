@@ -128,6 +128,7 @@ private struct AppIconPicker: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(AppToastCenter.self) private var toastCenter
     @State private var current = AppIconChoice(alternateName: UIApplication.shared.alternateIconName)
     @State private var pending: AppIconChoice?
     @State private var failed = false
@@ -172,7 +173,11 @@ private struct AppIconPicker: View {
         failed = false
         Task { @MainActor in
             do {
-                try await UIApplication.shared.setAlternateIconName(choice.alternateName)
+                try await AppIconChangeHost.change(to: choice.alternateName)
+                let message = L10n.string("settings.appearance.icon_changed", locale: locale)
+                AppFeedback.play(.selection)
+                toastCenter.show(message)
+                AccessibilityNotification.Announcement(message).post()
             } catch {
                 failed = true
                 AppFeedback.play(.error)
@@ -219,6 +224,59 @@ private struct AppIconPicker: View {
         .buttonStyle(.plain)
         .accessibilityLabel(choice.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private final class AppIconChangeHost: UIViewController {
+    private var continuation: CheckedContinuation<Void, any Error>?
+
+    static func change(to name: String?) async throws {
+        let host = AppIconChangeHost()
+        host.modalPresentationStyle = .overFullScreen
+        topViewController?.present(host, animated: false)
+        defer { host.presentingViewController?.dismiss(animated: false) }
+
+        try await withCheckedThrowingContinuation { continuation in
+            host.continuation = continuation
+            UIApplication.shared.setAlternateIconName(name) { error in
+                Task { @MainActor in host.finish(error) }
+            }
+        }
+    }
+
+    override func present(
+        _ viewControllerToPresent: UIViewController,
+        animated flag: Bool,
+        completion: (() -> Void)? = nil
+    ) {
+        guard continuation != nil,
+              let alert = viewControllerToPresent as? UIAlertController,
+              alert.title == nil, alert.message == nil else {
+            super.present(viewControllerToPresent, animated: flag, completion: completion)
+            return
+        }
+        completion?()
+        finish(nil)
+    }
+
+    private func finish(_ error: (any Error)?) {
+        guard let continuation else { return }
+        self.continuation = nil
+        if let error {
+            continuation.resume(throwing: error)
+        } else {
+            continuation.resume()
+        }
+    }
+
+    private static var topViewController: UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive }
+        var controller = scene?.keyWindow?.rootViewController
+        while let presented = controller?.presentedViewController {
+            controller = presented
+        }
+        return controller
     }
 }
 
@@ -405,5 +463,6 @@ private struct AppearanceMiniScreen: View {
     NavigationStack {
         AppearanceSettingsView()
             .environment(AppModel())
+            .environment(AppToastCenter())
     }
 }
