@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MoreView: View {
+    @UserPreference(AppConfigurationKeys.App.marketColors) private var marketColors
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
 
@@ -58,11 +59,22 @@ struct MoreView: View {
                 }
 
                 NavigationLink {
+                    AppearanceSettingsView()
+                } label: {
+                    AppSettingsRow(
+                        title: L10n.Settings.appearance,
+                        subtitle: app.appearanceMode.titleText(locale: locale) + " · " + marketColors.title(locale: locale),
+                        systemImage: AppIcon.Settings.appearance,
+                        badgeColor: .gray
+                    )
+                }
+                .accessibilityIdentifier("more.appearance")
+
+                NavigationLink {
                     SettingsView()
                 } label: {
                     AppSettingsRow(
                         title: L10n.More.settingsRowTitle,
-                        detail: app.appearanceMode.titleText(locale: locale),
                         systemImage: AppIcon.More.settings,
                         badgeColor: .gray
                     )

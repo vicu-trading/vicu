@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MarketDynamicsDetailView: View {
+    @Environment(\.marketColors) private var market
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -263,7 +264,7 @@ struct MarketDynamicsDetailView: View {
                     HStack(alignment: .center, spacing: 8) {
                         Text(AppFormatter.signedPercent(change))
                             .font(.callout.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(MarketPulseIndexTable.tint(change))
+                            .foregroundStyle(market.percentRatio(change))
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
 
@@ -287,7 +288,7 @@ struct MarketDynamicsDetailView: View {
 
                         Text(AppFormatter.signedPercent(change))
                             .font(.callout.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(MarketPulseIndexTable.tint(change))
+                            .foregroundStyle(market.percentRatio(change))
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
 
@@ -375,6 +376,7 @@ struct MarketDynamicsDetailView: View {
 }
 
 private struct MarketPulseIndexTable: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -414,7 +416,7 @@ private struct MarketPulseIndexTable: View {
 
                         value(changeText)
                             .fontWeight(.semibold)
-                            .foregroundStyle(Self.tint(index.changePercent ?? 0))
+                            .foregroundStyle(market.percentRatio(index.changePercent.map { $0 / 100 }))
                             .accessibilityLabel(Text(metricAccessibilityLabel(titleKey: "markets.dynamics.index_change", value: changeText)))
 
                         value(vsMA20Text)
@@ -441,7 +443,7 @@ private struct MarketPulseIndexTable: View {
 
                 Text(changeText ?? "—")
                     .font(.callout.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Self.tint(index.changePercent ?? 0))
+                    .foregroundStyle(market.percentRatio(index.changePercent.map { $0 / 100 }))
                     .accessibilityLabel(Text(metricAccessibilityLabel(titleKey: "markets.dynamics.index_change", value: changeText)))
             }
 
@@ -464,12 +466,6 @@ private struct MarketPulseIndexTable: View {
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(.primary)
         }
-    }
-
-    static func tint(_ change: Double) -> Color {
-        if change > 0 { return AppTheme.ColorToken.positive }
-        if change < 0 { return AppTheme.ColorToken.negative }
-        return .secondary
     }
 
     private func columnTitle(_ title: LocalizedStringKey) -> some View {

@@ -134,6 +134,7 @@ enum LiveActivityPresentation {
         account: AlpacaAccount?,
         workingOrders: Int,
         marketName: String,
+        market: MarketColorMode,
         locale: Locale
     ) -> SessionActivityAttributes.ContentState {
         let segments = progress.intervals.map { interval in
@@ -157,7 +158,8 @@ enum LiveActivityPresentation {
             cycleEnd: progress.intervals.last?.end ?? active.end,
             segments: segments,
             summaryText: summary?.text,
-            summaryIsNegative: summary?.isNegative ?? false,
+            summaryDirection: summary?.direction,
+            market: market,
             trailingText: workingOrders > 0
                 ? L10n.LiveActivity.workingOrders(workingOrders, locale: locale)
                 : L10n.LiveActivity.noWorkingOrders(locale: locale)
@@ -186,9 +188,9 @@ enum LiveActivityPresentation {
         }
     }
 
-    private static func sessionSummary(account: AlpacaAccount?) -> (text: String, isNegative: Bool)? {
-        guard let equity = NumberParser.double(from: account?.equity),
-              let lastEquity = NumberParser.double(from: account?.lastEquity),
+    private static func sessionSummary(account: AlpacaAccount?) -> (text: String, direction: MarketDirection)? {
+        guard let equity = NumberParser.decimal(from: account?.equity),
+              let lastEquity = NumberParser.decimal(from: account?.lastEquity),
               lastEquity > 0 else {
             return nil
         }
@@ -196,7 +198,7 @@ enum LiveActivityPresentation {
         let delta = equity - lastEquity
         let percent = delta / lastEquity
         let text = "\(AppFormatter.signedMoney(delta)) (\(AppFormatter.signedPercent(percent)))"
-        return (text, delta < 0)
+        return (text, .priceChange(amount: delta, ratio: percent))
     }
 
     static func asOfText(for date: Date, locale: Locale) -> String {

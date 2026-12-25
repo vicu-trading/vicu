@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ThemeBreadthBar: View {
+    @Environment(\.marketColors) private var market
     let quote: ThemeQuoteSummary?
     var height: CGFloat = 3.5
 
@@ -10,9 +11,9 @@ struct ThemeBreadthBar: View {
             if let quote, quote.totalBreadthCount > 0 {
                 let gap: CGFloat = 1.5
                 let segments = [
-                    (ratio: quote.advancerRatio, color: AppTheme.ColorToken.positive),
+                    (ratio: quote.advancerRatio, color: market.up),
                     (ratio: quote.unchangedRatio, color: Color(.tertiaryLabel)),
-                    (ratio: quote.declinerRatio, color: AppTheme.ColorToken.negative)
+                    (ratio: quote.declinerRatio, color: market.down)
                 ].filter { $0.ratio > 0 }
                 let usableWidth = max(totalWidth - gap * CGFloat(max(segments.count - 1, 0)), 0)
 
@@ -319,6 +320,7 @@ struct InvestmentThemesSection: View {
 }
 
 struct InvestmentThemeCard: View {
+    @Environment(\.marketColors) private var market
     let theme: InvestmentTheme
     let heldCount: Int
     let locale: Locale
@@ -399,7 +401,7 @@ struct InvestmentThemeCard: View {
         guard let quote = theme.quote else {
             return .secondary
         }
-        return quote.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+        return market.percentRatio(quote.changeFraction)
     }
 
     private var breadthLabel: String {

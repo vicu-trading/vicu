@@ -39,6 +39,7 @@ struct MarketSearchLandingView: View {
 }
 
 struct MarketSearchResultsView: View {
+    @Environment(\.marketColors) private var market
     let query: String
     let store: MarketSearchStore
     let matchingThemes: [InvestmentTheme]
@@ -186,7 +187,7 @@ struct MarketSearchResultsView: View {
                                 if let quote = theme.quote {
                                     Text(AppFormatter.signedPercent(quote.changeFraction))
                                         .font(.subheadline.weight(.semibold).monospacedDigit())
-                                        .foregroundStyle(quote.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative)
+                                        .foregroundStyle(market.percentRatio(quote.changeFraction))
                                 }
 
                                 Image(systemName: "chevron.right")

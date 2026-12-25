@@ -9,10 +9,6 @@ struct MarketIndexQuote: Codable, Equatable, Identifiable, Sendable {
     let change: Double?
     let percentChange: Double?
 
-    var isPositive: Bool {
-        (change ?? 0) >= 0
-    }
-
     func updating(price latestPrice: Double, previousClose latestPreviousClose: Double? = nil) -> MarketIndexQuote {
         let previousClose = latestPreviousClose ?? inferredPreviousClose
         let latestChange = previousClose.map { latestPrice - $0 }
@@ -50,9 +46,6 @@ struct MarketMover: Codable, Identifiable, Sendable {
     let percentChange: Double?
 
     var id: String { symbol }
-    var isPositive: Bool {
-        (change ?? 0) >= 0
-    }
 
     enum CodingKeys: String, CodingKey {
         case symbol
@@ -71,9 +64,6 @@ struct MarketActiveSymbol: Codable, Equatable, Identifiable, Sendable {
     let volume: Double?
 
     var id: String { symbol }
-    var isPositive: Bool {
-        (change ?? 0) >= 0
-    }
 
     init(
         symbol: String,

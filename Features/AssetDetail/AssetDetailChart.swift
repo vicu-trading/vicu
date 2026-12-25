@@ -70,7 +70,6 @@ struct AssetChartRenderModel: Sendable {
     let xDomain: ClosedRange<Double>
     let priceChangeBaseline: Double?
     let periodPriceChange: AssetPeriodPriceChange?
-    let isPeriodPositive: Bool
 
     static func empty(mode: AssetChartMode) -> AssetChartRenderModel {
         AssetChartRenderModel(
@@ -80,13 +79,8 @@ struct AssetChartRenderModel: Sendable {
             pointsDigest: FinancialChartSeries.pointsDigest(for: []),
             xDomain: 0...1,
             priceChangeBaseline: nil,
-            periodPriceChange: nil,
-            isPeriodPositive: true
+            periodPriceChange: nil
         )
-    }
-
-    var periodTint: Color {
-        isPeriodPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
     }
 
     func withMode(_ newMode: AssetChartMode) -> AssetChartRenderModel {
@@ -100,8 +94,7 @@ struct AssetChartRenderModel: Sendable {
             pointsDigest: pointsDigest,
             xDomain: xDomain,
             priceChangeBaseline: priceChangeBaseline,
-            periodPriceChange: periodPriceChange,
-            isPeriodPositive: isPeriodPositive
+            periodPriceChange: periodPriceChange
         )
     }
 
@@ -188,8 +181,7 @@ enum AssetChartPreprocessor {
             pointsDigest: pointsDigest,
             xDomain: resolvedXDomain,
             priceChangeBaseline: baseline,
-            periodPriceChange: periodPriceChange(for: points, baseline: baseline),
-            isPeriodPositive: isPeriodPositive(for: points, baseline: baseline)
+            periodPriceChange: periodPriceChange(for: points, baseline: baseline)
         )
     }
 
@@ -206,16 +198,10 @@ enum AssetChartPreprocessor {
         }
         return AssetPeriodPriceChange(current: last.close, baseline: baseline)
     }
-
-    private static func isPeriodPositive(for points: [AssetChartPoint], baseline: Double?) -> Bool {
-        guard let baseline, let last = points.last else {
-            return true
-        }
-        return last.close >= baseline
-    }
 }
 
 struct AssetPriceChart: View {
+    @Environment(\.marketColors) private var market
     let model: AssetChartRenderModel
     let isLoading: Bool
     let range: AssetChartRange
@@ -233,14 +219,15 @@ struct AssetPriceChart: View {
         let activeTint: Color = if isMutedHistoricalOneDay {
             Color(.systemGray)
         } else if let selection, model.mode == .line {
-            selection.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+            market.priceChange(amount: selection.change, ratio: selection.percentChange)
         } else {
-            model.periodTint
+            model.periodPriceChange.map {
+                market.priceChange(amount: $0.change, ratio: $0.percentChange)
+            } ?? .secondary
         }
         let style = FinancialChartStyle(
+            market: market,
             lineColor: activeTint,
-            positiveColor: AppTheme.ColorToken.positive,
-            negativeColor: AppTheme.ColorToken.negative,
             areaFillStyle: .dotMatrix(spacing: 4.5, dotDiameter: 1.5),
             areaTopOpacity: isMutedHistoricalOneDay ? 0.14 : 0.20,
             areaBottomOpacity: 0.0,
@@ -444,10 +431,6 @@ struct AssetChartSelection: Sendable {
 
         return change / baseline
     }
-
-    var isPositive: Bool {
-        change >= 0
-    }
 }
 
 struct AssetPeriodPriceChange: Sendable {
@@ -464,10 +447,6 @@ struct AssetPeriodPriceChange: Sendable {
         }
 
         return change / baseline
-    }
-
-    var isPositive: Bool {
-        change >= 0
     }
 }
 
@@ -493,10 +472,6 @@ struct AssetChartPoint: Identifiable, Sendable {
     let volume: Double
 
     var id: Date { date }
-
-    var tint: Color {
-        close >= open ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
-    }
 
     var financialPoint: FinancialChartPoint {
         FinancialChartPoint(

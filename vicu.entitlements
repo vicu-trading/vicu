@@ -19,5 +19,9 @@
 		<string>webcredentials:vicu.trading</string>
 		<string>applinks:vicu.trading</string>
 	</array>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.starriv.vicu</string>
+	</array>
 </dict>
 </plist>

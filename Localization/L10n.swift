@@ -1010,7 +1010,6 @@ enum L10n {
         static var endpoint: LocalizedStringKey { "settings.endpoint" }
         static var title: LocalizedStringKey { "settings.title" }
         static var appearance: LocalizedStringKey { "settings.appearance" }
-        static var themeModeFooter: LocalizedStringKey { "settings.theme_mode_footer" }
         static var language: LocalizedStringKey { "settings.language" }
         static var appLanguage: LocalizedStringKey { "settings.app_language" }
         static var languageFooter: LocalizedStringKey { "settings.language_footer" }

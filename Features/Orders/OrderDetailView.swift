@@ -1750,6 +1750,7 @@ private struct OrderDetailHeroHeader: View {
 }
 
 private struct OrderDetailPerformanceCard: View {
+    @Environment(\.marketColors) private var market
     let snapshot: OrderPerformanceSnapshot
     let order: AlpacaOrder
     let locale: Locale
@@ -1771,8 +1772,8 @@ private struct OrderDetailPerformanceCard: View {
     private func plTint(for amount: Decimal) -> Color {
         if isPlaceholder { return .primary }
         let displayed = AppPrecision.truncateMoney(amount)
-        if displayed > 0 { return AppTheme.ColorToken.positive }
-        if displayed < 0 { return AppTheme.ColorToken.negative }
+        if displayed > 0 { return market.up }
+        if displayed < 0 { return market.down }
         return .secondary
     }
 
@@ -1989,9 +1990,7 @@ private struct OrderDetailPerformanceCard: View {
         case let .openPriceGap(isLimit, targetPrice, currentPrice, gapPercent):
             let gapTint: Color = isPlaceholder
                 ? .primary
-                : (gapPercent > 0
-                    ? AppTheme.ColorToken.positive
-                    : (gapPercent < 0 ? AppTheme.ColorToken.negative : .secondary))
+                : market.percentRatio(gapPercent)
 
             HStack(spacing: 12) {
                 metric(

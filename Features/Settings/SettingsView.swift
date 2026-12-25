@@ -14,15 +14,6 @@ struct SettingsView: View {
 
         Form {
             Section {
-                AppearanceModeGrid(selection: $app.appearanceMode)
-                    .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
-            } header: {
-                Text(L10n.Settings.appearance)
-            } footer: {
-                Text(L10n.Settings.themeModeFooter)
-            }
-
-            Section {
                 Picker(selection: $app.appLanguage) {
                     ForEach(AppLanguage.allCases) { language in
                         Text(language.title)
@@ -190,182 +181,12 @@ struct SettingsView: View {
         .navigationTitle(L10n.Settings.title)
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .appFeedback(.selection, trigger: app.appearanceMode)
         .appFeedback(.selection, trigger: app.appLanguage)
         .inAppWebSheet()
         .onChange(of: app.isLogoDevEnabled) { _, isEnabled in
             if !isEnabled {
                 isLogoDevKeyFocused = false
             }
-        }
-    }
-}
-
-private struct AppearanceModeGrid: View {
-    @Binding var selection: AppearanceMode
-
-    private static let displayOrder: [AppearanceMode] = [.system, .light, .dark]
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ForEach(Self.displayOrder) { mode in
-                AppearanceModeOption(
-                    mode: mode,
-                    isSelected: selection == mode
-                ) {
-                    withAnimation(.snappy(duration: 0.22)) {
-                        selection = mode
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
-private struct AppearanceModeOption: View {
-    let mode: AppearanceMode
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                AppearancePreviewTile(mode: mode, isSelected: isSelected)
-
-                Text(mode.title)
-                    .font(.footnote.weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? .primary : .secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20, weight: .regular))
-                    .foregroundStyle(isSelected ? Color.primary : Color(.tertiaryLabel))
-                    .contentTransition(.symbolEffect(.replace))
-                    .accessibilityHidden(true)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(mode.title)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
-private struct AppearancePreviewTile: View {
-    let mode: AppearanceMode
-    let isSelected: Bool
-
-    private let cornerRadius: CGFloat = 13
-
-    var body: some View {
-        Group {
-            switch mode {
-            case .light:
-                AppearanceMiniScreen(isDark: false)
-            case .dark:
-                AppearanceMiniScreen(isDark: true)
-            case .system:
-                GeometryReader { proxy in
-                    ZStack {
-                        AppearanceMiniScreen(isDark: false)
-                            .mask(alignment: .leading) {
-                                Rectangle()
-                                    .frame(width: proxy.size.width / 2)
-                            }
-
-                        AppearanceMiniScreen(isDark: true)
-                            .mask(alignment: .trailing) {
-                                Rectangle()
-                                    .frame(width: proxy.size.width / 2)
-                            }
-
-                        Rectangle()
-                            .fill(Color(.separator).opacity(0.45))
-                            .frame(width: 0.75)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 80)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(
-                    isSelected ? Color.primary : Color(.separator).opacity(0.45),
-                    lineWidth: isSelected ? 2.2 : 0.75
-                )
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-private struct AppearanceMiniScreen: View {
-    let isDark: Bool
-
-    private var canvasColor: Color {
-        isDark ? Color(red: 0.08, green: 0.09, blue: 0.11) : Color(red: 0.95, green: 0.95, blue: 0.97)
-    }
-
-    private var surfaceColor: Color {
-        isDark ? Color(red: 0.16, green: 0.17, blue: 0.20) : Color.white
-    }
-
-    private var primaryBarColor: Color {
-        isDark ? Color.white.opacity(0.82) : Color.black.opacity(0.72)
-    }
-
-    private var secondaryBarColor: Color {
-        isDark ? Color.white.opacity(0.24) : Color.black.opacity(0.16)
-    }
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            canvasColor
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(primaryBarColor)
-                        .frame(width: 8, height: 8)
-
-                    Capsule()
-                        .fill(primaryBarColor)
-                        .frame(width: 26, height: 4)
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Capsule()
-                        .fill(primaryBarColor)
-                        .frame(width: 30, height: 4)
-
-                    Capsule()
-                        .fill(secondaryBarColor)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 3.5)
-
-                    Capsule()
-                        .fill(primaryBarColor)
-                        .frame(width: 22, height: 3.5)
-                }
-                .padding(7)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(surfaceColor, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-
-                HStack(spacing: 4) {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(surfaceColor)
-                        .frame(height: 12)
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(surfaceColor)
-                        .frame(height: 12)
-                }
-            }
-            .padding(8)
         }
     }
 }

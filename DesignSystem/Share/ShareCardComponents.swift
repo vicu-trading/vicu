@@ -374,7 +374,7 @@ struct ShareCardTitle: View {
 
 struct ShareCardPill {
     enum Accessory {
-        case symbol(String)
+        case change(MarketDirection)
         case dot(Color)
     }
 
@@ -382,27 +382,31 @@ struct ShareCardPill {
     var accessory: Accessory?
     var tint: Color?
 
-    static func change(_ text: String, isPositive: Bool, tint: Color? = nil) -> ShareCardPill {
-        ShareCardPill(
-            text: text,
-            accessory: .symbol(isPositive ? "arrow.up.right" : "arrow.down.right"),
-            tint: tint
-        )
+    static func change(_ text: String, direction: MarketDirection) -> ShareCardPill {
+        ShareCardPill(text: text, accessory: .change(direction))
     }
 }
 
 private struct ShareCardPillLabel: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.shareCardStyle) private var style
     let pill: ShareCardPill
     let emphasis: ShareCardEmphasis
 
     private var fontSize: CGFloat { emphasis == .large ? 21 : 13 }
 
+    private var textColor: Color {
+        if case .change(let direction) = pill.accessory {
+            return market.color(for: direction, neutral: style.secondaryText)
+        }
+        return pill.tint ?? style.secondaryText
+    }
+
     var body: some View {
         HStack(spacing: 5) {
             switch pill.accessory {
-            case .symbol(let name):
-                Image(systemName: name)
+            case .change(let direction):
+                Image(systemName: direction.symbolName)
                     .font(.system(size: fontSize - 2, weight: .bold))
             case .dot(let color):
                 Circle()
@@ -417,7 +421,7 @@ private struct ShareCardPillLabel: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
-        .foregroundStyle(pill.tint ?? style.secondaryText)
+        .foregroundStyle(textColor)
         .padding(.horizontal, emphasis == .large ? 15 : 10)
         .frame(height: emphasis == .large ? 40 : 26)
         .background(style.pillBackground, in: Capsule())

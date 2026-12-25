@@ -47,7 +47,8 @@ extension ActivityViewContext where Attributes == SessionActivityAttributes {
             cycleEnd: state.cycleEnd,
             segments: state.segments,
             summaryText: state.summaryText,
-            summaryIsNegative: state.summaryIsNegative,
+            summaryDirection: state.summaryDirection ?? .flat,
+            market: state.market ?? .greenUp,
             trailingText: state.trailingText
         )
     }

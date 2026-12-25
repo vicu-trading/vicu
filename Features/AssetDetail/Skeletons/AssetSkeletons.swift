@@ -48,7 +48,7 @@ private struct OptionsChainSkeletonRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                AssetSkeletonCapsule(width: 48, height: 24, fill: badgeTint.opacity(0.12))
+                AssetSkeletonCapsule(width: 48, height: 24, fill: Color(.tertiarySystemFill))
             }
 
             LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
@@ -72,10 +72,6 @@ private struct OptionsChainSkeletonRow: View {
 
     private var subtitleWidth: CGFloat {
         [138, 126, 148, 132, 154, 118][index % 6]
-    }
-
-    private var badgeTint: Color {
-        index.isMultiple(of: 2) ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
     }
 
     private func metricTitleWidth(for metricIndex: Int) -> CGFloat {

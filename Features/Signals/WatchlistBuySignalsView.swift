@@ -217,6 +217,7 @@ struct WatchlistBuySignalsView: View {
 }
 
 private struct BuySignalRow: View {
+    @Environment(\.marketColors) private var market
     let signal: BuySignal
     let companyName: String?
     let isHeld: Bool
@@ -263,7 +264,7 @@ private struct BuySignalRow: View {
                     .foregroundStyle(.secondary)
                     if let change = signal.changeSinceStart {
                         Text(SignalStyle.signedReturn(change))
-                            .foregroundStyle(SignalStyle.returnTint(change))
+                            .foregroundStyle(SignalStyle.returnTint(market, change))
                     }
                 }
                 .font(.footnote.monospacedDigit())

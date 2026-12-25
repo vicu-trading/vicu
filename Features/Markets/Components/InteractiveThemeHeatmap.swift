@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct InteractiveThemeHeatmap: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.colorScheme) private var colorScheme
     let members: [ThemeMember]
     let heldSymbols: Set<String>
@@ -56,7 +57,7 @@ struct InteractiveThemeHeatmap: View {
                 )
                 let smallest = ThemeSharePayload.smallestMove(in: activeTiles)
                 let largest = ThemeSharePayload.largestMove(in: activeTiles)
-                let palette = ThemeShareHeatPalette(colorScheme: colorScheme)
+                let palette = MarketHeatPalette(colorScheme: colorScheme, market: market)
 
                 ZStack(alignment: .topLeading) {
                     ForEach(Array(zip(activeTiles, rects).enumerated()), id: \.element.0.id) { _, pair in

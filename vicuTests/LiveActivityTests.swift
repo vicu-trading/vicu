@@ -133,6 +133,7 @@ final class LiveActivityTests: XCTestCase {
             account: nil,
             workingOrders: 3,
             marketName: "NYSE",
+            market: .redUp,
             locale: Locale(identifier: "en")
         )
 
@@ -144,7 +145,44 @@ final class LiveActivityTests: XCTestCase {
         XCTAssertEqual(content.sessionStart, active.start)
         XCTAssertEqual(content.transitionAt, active.end)
         XCTAssertNil(content.summaryText)
+        XCTAssertNil(content.summaryDirection)
+        XCTAssertEqual(content.market, .redUp)
         XCTAssertFalse(content.trailingText?.isEmpty ?? true)
+
+        let cases: [(String, MarketDirection, String)] = [
+            ("1010", .rising, "+$10.00 (+1.00%)"),
+            ("990", .falling, "-$10.00 (-1.00%)"),
+            ("1000.004", .flat, "+$0.00 (+0.00%)"),
+            ("1000.01", .rising, "+$0.01 (+0.00%)"),
+            ("999.99", .falling, "-$0.01 (+0.00%)")
+        ]
+        for (equity, direction, text) in cases {
+            let account = try JSONDecoder().decode(
+                AlpacaAccount.self,
+                from: Data(#"{"id":"a","equity":"\#(equity)","last_equity":"1000"}"#.utf8)
+            )
+            let summary = LiveActivityPresentation.sessionContent(
+                active: active,
+                progress: progress,
+                account: account,
+                workingOrders: 0,
+                marketName: "NYSE",
+                market: .greenUp,
+                locale: Locale(identifier: "en")
+            )
+            XCTAssertEqual(summary.summaryDirection, direction)
+            XCTAssertEqual(summary.summaryText, text)
+        }
+
+        var stored = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(content)) as? [String: Any])
+        stored["market"] = nil
+        stored["summaryIsNegative"] = true
+        let restored = try JSONDecoder().decode(
+            SessionActivityAttributes.ContentState.self,
+            from: JSONSerialization.data(withJSONObject: stored)
+        )
+        XCTAssertNil(restored.market)
+        XCTAssertNil(restored.summaryDirection)
     }
 
     private func makeOrder(

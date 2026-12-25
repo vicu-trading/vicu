@@ -110,7 +110,7 @@ struct OrdersLockedSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HomeSkeletonBlock(height: 36, fill: Color(.tertiarySystemFill), cornerRadius: 10)
-            HomeOrderRowsSkeleton(rowCount: 11, isNeutral: true)
+            HomeOrderRowsSkeleton(rowCount: 11)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .homeSkeletonPresentation()
@@ -183,12 +183,11 @@ private struct HomeHoldingsRingRowSkeleton: View {
 
 struct HomeOrderRowsSkeleton: View {
     let rowCount: Int
-    var isNeutral = false
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(0..<rowCount, id: \.self) { index in
-                HomeOrderRowSkeleton(index: index, isNeutral: isNeutral)
+                HomeOrderRowSkeleton(index: index)
 
                 if index < rowCount - 1 {
                     Divider()
@@ -202,14 +201,13 @@ struct HomeOrderRowsSkeleton: View {
 
 private struct HomeOrderRowSkeleton: View {
     let index: Int
-    var isNeutral = false
 
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 8) {
                     HomeSkeletonBlock(width: [52, 44, 58][index % 3], height: 18, fill: Color(.secondarySystemFill), cornerRadius: 5)
-                    HomeSkeletonBlock(width: [34, 38, 32][index % 3], height: 15, fill: sideFill, cornerRadius: 5)
+                    HomeSkeletonBlock(width: [34, 38, 32][index % 3], height: 15, fill: Color(.tertiarySystemFill), cornerRadius: 5)
                 }
 
                 HomeSkeletonBlock(width: [116, 136, 104][index % 3], height: 13, fill: Color(.tertiarySystemFill), cornerRadius: 4)
@@ -218,27 +216,13 @@ private struct HomeOrderRowSkeleton: View {
             Spacer(minLength: 12)
 
             VStack(alignment: .trailing, spacing: 7) {
-                HomeSkeletonBlock(width: [56, 72, 64][index % 3], height: 15, fill: statusFill, cornerRadius: 5)
+                HomeSkeletonBlock(width: [56, 72, 64][index % 3], height: 15, fill: Color(.tertiarySystemFill), cornerRadius: 5)
                 HomeSkeletonBlock(width: [48, 42, 50][index % 3], height: 12, fill: Color(.tertiarySystemFill), cornerRadius: 4)
             }
 
             HomeSkeletonBlock(width: 10, height: 13, fill: Color(.tertiarySystemFill), cornerRadius: 4)
         }
         .padding(.vertical, AppTheme.Spacing.rowVertical)
-    }
-
-    private var sideFill: Color {
-        if isNeutral {
-            return Color(.tertiarySystemFill)
-        }
-        return index.isMultiple(of: 2) ? AppTheme.ColorToken.positive.opacity(0.14) : AppTheme.ColorToken.negative.opacity(0.14)
-    }
-
-    private var statusFill: Color {
-        if isNeutral {
-            return Color(.tertiarySystemFill)
-        }
-        return [AppTheme.ColorToken.positive.opacity(0.14), AppTheme.ColorToken.warning.opacity(0.16), Color(.tertiarySystemFill)][index % 3]
     }
 }
 

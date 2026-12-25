@@ -4,6 +4,7 @@ import SwiftUI
 struct LiveActivityPreviewView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.marketColors) private var market
     @State private var measuredOrderCardHeight: CGFloat = 0
     @State private var measuredSessionCardHeight: CGFloat = 0
 
@@ -282,7 +283,8 @@ struct LiveActivityPreviewView: View {
                 )
             },
             summaryText: "+$320.12 (+0.28%)",
-            summaryIsNegative: false,
+            summaryDirection: .rising,
+            market: market,
             trailingText: L10n.LiveActivity.workingOrders(2, locale: locale)
         )
     }

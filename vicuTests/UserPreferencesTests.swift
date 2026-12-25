@@ -6,6 +6,17 @@ final class UserPreferencesTests: XCTestCase {
     private let displayKey = AppConfigurationKeys.Watchlists.changeDisplay
     private let rangeKey = AppConfigurationKeys.Chart.assetDetailRange
 
+    func testUnknownMarketModeFallsBackWithoutAffectingAppearance() {
+        let storage = MemoryAppConfigurationStore()
+        let key = AppConfigurationKeys.App.marketColors
+        storage.setValue("unknown", for: AppConfigurationKey<String>(namespace: key.namespace, name: key.name, defaultValue: ""))
+        let preferences = UserPreferences(storage: storage)
+        preferences[AppConfigurationKeys.App.appearanceMode] = .dark
+        XCTAssertEqual(preferences[key], .greenUp)
+        preferences[key] = .redUp
+        XCTAssertEqual(preferences[AppConfigurationKeys.App.appearanceMode], .dark)
+    }
+
     func testChoicesSurviveReopeningTheDatabase() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -15,10 +26,13 @@ final class UserPreferencesTests: XCTestCase {
         let first = UserPreferences(storage: try SQLiteAppConfigurationStore(database: SQLiteDatabase(fileURL: url)))
         XCTAssertEqual(first[displayKey], .percent)
         XCTAssertEqual(first[rangeKey], .oneDay)
+        XCTAssertEqual(first[AppConfigurationKeys.App.marketColors], .greenUp)
+        first[AppConfigurationKeys.App.marketColors] = .redUp
         first[displayKey] = .amount
         first[rangeKey] = .threeMonths
 
         let second = UserPreferences(storage: try SQLiteAppConfigurationStore(database: SQLiteDatabase(fileURL: url)))
+        XCTAssertEqual(second[AppConfigurationKeys.App.marketColors], .redUp)
         XCTAssertEqual(second[displayKey], .amount)
         XCTAssertEqual(second[rangeKey], .threeMonths)
     }

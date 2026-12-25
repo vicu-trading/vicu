@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PositionDetailView: View {
+    @Environment(\.marketColors) private var market
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.dismiss) private var dismiss
@@ -104,6 +105,7 @@ struct PositionDetailView: View {
             PositionOverviewPanel(position: position, title: L10n.PositionDetail.overview)
 
             ForEach(PositionDetailSectionModel.sections(
+                market: market,
                 for: position,
                 locale: app.appLanguage.locale,
                 precision: app.activeBrokerPrecision
@@ -264,6 +266,7 @@ private struct PositionCloseActionButton: View {
 }
 
 private struct PositionCloseConfirmationSheet: View {
+    @Environment(\.marketColors) private var market
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -336,7 +339,7 @@ private struct PositionCloseConfirmationSheet: View {
             items.append(AppSheetInfoItem(
                 title: L10n.PositionDetail.unrealizedPL,
                 value: AppFormatter.signedMoney(unrealizedPL, currencyCode: snapshot.position.currencyCode),
-                tint: PositionDisplay.tint(for: unrealizedPL)
+                tint: PositionDisplay.tint(market, for: unrealizedPL)
             ))
         }
 
@@ -419,6 +422,7 @@ private struct PositionCloseHeroHeader: View {
 }
 
 struct PositionOverviewPanel: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.locale) private var locale
     @Environment(BrokerRuntime.self) private var brokerRuntime: BrokerRuntime?
 
@@ -460,11 +464,11 @@ struct PositionOverviewPanel: View {
     }
 
     private var totalTint: Color {
-        PositionDisplay.tint(for: totalPL)
+        PositionDisplay.tint(market, for: totalPL, precision: activePrecision)
     }
 
     private var intradayTint: Color {
-        PositionDisplay.tint(for: intradayPL)
+        PositionDisplay.tint(market, for: intradayPL, precision: activePrecision)
     }
 
     var body: some View {
@@ -520,7 +524,8 @@ struct PositionOverviewPanel: View {
                         value: intradayPL,
                         currencyCode: position.currencyCode,
                         percent: AppFormatter.signedPercent(intradayPLPercent, precision: precision),
-                        tint: intradayTint
+                        tint: intradayTint,
+                        percentTint: market.color(for: .percentRatio(intradayPLPercent, precision: precision))
                     )
 
                     PositionChangeTile(
@@ -528,7 +533,8 @@ struct PositionOverviewPanel: View {
                         value: totalPL,
                         currencyCode: position.currencyCode,
                         percent: AppFormatter.signedPercent(totalPLPercent, precision: precision),
-                        tint: totalTint
+                        tint: totalTint,
+                        percentTint: market.color(for: .percentRatio(totalPLPercent, precision: precision))
                     )
                 }
 
@@ -666,6 +672,7 @@ private struct PositionChangeTile: View {
     let currencyCode: String
     let percent: String
     let tint: Color
+    let percentTint: Color
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -685,7 +692,7 @@ private struct PositionChangeTile: View {
 
             Text(percent)
                 .font(.caption.monospacedDigit().weight(.semibold))
-                .foregroundStyle(tint.opacity(0.86))
+                .foregroundStyle(percentTint.opacity(0.86))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
@@ -723,6 +730,7 @@ private struct PositionDetailSectionModel: Identifiable {
     let rows: [PositionDetailRowModel]
 
     static func sections(
+        market: MarketColorMode,
         for position: Holding,
         locale: Locale,
         precision: BrokerPrecision = AppPrecision.current
@@ -781,14 +789,14 @@ private struct PositionDetailSectionModel: Identifiable {
                         precision: precision
                     ),
                     systemImage: "chart.line.uptrend.xyaxis",
-                    valueTint: PositionDisplay.tint(for: position.unrealizedPL, precision: precision)
+                    valueTint: PositionDisplay.tint(market, for: position.unrealizedPL, precision: precision)
                 ),
                 PositionDetailRowModel(
                     id: "unrealizedPLPC",
                     title: L10n.PositionDetail.unrealizedPLPercent,
                     value: PositionDisplay.signedPercent(position.unrealizedPLPC, precision: precision),
                     systemImage: "percent",
-                    valueTint: PositionDisplay.tint(for: position.unrealizedPLPC, as: .percentRatio, precision: precision)
+                    valueTint: PositionDisplay.tint(market, for: position.unrealizedPLPC, as: .percentRatio, precision: precision)
                 ),
                 PositionDetailRowModel(
                     id: "unrealizedIntradayPL",
@@ -799,21 +807,21 @@ private struct PositionDetailSectionModel: Identifiable {
                         precision: precision
                     ),
                     systemImage: "sun.max",
-                    valueTint: PositionDisplay.tint(for: position.unrealizedIntradayPL, precision: precision)
+                    valueTint: PositionDisplay.tint(market, for: position.unrealizedIntradayPL, precision: precision)
                 ),
                 PositionDetailRowModel(
                     id: "unrealizedIntradayPLPC",
                     title: L10n.PositionDetail.intradayPLPercent,
                     value: PositionDisplay.signedPercent(position.unrealizedIntradayPLPC, precision: precision),
                     systemImage: "clock.arrow.circlepath",
-                    valueTint: PositionDisplay.tint(for: position.unrealizedIntradayPLPC, as: .percentRatio, precision: precision)
+                    valueTint: PositionDisplay.tint(market, for: position.unrealizedIntradayPLPC, as: .percentRatio, precision: precision)
                 ),
                 PositionDetailRowModel(
                     id: "changeToday",
                     title: L10n.PositionDetail.changeToday,
                     value: PositionDisplay.signedPercent(position.changeToday, precision: precision),
                     systemImage: "arrow.left.and.right",
-                    valueTint: PositionDisplay.tint(for: position.changeToday, as: .percentRatio, precision: precision)
+                    valueTint: PositionDisplay.tint(market, for: position.changeToday, as: .percentRatio, precision: precision)
                 )
             ]),
             PositionDetailSectionModel(id: "pricing", title: L10n.PositionDetail.pricingCost, rows: [
@@ -995,38 +1003,37 @@ enum PositionDisplay {
     }
 
     static func tint(
+        _ market: MarketColorMode,
         for value: String?,
         as kind: SignedValueKind = .money,
-        precision: BrokerPrecision = AppPrecision.current
+        precision: BrokerPrecision = AppPrecision.current,
+        neutral: Color = .secondary
     ) -> Color {
-        tint(for: NumberParser.decimal(from: value), as: kind, precision: precision)
+        tint(market, for: NumberParser.decimal(from: value), as: kind, precision: precision, neutral: neutral)
     }
 
     static func tint(
+        _ market: MarketColorMode,
         for value: Double?,
         as kind: SignedValueKind = .money,
-        precision: BrokerPrecision = AppPrecision.current
+        precision: BrokerPrecision = AppPrecision.current,
+        neutral: Color = .secondary
     ) -> Color {
-        tint(for: AppPrecision.decimal(from: value), as: kind, precision: precision)
+        tint(market, for: AppPrecision.decimal(from: value), as: kind, precision: precision, neutral: neutral)
     }
 
     static func tint(
+        _ market: MarketColorMode,
         for value: Decimal?,
         as kind: SignedValueKind = .money,
-        precision: BrokerPrecision = AppPrecision.current
+        precision: BrokerPrecision = AppPrecision.current,
+        neutral: Color = .secondary
     ) -> Color {
-        guard let value, !value.isNaN else {
-            return .secondary
+        let direction: MarketDirection = switch kind {
+        case .money: .money(value, precision: precision)
+        case .percentRatio: .percentRatio(value, precision: precision)
         }
-
-        let displayed: Decimal
-        switch kind {
-        case .money:
-            displayed = AppPrecision.truncateMoney(value, precision: precision)
-        case .percentRatio:
-            displayed = AppPrecision.truncatePercentRatio(value, precision: precision)
-        }
-        return displayed >= 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+        return market.color(for: direction, neutral: neutral)
     }
 }
 

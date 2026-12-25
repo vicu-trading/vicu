@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ThemeBriefDetailView: View {
+    @Environment(\.marketColors) private var market
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
 
@@ -140,9 +141,7 @@ struct ThemeBriefDetailView: View {
     }
 
     private func changeTint(_ changePercent: Double) -> Color {
-        if changePercent > 0 { return AppTheme.ColorToken.positive }
-        if changePercent < 0 { return AppTheme.ColorToken.negative }
-        return .secondary
+        market.percentRatio(changePercent / 100)
     }
 
     private func footer(_ brief: ThemeBriefSnapshot) -> some View {

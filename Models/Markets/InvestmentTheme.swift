@@ -15,10 +15,6 @@ struct ThemeQuoteSummary: Codable, Equatable, Hashable, Sendable {
         changePercent / 100.0
     }
 
-    var isPositive: Bool {
-        changePercent >= 0
-    }
-
     var isPartialQuote: Bool {
         memberCount > 0 && quotedCount < memberCount
     }
@@ -166,10 +162,6 @@ struct ThemeMemberQuote: Codable, Equatable, Hashable, Sendable {
 
     var changeFraction: Double {
         changePercent / 100.0
-    }
-
-    var isPositive: Bool {
-        changePercent >= 0
     }
 }
 

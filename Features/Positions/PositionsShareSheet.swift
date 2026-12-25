@@ -220,6 +220,7 @@ struct PositionsShareSheet: View {
 }
 
 struct PositionsShareCard: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.locale) private var locale
     @Environment(\.shareCardStyle) private var style
     @Environment(\.sharePosterFormat) private var format
@@ -233,22 +234,12 @@ struct PositionsShareCard: View {
     private var pieSize: CGFloat { isSparse || format == .landscape ? 160 : 136 }
 
     private var totalUnrealizedTint: Color {
-        guard payload.totalUnrealizedPL != nil else {
-            return style.secondaryText
-        }
-        return PositionDisplay.tint(for: payload.totalUnrealizedPL)
-    }
-
-    private var isUnrealizedPercentPositive: Bool {
-        guard let percent = payload.totalUnrealizedPLPercent else {
-            return true
-        }
-        return AppPrecision.truncatePercentRatio(percent) >= 0
+        PositionDisplay.tint(market, for: payload.totalUnrealizedPL, neutral: style.secondaryText)
     }
 
     private var pills: [ShareCardPill] {
         payload.totalUnrealizedPLPercent.map {
-            [.change(AppFormatter.signedPercent($0), isPositive: isUnrealizedPercentPositive)]
+            [.change(AppFormatter.signedPercent($0), direction: .percentRatio($0))]
         } ?? []
     }
 
@@ -517,6 +508,7 @@ private struct PositionsShareTableHeader: View {
 }
 
 private struct PositionsShareTableRow: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.sharePosterFormat) private var format
     let holding: PositionsShareHolding
     let locale: Locale
@@ -537,7 +529,7 @@ private struct PositionsShareTableRow: View {
                 .frame(width: columns.price, alignment: .trailing)
 
             Text(AppFormatter.signedCompactMoney(holding.unrealizedPL, currencyCode: holding.currencyCode))
-                .foregroundStyle(PositionDisplay.tint(for: holding.unrealizedPL))
+                .foregroundStyle(PositionDisplay.tint(market, for: holding.unrealizedPL, neutral: style.secondaryText))
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .font(.system(size: 15 * scale, weight: .bold, design: .rounded))

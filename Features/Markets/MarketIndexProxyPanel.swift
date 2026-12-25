@@ -215,12 +215,13 @@ struct MarketIndexProxyPanel: View {
 }
 
 private struct IndexProxyGrid: View {
+    @Environment(\.marketColors) private var market
     let quotes: [MarketIndexQuote]
 
     var body: some View {
         HStack(spacing: 8) {
             ForEach(quotes) { quote in
-                IndexProxyTile(quote: quote)
+                IndexProxyTile(market: market, quote: quote)
                     .equatable()
             }
         }
@@ -228,6 +229,7 @@ private struct IndexProxyGrid: View {
 }
 
 private struct IndexProxyTile: Equatable, View {
+    let market: MarketColorMode
     let quote: MarketIndexQuote
 
     var body: some View {
@@ -291,10 +293,7 @@ private struct IndexProxyTile: Equatable, View {
     }
 
     private var percentTint: Color {
-        guard quote.percentChange != nil else {
-            return .secondary
-        }
-        return quote.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+        market.percentRatio(quote.percentChange)
     }
 }
 

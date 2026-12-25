@@ -47,15 +47,6 @@ enum ThemeHistoryMetric: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-enum ThemeChangeTone {
-    static func color(percent: Double?) -> Color {
-        guard let percent, percent.isFinite, abs(percent) >= 0.005 else {
-            return .secondary
-        }
-        return percent > 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
-    }
-}
-
 enum ThemeRankAxis {
     static func domain(ranks: [Int]) -> ClosedRange<Double> {
         let best = ranks.min() ?? 1
@@ -72,6 +63,7 @@ enum ThemeRankAxis {
 }
 
 struct ThemePerformanceChartCard: View {
+    @Environment(\.marketColors) private var market
     let history: ThemeHistory
     @Environment(\.locale) private var locale
 
@@ -138,7 +130,7 @@ struct ThemePerformanceChartCard: View {
     }
 
     private var trendTint: Color {
-        ThemeChangeTone.color(percent: normalizedPoints.last?.themeReturnPercent)
+        market.percentPoints(normalizedPoints.last?.themeReturnPercent)
     }
 
     var body: some View {
@@ -192,7 +184,7 @@ struct ThemePerformanceChartCard: View {
                 case .returnVsBenchmark:
                     Text(ThemeSharePayload.formattedPercent(point.themeReturnPercent))
                         .font(.title3.weight(.bold).monospacedDigit())
-                        .foregroundStyle(ThemeChangeTone.color(percent: point.themeReturnPercent))
+                        .foregroundStyle(market.percentPoints(point.themeReturnPercent))
 
                     if let bench = point.benchmarkReturnPercent {
                         HStack(spacing: 4) {
@@ -206,7 +198,7 @@ struct ThemePerformanceChartCard: View {
                         let spread = point.themeReturnPercent - bench
                         Text(ThemeSharePayload.formattedPercent(spread))
                             .font(.caption.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(ThemeChangeTone.color(percent: spread))
+                            .foregroundStyle(market.percentPoints(spread))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Color(.tertiarySystemFill), in: Capsule())

@@ -236,13 +236,6 @@ enum OptionStrategyDisplay {
         return truncated > 0 ? "+\(AppFormatter.money(truncated))" : AppFormatter.money(truncated)
     }
 
-    static func tint(for value: Decimal?) -> Color {
-        guard let value, !value.isNaN else {
-            return .secondary
-        }
-        return AppPrecision.truncateMoney(value) >= 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
-    }
-
     static func double(_ value: Decimal) -> Double {
         NSDecimalNumber(decimal: value).doubleValue
     }
@@ -351,25 +344,20 @@ enum OptionStrategyDisplay {
         case .unlimited:
             L10n.Trade.optionPayoffUnlimited(locale: locale)
         case .finite(let value):
-            if abs(value) < Decimal(string: "0.005")! {
-                AppFormatter.money(Decimal.zero)
-            } else {
-                (value > 0 ? "+" : "") + AppFormatter.compactMoney(value, threshold: 100_000)
+            switch MarketDirection.money(value) {
+            case .flat: AppFormatter.money(Decimal.zero)
+            case .rising: "+" + AppFormatter.compactMoney(value, threshold: 100_000)
+            case .falling: AppFormatter.compactMoney(value, threshold: 100_000)
             }
         }
     }
 
-    static func boundTint(_ bound: OptionPayoffBoundDecimal?, isMaxProfit: Bool) -> Color {
+    static func boundTint(_ market: MarketColorMode, _ bound: OptionPayoffBoundDecimal?, isMaxProfit: Bool) -> Color {
         guard case .finite(let value) = bound else {
             return .primary
         }
-        if isMaxProfit && value < 0 {
-            return AppTheme.ColorToken.negative
-        }
-        if !isMaxProfit && value > 0 {
-            return AppTheme.ColorToken.positive
-        }
-        return .primary
+        let direction = MarketDirection.money(value)
+        return direction == (isMaxProfit ? .falling : .rising) ? market.color(for: direction) : .primary
     }
 
     private static func components(_ expiration: Int) -> (year: Int, month: Int, day: Int) {
@@ -418,6 +406,7 @@ enum OptionStrategyDisplay {
 }
 
 struct OptionStrategyCard: View {
+    @Environment(\.marketColors) private var market
     let group: OptionStrategyGroup
     let locale: Locale
 
@@ -484,7 +473,7 @@ struct OptionStrategyCard: View {
 
                     Text(OptionStrategyDisplay.signedMoney(group.unrealizedProfitLoss))
                         .font(.headline.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(OptionStrategyDisplay.tint(for: group.unrealizedProfitLoss))
+                        .foregroundStyle(market.money(group.unrealizedProfitLoss))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .layoutPriority(1)
@@ -499,9 +488,9 @@ struct OptionStrategyCard: View {
 
                     Spacer(minLength: 4)
 
-                    Text(AppFormatter.signedPercent(group.unrealizedProfitLossRatio.map(OptionStrategyDisplay.double)))
+                    Text(AppFormatter.signedPercent(group.unrealizedProfitLossRatio))
                         .font(.footnote.monospacedDigit())
-                        .foregroundStyle(OptionStrategyDisplay.tint(for: group.unrealizedProfitLoss))
+                        .foregroundStyle(market.color(for: .percentRatio(group.unrealizedProfitLossRatio)))
                         .lineLimit(1)
                         .fixedSize()
                 }
@@ -578,7 +567,7 @@ struct OptionStrategyCard: View {
 
             Text(OptionStrategyDisplay.signedMoney(profitLoss))
                 .font(.subheadline.monospacedDigit())
-                .foregroundStyle(OptionStrategyDisplay.tint(for: profitLoss))
+                .foregroundStyle(market.money(profitLoss))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .frame(minWidth: 68, alignment: .trailing)
@@ -596,7 +585,7 @@ struct OptionStrategyCard: View {
                 metric(
                     title: L10n.Trade.optionPayoffMaxProfit(locale: locale),
                     value: OptionStrategyDisplay.boundText(metrics.maxProfitDecimal, locale: locale),
-                    valueTint: OptionStrategyDisplay.boundTint(metrics.maxProfitDecimal, isMaxProfit: true)
+                    valueTint: OptionStrategyDisplay.boundTint(market, metrics.maxProfitDecimal, isMaxProfit: true)
                 )
                 metric(
                     title: L10n.Trade.optionPayoffBreakeven(locale: locale),
@@ -605,7 +594,7 @@ struct OptionStrategyCard: View {
                 metric(
                     title: L10n.Trade.optionPayoffMaxLoss(locale: locale),
                     value: OptionStrategyDisplay.boundText(metrics.maxLossDecimal, locale: locale),
-                    valueTint: OptionStrategyDisplay.boundTint(metrics.maxLossDecimal, isMaxProfit: false)
+                    valueTint: OptionStrategyDisplay.boundTint(market, metrics.maxLossDecimal, isMaxProfit: false)
                 )
             } else {
                 metric(

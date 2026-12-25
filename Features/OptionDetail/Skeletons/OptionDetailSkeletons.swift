@@ -11,7 +11,7 @@ struct OptionDetailSkeleton: View {
 
             AssetSkeletonCapsule(width: 150, height: 48, fill: Color(.secondarySystemFill), cornerRadius: 16)
 
-            OptionChartLoadingBackground(tint: AppTheme.ColorToken.positive)
+            OptionChartLoadingBackground(tint: .secondary)
                 .frame(height: 244)
 
             LazyVGrid(columns: AssetDetailGrid.twoColumns, spacing: 12) {

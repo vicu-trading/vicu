@@ -40,6 +40,7 @@ struct ThemeBriefShareSheet: View {
 }
 
 struct ThemeBriefShareCard: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.locale) private var locale
     @Environment(\.shareCardStyle) private var style
     @Environment(\.sharePosterFormat) private var format
@@ -88,7 +89,7 @@ struct ThemeBriefShareCard: View {
 
     private var accentTint: Color {
         guard let change = brief.changePercent else { return style.secondaryText }
-        return ThemeSharePayload.direction(for: change).tint(neutral: style.secondaryText)
+        return market.percentPoints(change, neutral: style.secondaryText)
     }
 
     var body: some View {

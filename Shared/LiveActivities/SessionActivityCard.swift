@@ -12,8 +12,13 @@ struct SessionActivityCardModel: Hashable, Sendable {
     var cycleEnd: Date
     var segments: [SessionActivitySegment]
     var summaryText: String?
-    var summaryIsNegative: Bool
+    var summaryDirection: MarketDirection
+    var market: MarketColorMode
     var trailingText: String?
+
+    var summaryTint: Color {
+        market.color(for: summaryDirection)
+    }
 
     var shortPhaseTitle: String {
         segments.first(where: \.isActive)?.title ?? phaseTitle
@@ -162,7 +167,7 @@ struct SessionActivityLockScreenCard: View {
         if isLuminanceReduced {
             return AnyShapeStyle(.secondary)
         }
-        return AnyShapeStyle(model.summaryIsNegative ? ActivityDesign.negative : ActivityDesign.positive)
+        return AnyShapeStyle(model.summaryTint)
     }
 
     private var showsFooter: Bool {
@@ -234,7 +239,7 @@ struct SessionActivityIslandBottom: View {
                     Text(summaryText)
                         .font(.system(size: 12, weight: .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(model.summaryIsNegative ? ActivityDesign.negative : ActivityDesign.positive)
+                        .foregroundStyle(model.summaryTint)
                         .lineLimit(1)
                 }
 

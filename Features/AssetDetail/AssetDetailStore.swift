@@ -137,10 +137,6 @@ final class AssetDetailStore {
         return priceChange / previousClose
     }
 
-    var isPositive: Bool {
-        (priceChange ?? 0) >= 0
-    }
-
     var todayPriceChange: Double? {
         guard let coreSessionPrice, let previousClose else {
             return nil
@@ -155,10 +151,6 @@ final class AssetDetailStore {
         }
 
         return todayPriceChange / previousClose
-    }
-
-    var isTodayPositive: Bool {
-        (todayPriceChange ?? 0) >= 0
     }
 
     func selectedPriceChange(for selection: AssetChartSelection) -> AssetPeriodPriceChange {

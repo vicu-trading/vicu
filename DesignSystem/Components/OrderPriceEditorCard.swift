@@ -146,6 +146,7 @@ enum OrderPriceStepping {
     }
 
     static func deltaDisplay(
+        market: MarketColorMode,
         priceText: String,
         referencePrice: Decimal?,
         locale: Locale,
@@ -168,7 +169,7 @@ enum OrderPriceStepping {
 
         let percentText = AppFormatter.signedPercent(truncated, precision: brokerPrecision)
         let label = L10n.Trade.limitVsMarket(percentText, locale: locale)
-        let tint: Color = truncated > 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+        let tint: Color = truncated > 0 ? market.up : market.down
         return (label, tint)
     }
 }

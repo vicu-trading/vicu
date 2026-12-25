@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct OptionPayoffChartCard: View {
+    @Environment(\.marketColors) private var market
     let spec: OptionPayoffSpec
     let underlyingSymbol: String
     var showsScrubHint: Bool = false
@@ -79,13 +80,13 @@ struct OptionPayoffChartCard: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(OptionPayoffFormat.signedMoney(sample.expirationPnL, currencyCode: spec.currencyCode))
                         .font(.subheadline.weight(.bold).monospacedDigit())
-                        .foregroundStyle(pnlTint(for: sample.expirationPnL))
+                        .foregroundStyle(market.money(sample.expirationPnL))
                         .lineLimit(1)
 
                     if let ret = sample.returnFraction, ret.isFinite {
                         Text(AppFormatter.signedPercent(ret, fractionLength: 1))
                             .font(.caption2.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(pnlTint(for: sample.expirationPnL))
+                            .foregroundStyle(market.color(for: .percentRatio(AppPrecision.decimal(from: ret), fractionLength: 1)))
                             .lineLimit(1)
                     }
                 }
@@ -93,7 +94,7 @@ struct OptionPayoffChartCard: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(OptionPayoffFormat.signedMoney(spotPnL, currencyCode: spec.currencyCode))
                         .font(.subheadline.weight(.bold).monospacedDigit())
-                        .foregroundStyle(pnlTint(for: spotPnL))
+                        .foregroundStyle(market.money(spotPnL))
                         .lineLimit(1)
 
                     Text(L10n.Trade.optionPayoffAtCurrentSpot(locale: locale))
@@ -111,7 +112,7 @@ struct OptionPayoffChartCard: View {
             OptionPayoffMetricColumn(
                 title: L10n.Trade.optionPayoffMaxProfit(locale: locale),
                 value: OptionPayoffFormat.bound(metrics.maxProfit, currencyCode: spec.currencyCode, locale: locale),
-                tint: boundTint(metrics.maxProfit, unlimitedTint: AppTheme.ColorToken.positive),
+                tint: boundTint(metrics.maxProfit, unlimitedTint: market.up),
                 alignment: .leading
             )
 
@@ -125,7 +126,7 @@ struct OptionPayoffChartCard: View {
             OptionPayoffMetricColumn(
                 title: L10n.Trade.optionPayoffMaxLoss(locale: locale),
                 value: OptionPayoffFormat.bound(metrics.maxLoss, currencyCode: spec.currencyCode, locale: locale),
-                tint: boundTint(metrics.maxLoss, unlimitedTint: AppTheme.ColorToken.negative),
+                tint: boundTint(metrics.maxLoss, unlimitedTint: market.down),
                 alignment: .trailing
             )
         }
@@ -137,15 +138,8 @@ struct OptionPayoffChartCard: View {
         case .unlimited:
             unlimitedTint
         case .finite(let value):
-            pnlTint(for: value)
+            market.money(value)
         }
-    }
-
-    private func pnlTint(for value: Double) -> Color {
-        if abs(value) < 0.005 {
-            return .secondary
-        }
-        return value > 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
     }
 }
 
@@ -332,6 +326,7 @@ private struct OptionPayoffGestureOverlay: UIViewRepresentable {
 }
 
 private struct OptionPayoffBaseCanvas: View, Equatable {
+    @Environment(\.marketColors) private var market
     let spec: OptionPayoffSpec
     let metrics: OptionPayoffMetrics
     let plotRect: CGRect
@@ -412,8 +407,8 @@ private struct OptionPayoffBaseCanvas: View, Equatable {
         points: [CGPoint],
         zeroY: CGFloat
     ) {
-        let profitColor = AppTheme.ColorToken.positive
-        let lossColor = AppTheme.ColorToken.negative
+        let profitColor = market.up
+        let lossColor = market.down
 
         for index in 0..<(points.count - 1) {
             let p0 = points[index]
@@ -545,6 +540,7 @@ private struct OptionPayoffBaseCanvas: View, Equatable {
 }
 
 private struct OptionPayoffCrosshairLayer: View {
+    @Environment(\.marketColors) private var market
     let metrics: OptionPayoffMetrics
     let sample: OptionPayoffScrubSample
     let plotRect: CGRect
@@ -556,9 +552,7 @@ private struct OptionPayoffCrosshairLayer: View {
             let normY = (sample.expirationPnL - metrics.pnlMin) / span
             let y = plotRect.maxY - CGFloat(min(max(normY, 0), 1)) * plotRect.height
 
-            let accent: Color = abs(sample.expirationPnL) < 0.005
-                ? .primary
-                : (sample.expirationPnL > 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative)
+            let accent = market.money(sample.expirationPnL, neutral: .primary)
 
             var guide = Path()
             guide.move(to: CGPoint(x: x, y: plotRect.minY))

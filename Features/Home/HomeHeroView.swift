@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HomeHeroView: View {
+    @Environment(\.marketColors) private var market
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     var showsInitialSkeleton = false
@@ -71,23 +72,6 @@ struct HomeHeroView: View {
         )
     }
 
-    private func changeColor(for change: PortfolioRangeChange) -> Color {
-        if let amount = change.amount {
-            return amount >= 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
-        }
-        if let percent = change.percent {
-            return percent >= 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
-        }
-        return .secondary
-    }
-
-    private func performanceColor(for percent: Double?) -> Color {
-        guard let percent else {
-            return .secondary
-        }
-        return percent >= 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
-    }
-
     var body: some View {
         Group {
             if showsInitialSkeleton {
@@ -141,7 +125,7 @@ struct HomeHeroView: View {
                             .opacity(chartSelection == nil ? 1 : 0)
                     }
                     .font(AppTypography.heroDelta)
-                    .foregroundStyle(changeColor(for: displayedChange))
+                    .foregroundStyle(market.priceChange(amount: displayedChange.amount, ratio: displayedChange.percent))
 
                 case .performance:
                     let heroPercent = displayedPerformancePercent(resolvedChange: displayedChange)
@@ -151,7 +135,7 @@ struct HomeHeroView: View {
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
-                        .foregroundStyle(performanceColor(for: heroPercent))
+                        .foregroundStyle(market.percentRatio(heroPercent))
                         .contentTransition(.numericText(value: heroPercent ?? 0))
                         .animation(.snappy(duration: chartSelection == nil ? 0.18 : 0.08), value: heroPercent)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -257,6 +241,7 @@ enum PortfolioPerformanceSeries {
 }
 
 private struct PortfolioChartView: View {
+    @Environment(\.marketColors) private var market
     @Environment(AppModel.self) private var app
     let mode: PortfolioChartMode
     let history: [NormalizedPortfolioHistoryPoint]
@@ -359,9 +344,8 @@ private struct PortfolioChartView: View {
         isLoading: Bool
     ) -> some View {
         let style = FinancialChartStyle(
-            lineColor: prepared.tint,
-            positiveColor: AppTheme.ColorToken.positive,
-            negativeColor: AppTheme.ColorToken.negative,
+            market: market,
+            lineColor: market.priceChange(amount: prepared.periodAmount, ratio: prepared.periodRatio),
             areaFillStyle: .dotMatrix(spacing: 4.5, dotDiameter: 1.5),
             areaTopOpacity: 0.18,
             areaBottomOpacity: 0.0,
@@ -411,7 +395,8 @@ private struct PortfolioChartView: View {
 private struct PortfolioChartPreparedData {
     let points: [PortfolioChartPoint]
     let series: FinancialChartSeries
-    let tint: Color
+    let periodAmount: Double?
+    let periodRatio: Double?
 }
 
 @MainActor
@@ -444,6 +429,7 @@ private final class PortfolioChartSeriesCache {
             switch mode {
             case .value:
                 hasher.combine(point.equity)
+                hasher.combine(point.profitLoss)
             case .performance:
                 hasher.combine(PortfolioPerformanceSeries.ratio(for: point))
             }
@@ -515,18 +501,21 @@ private final class PortfolioChartSeriesCache {
             yScaleConfig: scaleConfig,
             allowsZoomAndPan: false
         )
-        let periodDelta: Double = if mode == .performance {
-            points.last?.value ?? 0
-        } else if let pnl = points.last?.profitLoss, pnl.isFinite {
-            pnl
+        let periodAmount: Double? = if mode == .performance {
+            nil
+        } else if let profitLoss = points.last?.profitLoss, profitLoss.isFinite {
+            profitLoss
         } else if let first = points.first?.value, let last = points.last?.value {
             last - first
         } else {
-            0
+            nil
         }
-        let tint: Color = periodDelta >= 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
-
-        let prepared = PortfolioChartPreparedData(points: points, series: series, tint: tint)
+        let prepared = PortfolioChartPreparedData(
+            points: points,
+            series: series,
+            periodAmount: periodAmount,
+            periodRatio: points.last?.profitLossPercent
+        )
         lastKey = key
         lastValue = prepared
         return prepared

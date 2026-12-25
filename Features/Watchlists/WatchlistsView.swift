@@ -936,6 +936,7 @@ private struct WatchlistSymbolRowContainer: View {
 }
 
 private struct WatchlistQuoteRow: View {
+    @Environment(\.marketColors) private var market
     let symbol: String
     let companyName: String?
     let quote: MarketActiveSymbol?
@@ -1069,11 +1070,10 @@ private struct WatchlistQuoteRow: View {
     }
 
     private func changeTint(for quote: MarketActiveSymbol) -> Color {
-        guard let change = quote.change, change != 0 else {
-            return .secondary
+        switch changeDisplay {
+        case .percent: market.percentRatio(quote.percentChange)
+        case .amount: market.money(quote.change)
         }
-
-        return change > 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
     }
 }
 

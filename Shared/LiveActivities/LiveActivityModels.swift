@@ -70,7 +70,8 @@ struct SessionActivityAttributes: ActivityAttributes {
         var cycleEnd: Date
         var segments: [SessionActivitySegment]
         var summaryText: String?
-        var summaryIsNegative: Bool
+        var summaryDirection: MarketDirection?
+        var market: MarketColorMode?
         var trailingText: String?
     }
 

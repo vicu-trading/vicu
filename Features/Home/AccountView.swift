@@ -213,6 +213,7 @@ private struct AccountHeader: View {
 }
 
 private struct AccountSummarySection: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.locale) private var locale
     let account: BrokerageAccount
 
@@ -234,13 +235,13 @@ private struct AccountSummarySection: View {
             BrokerValueRow(
                 L10n.AccountDetail.dayProfitLoss,
                 value: AccountMoney.signed(account.dayProfitLoss, currency: account.currency),
-                tint: AccountMoney.tint(account.dayProfitLoss),
+                tint: market.money(account.dayProfitLoss),
                 systemImage: AccountRowIcon.dayProfitLoss
             )
             BrokerValueRow(
                 L10n.AccountDetail.unrealizedProfitLoss,
                 value: AccountMoney.signed(account.unrealizedProfitLoss, currency: account.currency),
-                tint: AccountMoney.tint(account.unrealizedProfitLoss),
+                tint: market.money(account.unrealizedProfitLoss),
                 systemImage: AccountRowIcon.unrealizedProfitLoss
             )
 
@@ -272,13 +273,6 @@ enum AccountMoney {
         if truncated > 0 { return "+\(magnitude)" }
         if truncated < 0 { return "\u{2212}\(magnitude)" }
         return magnitude
-    }
-
-    static func tint(_ value: Decimal?) -> Color {
-        guard let value else { return .secondary }
-        let truncated = AppPrecision.truncateMoney(value)
-        guard truncated != 0 else { return .secondary }
-        return truncated > 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
     }
 }
 

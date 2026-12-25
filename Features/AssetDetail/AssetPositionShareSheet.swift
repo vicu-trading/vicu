@@ -96,6 +96,7 @@ struct AssetPositionShareSheet: View {
 }
 
 struct AssetPositionShareCard: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.locale) private var locale
     @Environment(\.shareCardStyle) private var style
     let payload: AssetPositionSharePayload
@@ -103,9 +104,7 @@ struct AssetPositionShareCard: View {
 
     var body: some View {
         let performance = scope.performance(for: payload.position)
-        let tint: Color = performance.hasData
-            ? (performance.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative)
-            : style.secondaryText
+        let tint = market.money(performance.amount, neutral: style.secondaryText)
         let subtitle: String? = payload.displayName.isEmpty || payload.displayName == AppFormatter.placeholder
             ? nil
             : payload.displayName
@@ -113,7 +112,7 @@ struct AssetPositionShareCard: View {
             [
                 .change(
                     AppFormatter.signedPercent(percent, fractionLength: 2),
-                    isPositive: performance.isPercentPositive
+                    direction: .percentRatio(percent, fractionLength: 2)
                 )
             ]
         } ?? []
@@ -171,23 +170,6 @@ struct AssetPositionSharePerformance {
 
     var hasData: Bool {
         amount != nil || percent != nil
-    }
-
-    var isPositive: Bool {
-        if let amount {
-            return AppPrecision.truncateMoney(amount) >= 0
-        }
-        if let percent {
-            return AppPrecision.truncatePercentRatio(percent, fractionLength: 2) >= 0
-        }
-        return true
-    }
-
-    var isPercentPositive: Bool {
-        guard let percent else {
-            return isPositive
-        }
-        return AppPrecision.truncatePercentRatio(percent, fractionLength: 2) >= 0
     }
 
     static func intraday(position: Holding) -> AssetPositionSharePerformance {

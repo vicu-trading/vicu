@@ -280,19 +280,19 @@ struct ThemeShareTests {
     func percentFormattingDirectionAndPaletteAgreeAtZeroBoundary() {
         for tiny in [-0.004, -0.001, -0.0, 0.0, 0.001, 0.004] {
             #expect(ThemeSharePayload.normalizedPercent(tiny) == 0)
-            #expect(ThemeSharePayload.direction(for: tiny) == .neutral)
+            #expect(MarketDirection.percentPoints(tiny) == .flat)
             #expect(ThemeSharePayload.formattedPercent(tiny) == "0.00%")
         }
 
-        #expect(ThemeSharePayload.direction(for: -0.006) == .negative)
+        #expect(MarketDirection.percentPoints(-0.006) == .falling)
         #expect(ThemeSharePayload.formattedPercent(-0.006) == "-0.01%")
-        #expect(ThemeSharePayload.direction(for: 0.006) == .positive)
+        #expect(MarketDirection.percentPoints(0.006) == .rising)
         #expect(ThemeSharePayload.formattedPercent(0.006) == "+0.01%")
         #expect(ThemeSharePayload.formattedPercent(nil) == AppFormatter.placeholder)
         #expect(AppFormatter.signedPercent(-0.00001) == "+0.00%")
 
-        let lightPalette = ThemeShareHeatPalette(colorScheme: .light)
-        let darkPalette = ThemeShareHeatPalette(colorScheme: .dark)
+        let lightPalette = MarketHeatPalette(colorScheme: .light, market: .greenUp)
+        let darkPalette = MarketHeatPalette(colorScheme: .dark, market: .greenUp)
         #expect(lightPalette.rgb(changePercent: -0.001, smallestMove: 0, largestMove: 2.0) == lightPalette.rgb(changePercent: 0, smallestMove: 0, largestMove: 2.0))
         #expect(lightPalette.rgb(changePercent: 0, smallestMove: 0, largestMove: 2.0) != lightPalette.rgb(changePercent: 0.5, smallestMove: 0, largestMove: 2.0))
 
@@ -306,21 +306,59 @@ struct ThemeShareTests {
     }
 
     @Test
+    func marketColorsReverseEveryHeatStepAndPreserveNeutralValues() {
+        for scheme in [ColorScheme.light, .dark] {
+            let normal = MarketHeatPalette(colorScheme: scheme, market: .greenUp)
+            let reversed = MarketHeatPalette(colorScheme: scheme, market: .redUp)
+            for move in (-5...5).map(Double.init) {
+                let expected = normal.rgb(changePercent: -move, smallestMove: 1, largestMove: 5)
+                let actual = reversed.rgb(changePercent: move, smallestMove: 1, largestMove: 5)
+                #expect(expected == actual)
+                #expect(actual.contrastAgainstWhite >= 4.5)
+            }
+            for move in [nil, 0, -0.004, 0.004] as [Double?] {
+                let value = normal.rgb(changePercent: move, smallestMove: 1, largestMove: 5)
+                #expect(reversed.rgb(changePercent: move, smallestMove: 1, largestMove: 5) == value)
+            }
+        }
+    }
+
+    @Test
+    @MainActor
+    func posterUsesSelectedMarketColors() {
+        struct Sample: View {
+            @Environment(\.marketColors) var mode
+            var body: some View { mode.up }
+        }
+        func render(_ mode: MarketColorMode) -> Data? {
+            let poster = SharePosterRenderer.image(locale: .current, colorScheme: .light, market: mode) {
+                Sample()
+            }
+            return poster?.pngData
+        }
+        guard let normal = render(.greenUp), let reversed = render(.redUp) else {
+            Issue.record("Missing market color poster")
+            return
+        }
+        #expect(normal != reversed)
+    }
+
+    @Test
     func heatShadesStepAcrossTheCardsOwnRangeOfMoves() {
         let moves: [Double] = [4.88, 4.57, 3.57, 3.39, 3.19, 3.15, 1.46]
-        let steps = moves.map { ThemeShareHeatPalette.step(changePercent: $0, smallestMove: 1.46, largestMove: 4.88) }
+        let steps = moves.map { MarketHeatPalette.step(changePercent: $0, smallestMove: 1.46, largestMove: 4.88) }
         #expect(steps == [4, 4, 3, 2, 2, 2, 0])
 
-        #expect(ThemeShareHeatPalette.step(changePercent: -4.88, smallestMove: 1.46, largestMove: 4.88) == 4)
-        #expect(ThemeShareHeatPalette.step(changePercent: 2, smallestMove: 2, largestMove: 2) == 2)
+        #expect(MarketHeatPalette.step(changePercent: -4.88, smallestMove: 1.46, largestMove: 4.88) == 4)
+        #expect(MarketHeatPalette.step(changePercent: 2, smallestMove: 2, largestMove: 2) == 2)
 
         for scheme in [ColorScheme.light, .dark] {
-            let palette = ThemeShareHeatPalette(colorScheme: scheme)
+            let palette = MarketHeatPalette(colorScheme: scheme, market: .greenUp)
             for sign in [1.0, -1.0] {
                 let shades = [0.1, 0.5, 0.9, 1.3, 1.9].map {
                     palette.rgb(changePercent: sign * $0, smallestMove: 0, largestMove: 2)
                 }
-                #expect(Set(shades.map { "\($0.red)-\($0.green)-\($0.blue)" }).count == ThemeShareHeatPalette.stepCount)
+                #expect(Set(shades.map { "\($0.red)-\($0.green)-\($0.blue)" }).count == MarketHeatPalette.stepCount)
                 #expect(shades.allSatisfy { $0.contrastAgainstWhite >= 4.5 })
             }
         }
@@ -351,7 +389,7 @@ struct ThemeShareTests {
             #expect(payload.tiles.count == testCase.expectedTileCap)
 
             for scheme in [ColorScheme.light, ColorScheme.dark] {
-                let rendered = SharePosterRenderer.image(locale: zh, colorScheme: scheme) {
+                let rendered = SharePosterRenderer.image(locale: zh, colorScheme: scheme, market: .greenUp) {
                     ThemeShareCard(payload: payload, options: ThemeShareOptions())
                 }
                 #expect(rendered != nil)
@@ -482,7 +520,7 @@ struct ThemeShareTests {
             options: SharePosterOptions(appearance: .dark, format: .landscape),
             link: VicuDeepLink.webThemeURL(slug: payload.slug, locale: zh),
             locale: zh,
-            colorScheme: .light
+            colorScheme: .light, market: .greenUp
         ) {
             ThemeShareCard(
                 payload: payload,
@@ -505,7 +543,7 @@ struct ThemeShareTests {
                 options: SharePosterOptions(appearance: .light, format: format),
                 link: VicuDeepLink.webHomeURL(locale: zh),
                 locale: zh,
-                colorScheme: .dark
+                colorScheme: .dark, market: .greenUp
             ) {
                 ThemeRotationShareCard(payload: rotationPayload)
             }

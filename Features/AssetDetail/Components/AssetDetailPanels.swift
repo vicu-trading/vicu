@@ -108,6 +108,7 @@ struct AssetDetailMarketDataContent: View {
 }
 
 private struct AssetThemesPanel: View {
+    @Environment(\.marketColors) private var market
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
     let symbol: String
@@ -137,7 +138,7 @@ private struct AssetThemesPanel: View {
                                 if let quote = theme.quote {
                                     Text(AppFormatter.signedPercent(quote.changeFraction))
                                         .font(.caption.weight(.bold).monospacedDigit())
-                                        .foregroundStyle(quote.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative)
+                                        .foregroundStyle(market.percentRatio(quote.changeFraction))
                                         .lineLimit(1)
                                 }
                             }

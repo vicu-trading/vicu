@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct TechnicalPatternSheet: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.locale) private var locale
 
     private let symbol: String
@@ -80,7 +81,7 @@ struct TechnicalPatternSheet: View {
         let longestLabel = series.annotations.priceLevels.map(\.label.count).max() ?? 0
         return FinancialChartView(
             series: series,
-            style: FinancialChartStyle(showsEndpointPulse: false),
+            style: FinancialChartStyle(market: market, showsEndpointPulse: false),
             insets: FinancialChartInsets(
                 top: 16,
                 leading: 6,

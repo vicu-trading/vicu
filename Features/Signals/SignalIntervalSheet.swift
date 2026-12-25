@@ -11,6 +11,7 @@ struct SignalIntervalSelection: Identifiable, Hashable {
 }
 
 struct SignalIntervalSheet: View {
+    @Environment(\.marketColors) private var market
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
 
@@ -97,7 +98,7 @@ struct SignalIntervalSheet: View {
             } else {
                 Text(interval.returnFraction.map(SignalStyle.signedReturn) ?? AppFormatter.placeholder)
                     .font(.title.weight(.bold))
-                    .foregroundStyle(interval.returnFraction.map(SignalStyle.returnTint) ?? .primary)
+                    .foregroundStyle(interval.returnFraction.map { SignalStyle.returnTint(market, $0) } ?? .primary)
                 Text(summaryText)
                     .font(AppTypography.detail)
                     .foregroundStyle(.secondary)
@@ -116,6 +117,7 @@ struct SignalIntervalSheet: View {
             FinancialChartView(
                 series: series,
                 style: FinancialChartStyle(
+                    market: market,
                     showsEndpointPulse: false
                 ),
                 insets: FinancialChartInsets(top: 24, leading: 2, bottom: 30, trailing: labelGutter(series)),
@@ -160,13 +162,13 @@ struct SignalIntervalSheet: View {
             detailRow(
                 L10n.Signals.text("interval.max_gain", locale: locale),
                 value: chart.map { SignalStyle.signedReturn($0.maxGain) } ?? AppFormatter.placeholder,
-                tint: chart.map { SignalStyle.returnTint($0.maxGain) } ?? .secondary
+                tint: chart.map { SignalStyle.returnTint(market, $0.maxGain) } ?? .secondary
             )
             AppSheetDivider()
             detailRow(
                 L10n.Signals.text("interval.max_loss", locale: locale),
                 value: chart.map { SignalStyle.signedReturn(-$0.maxLoss) } ?? AppFormatter.placeholder,
-                tint: chart.map { SignalStyle.returnTint(-$0.maxLoss) } ?? .secondary
+                tint: chart.map { SignalStyle.returnTint(market, -$0.maxLoss) } ?? .secondary
             )
             if let riskLine = selection.riskLine {
                 AppSheetDivider()

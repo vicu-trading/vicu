@@ -3156,23 +3156,27 @@ final class BrokerPrecisionTruncationTests: XCTestCase {
 
     func testProfitLossTintFollowsTruncatedDisplaySign() {
         let alpaca = BrokerPrecision.alpacaDefault
-        let positive = AppTheme.ColorToken.positive
+        let neutral = Color.secondary
         let negative = AppTheme.ColorToken.negative
 
         XCTAssertEqual(AppFormatter.signedMoney("-0.004", precision: alpaca), "+$0.00")
-        XCTAssertEqual(PositionDisplay.tint(for: "-0.004", precision: alpaca), positive)
-        XCTAssertEqual(PositionDisplay.tint(for: "-0.01", precision: alpaca), negative)
-        XCTAssertEqual(PositionDisplay.tint(for: Decimal(string: "-0.0099"), precision: alpaca), positive)
-        XCTAssertEqual(PositionDisplay.tint(for: -0.004 as Double?, precision: alpaca), positive)
+        XCTAssertEqual(PositionDisplay.tint(.greenUp, for: "-0.004", precision: alpaca), neutral)
+        XCTAssertEqual(PositionDisplay.tint(.greenUp, for: "-0.01", precision: alpaca), negative)
+        XCTAssertEqual(PositionDisplay.tint(.greenUp, for: Decimal(string: "-0.0099"), precision: alpaca), neutral)
+        XCTAssertEqual(PositionDisplay.tint(.greenUp, for: -0.004 as Double?, precision: alpaca), neutral)
 
         XCTAssertEqual(AppFormatter.signedPercent("-0.00009", precision: alpaca), "+0.00%")
-        XCTAssertEqual(PositionDisplay.tint(for: "-0.00009", as: .percentRatio, precision: alpaca), positive)
-        XCTAssertEqual(PositionDisplay.tint(for: "-0.0001", as: .percentRatio, precision: alpaca), negative)
-        XCTAssertEqual(PositionDisplay.tint(for: "-0.004", as: .percentRatio, precision: alpaca), negative)
-        XCTAssertEqual(PositionDisplay.tint(for: nil as String?, precision: alpaca), Color.secondary)
+        XCTAssertEqual(PositionDisplay.tint(.greenUp, for: "-0.00009", as: .percentRatio, precision: alpaca), neutral)
+        XCTAssertEqual(PositionDisplay.tint(.greenUp, for: "-0.0001", as: .percentRatio, precision: alpaca), negative)
+        XCTAssertEqual(PositionDisplay.tint(.greenUp, for: "-0.004", as: .percentRatio, precision: alpaca), negative)
+        XCTAssertEqual(PositionDisplay.tint(.greenUp, for: nil as String?, precision: alpaca), Color.secondary)
 
-        XCTAssertEqual(OptionStrategyDisplay.tint(for: Decimal(string: "-0.004")), positive)
-        XCTAssertEqual(OptionStrategyDisplay.tint(for: Decimal(string: "-0.02")), negative)
+        XCTAssertEqual(MarketColorMode.greenUp.money(Decimal(string: "-0.004")), neutral)
+        XCTAssertEqual(MarketColorMode.greenUp.money(Decimal(string: "-0.02")), negative)
+        XCTAssertEqual(PositionDisplay.tint(.redUp, for: "0.01", precision: alpaca), .red)
+        XCTAssertEqual(PositionDisplay.tint(.redUp, for: "-0.01", precision: alpaca), .green)
+        XCTAssertEqual(PositionDisplay.tint(.redUp, for: "-0.004", precision: alpaca), neutral)
+        XCTAssertEqual(MarketColorMode.redUp.money(Decimal(-1)), .green)
     }
 
     func testNonFiniteDoublesFormatAsPlaceholder() {
@@ -3574,6 +3578,7 @@ final class BrokerPrecisionTruncationTests: XCTestCase {
         oneDecimalPercent.percentDecimals = 1
         XCTAssertNil(
             OrderPriceStepping.deltaDisplay(
+                market: .greenUp,
                 priceText: "99.98",
                 referencePrice: Decimal(100),
                 locale: enLocale,

@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 @main
 enum AppEntry {
@@ -54,6 +55,7 @@ struct VicuApp: App {
 }
 
 private struct RootView: View {
+    @UserPreference(AppConfigurationKeys.App.marketColors) private var marketColors
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -287,6 +289,13 @@ private struct RootView: View {
             @unknown default:
                 break
             }
+        }
+        .environment(\.marketColors, marketColors)
+        .onChange(of: marketColors, initial: true) { _, mode in
+            if mode.share(in: MarketColorMode.sharedDefaults) {
+                WidgetCenter.shared.reloadTimelines(ofKind: MarketColorMode.widgetKind)
+            }
+            Task { await app.liveActivities.marketColorsDidChange(to: mode) }
         }
         .environment(\.locale, app.appLanguage.locale)
         .preferredColorScheme(app.appearanceMode.colorScheme)

@@ -11,7 +11,6 @@ struct AssetSharePayload: Identifiable {
     let currentPrice: Double?
     let priceChange: Double?
     let percentChange: Double?
-    let isPositive: Bool
     let open: Double?
     let high: Double?
     let low: Double?
@@ -53,7 +52,6 @@ struct AssetSharePayload: Identifiable {
         currentPrice = store.currentPrice ?? activeModel.points.last?.close
         priceChange = periodChange.change
         percentChange = periodChange.percentChange
-        isPositive = periodChange.isPositive
         open = store.dayOpen
         high = store.dayHigh
         low = store.dayLow
@@ -70,23 +68,20 @@ struct AssetSharePayload: Identifiable {
         if store.selectedRange == .oneDay {
             return AssetSharePriceChange(
                 change: store.todayPriceChange,
-                percentChange: store.todayPercentChange,
-                isPositive: store.isTodayPositive
+                percentChange: store.todayPercentChange
             )
         }
 
         if let periodChange = model.periodPriceChange {
             return AssetSharePriceChange(
                 change: periodChange.change,
-                percentChange: periodChange.percentChange,
-                isPositive: model.isPeriodPositive
+                percentChange: periodChange.percentChange
             )
         }
 
         return AssetSharePriceChange(
             change: store.priceChange,
-            percentChange: store.percentChange,
-            isPositive: store.isPositive
+            percentChange: store.percentChange
         )
     }
 }
@@ -153,12 +148,13 @@ struct AssetShareSheet: View {
 }
 
 struct AssetShareCard: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.locale) private var locale
     @Environment(\.shareCardStyle) private var style
     let payload: AssetSharePayload
 
     private var tint: Color {
-        payload.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+        market.priceChange(amount: payload.priceChange, ratio: payload.percentChange, neutral: style.secondaryText)
     }
 
     var body: some View {
@@ -205,8 +201,7 @@ struct AssetShareCard: View {
         return [
             .change(
                 parts.joined(separator: " "),
-                isPositive: payload.isPositive,
-                tint: tint
+                direction: .priceChange(amount: payload.priceChange, ratio: payload.percentChange)
             )
         ]
     }
@@ -234,6 +229,7 @@ struct AssetShareCard: View {
 }
 
 private struct AssetShareSparklineChart: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.shareCardStyle) private var style
     private static let shareMarkerInsets = FinancialChartInsets(top: 26, leading: 14, bottom: 26, trailing: 16)
     private static let shareMarkerScale: CGFloat = 1.42
@@ -247,9 +243,8 @@ private struct AssetShareSparklineChart: View {
         StaticSparklineChartView(
             series: model.series,
             style: FinancialChartStyle(
+                market: market,
                 lineColor: tint.opacity(0.92),
-                positiveColor: AppTheme.ColorToken.positive,
-                negativeColor: AppTheme.ColorToken.negative,
                 areaTopOpacity: style.chartFillOpacity,
                 areaBottomOpacity: 0.01,
                 lineWidth: 4.5,
@@ -272,7 +267,6 @@ private struct AssetShareSparklineChart: View {
 private struct AssetSharePriceChange {
     let change: Double?
     let percentChange: Double?
-    let isPositive: Bool
 }
 
 private enum AssetShareNumber {

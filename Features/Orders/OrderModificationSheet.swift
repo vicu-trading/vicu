@@ -277,6 +277,7 @@ private enum OrderModificationFocusedField: Hashable {
 }
 
 struct OrderModificationSheet: View {
+    @Environment(\.marketColors) private var market
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.dismiss) private var dismiss
@@ -619,6 +620,7 @@ struct OrderModificationSheet: View {
     private var priceDeltaDisplay: (text: String, tint: Color)? {
         guard draft.showsBookChips else { return nil }
         return OrderPriceStepping.deltaDisplay(
+            market: market,
             priceText: priceText,
             referencePrice: quote.referencePrice,
             locale: locale

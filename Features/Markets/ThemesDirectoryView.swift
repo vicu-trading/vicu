@@ -292,6 +292,7 @@ struct ThemesDirectoryView: View {
 }
 
 private struct ThemeDirectoryRow: View {
+    @Environment(\.marketColors) private var market
     let theme: InvestmentTheme
     let heldCount: Int
     let isFollowing: Bool
@@ -350,7 +351,7 @@ private struct ThemeDirectoryRow: View {
                         if let quote = theme.quote {
                             Text(AppFormatter.signedPercent(quote.changeFraction))
                                 .font(.subheadline.weight(.bold).monospacedDigit())
-                                .foregroundStyle(quote.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative)
+                                .foregroundStyle(market.percentRatio(quote.changeFraction))
                             HStack(spacing: 6) {
                                 if let heat = theme.heat {
                                     Text("\(L10n.string(showsMonthlyChange ? "markets.themes.heat.change_20d" : "markets.themes.heat.change_5d", locale: locale)) \(ThemeSharePayload.formattedPercent(showsMonthlyChange ? heat.change20DPercent : heat.change5DPercent))")

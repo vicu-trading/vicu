@@ -37,13 +37,13 @@ struct ThemeRotationSharePayload: Identifiable {
 
     private var advancing: [InvestmentTheme] {
         quotedThemes
-            .filter { ThemeSharePayload.direction(for: $0.quote?.changePercent) == .positive }
+            .filter { MarketDirection.percentPoints($0.quote?.changePercent) == .rising }
             .sorted { ($0.quote?.changePercent ?? 0) > ($1.quote?.changePercent ?? 0) }
     }
 
     private var declining: [InvestmentTheme] {
         quotedThemes
-            .filter { ThemeSharePayload.direction(for: $0.quote?.changePercent) == .negative }
+            .filter { MarketDirection.percentPoints($0.quote?.changePercent) == .falling }
             .sorted { ($0.quote?.changePercent ?? 0) < ($1.quote?.changePercent ?? 0) }
     }
 
@@ -68,6 +68,7 @@ struct ThemeRotationShareSheet: View {
 }
 
 struct ThemeRotationShareCard: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.locale) private var locale
     @Environment(\.shareCardStyle) private var style
     @Environment(\.sharePosterFormat) private var format
@@ -94,8 +95,8 @@ struct ThemeRotationShareCard: View {
             return style.secondaryText
         }
         return payload.advancingCount > payload.decliningCount
-            ? AppTheme.ColorToken.positive
-            : AppTheme.ColorToken.negative
+            ? market.up
+            : market.down
     }
 
     private var blocks: [Block] {
@@ -103,13 +104,13 @@ struct ThemeRotationShareCard: View {
             Block(
                 id: "leaders",
                 title: L10n.string("theme_rotation_share.leaders", locale: locale),
-                tint: AppTheme.ColorToken.positive,
+                tint: market.up,
                 themes: payload.leaders
             ),
             Block(
                 id: "laggards",
                 title: L10n.string("theme_rotation_share.laggards", locale: locale),
-                tint: AppTheme.ColorToken.negative,
+                tint: market.down,
                 themes: payload.laggards
             )
         ].filter { !$0.themes.isEmpty }
@@ -183,9 +184,9 @@ struct ThemeRotationShareCard: View {
 
                 HStack(spacing: 10) {
                     Text(L10n.ThemeShare.advancers(count: payload.advancingCount, locale: locale))
-                        .foregroundStyle(AppTheme.ColorToken.positive)
+                        .foregroundStyle(market.up)
                     Text(L10n.ThemeShare.decliners(count: payload.decliningCount, locale: locale))
-                        .foregroundStyle(AppTheme.ColorToken.negative)
+                        .foregroundStyle(market.down)
                 }
                 .font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
             }

@@ -487,13 +487,11 @@ enum SignalStyle {
         roundedReturn(value).formatted(.percent.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false)))
     }
 
-    static func returnTint(_ value: Decimal) -> Color {
-        let rounded = roundedReturn(value)
-        if rounded == 0 { return .primary }
-        return rounded > 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+    static func returnTint(_ market: MarketColorMode, _ value: Decimal, neutral: Color = .primary) -> Color {
+        market.color(for: MarketDirection(roundedReturn(value)), neutral: neutral)
     }
 
-    private static func roundedReturn(_ value: Decimal) -> Decimal {
+    static func roundedReturn(_ value: Decimal) -> Decimal {
         var source = value
         var result = Decimal()
         NSDecimalRound(&result, &source, 3, .plain)

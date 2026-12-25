@@ -151,6 +151,7 @@ struct SignalShareSheet: View {
 }
 
 struct SignalShareCard: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.locale) private var locale
     @Environment(\.shareCardStyle) private var style
     let payload: SignalSharePayload
@@ -166,8 +167,7 @@ struct SignalShareCard: View {
 
     private var tint: Color {
         guard let headlineReturn else { return style.secondaryText }
-        let tint = SignalStyle.returnTint(headlineReturn)
-        return tint == .primary ? style.secondaryText : tint
+        return SignalStyle.returnTint(market, headlineReturn, neutral: style.secondaryText)
     }
 
     var body: some View {
@@ -331,12 +331,12 @@ struct SignalShareCard: View {
                     result.append(ShareCardMetric(
                         title: L10n.Signals.text("share.max_gain", locale: locale),
                         value: SignalStyle.signedReturn(chart.maxGain),
-                        tint: SignalStyle.returnTint(chart.maxGain)
+                        tint: SignalStyle.returnTint(market, chart.maxGain)
                     ))
                     result.append(ShareCardMetric(
                         title: L10n.Signals.text("share.max_loss", locale: locale),
                         value: SignalStyle.signedReturn(-chart.maxLoss),
-                        tint: SignalStyle.returnTint(-chart.maxLoss)
+                        tint: SignalStyle.returnTint(market, -chart.maxLoss)
                     ))
                 }
             }
@@ -355,12 +355,12 @@ struct SignalShareCard: View {
                 result.append(ShareCardMetric(
                     title: L10n.Signals.text("share.best", locale: locale),
                     value: SignalStyle.signedReturn(best),
-                    tint: SignalStyle.returnTint(best)
+                    tint: SignalStyle.returnTint(market, best)
                 ))
                 result.append(ShareCardMetric(
                     title: L10n.Signals.text("share.worst", locale: locale),
                     value: SignalStyle.signedReturn(worst),
-                    tint: SignalStyle.returnTint(worst)
+                    tint: SignalStyle.returnTint(market, worst)
                 ))
             }
             return result
@@ -369,6 +369,7 @@ struct SignalShareCard: View {
 }
 
 private struct SignalShareIntervalChart: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.colorScheme) private var colorScheme
     let current: SignalSharePayload.Current
     let chart: SignalIntervalChart
@@ -441,8 +442,8 @@ private struct SignalShareIntervalChart: View {
             area.addLine(to: CGPoint(x: held[held.count - 1].x, y: entryY))
             area.addLine(to: CGPoint(x: held[0].x, y: entryY))
             area.closeSubpath()
-            let up = interval.direction == .long ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
-            let down = interval.direction == .long ? AppTheme.ColorToken.negative : AppTheme.ColorToken.positive
+            let up = interval.direction == .long ? market.up : market.down
+            let down = interval.direction == .long ? market.down : market.up
             fill(&context, area, in: CGRect(x: 0, y: 0, width: size.width, height: entryY), color: up, from: coords.plotRect.minY, to: entryY)
             fill(&context, area, in: CGRect(x: 0, y: entryY, width: size.width, height: size.height - entryY), color: down, from: coords.plotRect.maxY, to: entryY)
         }
@@ -472,6 +473,7 @@ private struct SignalShareIntervalChart: View {
                 plotRect: coords.plotRect,
                 areaBaselineY: coords.plotRect.maxY,
                 style: FinancialChartStyle(
+                    market: market,
                     lineColor: tint.opacity(0.92),
                     lineWidth: 4.5,
                     lineHighlightColor: style.chartHighlight,
@@ -503,7 +505,7 @@ private struct SignalShareIntervalChart: View {
             context: &context,
             markers: placed,
             kind: .area,
-            style: FinancialChartStyle(showsEndpointPulse: false),
+            style: FinancialChartStyle(market: market, showsEndpointPulse: false),
             isDarkMode: colorScheme == .dark,
             scale: Self.markerScale,
             cutoutColor: style.chartMarkerCutout
@@ -589,6 +591,7 @@ private struct SignalShareIntervalChart: View {
 }
 
 private struct SignalShareHistoryChart: View {
+    @Environment(\.marketColors) private var market
     let intervals: [SignalInterval]
     let style: ShareCardStyle
 
@@ -609,9 +612,8 @@ private struct SignalShareHistoryChart: View {
         }
         guard !entries.isEmpty else { return }
         let returns = entries.map(\.returnFraction)
-        let tints = returns.map(SignalStyle.returnTint)
-        let values = zip(returns, tints).map { ret, tint in
-            tint == .primary ? 0.0 : NSDecimalNumber(decimal: ret).doubleValue
+        let values = returns.map { value in
+            SignalStyle.roundedReturn(value) == 0 ? 0 : NSDecimalNumber(decimal: value).doubleValue
         }
         guard let highest = values.max(), let lowest = values.min() else { return }
         let plotTop = Self.valueLabelHeight + 4
@@ -645,10 +647,10 @@ private struct SignalShareHistoryChart: View {
             let corners = value >= 0
                 ? RectangleCornerRadii(topLeading: radius, topTrailing: radius)
                 : RectangleCornerRadii(bottomLeading: radius, bottomTrailing: radius)
-            let tint = tints[index]
+            let direction = MarketDirection(value)
             context.fill(
                 UnevenRoundedRectangle(cornerRadii: corners, style: .continuous).path(in: rect),
-                with: .color(tint == .primary ? style.tertiaryText : tint.opacity(0.92))
+                with: .color(market.color(for: direction, neutral: style.tertiaryText).opacity(direction == .flat ? 1 : 0.92))
             )
 
             let year = String((entries[index].interval.exitDate ?? entries[index].interval.entryDate).prefix(4))

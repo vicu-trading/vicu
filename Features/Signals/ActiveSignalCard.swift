@@ -76,6 +76,7 @@ struct SignalPriceLadder: Equatable {
 }
 
 struct ActiveSignalCard: View {
+    @Environment(\.marketColors) private var market
     let signal: SymbolSignal
     let interval: SignalInterval
     let locale: Locale
@@ -116,7 +117,7 @@ struct ActiveSignalCard: View {
                 SignalPriceLadderView(
                     ladder: ladder,
                     direction: interval.direction,
-                    tint: interval.returnFraction.map(SignalStyle.returnTint) ?? .primary,
+                    tint: interval.returnFraction.map { SignalStyle.returnTint(market, $0) } ?? .primary,
                     locale: locale
                 )
             }
@@ -165,7 +166,7 @@ struct ActiveSignalCard: View {
         Text(interval.returnFraction.map(SignalStyle.signedReturn) ?? AppFormatter.placeholder)
             .font(.system(.largeTitle, design: .rounded).weight(.semibold))
             .monospacedDigit()
-            .foregroundStyle(interval.returnFraction.map(SignalStyle.returnTint) ?? .primary)
+            .foregroundStyle(interval.returnFraction.map { SignalStyle.returnTint(market, $0) } ?? .primary)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
     }

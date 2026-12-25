@@ -1140,6 +1140,7 @@ private struct OptionTradeContractBanner: View {
 }
 
 private struct OptionTradePriceCard: View {
+    @Environment(\.marketColors) private var market
     let store: OptionTradeStore
     let focusedField: FocusState<OptionTradeFocusedField?>.Binding
 
@@ -1190,7 +1191,7 @@ private struct OptionTradePriceCard: View {
         let sign = isPositive ? "+" : ""
         let percentText = "\(sign)\(AppFormatter.percent(fraction, fractionLength: 2))"
         let label = L10n.Trade.limitVsMarket(percentText, locale: locale)
-        let tint: Color = isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+        let tint: Color = isPositive ? market.up : market.down
         return (label, tint)
     }
 }

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HomeOverviewMetricsCard: View {
+    @Environment(\.marketColors) private var market
     let allocation: PortfolioAllocationBreakdown
     let totalUnrealizedPL: Double
     let hasPositions: Bool
@@ -16,7 +17,7 @@ struct HomeOverviewMetricsCard: View {
 
     private var unrealizedPLTint: Color {
         guard hasPositions else { return .secondary }
-        return totalUnrealizedPL >= 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+        return market.money(totalUnrealizedPL)
     }
 
     var body: some View {

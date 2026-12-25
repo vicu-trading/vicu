@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PortfolioThemeLensCard: View {
+    @Environment(\.marketColors) private var market
     let exposures: [PortfolioThemeExposure]
     let onSelectTheme: (InvestmentTheme) -> Void
 
@@ -51,7 +52,7 @@ struct PortfolioThemeLensCard: View {
                                     if let quote = exposure.theme.quote {
                                         Text(AppFormatter.signedPercent(quote.changeFraction))
                                             .font(.subheadline.weight(.semibold).monospacedDigit())
-                                            .foregroundStyle(quote.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative)
+                                            .foregroundStyle(market.percentRatio(quote.changeFraction))
                                     } else {
                                         Text(AppFormatter.placeholder)
                                             .font(.subheadline.monospacedDigit())

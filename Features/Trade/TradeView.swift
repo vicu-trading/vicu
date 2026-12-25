@@ -1049,6 +1049,7 @@ private struct TradeLimitAssetHeader: View {
 }
 
 private struct TradeLimitPriceCard: View {
+    @Environment(\.marketColors) private var market
     let store: TradeStore
     let focusedField: FocusState<TradeLimitFocusedField?>.Binding
 
@@ -1101,7 +1102,7 @@ private struct TradeLimitPriceCard: View {
         let sign = isPositive ? "+" : ""
         let percentText = "\(sign)\(AppFormatter.percent(fraction, fractionLength: 2))"
         let label = L10n.Trade.limitVsMarket(percentText, locale: locale)
-        let tint: Color = isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+        let tint: Color = isPositive ? market.up : market.down
         return (label, tint)
     }
 }
@@ -1255,6 +1256,7 @@ private struct TradeLimitQuantityCard: View {
 }
 
 private struct TradeLimitTakeProfitStopLossCard: View {
+    @Environment(\.marketColors) private var market
     let store: TradeStore
     let focusedField: FocusState<TradeLimitFocusedField?>.Binding
 
@@ -1447,31 +1449,20 @@ private struct TradeLimitTakeProfitStopLossCard: View {
     }
 
     private var takeProfitMetric: (text: String, tint: Color)? {
-        guard let fraction = store.takeProfitReturnFraction else { return nil }
-        let isPositive = fraction > 0
-        let tint = isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
-        let sign = fraction > 0 ? "+" : ""
-        let percentText = "\(sign)\(AppFormatter.percent(fraction, fractionLength: 2))"
-        if let pnl = store.estimatedTakeProfitPnL {
-            let moneySign = pnl > 0 ? "+" : ""
-            let moneyText = "\(moneySign)\(AppFormatter.money(pnl, currencyCode: store.currencyCode))"
-            return ("\(moneyText) (\(percentText))", tint)
-        }
-        return (percentText, tint)
+        returnMetric(fraction: store.takeProfitReturnFraction, profitLoss: store.estimatedTakeProfitPnL)
     }
 
     private var stopLossMetric: (text: String, tint: Color)? {
-        guard let fraction = store.stopLossReturnFraction else { return nil }
-        let isPositive = fraction > 0
-        let tint = isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
-        let sign = fraction > 0 ? "+" : ""
-        let percentText = "\(sign)\(AppFormatter.percent(fraction, fractionLength: 2))"
-        if let pnl = store.estimatedStopLossPnL {
-            let moneySign = pnl > 0 ? "+" : ""
-            let moneyText = "\(moneySign)\(AppFormatter.money(pnl, currencyCode: store.currencyCode))"
-            return ("\(moneyText) (\(percentText))", tint)
-        }
-        return (percentText, tint)
+        returnMetric(fraction: store.stopLossReturnFraction, profitLoss: store.estimatedStopLossPnL)
+    }
+
+    private func returnMetric(fraction: Double?, profitLoss: Decimal?) -> (text: String, tint: Color)? {
+        guard let fraction = AppPrecision.decimal(from: fraction) else { return nil }
+        let direction = MarketDirection.priceChange(amount: profitLoss, ratio: fraction, fractionLength: 2)
+        let percentText = AppFormatter.signedPercent(fraction, fractionLength: 2)
+        guard let profitLoss else { return (percentText, market.color(for: direction)) }
+        let moneyText = AppFormatter.signedMoney(profitLoss, currencyCode: store.currencyCode)
+        return ("\(moneyText) (\(percentText))", market.color(for: direction))
     }
 
     private func formattedRiskReward(_ ratio: Decimal) -> String {

@@ -416,6 +416,7 @@ struct FinancialChartMorphingCanvas: View, Animatable {
 struct FinancialChartLoadingWaveView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let market: MarketColorMode
     let tint: Color
     let insets: FinancialChartInsets
 
@@ -423,6 +424,7 @@ struct FinancialChartLoadingWaveView: View {
         let isDarkMode = colorScheme == .dark
         let waveColor = tint.opacity(isDarkMode ? 0.55 : 0.48)
         let waveStyle = FinancialChartStyle(
+            market: market,
             lineColor: waveColor,
             areaFillStyle: .dotMatrix(spacing: 4.5, dotDiameter: 1.5),
             areaTopOpacity: 0.14,

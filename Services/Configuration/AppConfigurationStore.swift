@@ -21,6 +21,12 @@ enum AppConfigurationKeys {
             defaultValue: .live
         )
 
+        static let marketColors = AppConfigurationKey<MarketColorMode>(
+            namespace: "app",
+            name: MarketColorMode.storageKey,
+            defaultValue: .greenUp
+        )
+
         static let appearanceMode = AppConfigurationKey<AppearanceMode>(
             namespace: "app",
             name: AppearanceMode.storageKey,

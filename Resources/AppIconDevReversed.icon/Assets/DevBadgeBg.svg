@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="devAmber" x1="322" y1="712" x2="702" y2="884" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+  </defs>
+  <rect transform="translate(0 54)" x="322" y="712" width="380" height="172" rx="86" ry="86" fill="url(#devAmber)"/>
+</svg>

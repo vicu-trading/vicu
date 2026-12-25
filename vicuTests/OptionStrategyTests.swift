@@ -831,7 +831,7 @@ final class OptionStrategyTests: XCTestCase {
                             SharePosterRenderer.image(
                                 options: SharePosterOptions(format: format),
                                 locale: Locale(identifier: localeID),
-                                colorScheme: scheme
+                                colorScheme: scheme, market: .greenUp
                             ) {
                                 OptionStrategyShareCard(payload: payload)
                             }?.image.size,
@@ -868,7 +868,7 @@ final class OptionStrategyTests: XCTestCase {
                     SharePosterRenderer.image(
                         options: SharePosterOptions(format: format),
                         locale: Locale(identifier: localeID),
-                        colorScheme: .dark
+                        colorScheme: .dark, market: .greenUp
                     ) {
                         PositionsShareCard(payload: portfolioPayload)
                     }?.image.size,

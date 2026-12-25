@@ -304,16 +304,14 @@ private struct AssetPriceHeroSection: View {
                 AssetPriceChangeLine(
                     change: primaryLine.change,
                     percent: primaryLine.percent,
-                    label: primaryLine.label,
-                    isPositive: primaryLine.isPositive
+                    label: primaryLine.label
                 )
 
                 if let secondaryExtendedLine {
                     AssetPriceChangeLine(
                         change: secondaryExtendedLine.change,
                         percent: secondaryExtendedLine.percent,
-                        label: secondaryExtendedLine.label,
-                        isPositive: secondaryExtendedLine.isPositive
+                        label: secondaryExtendedLine.label
                     )
                 } else if !selectedTradeMarkers.isEmpty {
                     AssetChartTradeSelectionLine(markers: selectedTradeMarkers)
@@ -321,8 +319,7 @@ private struct AssetPriceHeroSection: View {
                     AssetPriceChangeLine(
                         change: nil,
                         percent: nil,
-                        label: "Placeholder",
-                        isPositive: true
+                        label: "Placeholder"
                     )
                     .hidden()
                 }
@@ -341,7 +338,6 @@ private struct AssetPriceHeroSection: View {
         let change: Double?
         let percent: Double?
         let label: String?
-        let isPositive: Bool
     }
 
     private var resolvedPrimaryChangeLine: ChangeLineData {
@@ -350,8 +346,7 @@ private struct AssetPriceHeroSection: View {
             return ChangeLineData(
                 change: selectedChange.change,
                 percent: selectedChange.percentChange,
-                label: nil,
-                isPositive: selectedChange.isPositive
+                label: nil
             )
         }
 
@@ -360,8 +355,7 @@ private struct AssetPriceHeroSection: View {
             return ChangeLineData(
                 change: periodChange.change,
                 percent: periodChange.percentChange,
-                label: store.selectedRange.performanceLabel(locale: locale),
-                isPositive: periodChange.isPositive
+                label: store.selectedRange.performanceLabel(locale: locale)
             )
         }
 
@@ -370,8 +364,7 @@ private struct AssetPriceHeroSection: View {
             percent: store.todayPercentChange,
             label: store.isOneDayLive
                 ? L10n.Chart.rangeToday(locale: locale)
-                : L10n.Chart.rangeLastSession(locale: locale),
-            isPositive: store.isTodayPositive
+                : L10n.Chart.rangeLastSession(locale: locale)
         )
     }
 
@@ -386,8 +379,7 @@ private struct AssetPriceHeroSection: View {
         return ChangeLineData(
             change: extendedChange,
             percent: store.extendedPercentChange,
-            label: store.extendedSessionTitle(locale: locale) ?? extendedSession.title(locale: locale),
-            isPositive: extendedChange >= 0
+            label: store.extendedSessionTitle(locale: locale) ?? extendedSession.title(locale: locale)
         )
     }
 

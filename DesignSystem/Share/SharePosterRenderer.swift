@@ -31,6 +31,7 @@ enum SharePosterRenderer {
         link: URL? = nil,
         locale: Locale,
         colorScheme: ColorScheme,
+        market: MarketColorMode,
         @ViewBuilder card: () -> Card
     ) -> RenderedShareImage? {
         renderUIImage(
@@ -38,6 +39,7 @@ enum SharePosterRenderer {
             link: link,
             locale: locale,
             colorScheme: colorScheme,
+            market: market,
             card: card
         ).flatMap(RenderedShareImage.init(image:))
     }
@@ -48,6 +50,7 @@ enum SharePosterRenderer {
         link: URL? = nil,
         locale: Locale,
         colorScheme: ColorScheme,
+        market: MarketColorMode,
         @ViewBuilder card: () -> Card
     ) async -> RenderedShareImage? {
         guard !Task.isCancelled,
@@ -56,6 +59,7 @@ enum SharePosterRenderer {
                   link: link,
                   locale: locale,
                   colorScheme: colorScheme,
+                  market: market,
                   card: card
               ),
               let cgImage = uiImage.cgImage else {
@@ -85,6 +89,7 @@ enum SharePosterRenderer {
         link: URL?,
         locale: Locale,
         colorScheme: ColorScheme,
+        market: MarketColorMode,
         @ViewBuilder card: () -> Card
     ) -> UIImage? {
         let size = options.format.renderSize
@@ -94,6 +99,7 @@ enum SharePosterRenderer {
             .environment(\.sharePosterQRCodeURL, options.showsQRCode ? link : nil)
             .environment(\.colorScheme, options.appearance.resolvedColorScheme(system: colorScheme))
             .environment(\.locale, locale)
+            .environment(\.marketColors, market)
 
         let renderer = ImageRenderer(content: content)
         renderer.proposedSize = ProposedViewSize(size)

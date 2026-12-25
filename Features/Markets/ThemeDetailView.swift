@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ThemeDetailView: View {
+    @Environment(\.marketColors) private var market
     private static let briefPatience: Duration = .seconds(90)
 
     @Environment(AppModel.self) private var app
@@ -252,9 +253,9 @@ struct ThemeDetailView: View {
     private func heatRow(_ heat: ThemeHeat) -> some View {
         let rankValue = L10n.format("markets.themes.heat.rank_format", locale: locale, heat.rank)
         let change5DValue = AppFormatter.signedPercent(heat.change5DFraction)
-        let change5DTint = ThemeChangeTone.color(percent: heat.change5DPercent)
+        let change5DTint = market.percentRatio(heat.change5DFraction)
         let change20DValue = AppFormatter.signedPercent(heat.change20DFraction)
-        let change20DTint = ThemeChangeTone.color(percent: heat.change20DPercent)
+        let change20DTint = market.percentRatio(heat.change20DFraction)
 
         let extraStats = extraHeatStats(heat)
 
@@ -302,7 +303,7 @@ struct ThemeDetailView: View {
             stats.append(ThemeHeatStat(
                 key: "markets.theme.excess_5d_short",
                 value: ThemeSharePayload.formattedPercent(excess),
-                tint: ThemeChangeTone.color(percent: excess)
+                tint: market.percentPoints(excess)
             ))
         }
         if let breadth = heat.breadthRatio, breadth.isFinite {
@@ -323,7 +324,7 @@ struct ThemeDetailView: View {
             stats.append(ThemeHeatStat(
                 key: "markets.theme.net_inflow",
                 value: ThemeSharePayload.formattedCompactFlow(netInflow),
-                tint: ThemeChangeTone.color(percent: netInflow)
+                tint: market.color(for: ThemeSharePayload.flowDirection(netInflow))
             ))
         }
         return stats
@@ -406,7 +407,7 @@ struct ThemeDetailView: View {
                     Spacer()
                     Text(ThemeSharePayload.formattedCompactFlow(netInflow))
                         .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(ThemeChangeTone.color(percent: netInflow))
+                        .foregroundStyle(market.color(for: ThemeSharePayload.flowDirection(netInflow)))
                 }
             }
 
@@ -736,7 +737,7 @@ struct ThemeDetailView: View {
 
     private var heroChangeTint: Color {
         guard let quote = activeQuote else { return .secondary }
-        return quote.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+        return market.percentRatio(quote.changeFraction)
     }
 
     private func loadDetail(forceRefresh: Bool) async {
@@ -857,6 +858,7 @@ private enum ThemeMemberLayout: String {
 }
 
 private struct ThemeMemberRow: View {
+    @Environment(\.marketColors) private var market
     let member: ThemeMember
     let isHeld: Bool
     let hasBuySignal: Bool
@@ -951,6 +953,6 @@ private struct ThemeMemberRow: View {
 
     private var changeTint: Color {
         guard let quote = member.quote else { return .secondary }
-        return quote.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+        return market.percentRatio(quote.changeFraction)
     }
 }

@@ -143,7 +143,7 @@ struct PortfolioLockedPreview: View {
             VStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
                 HomeHeroSkeleton()
                 HomeOverviewMetricsSkeleton()
-                HomeOrderRowsSkeleton(rowCount: 4, isNeutral: true)
+                HomeOrderRowsSkeleton(rowCount: 4)
             }
         }
     }

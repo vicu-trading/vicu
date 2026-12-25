@@ -87,8 +87,9 @@ struct FinancialChartView: View {
             } else {
                 makeSnapshot(in: size, styleFingerprint: styleFingerprint)
             }
+            let retainedSnapshot = heldSnapshot?.style.market == style.market ? heldSnapshot : nil
             let activeSnapshot: FinancialChartRenderSnapshot? = isLoading
-                ? (heldSnapshot ?? liveSnapshot)
+                ? (retainedSnapshot ?? liveSnapshot)
                 : liveSnapshot
             let activeCoords = activeSnapshot?.coordinateSystem
             let activeScrubX = selection.flatMap { sel in
@@ -110,6 +111,7 @@ struct FinancialChartView: View {
             ZStack(alignment: .topLeading) {
                 if let activeSnapshot {
                     let isShowingMorph = isMorphing &&
+                        retainedSnapshot != nil &&
                         activeSnapshot.kind != .candles &&
                         !isLoading &&
                         !isScrubbing &&
@@ -203,6 +205,7 @@ struct FinancialChartView: View {
                     }
                 } else if isLoading {
                     FinancialChartLoadingWaveView(
+                        market: style.market,
                         tint: style.lineColor,
                         insets: insets
                     )
@@ -235,9 +238,14 @@ struct FinancialChartView: View {
             clearSelection()
         }
         .onDisappear {
-            morphFinishTask?.cancel()
-            morphFinishTask = nil
+            stopMorph()
         }
+    }
+
+    private func stopMorph() {
+        morphFinishTask?.cancel()
+        morphFinishTask = nil
+        isMorphing = false
     }
 
     private func makeSnapshot(in size: CGSize, styleFingerprint: Int) -> FinancialChartRenderSnapshot {
@@ -300,6 +308,13 @@ struct FinancialChartView: View {
     }
 
     private func syncRenderState(liveSnapshot: FinancialChartRenderSnapshot?, cacheKey: SnapshotCacheKey) {
+        if let heldSnapshot, heldSnapshot.style.market != style.market {
+            stopMorph()
+            self.heldSnapshot = nil
+            cachedSnapshotKey = nil
+            lastSettledColor = nil
+        }
+
         guard !isLoading else {
             return
         }
@@ -543,8 +558,7 @@ struct FinancialChartView: View {
     private static func styleFingerprint(_ style: FinancialChartStyle) -> Int {
         var hasher = Hasher()
         hasher.combine(style.lineColor)
-        hasher.combine(style.positiveColor)
-        hasher.combine(style.negativeColor)
+        hasher.combine(style.market)
         hasher.combine(style.areaFillStyle)
         hasher.combine(style.areaTopOpacity)
         hasher.combine(style.areaBottomOpacity)

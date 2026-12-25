@@ -40,6 +40,7 @@ private enum OptionShareLayout {
 }
 
 struct OptionStrategyShareCard: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.locale) private var locale
     @Environment(\.shareCardStyle) private var style
     @Environment(\.sharePosterFormat) private var format
@@ -49,10 +50,7 @@ struct OptionStrategyShareCard: View {
     private var baseSymbol: String { OCCOptionSymbol.baseUnderlying(from: group.underlying) }
 
     private var tint: Color {
-        guard let pl = group.unrealizedProfitLoss else {
-            return style.secondaryText
-        }
-        return OptionStrategyDisplay.tint(for: pl)
+        market.money(group.unrealizedProfitLoss, neutral: style.secondaryText)
     }
 
     private var timestampText: String {
@@ -123,7 +121,7 @@ struct OptionStrategyShareCard: View {
             return []
         }
         let text = AppFormatter.signedPercent(ratio)
-        return [.change(text, isPositive: AppPrecision.truncatePercentRatio(ratio) >= 0)]
+        return [.change(text, direction: .percentRatio(ratio))]
     }
 
     private var summaryMetrics: [ShareCardMetric] {
@@ -175,6 +173,7 @@ struct OptionStrategyShareCard: View {
 }
 
 private struct OptionSharePayoffPanel: View {
+    @Environment(\.marketColors) private var market
     let group: OptionStrategyGroup
     let spec: OptionPayoffSpec
     let baseSymbol: String
@@ -230,13 +229,13 @@ private struct OptionSharePayoffPanel: View {
             ShareCardMetric(
                 title: L10n.Trade.optionPayoffMaxProfit(locale: locale),
                 value: OptionStrategyDisplay.boundText(metrics.maxProfitDecimal, locale: locale),
-                tint: Self.boundTint(metrics.maxProfitDecimal, unlimitedIsProfit: true)
+                tint: boundTint(metrics.maxProfitDecimal, unlimitedIsProfit: true)
             ),
             breakeven,
             ShareCardMetric(
                 title: L10n.Trade.optionPayoffMaxLoss(locale: locale),
                 value: OptionStrategyDisplay.boundText(metrics.maxLossDecimal, locale: locale),
-                tint: Self.boundTint(metrics.maxLossDecimal, unlimitedIsProfit: false)
+                tint: boundTint(metrics.maxLossDecimal, unlimitedIsProfit: false)
             )
         ]
     }
@@ -272,16 +271,13 @@ private struct OptionSharePayoffPanel: View {
         }
     }
 
-    private static func boundTint(_ bound: OptionPayoffBoundDecimal, unlimitedIsProfit: Bool) -> Color? {
+    private func boundTint(_ bound: OptionPayoffBoundDecimal, unlimitedIsProfit: Bool) -> Color? {
         switch bound {
         case .unlimited:
-            return unlimitedIsProfit ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+            return unlimitedIsProfit ? market.up : market.down
         case .finite(let value):
-            let truncated = AppPrecision.truncateMoney(value)
-            if truncated == 0 {
-                return nil
-            }
-            return truncated > 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+            let direction = MarketDirection.money(value)
+            return direction == .flat ? nil : market.color(for: direction)
         }
     }
 
@@ -310,6 +306,7 @@ private struct OptionShareStrikeMark {
 }
 
 private struct OptionSharePayoffChart: View {
+    @Environment(\.marketColors) private var market
     let spec: OptionPayoffSpec
     let metrics: OptionPayoffMetrics
     let marks: [OptionShareStrikeMark]
@@ -371,8 +368,8 @@ private struct OptionSharePayoffChart: View {
     private func draw(in context: inout GraphicsContext) {
         let height = plotHeight
         let zeroY = min(max(y(0), 0), height)
-        let positive = AppTheme.ColorToken.positive
-        let negative = AppTheme.ColorToken.negative
+        let positive = market.up
+        let negative = market.down
 
         for mark in marks {
             var grid = Path()
@@ -407,29 +404,15 @@ private struct OptionSharePayoffChart: View {
             layer.fill(area, with: .color(negative.opacity(style.chartFillOpacity)))
         }
 
-        enum SegmentTone: Equatable {
-            case positive
-            case negative
-            case neutral
-
-            var color: Color {
-                switch self {
-                case .positive: AppTheme.ColorToken.positive
-                case .negative: AppTheme.ColorToken.negative
-                case .neutral: Color.primary
-                }
-            }
-        }
-
         let strokeStyle = StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
-        var currentTone: SegmentTone?
+        var currentTone: MarketDirection?
         var currentPath = Path()
 
         func flushCurrentPath() {
             guard let tone = currentTone, !currentPath.isEmpty else {
                 return
             }
-            let color = tone == .neutral ? style.secondaryText.opacity(0.6) : tone.color
+            let color = market.color(for: tone, neutral: style.secondaryText.opacity(0.6))
             context.stroke(currentPath, with: .color(color), style: strokeStyle)
             currentPath = Path()
         }
@@ -437,12 +420,12 @@ private struct OptionSharePayoffChart: View {
         for index in 0..<(points.count - 1) {
             let v0 = vertices[index].pnl
             let v1 = vertices[index + 1].pnl
-            let tone: SegmentTone = if abs(v0) < 1e-6 && abs(v1) < 1e-6 {
-                .neutral
+            let tone: MarketDirection = if abs(v0) < 1e-6 && abs(v1) < 1e-6 {
+                .flat
             } else if (v0 + v1) >= 0 {
-                .positive
+                .rising
             } else {
-                .negative
+                .falling
             }
 
             if tone != currentTone {

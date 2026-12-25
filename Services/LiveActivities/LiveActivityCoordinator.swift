@@ -76,6 +76,16 @@ final class LiveActivityCoordinator {
         await refreshAll()
     }
 
+    func marketColorsDidChange(to market: MarketColorMode) async {
+        guard let activity = sessionActivity, var content = lastSessionContent, content.market != market else {
+            return
+        }
+
+        content.market = market
+        lastSessionContent = content
+        await activity.update(ActivityContent(state: content, staleDate: content.transitionAt))
+    }
+
     func portfolioDidRefresh() async {
         guard isRunning else {
             return
@@ -290,6 +300,7 @@ final class LiveActivityCoordinator {
             account: app.portfolio.account,
             workingOrders: LiveActivityPolicy.workingOrderCount(in: app.portfolio.orders),
             marketName: Self.sessionMarketName,
+            market: app.preferences[AppConfigurationKeys.App.marketColors],
             locale: app.appLanguage.locale
         )
 

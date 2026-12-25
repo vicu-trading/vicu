@@ -1,19 +1,23 @@
 import SwiftUI
 
 struct AssetPriceChangeLine: View {
+    @Environment(\.marketColors) private var market
     let change: Double?
     let percent: Double?
     let label: String?
-    let isPositive: Bool
 
-    private var tint: Color {
-        isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+    private var direction: MarketDirection? {
+        guard change != nil || percent != nil else { return nil }
+        return .priceChange(amount: change, ratio: percent)
     }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: isPositive ? "arrow.up.right" : "arrow.down.right")
-                .font(.system(size: 12, weight: .bold))
+            if let direction {
+                Image(systemName: direction.symbolName)
+                    .font(.system(size: 12, weight: .bold))
+                    .accessibilityHidden(true)
+            }
 
             Text(AppFormatter.signedMoney(change))
             Text("(\(AppFormatter.signedPercent(percent)))")
@@ -25,7 +29,7 @@ struct AssetPriceChangeLine: View {
         }
         .font(.callout.weight(.semibold))
         .monospacedDigit()
-        .foregroundStyle(tint)
+        .foregroundStyle(market.color(for: direction ?? .flat))
         .lineLimit(1)
         .minimumScaleFactor(0.76)
         .frame(maxWidth: .infinity, alignment: .leading)

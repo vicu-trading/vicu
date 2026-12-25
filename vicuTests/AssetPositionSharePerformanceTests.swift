@@ -30,7 +30,7 @@ final class AssetPositionSharePerformanceTests: XCTestCase {
         XCTAssertEqual(performance.percent, Decimal(string: "0.25"))
     }
 
-    func testNearZeroNegativePerformanceTreatsTruncatedZeroAsPositive() {
+    func testNearZeroNegativePerformanceHasNoDirection() {
         let position = makePosition(
             unrealizedPL: "-0.004",
             unrealizedPLPC: "-0.00004"
@@ -39,8 +39,8 @@ final class AssetPositionSharePerformanceTests: XCTestCase {
         let performance = AssetPositionSharePerformance.unrealized(position: position)
 
         XCTAssertTrue(performance.hasData)
-        XCTAssertTrue(performance.isPositive)
-        XCTAssertTrue(performance.isPercentPositive)
+        XCTAssertEqual(MarketDirection.money(performance.amount), .flat)
+        XCTAssertEqual(MarketDirection.percentRatio(performance.percent, fractionLength: 2), .flat)
     }
 
     func testMissingPerformanceReportsNoData() {

@@ -304,6 +304,7 @@ extension PortfolioAllocationCategory {
 }
 
 struct HomeHoldingsRingCard: View {
+    @Environment(\.marketColors) private var market
     @Environment(AppModel.self) private var app
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -778,8 +779,7 @@ struct HomeHoldingsRingCard: View {
     }
 
     private func profitLossColor(_ value: Double?) -> Color {
-        guard let value else { return .secondary }
-        return value >= 0 ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative
+        market.money(value)
     }
 
     private var locale: Locale {

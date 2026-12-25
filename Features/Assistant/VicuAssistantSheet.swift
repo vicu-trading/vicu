@@ -709,6 +709,7 @@ private extension AssistantContextSource {
 }
 
 private struct AssistantBlockCard: View {
+    @Environment(\.marketColors) private var market
     let block: AssistantBlock
     let onSelect: (AssistantRow.Target) -> Void
 
@@ -760,7 +761,7 @@ private struct AssistantBlockCard: View {
             if let value = row.value {
                 Text(Self.text(for: value))
                     .font(AppTypography.rowTitle.monospacedDigit())
-                    .foregroundStyle(Self.tint(for: value))
+                    .foregroundStyle(tint(for: value))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -804,12 +805,12 @@ private struct AssistantBlockCard: View {
         }
     }
 
-    static func tint(for value: AssistantRow.Value) -> Color {
+    private func tint(for value: AssistantRow.Value) -> Color {
         switch value {
         case .changePercent(let percent):
-            percent > 0 ? AppTheme.ColorToken.positive : percent < 0 ? AppTheme.ColorToken.negative : .primary
+            market.percentRatio(percent / 100, neutral: .primary)
         case .unrealizedPL(let amount):
-            amount > 0 ? AppTheme.ColorToken.positive : amount < 0 ? AppTheme.ColorToken.negative : .primary
+            market.money(amount, neutral: .primary)
         case .netInflow, .weightPercent, .amount, .price:
             .primary
         }

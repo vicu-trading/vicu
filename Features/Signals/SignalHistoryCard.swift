@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SignalHistoryCard: View {
+    @Environment(\.marketColors) private var market
     let signal: SymbolSignal
     let locale: Locale
     let onSelect: (SignalInterval) -> Void
@@ -91,7 +92,7 @@ struct SignalHistoryCard: View {
             if let total = SignalInterval.compoundedReturn(group.intervals) {
                 Text(SignalStyle.signedReturn(total))
                     .font(AppTypography.rowMeta.weight(.medium))
-                    .foregroundStyle(SignalStyle.returnTint(total))
+                    .foregroundStyle(SignalStyle.returnTint(market, total))
             }
         }
         .monospacedDigit()
@@ -105,7 +106,7 @@ struct SignalHistoryCard: View {
             result.append(SignalMetric(
                 title: L10n.Signals.text("stats.total_return", locale: locale),
                 value: SignalStyle.signedReturn(total),
-                tint: SignalStyle.returnTint(total)
+                tint: SignalStyle.returnTint(market, total)
             ))
         }
         result.append(SignalMetric(
@@ -157,6 +158,7 @@ struct SignalHistoryYear: Identifiable, Equatable {
 }
 
 private struct SignalIntervalRow: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let interval: SignalInterval
@@ -180,7 +182,7 @@ private struct SignalIntervalRow: View {
                     if let value = interval.returnFraction {
                         Text(SignalStyle.signedReturn(value))
                             .font(AppTypography.rowValue)
-                            .foregroundStyle(SignalStyle.returnTint(value))
+                            .foregroundStyle(SignalStyle.returnTint(market, value))
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -207,7 +209,7 @@ private struct SignalIntervalRow: View {
                             .frame(width: barLength(value), height: 4)
                             .accessibilityHidden(true)
                     }
-                    .foregroundStyle(SignalStyle.returnTint(value))
+                    .foregroundStyle(SignalStyle.returnTint(market, value))
                     .frame(minWidth: Self.barWidth, alignment: .trailing)
                 }
             }

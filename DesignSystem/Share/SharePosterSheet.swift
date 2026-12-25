@@ -2,10 +2,12 @@ import SwiftUI
 import UIKit
 
 struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
+    @Environment(\.marketColors) private var market
     private struct RenderKey: Hashable {
         let contentID: AnyHashable
         let options: SharePosterOptions
         let localeID: String
+        let market: MarketColorMode
         let resolvedColorScheme: ColorScheme
     }
 
@@ -77,6 +79,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
             contentID: contentID,
             options: options,
             localeID: locale.identifier,
+            market: market,
             resolvedColorScheme: options.appearance.resolvedColorScheme(system: colorScheme)
         )
     }
@@ -88,6 +91,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
     private var displayedStaleImage: UIImage? {
         guard !hasRenderFailed,
               let renderedPoster,
+              renderedPoster.key.market == market,
               renderedPoster.key.options.format == options.format else {
             return nil
         }
@@ -360,7 +364,8 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
             options: key.options,
             link: currentLink,
             locale: currentLocale,
-            colorScheme: currentScheme
+            colorScheme: currentScheme,
+            market: key.market
         ) { content }
 
         guard !Task.isCancelled, key == renderKey else { return }

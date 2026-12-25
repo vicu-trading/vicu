@@ -624,7 +624,12 @@ final class FinancialChartEngineTests: XCTestCase {
             barLow: points[3].low
         )
 
-        let style = FinancialChartStyle(lineColor: .green, showsEndpointPulse: false)
+        let style = FinancialChartStyle(market: .redUp, showsEndpointPulse: false)
+        XCTAssertEqual(style.lineColor, .red)
+        XCTAssertEqual(style.positiveColor, .red)
+        XCTAssertEqual(style.negativeColor, .green)
+        XCTAssertEqual(style.buyColor, .green)
+        XCTAssertEqual(style.sellColor, .red)
         let insets = FinancialChartInsets(top: 18, leading: 12, bottom: 26, trailing: 16)
 
         let canvasSize = CGSize(width: 460, height: 200)

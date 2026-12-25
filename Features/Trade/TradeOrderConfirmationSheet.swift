@@ -109,6 +109,7 @@ struct TradeOrderConfirmationSnapshot: Identifiable {
 }
 
 struct TradeOrderConfirmationSheet: View {
+    @Environment(\.marketColors) private var market
     @Environment(\.locale) private var locale
 
     let snapshot: TradeOrderConfirmationSnapshot
@@ -210,7 +211,7 @@ struct TradeOrderConfirmationSheet: View {
                 items.append(AppSheetInfoItem(
                     title: L10n.Trade.confirmTakeProfitPrice(locale: locale),
                     value: value,
-                    tint: AppTheme.ColorToken.positive
+                    tint: market.percentRatio(snapshot.takeProfitReturnFraction, neutral: .primary)
                 ))
             }
 
@@ -227,7 +228,7 @@ struct TradeOrderConfirmationSheet: View {
                 items.append(AppSheetInfoItem(
                     title: L10n.Trade.confirmStopLossPrice(locale: locale),
                     value: value,
-                    tint: AppTheme.ColorToken.negative
+                    tint: market.percentRatio(snapshot.stopLossReturnFraction, neutral: .primary)
                 ))
             }
         }

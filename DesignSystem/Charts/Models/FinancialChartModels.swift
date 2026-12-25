@@ -166,9 +166,8 @@ struct FinancialChartInsets: Equatable, Sendable {
 }
 
 struct FinancialChartStyle: Sendable {
+    let market: MarketColorMode
     let lineColor: Color
-    let positiveColor: Color
-    let negativeColor: Color
     let areaFillStyle: FinancialChartAreaFillStyle
     let areaTopOpacity: Double
     let areaBottomOpacity: Double
@@ -187,10 +186,14 @@ struct FinancialChartStyle: Sendable {
     let showsHighLowCallouts: Bool
     let interpolation: FinancialChartInterpolation
 
+    var positiveColor: Color { market.up }
+    var negativeColor: Color { market.down }
+    var buyColor: Color { AppTheme.ColorToken.positive }
+    var sellColor: Color { AppTheme.ColorToken.negative }
+
     init(
-        lineColor: Color = AppTheme.ColorToken.positive,
-        positiveColor: Color = AppTheme.ColorToken.positive,
-        negativeColor: Color = AppTheme.ColorToken.negative,
+        market: MarketColorMode,
+        lineColor: Color? = nil,
         areaFillStyle: FinancialChartAreaFillStyle = .gradient,
         areaTopOpacity: Double = 0.22,
         areaBottomOpacity: Double = 0.02,
@@ -209,9 +212,8 @@ struct FinancialChartStyle: Sendable {
         showsHighLowCallouts: Bool = false,
         interpolation: FinancialChartInterpolation = .monotone
     ) {
-        self.lineColor = lineColor
-        self.positiveColor = positiveColor
-        self.negativeColor = negativeColor
+        self.market = market
+        self.lineColor = lineColor ?? market.up
         self.areaFillStyle = areaFillStyle
         self.areaTopOpacity = areaTopOpacity
         self.areaBottomOpacity = areaBottomOpacity

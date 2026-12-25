@@ -191,6 +191,7 @@ struct PositionsView: View {
 }
 
 private struct PositionsSummaryPanel: View {
+    @Environment(\.marketColors) private var market
     let positions: [Holding]
     let account: AlpacaAccount?
 
@@ -237,13 +238,13 @@ private struct PositionsSummaryPanel: View {
                 PositionsSummaryMetric(
                     title: L10n.Positions.totalUnrealizedPL,
                     value: AppFormatter.signedCompactMoney(totalUnrealizedPL, currencyCode: currencyCode),
-                    tint: PositionDisplay.tint(for: totalUnrealizedPL)
+                    tint: PositionDisplay.tint(market, for: totalUnrealizedPL)
                 )
 
                 PositionsSummaryMetric(
                     title: L10n.Positions.totalIntradayPL,
                     value: AppFormatter.signedCompactMoney(totalIntradayPL, currencyCode: currencyCode),
-                    tint: PositionDisplay.tint(for: totalIntradayPL)
+                    tint: PositionDisplay.tint(market, for: totalIntradayPL)
                 )
             }
 
@@ -314,6 +315,7 @@ private struct PositionsSummaryMetric: View {
 }
 
 struct PositionListCard: View {
+    @Environment(\.marketColors) private var market
     let position: Holding
     let locale: Locale
 
@@ -322,11 +324,17 @@ struct PositionListCard: View {
     }
 
     private var unrealizedTint: Color {
-        PositionDisplay.tint(for: position.unrealizedPL)
+        market.color(for: .priceChange(
+            amount: NumberParser.decimal(from: position.unrealizedPL),
+            ratio: NumberParser.decimal(from: position.unrealizedPLPC)
+        ))
     }
 
     private var intradayTint: Color {
-        PositionDisplay.tint(for: position.unrealizedIntradayPL)
+        market.color(for: .priceChange(
+            amount: NumberParser.decimal(from: position.unrealizedIntradayPL),
+            ratio: NumberParser.decimal(from: position.unrealizedIntradayPLPC)
+        ))
     }
 
     var body: some View {

@@ -129,6 +129,7 @@ struct SearchTrendingSection: View {
 }
 
 private struct SearchTrendingRow: View, @MainActor Equatable {
+    @Environment(\.marketColors) private var market
     let item: MarketActiveSymbol
     let isFavorite: Bool
     let isHeld: Bool
@@ -140,7 +141,6 @@ private struct SearchTrendingRow: View, @MainActor Equatable {
             && lhs.item.companyName == rhs.item.companyName
             && lhs.item.price == rhs.item.price
             && lhs.item.percentChange == rhs.item.percentChange
-            && lhs.item.isPositive == rhs.item.isPositive
             && lhs.isFavorite == rhs.isFavorite
             && lhs.isHeld == rhs.isHeld
     }
@@ -210,7 +210,7 @@ private struct SearchTrendingRow: View, @MainActor Equatable {
                 if let percentChange = item.percentChange {
                     Text(AppFormatter.signedPercent(percentChange))
                         .font(.caption2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(item.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative)
+                        .foregroundStyle(market.percentRatio(percentChange))
                         .lineLimit(1)
                 }
             }
@@ -267,6 +267,7 @@ extension MarketSearchScope {
 }
 
 struct SearchResultRow: View, @MainActor Equatable {
+    @Environment(\.marketColors) private var market
     let row: MarketSearchRowModel
     let displayName: String?
     let isFavorite: Bool
@@ -334,7 +335,7 @@ struct SearchResultRow: View, @MainActor Equatable {
                             if let percentText = row.percentChangeText {
                                 Text(verbatim: percentText)
                                     .font(.caption2.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(row.isPositive ? AppTheme.ColorToken.positive : AppTheme.ColorToken.negative)
+                                    .foregroundStyle(market.percentRatio(row.percentChange))
                                     .lineLimit(1)
                             }
                         }

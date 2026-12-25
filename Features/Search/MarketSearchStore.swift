@@ -16,7 +16,6 @@ struct MarketSearchRowModel: Identifiable, Equatable, Sendable {
     let percentChange: Double?
     let priceText: String?
     let percentChangeText: String?
-    let isPositive: Bool
 
     var id: String { symbol }
 
@@ -46,8 +45,7 @@ struct MarketSearchRowModel: Identifiable, Equatable, Sendable {
             price: price,
             percentChange: percentChange,
             priceText: price.map { AppFormatter.price($0, category: .stock) },
-            percentChangeText: percentChange.map { AppFormatter.signedPercent($0) },
-            isPositive: quote?.isPositive ?? true
+            percentChangeText: percentChange.map { AppFormatter.signedPercent($0) }
         )
     }
 
@@ -73,8 +71,7 @@ struct MarketSearchRowModel: Identifiable, Equatable, Sendable {
             price: price,
             percentChange: percentChange,
             priceText: price.map { AppFormatter.price($0, category: .stock) },
-            percentChangeText: percentChange.map { AppFormatter.signedPercent($0) },
-            isPositive: quote?.isPositive ?? true
+            percentChangeText: percentChange.map { AppFormatter.signedPercent($0) }
         )
     }
 
@@ -102,8 +99,7 @@ struct MarketSearchRowModel: Identifiable, Equatable, Sendable {
             price: quote.price,
             percentChange: quote.percentChange,
             priceText: quote.price.map { AppFormatter.price($0, category: .stock) },
-            percentChangeText: quote.percentChange.map { AppFormatter.signedPercent($0) },
-            isPositive: quote.isPositive
+            percentChangeText: quote.percentChange.map { AppFormatter.signedPercent($0) }
         )
     }
 }

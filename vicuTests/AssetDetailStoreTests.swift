@@ -560,7 +560,7 @@ final class AssetDetailStoreTests: XCTestCase {
 
         let renderedLight = SharePosterRenderer.image(
             locale: Locale(identifier: "zh-Hans"),
-            colorScheme: .light
+            colorScheme: .light, market: .greenUp
         ) {
             AssetShareCard(payload: enabledPayload)
         }
@@ -572,7 +572,7 @@ final class AssetDetailStoreTests: XCTestCase {
 
         let renderedDisabledLight = SharePosterRenderer.image(
             locale: Locale(identifier: "zh-Hans"),
-            colorScheme: .light
+            colorScheme: .light, market: .greenUp
         ) {
             AssetShareCard(payload: disabledPayload)
         }

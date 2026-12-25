@@ -194,8 +194,7 @@ private struct OptionPriceHeroSection: View {
                     AssetPriceChangeLine(
                         change: selectedChange.change,
                         percent: selectedChange.percentChange,
-                        label: nil,
-                        isPositive: selectedChange.isPositive
+                        label: nil
                     )
 
                     if store.showsTradeMarkers {
@@ -208,8 +207,7 @@ private struct OptionPriceHeroSection: View {
                     AssetPriceChangeLine(
                         change: periodChange.change,
                         percent: periodChange.percentChange,
-                        label: store.selectedRange.performanceLabel(locale: locale),
-                        isPositive: periodChange.isPositive
+                        label: store.selectedRange.performanceLabel(locale: locale)
                     )
                 } else {
                     Text(L10n.AssetDetail.optionUpdated(store.snapshotModel.updatedText(locale: locale), locale: locale))

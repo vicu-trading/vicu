@@ -157,11 +157,12 @@ struct OptionStrategyDetailView: View {
 }
 
 private struct OptionStrategyHero: View {
+    @Environment(\.marketColors) private var market
     let group: OptionStrategyGroup
     let locale: Locale
 
     var body: some View {
-        let tint = OptionStrategyDisplay.tint(for: group.unrealizedProfitLoss)
+        let tint = market.money(group.unrealizedProfitLoss)
 
         VStack(alignment: .leading, spacing: 6) {
             Text(L10n.PositionDetail.unrealizedPL)
@@ -176,9 +177,9 @@ private struct OptionStrategyHero: View {
                     .minimumScaleFactor(0.6)
                     .contentTransition(.numericText())
 
-                Text(AppFormatter.signedPercent(group.unrealizedProfitLossRatio.map(OptionStrategyDisplay.double)))
+                Text(AppFormatter.signedPercent(group.unrealizedProfitLossRatio))
                     .font(AppTypography.heroDelta)
-                    .foregroundStyle(tint)
+                    .foregroundStyle(market.color(for: .percentRatio(group.unrealizedProfitLossRatio)))
                     .lineLimit(1)
                     .contentTransition(.numericText())
             }
@@ -242,6 +243,7 @@ private struct OptionStrategySummaryCard: View {
 }
 
 private struct OptionStrategyLegsSection: View {
+    @Environment(\.marketColors) private var market
     let group: OptionStrategyGroup
     let stockPosition: Holding?
     let locale: Locale
@@ -359,7 +361,7 @@ private struct OptionStrategyLegsSection: View {
 
                 Text(OptionStrategyDisplay.signedMoney(profitLoss))
                     .font(.footnote.monospacedDigit())
-                    .foregroundStyle(OptionStrategyDisplay.tint(for: profitLoss))
+                    .foregroundStyle(market.money(profitLoss))
                     .lineLimit(1)
                     .contentTransition(.numericText())
             }

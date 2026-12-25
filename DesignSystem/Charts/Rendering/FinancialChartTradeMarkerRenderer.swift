@@ -76,19 +76,19 @@ enum FinancialChartTradeMarkerRenderer {
 
                 let stemStyle = StrokeStyle(lineWidth: 1.15 * s, lineCap: .round)
                 if !buyStems.isEmpty {
-                    ctx.stroke(buyStems, with: .color(style.positiveColor.opacity(isDarkMode ? 0.72 : 0.60)), style: stemStyle)
+                    ctx.stroke(buyStems, with: .color(style.buyColor.opacity(isDarkMode ? 0.72 : 0.60)), style: stemStyle)
                 }
                 if !sellStems.isEmpty {
-                    ctx.stroke(sellStems, with: .color(style.negativeColor.opacity(isDarkMode ? 0.72 : 0.60)), style: stemStyle)
+                    ctx.stroke(sellStems, with: .color(style.sellColor.opacity(isDarkMode ? 0.72 : 0.60)), style: stemStyle)
                 }
                 if !anchorCutouts.isEmpty {
                     ctx.fill(anchorCutouts, with: .color(resolvedCutoutColor))
                 }
                 if !buyDots.isEmpty {
-                    ctx.fill(buyDots, with: .color(style.positiveColor))
+                    ctx.fill(buyDots, with: .color(style.buyColor))
                 }
                 if !sellDots.isEmpty {
-                    ctx.fill(sellDots, with: .color(style.negativeColor))
+                    ctx.fill(sellDots, with: .color(style.sellColor))
                 }
 
             case .candles:
@@ -121,10 +121,10 @@ enum FinancialChartTradeMarkerRenderer {
                 }
 
                 if !buyPointers.isEmpty {
-                    ctx.fill(buyPointers, with: .color(style.positiveColor.opacity(0.92)))
+                    ctx.fill(buyPointers, with: .color(style.buyColor.opacity(0.92)))
                 }
                 if !sellPointers.isEmpty {
-                    ctx.fill(sellPointers, with: .color(style.negativeColor.opacity(0.92)))
+                    ctx.fill(sellPointers, with: .color(style.sellColor.opacity(0.92)))
                 }
             }
 
@@ -231,10 +231,10 @@ enum FinancialChartTradeMarkerRenderer {
 
             if isDarkMode {
                 if !buyHalos.isEmpty {
-                    ctx.fill(buyHalos, with: .color(style.positiveColor.opacity(0.24)))
+                    ctx.fill(buyHalos, with: .color(style.buyColor.opacity(0.24)))
                 }
                 if !sellHalos.isEmpty {
-                    ctx.fill(sellHalos, with: .color(style.negativeColor.opacity(0.24)))
+                    ctx.fill(sellHalos, with: .color(style.sellColor.opacity(0.24)))
                 }
             } else if !lightShadows.isEmpty {
                 ctx.fill(lightShadows, with: .color(Color.black.opacity(0.10)))
@@ -244,20 +244,20 @@ enum FinancialChartTradeMarkerRenderer {
                 ctx.fill(badgeCutouts, with: .color(resolvedCutoutColor))
             }
             if !buyBadges.isEmpty {
-                ctx.fill(buyBadges, with: .color(style.positiveColor))
+                ctx.fill(buyBadges, with: .color(style.buyColor))
             }
             if !sellBadges.isEmpty {
-                ctx.fill(sellBadges, with: .color(style.negativeColor))
+                ctx.fill(sellBadges, with: .color(style.sellColor))
             }
             if !signalFaces.isEmpty {
                 ctx.fill(signalFaces, with: .color(resolvedCutoutColor))
             }
             let ringStyle = StrokeStyle(lineWidth: 1.5 * s)
             if !buySignalRings.isEmpty {
-                ctx.stroke(buySignalRings, with: .color(style.positiveColor), style: ringStyle)
+                ctx.stroke(buySignalRings, with: .color(style.buyColor), style: ringStyle)
             }
             if !sellSignalRings.isEmpty {
-                ctx.stroke(sellSignalRings, with: .color(style.negativeColor), style: ringStyle)
+                ctx.stroke(sellSignalRings, with: .color(style.sellColor), style: ringStyle)
             }
 
             let glyphFont = Font.system(size: 8.6 * s, weight: .heavy, design: .rounded)
@@ -270,10 +270,10 @@ enum FinancialChartTradeMarkerRenderer {
 
             let hasSignals = markers.contains(where: \.isSignal)
             let buySignalGlyph = hasSignals
-                ? ctx.resolve(Text(verbatim: "B").font(glyphFont).foregroundStyle(style.positiveColor))
+                ? ctx.resolve(Text(verbatim: "B").font(glyphFont).foregroundStyle(style.buyColor))
                 : nil
             let sellSignalGlyph = hasSignals
-                ? ctx.resolve(Text(verbatim: "S").font(glyphFont).foregroundStyle(style.negativeColor))
+                ? ctx.resolve(Text(verbatim: "S").font(glyphFont).foregroundStyle(style.sellColor))
                 : nil
 
             for marker in markers {
@@ -293,10 +293,10 @@ enum FinancialChartTradeMarkerRenderer {
                 ctx.fill(pipCutouts, with: .color(resolvedCutoutColor))
             }
             if !buyPips.isEmpty {
-                ctx.fill(buyPips, with: .color(style.positiveColor))
+                ctx.fill(buyPips, with: .color(style.buyColor))
             }
             if !sellPips.isEmpty {
-                ctx.fill(sellPips, with: .color(style.negativeColor))
+                ctx.fill(sellPips, with: .color(style.sellColor))
             }
         }
 
