@@ -120,6 +120,12 @@ private struct TradeContextRequest: Equatable {
     let force: Bool
 }
 
+private struct TradeSizingConversion {
+    let sourceMode: TradeSizingMode
+    let sourceText: String
+    let convertedText: String
+}
+
 private enum TradeContextLoadEvent {
     case success(symbol: String, context: TradeContext)
     case snapshot(symbol: String, snapshot: AlpacaResolvedStockSnapshot)
@@ -213,6 +219,7 @@ final class TradeStore {
     private var estimatedExecutionPriceSourceSnapshot: TradeExecutionPriceSource?
     private var validationSnapshot: TradeValidationResult = .empty
 
+    @ObservationIgnored private var sizingConversion: TradeSizingConversion?
     @ObservationIgnored private var contextSymbol: String?
     @ObservationIgnored private var contextDisposeBag = DisposeBag()
     @ObservationIgnored private let contextRequestSubject = PublishSubject<TradeContextRequest>()
@@ -1202,7 +1209,10 @@ final class TradeStore {
             conversionPrice = executionPrice
         }
         var qty = AppPrecision.truncate(notional / conversionPrice, scale: scale)
-        if draft.side == .sell, availableSellQuantity > 0, qty > availableSellQuantity {
+        if draft.side == .sell,
+           qty > availableSellQuantity,
+           let sourceQuantity = convertedSourceQuantity,
+           sourceQuantity <= availableSellQuantity {
             qty = AppPrecision.truncate(availableSellQuantity, scale: scale)
         }
         return qty
@@ -1660,7 +1670,10 @@ final class TradeStore {
         activeQuickFillPercent = nil
         let previousNotional = estimatedNotional
         let previousQuantity = estimatedQuantity
-        let hadInput = !activeInputText.isEmpty
+        let previousMode = sizingMode
+        let previousText = activeInputText
+        let hadInput = !previousText.isEmpty
+        var restoredText: String?
 
         sizingMode = mode
         switch mode {
@@ -1670,23 +1683,17 @@ final class TradeStore {
             if preserveValue {
                 if hadInput, let previousQuantity, previousQuantity > 0 {
                     let scale = (draft.side == .sell && availableSellQuantity <= 0) ? 0 : maxShareInputScale
-                    var roundedQty = Self.rounded(previousQuantity, scale: scale, mode: .down)
-                    if draft.side == .sell, availableSellQuantity > 0, roundedQty > availableSellQuantity {
-                        roundedQty = Self.rounded(availableSellQuantity, scale: scale, mode: .down)
-                    } else if draft.side == .buy,
-                              let buyBP = effectiveBuyingPower,
-                              let price = estimatedExecutionPrice,
-                              price > 0 {
-                        let maxShares = effectiveBuyMaxShares(buyingPower: buyBP, price: price)
-                        if roundedQty > maxShares {
-                            roundedQty = Self.rounded(maxShares, scale: scale, mode: .down)
-                        }
-                    }
-                    nextDraft.quantityText = roundedQty > 0 ? Self.apiNumber(roundedQty, scale: scale, mode: .down) : ""
+                    let roundedQty = Self.rounded(previousQuantity, scale: scale, mode: .down)
+                    restoredText = restoredSizingText(for: .shares, from: previousText, scale: scale)
+                    nextDraft.quantityText = restoredText
+                        ?? (roundedQty > 0 ? Self.apiNumber(roundedQty, scale: scale, mode: .down) : "")
                 } else {
                     nextDraft.quantityText = ""
                 }
             }
+            sizingConversion = preserveValue && hadInput && restoredText == nil
+                ? TradeSizingConversion(sourceMode: previousMode, sourceText: previousText, convertedText: nextDraft.quantityText)
+                : nil
             if draft != nextDraft {
                 draft = nextDraft
             }
@@ -1696,27 +1703,41 @@ final class TradeStore {
             let moneyScale = max(0, precision.moneyDecimals)
             if preserveValue {
                 if hadInput, let previousNotional, previousNotional > 0 {
-                    var roundedNotional = AppPrecision.truncate(previousNotional, scale: moneyScale)
-                    if draft.side == .buy, let buyBP = effectiveBuyingPower {
-                        let maxNotional = effectiveBuyMaxNotional(buyingPower: buyBP, price: buyQuickFillSharePrice)
-                        if roundedNotional > maxNotional {
-                            roundedNotional = AppPrecision.truncate(maxNotional, scale: moneyScale)
-                        }
-                    } else if draft.side == .sell, availableSellQuantity > 0, availableSellMarketValue > 0 {
-                        let maxNotional = AppPrecision.truncate(availableSellMarketValue, scale: moneyScale)
-                        if roundedNotional > maxNotional {
-                            roundedNotional = maxNotional
-                        }
-                    }
-                    nextDraft.notionalText = roundedNotional > 0 ? AppPrecision.plainDecimalString(roundedNotional, scale: moneyScale) : ""
+                    let roundedNotional = AppPrecision.truncate(previousNotional, scale: moneyScale)
+                    restoredText = restoredSizingText(for: .notional, from: previousText, scale: moneyScale)
+                    nextDraft.notionalText = restoredText
+                        ?? (roundedNotional > 0 ? AppPrecision.plainDecimalString(roundedNotional, scale: moneyScale) : "")
                 } else {
                     nextDraft.notionalText = ""
                 }
             }
+            sizingConversion = preserveValue && hadInput && restoredText == nil
+                ? TradeSizingConversion(sourceMode: previousMode, sourceText: previousText, convertedText: nextDraft.notionalText)
+                : nil
             if draft != nextDraft {
                 draft = nextDraft
             }
         }
+    }
+
+    private func restoredSizingText(for mode: TradeSizingMode, from currentText: String, scale: Int) -> String? {
+        guard let sizingConversion,
+              sizingConversion.sourceMode == mode,
+              sizingConversion.convertedText == currentText,
+              let value = Self.positiveSizeDecimal(from: sizingConversion.sourceText),
+              Self.rounded(value, scale: scale, mode: .down) == value else {
+            return nil
+        }
+        return sizingConversion.sourceText
+    }
+
+    private var convertedSourceQuantity: Decimal? {
+        guard let sizingConversion,
+              sizingConversion.sourceMode == .shares,
+              sizingConversion.convertedText == draft.notionalText else {
+            return nil
+        }
+        return Self.positiveSizeDecimal(from: sizingConversion.sourceText)
     }
 
     func toggleSizingMode() {
@@ -1786,19 +1807,9 @@ final class TradeStore {
             }
 
             if let rawQty, rawQty > 0 {
-                var roundedQty = Self.rounded(rawQty, scale: scale, mode: .down)
-                if draft.side == .buy,
-                   let buyBP = effectiveBuyingPower,
-                   let resolvedLimitPrice,
-                   resolvedLimitPrice > 0 {
-                    let maxShares = effectiveBuyMaxShares(buyingPower: buyBP, price: resolvedLimitPrice)
-                    if roundedQty > maxShares {
-                        roundedQty = Self.rounded(maxShares, scale: scale, mode: .down)
-                    }
-                } else if draft.side == .sell, availableSellQuantity > 0, roundedQty > availableSellQuantity {
-                    roundedQty = Self.rounded(availableSellQuantity, scale: scale, mode: .down)
-                }
-                nextDraft.quantityText = roundedQty > 0 ? Self.apiNumber(roundedQty, scale: scale, mode: .down) : ""
+                let roundedQty = Self.rounded(rawQty, scale: scale, mode: .down)
+                nextDraft.quantityText = restoredSizingText(for: .shares, from: draft.notionalText, scale: scale)
+                    ?? (roundedQty > 0 ? Self.apiNumber(roundedQty, scale: scale, mode: .down) : "")
             } else {
                 nextDraft.quantityText = ""
             }
