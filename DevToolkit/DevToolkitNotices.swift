@@ -5,7 +5,7 @@ extension AppNotice {
     static var samples: [AppNotice] {
         [
             sample(
-                severity: .warning,
+                severity: .critical,
                 title: Copy(english: "Order routing is degraded and orders may be delayed", chinese: "交易通道异常，下单可能延迟"),
                 body: Copy(english: "Sample notice.", chinese: "这是一条示例公告。"),
                 surfaces: [.login, .global],
@@ -33,8 +33,7 @@ extension AppNotice {
                 title: Copy(english: "Sample stock notice", chinese: "示例个股公告"),
                 body: Copy(english: "Sample notice.", chinese: "这是一条示例公告。"),
                 surfaces: [.asset],
-                minutesAgo: 90,
-                symbols: ["AAPL", "GOOGL", "MSFT", "NVDA", "TSLA"]
+                minutesAgo: 90
             ),
             sample(
                 severity: .info,
@@ -54,7 +53,6 @@ extension AppNotice {
         body: Copy,
         surfaces: [Surface],
         minutesAgo: Double,
-        symbols: [String] = [],
         linkTitle: Copy = Copy(english: "", chinese: ""),
         linkAddress: String = ""
     ) -> AppNotice {
@@ -70,7 +68,7 @@ extension AppNotice {
             publishedAt: .now.addingTimeInterval(-minutesAgo * 60),
             endsAt: nil,
             surfaces: surfaces,
-            symbols: symbols,
+            symbols: [],
             audience: .everyone
         )
     }

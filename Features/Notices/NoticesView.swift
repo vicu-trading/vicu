@@ -66,6 +66,7 @@ struct NoticesView: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             NoticeIcon(severity: notice.severity)
                 .font(.body)
+                .frame(minWidth: 24)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: notice.title.text(locale: locale))

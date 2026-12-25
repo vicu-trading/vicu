@@ -1,57 +1,39 @@
 import SwiftUI
 
-struct MarketCardRows: View {
-    let notice: AppNotice?
+struct MarketCalendarRows: View {
     let events: [MarketCalendarEvent]
     let now: Date
 
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var presentedNotice: AppNotice?
     @State private var presentedEvent: MarketCalendarEvent?
 
     var body: some View {
         VStack(spacing: 0) {
-            if let notice {
-                Divider()
-                Button {
-                    presentedNotice = notice
-                } label: {
-                    row(title: notice.title.text(locale: locale), time: nil) {
-                        NoticeIcon(severity: notice.severity)
-                    }
-                }
-                .buttonStyle(AppSheetPressButtonStyle())
-                .accessibilityIdentifier("notice.markets")
-            }
-
             ForEach(events) { event in
                 Divider()
                 Button {
                     presentedEvent = event
                 } label: {
-                    row(title: event.title(locale: locale), time: event.shortTime(now: now, locale: locale)) {
-                        Image(systemName: "calendar")
-                            .foregroundStyle(AppTheme.ColorToken.icon)
-                            .accessibilityHidden(true)
-                    }
+                    row(title: event.title(locale: locale), time: event.shortTime(now: now, locale: locale))
                 }
                 .buttonStyle(AppSheetPressButtonStyle())
                 .accessibilityIdentifier("markets.calendar.\(event.id)")
             }
         }
-        .noticeDetail($presentedNotice)
         .onChange(of: events) { _, updated in
             if let presentedEvent, !updated.contains(presentedEvent) { self.presentedEvent = nil }
         }
         .sheet(item: $presentedEvent) { MarketCalendarSheet(event: $0) }
     }
 
-    private func row(title: String, time: String?, @ViewBuilder icon: () -> some View) -> some View {
+    private func row(title: String, time: String) -> some View {
         HStack(spacing: 10) {
-            icon()
+            Image(systemName: "calendar")
                 .font(.body)
-                .frame(minWidth: 20)
+                .foregroundStyle(AppTheme.ColorToken.icon)
+                .frame(minWidth: 24)
+                .accessibilityHidden(true)
 
             let layout = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
@@ -60,18 +42,16 @@ struct MarketCardRows: View {
                 Text(verbatim: title)
                     .font(AppTypography.control)
                     .foregroundStyle(.primary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : (time == nil ? 1 : 2))
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                if let time {
-                    Text(verbatim: time)
-                        .font(AppTypography.rowMeta)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                        .layoutPriority(1)
-                }
+                Text(verbatim: time)
+                    .font(AppTypography.rowMeta)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .layoutPriority(1)
             }
 
             Image(systemName: "chevron.forward")

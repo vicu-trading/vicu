@@ -70,6 +70,12 @@ enum AppIcon {
     }
 
 
+    enum Notice {
+        static let info = "megaphone.fill"
+        static let warning = "bell.fill"
+        static let critical = "exclamationmark.triangle.fill"
+    }
+
     enum Settings {
         static let appearance = "circle.lefthalf.filled"
         static let language = "globe"

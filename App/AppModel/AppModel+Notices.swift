@@ -41,7 +41,9 @@ extension AppModel {
     func assetNotice(for symbol: String) -> AppNotice? {
         let symbol = symbol.uppercased()
         return noticeStore.notices.first {
-            $0.surfaces.contains(.asset) && $0.symbols.contains(symbol) && $0.isAddressed(to: vicuSession)
+            $0.surfaces.contains(.asset)
+                && ($0.symbols.isEmpty || $0.symbols.contains(symbol))
+                && $0.isAddressed(to: vicuSession)
         }
     }
 

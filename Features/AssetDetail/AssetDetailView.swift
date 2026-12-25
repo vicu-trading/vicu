@@ -40,18 +40,28 @@ struct AssetDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                AssetIdentityHeader(
-                    store: store,
-                    signals: symbolSignals,
-                    openSignal: { hint in
-                        app.dismissSignalHint(hint)
-                        showSignals(horizon: hint.horizon)
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(spacing: 0) {
+                        if let notice = app.assetNotice(for: store.symbol) {
+                            SurfaceNoticeRow(notice: notice)
+                                .accessibilityIdentifier("notice.asset")
+                                .padding(.vertical, -4)
+                                .padding(.bottom, AppTheme.Spacing.group)
+                        }
                     }
-                )
+                    .frame(maxWidth: .infinity)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        scrollChrome.noticeHeight = height
+                    }
 
-                if let notice = app.assetNotice(for: store.symbol) {
-                    SurfaceNoticeRow(notice: notice)
-                        .accessibilityIdentifier("notice.asset")
+                    AssetIdentityHeader(
+                        store: store,
+                        signals: symbolSignals,
+                        openSignal: { hint in
+                            app.dismissSignalHint(hint)
+                            showSignals(horizon: hint.horizon)
+                        }
+                    )
                 }
 
                 AssetDetailMarketDataContent(

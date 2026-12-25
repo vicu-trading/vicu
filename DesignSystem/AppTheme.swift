@@ -18,7 +18,9 @@ enum AppTheme {
                     : UIColor(red: 0.863, green: 0.086, blue: 0.063, alpha: 1)
             }
         )
-        static let noticeWarning = Color(red: 0.73, green: 0.32, blue: 0)
+        static let noticeInfo = dynamic(light: (0.04, 0.44, 0.94), dark: (0.36, 0.64, 1.00))
+        static let noticeWarning = dynamic(light: (0.85, 0.42, 0.00), dark: (1.00, 0.65, 0.20))
+        static let noticeCritical = dynamic(light: (0.86, 0.09, 0.06), dark: (1.00, 0.35, 0.30))
         static let icon = Color(.secondaryLabel)
         static let pageBackground = Color(.systemGroupedBackground)
         static let groupedSurface = Color(.secondarySystemGroupedBackground)

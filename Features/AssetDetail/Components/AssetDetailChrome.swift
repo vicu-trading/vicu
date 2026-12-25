@@ -10,6 +10,7 @@ final class AssetDetailScrollChromeState {
     private(set) var showsHeaderTitle = false
     private(set) var isTradeBarVisible = true
 
+    @ObservationIgnored var noticeHeight: CGFloat = 0
     @ObservationIgnored private let tradeBarScrollTracker = AssetDetailTradeBarScrollTracker()
 
     func reset() {
@@ -24,7 +25,7 @@ final class AssetDetailScrollChromeState {
     }
 
     func update(metrics: AssetDetailScrollMetrics) {
-        updateHeaderTitleVisibility(for: Self.headerRevealRegion(for: metrics.normalizedOffsetY))
+        updateHeaderTitleVisibility(for: Self.headerRevealRegion(for: metrics.normalizedOffsetY - noticeHeight))
         updateTradeBarVisibility(for: metrics)
     }
 

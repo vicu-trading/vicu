@@ -133,17 +133,27 @@ struct NoticeLinkButton: View {
 struct NoticeIcon: View {
     let severity: AppNotice.Severity
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        Image(systemName: severity == .info ? "info.circle" : "exclamationmark.triangle")
-            .foregroundStyle(severity == .info ? AppTheme.ColorToken.icon : warningTint)
+        Image(systemName: symbol)
+            .foregroundStyle(tint)
             .accessibilityLabel(severity == .critical ? Text("notices.critical") : Text("notices.warning"))
             .accessibilityHidden(severity == .info)
     }
 
-    private var warningTint: Color {
-        colorScheme == .dark ? AppTheme.ColorToken.warning : AppTheme.ColorToken.noticeWarning
+    private var symbol: String {
+        switch severity {
+        case .info: AppIcon.Notice.info
+        case .warning: AppIcon.Notice.warning
+        case .critical: AppIcon.Notice.critical
+        }
+    }
+
+    private var tint: Color {
+        switch severity {
+        case .info: AppTheme.ColorToken.noticeInfo
+        case .warning: AppTheme.ColorToken.noticeWarning
+        case .critical: AppTheme.ColorToken.noticeCritical
+        }
     }
 }
 

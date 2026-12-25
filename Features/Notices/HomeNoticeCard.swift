@@ -81,6 +81,7 @@ struct HomeNoticeCard: View {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         NoticeIcon(severity: notice.severity)
                             .font(.body)
+                            .frame(minWidth: 24)
                         copy
                     }
                     .padding(.top, 14)
@@ -93,7 +94,7 @@ struct HomeNoticeCard: View {
                 .accessibilityIdentifier("notice.home")
 
                 NoticeLinkButton(notice: notice)
-                    .padding(.leading, 32)
+                    .padding(.leading, 36)
                     .padding(.bottom, 2)
             }
 

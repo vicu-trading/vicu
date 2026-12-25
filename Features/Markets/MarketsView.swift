@@ -181,8 +181,8 @@ struct MarketsView: View {
 
     private var discoverLayout: some View {
         BasicLayout(L10n.Markets.title, titleDisplayMode: .inline, style: .scroll(spacing: 16)) {
-            if (!app.canBrowseMarkets || overview == nil), let notice = app.notice(on: .markets) {
-                SurfaceNoticeRow(notice: notice)
+            if let notice = app.notice(on: .markets) {
+                NoticeCard(notice: notice)
                     .accessibilityIdentifier("notice.markets")
             }
             if !app.canBrowseMarkets {
@@ -403,7 +403,6 @@ struct ThemeNavigationDestination: Identifiable, Hashable {
 
 struct MarketStatusCard: View {
     let overview: MarketOverview
-    @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
     var referenceDate = Date()
     var cachedAt: Date?
@@ -425,7 +424,6 @@ struct MarketStatusCard: View {
         let nextTimeLabel: LocalizedStringKey = session == .closed ? L10n.Markets.nextOpen : L10n.Markets.nextClose
         let nextTime = MarketDateFormatter.shortDateTime(snapshot.nextBoundary) ?? AppFormatter.placeholder
         let sessionAccent = usesSkeletonStyle ? Color(.tertiarySystemFill) : session.tint
-        let notice = usesSkeletonStyle ? nil : app.notice(on: .markets)
         let age = cachedAt.map { referenceDate.timeIntervalSince($0) } ?? 0
         let canUseCalendar = !usesSkeletonStyle && !cacheIsStale && (-120..<PageCachePolicy.marketOverview.maximumAge).contains(age)
         let events = canUseCalendar ? MarketCalendarEvent.upcoming(
@@ -459,8 +457,8 @@ struct MarketStatusCard: View {
             )
             .frame(height: 22)
 
-            if notice != nil || !events.isEmpty {
-                MarketCardRows(notice: notice, events: events, now: referenceDate)
+            if !events.isEmpty {
+                MarketCalendarRows(events: events, now: referenceDate)
             }
 
             if let cachedAt, cacheIsStale || referenceDate.timeIntervalSince(cachedAt) >= PageCachePolicy.marketOverview.freshTimeToLive {
