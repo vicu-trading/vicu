@@ -56,16 +56,10 @@ extension AppModel {
         let feedback = AppFeedback.shared
         let now = services.sessionCoordinator.signer.clock.serverNow()
         for orderID in orderIDs {
-            guard let status = statuses[orderID] else { continue }
-            if let order = portfolio.orders.first(where: { $0.id == orderID }), let current = order.status {
-                let settled = OrderFeedbackPolicy.settled(status, current)
-                feedback.order(
-                    identityID: context.identityID, id: orderID, status: settled,
-                    changedAt: settled == current ? order.outcomeDate : nil, now: now
-                )
-            } else if feedback.isTracking(identityID: context.identityID, id: orderID) {
-                feedback.order(identityID: context.identityID, id: orderID, status: status)
-            }
+            guard let status = statuses[orderID],
+                  let order = portfolio.orders.first(where: { $0.id == orderID }),
+                  let current = order.status, OrderFeedbackPolicy.settled(status, current) == current else { continue }
+            feedback.orderUpdated(identityID: context.identityID, order: order, now: now)
         }
     }
 }

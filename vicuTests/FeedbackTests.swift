@@ -369,14 +369,88 @@ final class FeedbackTests: XCTestCase {
         let sink = FeedbackRecorder()
         let engine = AppFeedback(output: sink)
         engine.configure(UserPreferences(storage: MemoryAppConfigurationStore()), active: true) { "a" }
-        engine.orderAmended(identityID: "a", id: "1", isConfirmed: false)
+        let orders = FeedbackOrdersService()
+        let request = AlpacaReplaceOrderRequest.modify(field: .limitPrice, price: "11", quantity: "1", timeInForce: nil)
+        try orders.set("1", status: "open", at: .now)
+        let old = try XCTUnwrap(orders.orders["1"])
+        engine.orderAmended(identityID: "a", replacement: old, request: request)
+        engine.order(identityID: "a", id: "1", status: "open")
+        engine.orderUpdated(identityID: "a", order: old, now: .now)
+        try orders.set("1", status: "open", at: .now.addingTimeInterval(-3600), limit: "11")
+        engine.orderUpdated(identityID: "a", order: try XCTUnwrap(orders.orders["1"]), now: .now)
         XCTAssertTrue(sink.patterns.isEmpty)
-        engine.order(identityID: "a", id: "1", status: "open")
-        engine.order(identityID: "a", id: "1", status: "open")
+        try orders.set("1", status: "open", at: .now, limit: "11.00")
+        let updated = try XCTUnwrap(orders.orders["1"])
+        engine.orderUpdated(identityID: "a", order: updated, now: .now)
+        engine.orderUpdated(identityID: "a", order: updated, now: .now)
         XCTAssertEqual(sink.patterns.map(\.sound), [.latch])
         try await Task.sleep(for: .milliseconds(450))
         engine.order(identityID: "a", id: "1", status: "filled")
         XCTAssertEqual(sink.patterns.map(\.sound), [.latch, .glass])
+    }
+
+    @MainActor
+    func testCanceledOrBackgroundedAmendmentDoesNotAnnounceLater() async throws {
+        let sink = FeedbackRecorder()
+        let engine = AppFeedback(output: sink)
+        engine.configure(UserPreferences(storage: MemoryAppConfigurationStore()), active: true) { "a" }
+        let orders = FeedbackOrdersService()
+        let request = AlpacaReplaceOrderRequest.modify(field: .limitPrice, price: "11", quantity: nil, timeInForce: nil)
+        for id in ["1", "2"] {
+            try orders.set(id, status: "pending_replace", at: .now)
+            engine.orderAmended(identityID: "a", replacement: try XCTUnwrap(orders.orders[id]), request: request)
+            if id == "1" {
+                engine.order(identityID: "a", id: id, status: "pending_cancel")
+            } else {
+                engine.setActive(false)
+                engine.setActive(true)
+            }
+            try orders.set(id, status: "open", at: .now, limit: "11")
+            engine.orderUpdated(identityID: "a", order: try XCTUnwrap(orders.orders[id]), now: .now)
+        }
+        XCTAssertTrue(sink.patterns.isEmpty)
+    }
+
+    @MainActor
+    func testResultSupersedesQueuedSubmissionAndLateAcknowledgment() async throws {
+        let sink = FeedbackRecorder()
+        let engine = AppFeedback(output: sink)
+        engine.configure(UserPreferences(storage: MemoryAppConfigurationStore()), active: true) { "a" }
+        engine.order(identityID: "a", id: "1", status: "rejected")
+        engine.order(identityID: "a", id: "2", status: "new", submission: true)
+        engine.holdSubmission(identityID: "a", id: "3", for: "pending_cancel")
+        engine.order(identityID: "a", id: "3", status: "new", submission: true)
+        try await Task.sleep(for: .milliseconds(330))
+        engine.order(identityID: "a", id: "2", status: "filled")
+        try await Task.sleep(for: .milliseconds(650))
+        XCTAssertEqual(sink.patterns.map(\.sound), [.knock, .glass])
+    }
+
+    @MainActor
+    func testMergedQueueRetainsOtherOrdersWhenOneFinishes() async throws {
+        let sink = FeedbackRecorder()
+        let engine = AppFeedback(output: sink)
+        engine.configure(UserPreferences(storage: MemoryAppConfigurationStore()), active: true) { "a" }
+        engine.order(identityID: "a", id: "1", status: "rejected")
+        for id in ["2", "3"] { engine.order(identityID: "a", id: id, status: "new", submission: true) }
+        try await Task.sleep(for: .milliseconds(330))
+        engine.order(identityID: "a", id: "2", status: "filled")
+        try await Task.sleep(for: .milliseconds(750))
+        XCTAssertEqual(sink.patterns.map(\.sound), [.knock, .latch, .glass])
+    }
+
+    @MainActor
+    func testLiveFillWaitsForConfirmedOrderDetail() async throws {
+        let sink = useSharedRecorder(identity: "id-1")
+        let orders = FeedbackOrdersService()
+        let app = makeApp(orders: orders)
+        let frame = try update("1", "filled")
+        try orders.set("1", status: "new", at: .now)
+        await app.applyOrderUpdates(.init(isLive: true, frames: [frame]))
+        XCTAssertTrue(sink.patterns.isEmpty)
+        try orders.set("1", status: "filled", at: .now)
+        await app.applyOrderUpdates(.init(isLive: true, frames: [frame]))
+        XCTAssertEqual(sink.patterns.map(\.sound), [.glass])
     }
 
     @MainActor

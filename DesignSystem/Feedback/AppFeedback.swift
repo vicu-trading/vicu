@@ -4,7 +4,12 @@ import SwiftUI
 final class AppFeedback {
     private struct Outcome {
         let event: FeedbackEvent
-        var key: OrderFeedbackPolicy.Key?
+        var keys: Set<OrderFeedbackPolicy.Key> = []
+
+        init(event: FeedbackEvent, key: OrderFeedbackPolicy.Key? = nil) {
+            self.event = event
+            if let key { keys.insert(key) }
+        }
     }
 
     static var shared = AppFeedback(output: FeedbackEngine())
@@ -62,6 +67,8 @@ final class AppFeedback {
         outcomeTask?.cancel()
         outcomeTask = nil
         outcomes.removeAll()
+        orders.cancelAmendments()
+        policy = FeedbackPolicy()
     }
 
     func emit(_ event: FeedbackEvent, at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
@@ -83,10 +90,8 @@ final class AppFeedback {
     func handleNotification(_ feedback: ForegroundOrderFeedback) -> Bool {
         guard isActive, feedback.identity == currentIdentity() else { return false }
         let key = OrderFeedbackPolicy.Key(identityID: feedback.identity, orderID: feedback.id)
-        if OrderFeedbackPolicy.event(status: feedback.status) != nil {
-            order(identityID: feedback.identity, id: feedback.id, status: feedback.status)
-        }
-        let isQueued = outcomes.contains { $0.key == key }
+        order(identityID: feedback.identity, id: feedback.id, status: feedback.status)
+        let isQueued = outcomes.contains { $0.keys.contains(key) }
         if isQueued || orders.playedRecently(key, at: uptime) { return true }
         orders.noteSystemSound(key, at: uptime)
         return false
@@ -98,16 +103,13 @@ final class AppFeedback {
     ) {
         guard let key = key(identityID: identityID, id: id) else { return }
         if OrderFeedbackPolicy.endsSubmission(status) {
-            cancelSubmission(key)
-            return
-        }
-        if OrderFeedbackPolicy.isWorking(status), !submission, orders.confirmReplacement(key) {
-            announce(Outcome(event: .orderReplaced, key: key), at: uptime)
+            orders.supersedeSubmission(key, status: status)
+            cancelSubmission(key, supersedingProgress: true)
             return
         }
         guard let event = OrderFeedbackPolicy.event(status: status, submission: submission),
               orders.record(event, key: key) else { return }
-        cancelSubmission(key)
+        cancelSubmission(key, supersedingProgress: event != .orderSubmitted)
         guard isActive, OrderFeedbackPolicy.isFresh(changedAt, now: now) else { return }
         guard event == .orderSubmitted else {
             announce(Outcome(event: event, key: key), at: uptime)
@@ -121,23 +123,30 @@ final class AppFeedback {
         }
     }
 
-    func orderAmended(identityID: String, id: String, isConfirmed: Bool) {
-        guard let key = key(identityID: identityID, id: id) else { return }
-        if isConfirmed {
+    func orderAmended(identityID: String, replacement: AlpacaOrder, request: AlpacaReplaceOrderRequest) {
+        guard isActive, let key = key(identityID: identityID, id: replacement.id) else { return }
+        cancelSubmission(key)
+        orders.awaitReplacement(key, request: request)
+        if orders.confirmReplacement(key, order: replacement) {
             announce(Outcome(event: .orderReplaced, key: key), at: uptime)
-        } else {
-            orders.awaitReplacement(key)
         }
     }
 
-    func holdSubmission(identityID: String, id: String, for status: String) {
-        guard OrderFeedbackPolicy.event(status: status) != nil,
-              let key = key(identityID: identityID, id: id) else { return }
-        cancelSubmission(key)
+    func orderUpdated(identityID: String, order: AlpacaOrder, now: Date) {
+        guard let key = key(identityID: identityID, id: order.id) else { return }
+        let changedAt = order.outcomeDate
+        if isActive, OrderFeedbackPolicy.isFresh(changedAt, now: now), orders.confirmReplacement(key, order: order) {
+            announce(Outcome(event: .orderReplaced, key: key), at: uptime)
+            return
+        }
+        self.order(identityID: identityID, id: order.id, status: order.status, changedAt: changedAt, now: now)
     }
 
-    func isTracking(identityID: String, id: String) -> Bool {
-        key(identityID: identityID, id: id).map(orders.hasRecord(of:)) ?? false
+    func holdSubmission(identityID: String, id: String, for status: String) {
+        guard OrderFeedbackPolicy.event(status: status) != nil || OrderFeedbackPolicy.endsSubmission(status),
+              let key = key(identityID: identityID, id: id) else { return }
+        orders.supersedeSubmission(key, status: status)
+        cancelSubmission(key)
     }
 
     private func key(identityID: String, id: String) -> OrderFeedbackPolicy.Key? {
@@ -145,15 +154,28 @@ final class AppFeedback {
         return .init(identityID: identityID, orderID: id)
     }
 
-    private func cancelSubmission(_ key: OrderFeedbackPolicy.Key) {
+    private func cancelSubmission(_ key: OrderFeedbackPolicy.Key, supersedingProgress: Bool = false) {
         pending.removeValue(forKey: key)?.cancel()
+        for index in outcomes.indices.reversed() {
+            let event = outcomes[index].event
+            guard event == .orderSubmitted || (supersedingProgress && (event == .orderPartial || event == .orderReplaced)),
+                  outcomes[index].keys.remove(key) != nil else { continue }
+            if outcomes[index].keys.isEmpty { outcomes.remove(at: index) }
+        }
+        if outcomes.isEmpty {
+            outcomeTask?.cancel()
+            outcomeTask = nil
+        }
     }
 
     private func announce(_ outcome: Outcome, at now: TimeInterval) {
         guard isActive, preferences?[FeedbackPreferences.key].silences(outcome.event) == false else { return }
-        guard let delay = policy.outcomeDelay(outcome.event, at: now),
-              !outcomes.contains(where: { $0.event == outcome.event }) else {
-            if let key = outcome.key { orders.notePlayed(key, at: now) }
+        guard let delay = policy.outcomeDelay(outcome.event, at: now) else {
+            for key in outcome.keys { orders.notePlayed(key, at: now) }
+            return
+        }
+        if let index = outcomes.firstIndex(where: { $0.event == outcome.event }) {
+            outcomes[index].keys.formUnion(outcome.keys)
             return
         }
         if delay == 0, outcomeTask == nil {
@@ -175,12 +197,15 @@ final class AppFeedback {
 
     private func deliver(_ outcome: Outcome, at now: TimeInterval) {
         guard isActive, let settings = preferences?[FeedbackPreferences.key] else { return }
-        if let key = outcome.key, key.identityID != currentIdentity() { return }
-        guard var pattern = policy.resolve(outcome.event, settings: settings, at: now) else { return }
-        if let key = outcome.key {
-            if orders.systemSoundedRecently(key, at: now) { pattern.sound = nil }
-            orders.notePlayed(key, at: now)
+        var keys = outcome.keys
+        if !keys.isEmpty {
+            guard let identity = currentIdentity() else { return }
+            keys = keys.filter { $0.identityID == identity }
+            guard !keys.isEmpty else { return }
         }
+        guard var pattern = policy.resolve(outcome.event, settings: settings, at: now) else { return }
+        if !keys.isEmpty, keys.allSatisfy({ orders.systemSoundedRecently($0, at: now) }) { pattern.sound = nil }
+        for key in keys { orders.notePlayed(key, at: now) }
         guard !pattern.isSilent else { return }
         output.play(pattern)
     }

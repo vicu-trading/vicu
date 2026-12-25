@@ -56,7 +56,8 @@ struct OrderFeedbackPolicy {
         var event: FeedbackEvent?
         var playedAt: TimeInterval?
         var systemSoundAt: TimeInterval?
-        var awaitsReplacement = false
+        var amendment: AlpacaReplaceOrderRequest?
+        var submissionSuperseded = false
     }
 
     static let capacity = 512
@@ -123,25 +124,44 @@ struct OrderFeedbackPolicy {
     }
 
     mutating func record(_ event: FeedbackEvent, key: Key) -> Bool {
+        if event == .orderSubmitted, entries[key]?.submissionSuperseded == true { return false }
         if let previous = entries[key]?.event {
             guard previous == .orderSubmitted || previous == .orderPartial,
                   event != previous, event != .orderSubmitted else { return false }
         }
         update(key) {
             $0.event = event
-            $0.awaitsReplacement = false
+            $0.amendment = nil
         }
         return true
     }
 
-    mutating func awaitReplacement(_ key: Key) {
-        update(key) { $0.awaitsReplacement = true }
+    mutating func supersedeSubmission(_ key: Key, status: String?) {
+        let cancelsAmendment = Self.endsSubmission(status) && Self.normalized(status) != "pending_replace"
+        update(key) {
+            $0.submissionSuperseded = true
+            if cancelsAmendment { $0.amendment = nil }
+        }
     }
 
-    mutating func confirmReplacement(_ key: Key) -> Bool {
-        guard entries[key]?.awaitsReplacement == true else { return false }
-        update(key) { $0.awaitsReplacement = false }
+    mutating func awaitReplacement(_ key: Key, request: AlpacaReplaceOrderRequest) {
+        if let previous = entries[key]?.event, previous != .orderSubmitted && previous != .orderPartial { return }
+        update(key) {
+            $0.submissionSuperseded = true
+            $0.amendment = request
+        }
+    }
+
+    mutating func confirmReplacement(_ key: Key, order: AlpacaOrder) -> Bool {
+        guard let request = entries[key]?.amendment, Self.isWorking(order.status), order.reflects(request) else {
+            return false
+        }
+        update(key) { $0.amendment = nil }
         return true
+    }
+
+    mutating func cancelAmendments() {
+        for key in keys where entries[key]?.amendment != nil { entries[key]?.amendment = nil }
     }
 
     mutating func notePlayed(_ key: Key, at now: TimeInterval) {

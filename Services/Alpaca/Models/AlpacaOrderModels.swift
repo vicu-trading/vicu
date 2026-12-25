@@ -286,12 +286,15 @@ extension AlpacaOrder {
 
     func reflects(_ request: AlpacaReplaceOrderRequest) -> Bool {
         if let wanted = request.time_in_force, wanted.lowercased() != timeInForce?.lowercased() { return false }
+        if let wanted = request.client_order_id, wanted != clientOrderID { return false }
         return [
-            (request.qty, quantity), (request.limit_price, limitPrice), (request.stop_price, stopPrice),
+            (request.qty, quantity), (request.notional, notional),
+            (request.limit_price, limitPrice), (request.stop_price, stopPrice),
             (request.trail, trailPrice ?? trailPercent)
         ].allSatisfy { wanted, actual in
-            guard let wanted = NumberParser.decimal(from: wanted) else { return true }
-            return NumberParser.decimal(from: actual) == wanted
+            guard let wanted else { return true }
+            guard let expected = NumberParser.decimal(from: wanted) else { return false }
+            return NumberParser.decimal(from: actual) == expected
         }
     }
 

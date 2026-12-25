@@ -581,8 +581,7 @@ extension AppModel {
             return
         }
         if replacement.id == order.id {
-            let isConfirmed = OrderFeedbackPolicy.isWorking(replacement.status) && replacement.reflects(request)
-            feedback.orderAmended(identityID: identityID, id: order.id, isConfirmed: isConfirmed)
+            feedback.orderAmended(identityID: identityID, replacement: replacement, request: request)
         } else if replacement.replaces == order.id, replacement.status == "new" {
             feedback.order(identityID: identityID, id: order.id, status: "replaced")
         }
