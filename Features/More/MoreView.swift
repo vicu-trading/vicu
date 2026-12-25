@@ -70,8 +70,22 @@ struct MoreView: View {
             } header: {
                 Text(L10n.More.preferencesSection)
             }
+
+            Section {
+                NavigationLink {
+                    NoticesView()
+                } label: {
+                    AppSettingsRow(
+                        title: L10n.Notices.title,
+                        systemImage: AppIcon.More.notices,
+                        badgeColor: .gray
+                    )
+                }
+                .accessibilityIdentifier("more.notices")
+            }
         }
         .listStyle(.insetGrouped)
+        .globalNotice()
         .navigationTitle(L10n.More.title)
         .navigationBarTitleDisplayMode(.large)
         .task(id: app.vicuSession?.userID) {

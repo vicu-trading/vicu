@@ -36,6 +36,19 @@ struct DevToolkitPage: View {
                 } label: {
                     DevToolRow(title: "请求头", detail: rulesSummary, systemImage: "list.bullet.rectangle")
                 }
+                if let notices = store.app?.noticeStore {
+                    Toggle(isOn: Binding(
+                        get: { !notices.samples.isEmpty },
+                        set: { notices.samples = $0 ? AppNotice.samples : [] }
+                    )) {
+                        Label {
+                            Text("notices.samples")
+                        } icon: {
+                            Image(systemName: "megaphone")
+                        }
+                    }
+                    .tint(.green)
+                }
             } header: {
                 Text(verbatim: "工具")
             }

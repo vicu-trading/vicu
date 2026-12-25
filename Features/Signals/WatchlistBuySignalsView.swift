@@ -76,6 +76,7 @@ struct WatchlistBuySignalsView: View {
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .navigationTitle(L10n.Signals.text("buys.title", locale: locale))
         .navigationBarTitleDisplayMode(.inline)
+        .globalNotice()
         .toolbar(.hidden, for: .tabBar)
         .task(id: loadTaskID) {
             await load()

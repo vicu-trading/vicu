@@ -17,6 +17,10 @@ extension RealtimeTopic where Frame == Never {
         RealtimeTopic("temperature") { _ in nil }
     }
 
+    static var notices: RealtimeTopic {
+        RealtimeTopic("notices") { _ in nil }
+    }
+
     static func brief(slug: String) -> RealtimeTopic {
         RealtimeTopic("brief:\(slug)") { _ in nil }
     }

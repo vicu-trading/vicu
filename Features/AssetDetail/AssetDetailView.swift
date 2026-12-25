@@ -49,6 +49,11 @@ struct AssetDetailView: View {
                     }
                 )
 
+                if let notice = app.assetNotice(for: store.symbol) {
+                    SurfaceNoticeRow(notice: notice)
+                        .accessibilityIdentifier("notice.asset")
+                }
+
                 AssetDetailMarketDataContent(
                     store: store,
                     insightRefreshToken: insightRefreshToken,
@@ -66,8 +71,6 @@ struct AssetDetailView: View {
                         )
                     }
                 )
-
-                AssetDetailTradeBarBottomSpacer(store: store)
             }
             .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
             .padding(.top, AppTheme.Spacing.pageTop)
@@ -107,24 +110,26 @@ struct AssetDetailView: View {
                 )
             }
         }
-        .overlay(alignment: .bottom) {
-            AssetDetailTradeBarContainer(
-                store: store,
-                scrollChrome: scrollChrome,
-                supportsNews: app.isBrokerFeatureEnabled(.marketNews),
-                showOrders: {
-                    app.openOrdersList(symbol: store.symbol, reason: .assetDetail)
-                },
-                showNews: {
-                    showsNews = true
-                },
-                showOptions: {
-                    showsOptions = true
-                },
-                requiresBrokerAccount: app.activeAccountContext == nil,
-                connectBroker: { app.requireBrokerAccount() },
-                openTrade: openTrade(_:)
-            )
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            NoticeTradeBar(scrollChrome: scrollChrome) {
+                AssetDetailTradeBarContainer(
+                    store: store,
+                    scrollChrome: scrollChrome,
+                    supportsNews: app.isBrokerFeatureEnabled(.marketNews),
+                    showOrders: {
+                        app.openOrdersList(symbol: store.symbol, reason: .assetDetail)
+                    },
+                    showNews: {
+                        showsNews = true
+                    },
+                    showOptions: {
+                        showsOptions = true
+                    },
+                    requiresBrokerAccount: app.activeAccountContext == nil,
+                    connectBroker: { app.requireBrokerAccount() },
+                    openTrade: openTrade(_:)
+                )
+            }
         }
         .navigationDestination(item: $tradeDestination) { destination in
             TradeView(
@@ -322,15 +327,6 @@ struct AssetDetailView: View {
         }
 
         toastCenter.showErrorMessage(message)
-    }
-}
-
-private struct AssetDetailTradeBarBottomSpacer: View {
-    let store: AssetDetailStore
-
-    var body: some View {
-        Color.clear
-            .frame(height: store.canShowTradeActions ? 68 : 0)
     }
 }
 

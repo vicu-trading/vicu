@@ -183,6 +183,7 @@ struct NotificationPreviewView: View {
             .padding(.bottom, 32)
         }
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
+        .globalNotice()
         .navigationTitle(isChinese ? "通知样式预览" : "Notification Preview")
         .navigationBarTitleDisplayMode(.inline)
     }

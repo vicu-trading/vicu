@@ -186,6 +186,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .globalNotice()
         .navigationTitle(L10n.Settings.title)
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)

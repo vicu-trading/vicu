@@ -14,6 +14,7 @@ struct AppServices: Sendable {
     let vicuMarketIntelligence: any VicuMarketIntelligenceServicing
     let vicuSignals: any VicuSignalsServicing
     let vicuNotifications: any VicuNotificationsServicing
+    let vicuNotices: any VicuNoticeServicing
     let vicuAssistant: any VicuAssistantServicing
     let realtime: any RealtimeServicing
     let vicuSessionStore: any VicuSessionStoring
@@ -46,6 +47,7 @@ struct AppServices: Sendable {
         vicuMarketIntelligence: (any VicuMarketIntelligenceServicing)? = nil,
         vicuSignals: (any VicuSignalsServicing)? = nil,
         vicuNotifications: (any VicuNotificationsServicing)? = nil,
+        vicuNotices: (any VicuNoticeServicing)? = nil,
         vicuAssistant: (any VicuAssistantServicing)? = nil,
         realtime: any RealtimeServicing = NoopRealtimeClient(),
         vicuSessionStore: any VicuSessionStoring = InMemoryVicuSessionStore(),
@@ -117,6 +119,7 @@ struct AppServices: Sendable {
         self.vicuMarketIntelligence = resolvedVicuMarketIntelligence
         self.vicuSignals = vicuSignals ?? VicuSignalsClient(connect: connectTransport)
         self.vicuNotifications = vicuNotifications ?? VicuNotificationsClient(connect: connectTransport)
+        self.vicuNotices = vicuNotices ?? VicuNoticeClient(connect: connectTransport)
         self.vicuAssistant = vicuAssistant ?? VicuAssistantClient(connect: connectTransport)
         self.realtime = realtime
         self.vicuSessionStore = vicuSessionStore

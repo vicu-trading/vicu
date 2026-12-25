@@ -23,6 +23,18 @@
 		0D3000000000000000000104 /* App/AppModel/AppModel+Signals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000105 /* App/AppModel/AppModel+Signals.swift */; };
 		0D3000000000000000000102 /* Services/VicuServer/VicuSignalsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000103 /* Services/VicuServer/VicuSignalsClient.swift */; };
 		0D4000000000000000000012 /* Services/VicuServer/VicuNotificationsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4000000000000000000011 /* Services/VicuServer/VicuNotificationsClient.swift */; };
+		0D7100000000000000000100 /* Models/Notices/AppNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7100000000000000000200 /* Models/Notices/AppNotice.swift */; };
+		0D7100000000000000000110 /* Models/Markets/MarketCalendarEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7100000000000000000210 /* Models/Markets/MarketCalendarEvent.swift */; };
+		0D7100000000000000000111 /* Features/Markets/MarketCalendarRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7100000000000000000211 /* Features/Markets/MarketCalendarRows.swift */; };
+		0D7100000000000000000101 /* Services/VicuServer/VicuNoticeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7100000000000000000201 /* Services/VicuServer/VicuNoticeClient.swift */; };
+		0D7100000000000000000102 /* Features/Notices/NoticeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7100000000000000000202 /* Features/Notices/NoticeStore.swift */; };
+		0D7100000000000000000103 /* App/AppModel/AppModel+Notices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7100000000000000000203 /* App/AppModel/AppModel+Notices.swift */; };
+		0D7100000000000000000104 /* Features/Notices/NoticeDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7100000000000000000204 /* Features/Notices/NoticeDetailSheet.swift */; };
+		0D7100000000000000000105 /* Features/Notices/NoticeRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7100000000000000000205 /* Features/Notices/NoticeRow.swift */; };
+		0D7100000000000000000106 /* Features/Notices/HomeNoticeCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7100000000000000000206 /* Features/Notices/HomeNoticeCard.swift */; };
+		0D7100000000000000000107 /* Features/Notices/GlobalNoticeStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7100000000000000000207 /* Features/Notices/GlobalNoticeStrip.swift */; };
+		0D7100000000000000000108 /* Features/Notices/NoticesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7100000000000000000208 /* Features/Notices/NoticesView.swift */; };
+		0D7100000000000000000109 /* DevToolkit/DevToolkitNotices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7100000000000000000209 /* DevToolkit/DevToolkitNotices.swift */; };
 		0D3000000000000000000100 /* Models/Signals/SymbolSignal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000101 /* Models/Signals/SymbolSignal.swift */; };
 		0D4000000000000000000042 /* Models/Signals/SignalHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D4000000000000000000041 /* Models/Signals/SignalHint.swift */; };
 		0D3000000000000000000110 /* Models/Signals/SignalInterval.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3000000000000000000111 /* Models/Signals/SignalInterval.swift */; };
@@ -440,6 +452,18 @@
 		0D3000000000000000000105 /* App/AppModel/AppModel+Signals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppModel/AppModel+Signals.swift"; sourceTree = "<group>"; };
 		0D3000000000000000000103 /* Services/VicuServer/VicuSignalsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuSignalsClient.swift; sourceTree = "<group>"; };
 		0D4000000000000000000011 /* Services/VicuServer/VicuNotificationsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuNotificationsClient.swift; sourceTree = "<group>"; };
+		0D7100000000000000000200 /* Models/Notices/AppNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/Notices/AppNotice.swift; sourceTree = "<group>"; };
+		0D7100000000000000000210 /* Models/Markets/MarketCalendarEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/Markets/MarketCalendarEvent.swift; sourceTree = "<group>"; };
+		0D7100000000000000000211 /* Features/Markets/MarketCalendarRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Markets/MarketCalendarRows.swift; sourceTree = "<group>"; };
+		0D7100000000000000000201 /* Services/VicuServer/VicuNoticeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/VicuServer/VicuNoticeClient.swift; sourceTree = "<group>"; };
+		0D7100000000000000000202 /* Features/Notices/NoticeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Notices/NoticeStore.swift; sourceTree = "<group>"; };
+		0D7100000000000000000203 /* App/AppModel/AppModel+Notices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppModel/AppModel+Notices.swift"; sourceTree = "<group>"; };
+		0D7100000000000000000204 /* Features/Notices/NoticeDetailSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Notices/NoticeDetailSheet.swift; sourceTree = "<group>"; };
+		0D7100000000000000000205 /* Features/Notices/NoticeRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Notices/NoticeRow.swift; sourceTree = "<group>"; };
+		0D7100000000000000000206 /* Features/Notices/HomeNoticeCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Notices/HomeNoticeCard.swift; sourceTree = "<group>"; };
+		0D7100000000000000000207 /* Features/Notices/GlobalNoticeStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Notices/GlobalNoticeStrip.swift; sourceTree = "<group>"; };
+		0D7100000000000000000208 /* Features/Notices/NoticesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Notices/NoticesView.swift; sourceTree = "<group>"; };
+		0D7100000000000000000209 /* DevToolkit/DevToolkitNotices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevToolkit/DevToolkitNotices.swift; sourceTree = "<group>"; };
 		0D3000000000000000000101 /* Models/Signals/SymbolSignal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/Signals/SymbolSignal.swift; sourceTree = "<group>"; };
 		0D4000000000000000000041 /* Models/Signals/SignalHint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/Signals/SignalHint.swift; sourceTree = "<group>"; };
 		0D3000000000000000000111 /* Models/Signals/SignalInterval.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/Signals/SignalInterval.swift; sourceTree = "<group>"; };
@@ -957,6 +981,18 @@
 				0D3000000000000000000105 /* App/AppModel/AppModel+Signals.swift */,
 				0D3000000000000000000103 /* Services/VicuServer/VicuSignalsClient.swift */,
 				0D4000000000000000000011 /* Services/VicuServer/VicuNotificationsClient.swift */,
+				0D7100000000000000000200 /* Models/Notices/AppNotice.swift */,
+				0D7100000000000000000210 /* Models/Markets/MarketCalendarEvent.swift */,
+				0D7100000000000000000211 /* Features/Markets/MarketCalendarRows.swift */,
+				0D7100000000000000000201 /* Services/VicuServer/VicuNoticeClient.swift */,
+				0D7100000000000000000202 /* Features/Notices/NoticeStore.swift */,
+				0D7100000000000000000203 /* App/AppModel/AppModel+Notices.swift */,
+				0D7100000000000000000204 /* Features/Notices/NoticeDetailSheet.swift */,
+				0D7100000000000000000205 /* Features/Notices/NoticeRow.swift */,
+				0D7100000000000000000206 /* Features/Notices/HomeNoticeCard.swift */,
+				0D7100000000000000000207 /* Features/Notices/GlobalNoticeStrip.swift */,
+				0D7100000000000000000208 /* Features/Notices/NoticesView.swift */,
+				0D7100000000000000000209 /* DevToolkit/DevToolkitNotices.swift */,
 				0D3000000000000000000101 /* Models/Signals/SymbolSignal.swift */,
 				0D4000000000000000000041 /* Models/Signals/SignalHint.swift */,
 				0D3000000000000000000111 /* Models/Signals/SignalInterval.swift */,
@@ -1530,6 +1566,18 @@
 				0D3000000000000000000104 /* App/AppModel/AppModel+Signals.swift in Sources */,
 				0D3000000000000000000102 /* Services/VicuServer/VicuSignalsClient.swift in Sources */,
 				0D4000000000000000000012 /* Services/VicuServer/VicuNotificationsClient.swift in Sources */,
+				0D7100000000000000000100 /* Models/Notices/AppNotice.swift in Sources */,
+				0D7100000000000000000110 /* Models/Markets/MarketCalendarEvent.swift in Sources */,
+				0D7100000000000000000111 /* Features/Markets/MarketCalendarRows.swift in Sources */,
+				0D7100000000000000000101 /* Services/VicuServer/VicuNoticeClient.swift in Sources */,
+				0D7100000000000000000102 /* Features/Notices/NoticeStore.swift in Sources */,
+				0D7100000000000000000103 /* App/AppModel/AppModel+Notices.swift in Sources */,
+				0D7100000000000000000104 /* Features/Notices/NoticeDetailSheet.swift in Sources */,
+				0D7100000000000000000105 /* Features/Notices/NoticeRow.swift in Sources */,
+				0D7100000000000000000106 /* Features/Notices/HomeNoticeCard.swift in Sources */,
+				0D7100000000000000000107 /* Features/Notices/GlobalNoticeStrip.swift in Sources */,
+				0D7100000000000000000108 /* Features/Notices/NoticesView.swift in Sources */,
+				0D7100000000000000000109 /* DevToolkit/DevToolkitNotices.swift in Sources */,
 				0D3000000000000000000100 /* Models/Signals/SymbolSignal.swift in Sources */,
 				0D4000000000000000000042 /* Models/Signals/SignalHint.swift in Sources */,
 				0D3000000000000000000110 /* Models/Signals/SignalInterval.swift in Sources */,

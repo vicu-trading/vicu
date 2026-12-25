@@ -56,6 +56,11 @@ struct BrokerOnboardingView: View {
             .padding(.horizontal, 24)
 
             VStack(spacing: 10) {
+                if let notice = app.notice(on: .login) {
+                    SurfaceNoticeRow(notice: notice)
+                        .accessibilityIdentifier("notice.login")
+                }
+
                 actions
 
                 Text(onboardingLegalConsentText)

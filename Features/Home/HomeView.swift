@@ -16,7 +16,11 @@ struct HomeView: View {
 
     private var guestBody: some View {
         BasicLayout(L10n.HomeAI.cockpitTitle, style: .list) {
-            PortfolioLockedPreview()
+            VStack(spacing: 0) {
+                HomeNoticeSection(topSpacing: AppTheme.Spacing.pageTop)
+                    .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                PortfolioLockedPreview()
+            }
         }
     }
 
@@ -33,6 +37,8 @@ struct HomeView: View {
         )
 
         BasicLayout(L10n.HomeAI.cockpitTitle, style: .scroll(spacing: AppTheme.Spacing.section)) {
+            HomeNoticeSection()
+
             HomeHeroView(showsInitialSkeleton: loadingState.history)
 
             HomeOverviewMetricsCard(
@@ -110,6 +116,19 @@ struct HomeView: View {
         let next = await app.analyzePortfolioIntelligence()
         guard !Task.isCancelled, next != intelligenceSnapshot else { return }
         intelligenceSnapshot = next
+    }
+}
+
+private struct HomeNoticeSection: View {
+    var topSpacing: CGFloat = 0
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let notice = app.homeNotice {
+            HomeNoticeCard(notice: notice)
+                .padding(.top, topSpacing)
+                .transition(.opacity)
+        }
     }
 }
 

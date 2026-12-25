@@ -70,6 +70,7 @@ struct MarketSearchView: View {
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded(dismissKeyboard))
+        .globalNotice()
         .navigationTitle(L10n.Markets.searchTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

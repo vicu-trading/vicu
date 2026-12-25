@@ -76,6 +76,7 @@ struct OptionStrategyDetailView: View {
         }
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
+        .globalNotice()
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .principal) {

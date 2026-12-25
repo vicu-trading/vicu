@@ -245,10 +245,21 @@ private struct RootView: View {
         .task(id: app.vicuSession?.ready == true && app.activeAccountContext != nil ? app.vicuSession?.userID : nil) {
             await app.followOrderUpdates()
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            app.noticeStore.showsKeyboard = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            app.noticeStore.showsKeyboard = false
+        }
+        .task(id: scenePhase == .background ? nil : app.noticeScope) {
+            guard scenePhase != .background else { return }
+            await app.followNotices()
+        }
         .onChange(of: scenePhase) { _, phase in
             AppFeedback.shared.setActive(phase == .active)
             switch phase {
             case .background:
+                app.noticeStore.suspend()
                 app.services.realtime.setSuspended(true)
             case .active:
                 app.services.realtime.setSuspended(false)

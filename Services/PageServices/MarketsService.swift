@@ -98,8 +98,11 @@ struct MarketsService: MarketsServicing {
     }
 
     func fetchMarketOverview(context: MarketContext) async throws -> MarketOverview {
+        let now = Date()
+        let startDate = Self.easternCalendarDateString(daysAfter: -7, from: now)
+        let endDate = Self.easternCalendarDateString(daysAfter: 14, from: now)
         async let dataTask = vicuMarket.fetchMarketOverviewData()
-        async let scheduleTask = marketSchedule(startDate: nil, endDate: nil, context: context)
+        async let scheduleTask = marketSchedule(startDate: startDate, endDate: endDate, context: context)
         let (data, schedule) = try await (dataTask, scheduleTask)
         return MarketOverview(
             clock: schedule.clock,

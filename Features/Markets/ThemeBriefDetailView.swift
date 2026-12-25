@@ -81,6 +81,7 @@ struct ThemeBriefDetailView: View {
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .navigationTitle(L10n.Markets.themeBriefTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .globalNotice()
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

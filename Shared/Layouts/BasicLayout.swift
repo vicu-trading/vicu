@@ -53,6 +53,7 @@ struct BasicLayout<TitleAccessory: View, Content: View>: View {
     var body: some View {
         contentBody
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .globalNotice()
             .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
             .modifier(
                 BasicLayoutNavigationTitleModifier(

@@ -65,6 +65,7 @@ enum AppIcon {
         static let orders = "list.bullet.rectangle"
         static let alpaca = "key.fill"
         static let notifications = "bell.badge.fill"
+        static let notices = "megaphone.fill"
         static let settings = "gearshape.fill"
     }
 

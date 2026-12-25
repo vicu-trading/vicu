@@ -121,7 +121,7 @@ struct SymbolSignalView: View {
             }
             .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
             .padding(.top, AppTheme.Spacing.pageTop)
-            .padding(.bottom, AppTheme.Spacing.pageBottom + (showsTradeBar ? 68 : 0))
+            .padding(.bottom, AppTheme.Spacing.pageBottom)
         }
         .onScrollPhaseChange { _, newPhase in
             scrollChrome.updateScrollPhase(newPhase)
@@ -162,8 +162,8 @@ struct SymbolSignalView: View {
                 .accessibilityLabel(L10n.Signals.text("share.title", locale: locale))
             }
         }
-        .overlay(alignment: .bottom) {
-            ZStack {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            NoticeTradeBar(scrollChrome: scrollChrome) {
                 if let current, current.isAvailable {
                     AssetTradeActionBar(
                         requiresBrokerAccount: app.activeAccountContext == nil,

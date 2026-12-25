@@ -990,6 +990,16 @@ enum L10n {
         static func notificationsOff(locale: Locale) -> String { L10n.string("more.notifications.off", locale: locale) }
     }
 
+    enum Notices {
+        static var title: LocalizedStringKey { "notices.title" }
+        static var empty: LocalizedStringKey { "notices.empty" }
+        static var loadFailed: LocalizedStringKey { "notices.load_failed" }
+        static var dismiss: LocalizedStringKey { "notices.dismiss" }
+        static func published(_ time: String, locale: Locale) -> String {
+            String(format: L10n.string("notices.published", locale: locale), time)
+        }
+    }
+
     enum Settings {
         static var privacyPolicy: LocalizedStringKey { "settings.privacy_policy" }
         static var termsOfUse: LocalizedStringKey { "settings.terms_of_use" }
@@ -1318,6 +1328,12 @@ enum L10n {
         static var marketClosed: LocalizedStringKey { "markets.market_closed" }
         static var nextClose: LocalizedStringKey { "markets.next_close" }
         static var nextOpen: LocalizedStringKey { "markets.next_open" }
+        static var calendarTitle: LocalizedStringKey { "markets.calendar.title" }
+        static var calendarDate: LocalizedStringKey { "markets.calendar.date" }
+        static var calendarLastClose: LocalizedStringKey { "markets.calendar.last_close" }
+        static var calendarNextOpen: LocalizedStringKey { "markets.calendar.next_regular_open" }
+        static var calendarClose: LocalizedStringKey { "markets.calendar.close" }
+        static var calendarAfterHoursEnd: LocalizedStringKey { "markets.calendar.after_hours_end" }
         static var favorites: LocalizedStringKey { "markets.favorites" }
         static var popular: LocalizedStringKey { "markets.popular" }
         static var volume: LocalizedStringKey { "markets.volume" }

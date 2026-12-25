@@ -141,6 +141,7 @@ struct BrokerManager: View {
         }
         .listStyle(.insetGrouped)
         .disabled(app.isOAuthAuthorizing)
+        .globalNotice()
         .navigationTitle(listTitle)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload() }
@@ -365,6 +366,7 @@ struct BrokerConnectionDetailView: View {
         }
         .listStyle(.insetGrouped)
         .disabled(app.isOAuthAuthorizing)
+        .globalNotice()
         .navigationTitle("acct.connectionDetail")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(app.isOAuthAuthorizing)

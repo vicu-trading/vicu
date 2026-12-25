@@ -88,6 +88,8 @@ struct OptionTradeView: View {
                 OptionTradeIntentMenu(store: store)
             }
         }
+        .globalNotice()
+        .environment(\.noticeSourceDismiss, showsCloseButton ? dismiss : nil)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
                 OptionTradeErrorSection(store: store, canUseAPI: app.canUseAlpacaAPI)

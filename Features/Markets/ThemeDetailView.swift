@@ -157,6 +157,7 @@ struct ThemeDetailView: View {
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .globalNotice()
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {

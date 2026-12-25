@@ -43,6 +43,7 @@ struct FeedbackSettingsView: View {
                 preview("feedback.knock", .orderRejected)
             }
         }
+        .globalNotice()
         .navigationTitle("feedback.title")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: settings.sounds) { AppFeedback.shared.prepare() }

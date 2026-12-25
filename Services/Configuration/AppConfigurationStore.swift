@@ -135,6 +135,14 @@ enum AppConfigurationKeys {
         }
     }
 
+    enum Notices {
+        static let lastFeed = AppConfigurationKey<CachedNotices?>(
+            namespace: "notices",
+            name: APIPaths.VicuServer.endpointScoped("scoped_feed"),
+            defaultValue: nil
+        )
+    }
+
     enum Permissions {
         static let dismissedReminders = AppConfigurationKey<[String]>(
             namespace: "permissions",

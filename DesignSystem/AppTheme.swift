@@ -18,6 +18,7 @@ enum AppTheme {
                     : UIColor(red: 0.863, green: 0.086, blue: 0.063, alpha: 1)
             }
         )
+        static let noticeWarning = Color(red: 0.73, green: 0.32, blue: 0)
         static let icon = Color(.secondaryLabel)
         static let pageBackground = Color(.systemGroupedBackground)
         static let groupedSurface = Color(.secondarySystemGroupedBackground)

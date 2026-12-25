@@ -96,6 +96,7 @@ struct AccountProfileView: View {
         }
         .disabled(busy || app.isOAuthAuthorizing)
         .listStyle(.insetGrouped)
+        .globalNotice()
         .navigationTitle("acct.title")
         .navigationBarTitleDisplayMode(.inline)
         .alert(L10n.VicuOAuth.deleteCloudAccountConfirmTitle, isPresented: $confirmDeletion) {
@@ -137,6 +138,7 @@ struct MembershipView: View {
                 }
             }
         }
+        .globalNotice()
         .navigationTitle("acct.membership")
         .refreshable { await app.refreshVicuUserSessionSilently() }
         .task { await app.refreshVicuUserSessionSilently() }
@@ -173,6 +175,7 @@ struct AccountSecurityView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .globalNotice()
         .navigationTitle("acct.security")
         .navigationBarTitleDisplayMode(.inline)
         .appFeedback(.completed, trigger: completed)
@@ -715,6 +718,7 @@ private struct PasskeyDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .globalNotice()
         .navigationTitle("acct.key")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(activity != nil)
@@ -815,6 +819,7 @@ private struct SignInMethodDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .globalNotice()
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(busy)

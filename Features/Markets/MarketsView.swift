@@ -84,6 +84,7 @@ struct MarketsView: View {
                     openAsset: { symbol in navigationPath.append(.asset(symbol: symbol)) },
                     openBuySignals: { navigationPath.append(.buySignals) }
                 )
+                .globalNotice()
             } else {
                 discoverLayout
             }
@@ -180,6 +181,10 @@ struct MarketsView: View {
 
     private var discoverLayout: some View {
         BasicLayout(L10n.Markets.title, titleDisplayMode: .inline, style: .scroll(spacing: 16)) {
+            if (!app.canBrowseMarkets || overview == nil), let notice = app.notice(on: .markets) {
+                SurfaceNoticeRow(notice: notice, fill: AppTheme.ColorToken.groupedSurface)
+                    .accessibilityIdentifier("notice.markets")
+            }
             if !app.canBrowseMarkets {
                 AppEmptyStateView(
                     title: "acct.noTrading",
@@ -398,6 +403,7 @@ struct ThemeNavigationDestination: Identifiable, Hashable {
 
 struct MarketStatusCard: View {
     let overview: MarketOverview
+    @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
     var referenceDate = Date()
     var cachedAt: Date?
@@ -419,6 +425,14 @@ struct MarketStatusCard: View {
         let nextTimeLabel: LocalizedStringKey = session == .closed ? L10n.Markets.nextOpen : L10n.Markets.nextClose
         let nextTime = MarketDateFormatter.shortDateTime(snapshot.nextBoundary) ?? AppFormatter.placeholder
         let sessionAccent = usesSkeletonStyle ? Color(.tertiarySystemFill) : session.tint
+        let notice = usesSkeletonStyle ? nil : app.notice(on: .markets)
+        let age = cachedAt.map { referenceDate.timeIntervalSince($0) } ?? 0
+        let canUseCalendar = !usesSkeletonStyle && !cacheIsStale && (-120..<PageCachePolicy.marketOverview.maximumAge).contains(age)
+        let events = canUseCalendar ? MarketCalendarEvent.upcoming(
+            in: overview.calendar,
+            intervals: intervals,
+            now: referenceDate
+        ) : []
 
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 8) {
@@ -444,6 +458,10 @@ struct MarketStatusCard: View {
                 usesSkeletonStyle: usesSkeletonStyle
             )
             .frame(height: 22)
+
+            if notice != nil || !events.isEmpty {
+                MarketCardRows(notice: notice, events: events, now: referenceDate)
+            }
 
             if let cachedAt, cacheIsStale || referenceDate.timeIntervalSince(cachedAt) >= PageCachePolicy.marketOverview.freshTimeToLive {
                 Text(L10n.format("markets.cached_as_of_format", locale: locale,

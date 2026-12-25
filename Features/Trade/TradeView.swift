@@ -43,6 +43,7 @@ struct TradeView: View {
             close: { dismiss() },
             review: reviewOrder
         )
+        .environment(\.noticeSourceDismiss, showsCloseButton ? dismiss : nil)
         .task(id: store.normalizedSymbol) {
             guard !store.normalizedSymbol.isEmpty else { return }
             store.loadContext(app: app, force: true)
@@ -333,11 +334,19 @@ private struct TradeMarketContentLayout: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 12)
+            ViewThatFits(in: .vertical) {
+                GlobalNoticeStrip()
+                    .padding(.horizontal, -20)
+                    .fixedSize(horizontal: false, vertical: true)
+                Color.clear.frame(height: 0)
+            }
+            .layoutPriority(-1)
+
+            Spacer(minLength: 12).layoutPriority(-2)
 
             TradeSimpleHeroInput(store: store, canUseAPI: canUseAPI)
 
-            Spacer(minLength: 16)
+            Spacer(minLength: 16).layoutPriority(-2)
 
             TradeSimpleOrderCard(store: store, showsExtendedHours: showsExtendedHours)
                 .padding(.bottom, 12)
@@ -955,6 +964,9 @@ private struct TradeLimitContentLayout: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            GlobalNoticeStrip().padding(.horizontal, -20)
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 6) {
                 TradeLimitStatusSection(store: store, canUseAPI: canUseAPI)

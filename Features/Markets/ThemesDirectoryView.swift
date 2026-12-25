@@ -136,6 +136,7 @@ struct ThemesDirectoryView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
+        .globalNotice()
         .navigationTitle(L10n.Markets.themesTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

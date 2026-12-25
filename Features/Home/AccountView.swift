@@ -43,6 +43,7 @@ struct AccountView: View {
                 accountList(.placeholder(provider: app.activeAccountContext?.brokerProvider), isPlaceholder: true)
             }
         }
+        .globalNotice()
         .navigationTitle(L10n.AccountDetail.title)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: app.activeAccountContext?.identityID) {

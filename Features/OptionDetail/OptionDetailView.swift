@@ -39,6 +39,7 @@ struct OptionDetailView: View {
             }
         }
         .background(Color(.systemBackground).ignoresSafeArea())
+        .globalNotice()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if app.canBrowseMarkets && store.hasInitialContent {
                 OptionDetailTradeBar(

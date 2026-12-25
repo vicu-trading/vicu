@@ -17,6 +17,7 @@ final class AppModel: AssetDetailServicing {
     var hasCredentials = false
     var isCredentialBootstrapComplete = false {
         didSet {
+            noticeStore.switchScope(to: noticeScope)
             if !oldValue, isCredentialBootstrapComplete {
                 openPendingLaunchRoute()
                 pushAlerts.sessionDidChange()
@@ -28,6 +29,7 @@ final class AppModel: AssetDetailServicing {
     var connectionDiagnostics: ConnectionDiagnostics?
     var vicuSession: VicuSession? {
         didSet {
+            noticeStore.switchScope(to: noticeScope)
             if oldValue?.userID != vicuSession?.userID || oldValue?.accountType != vicuSession?.accountType {
                 isConfirmingSignOut = false
                 if let challenge = emailChallenge, challenge.owner != vicuSession?.userID {
@@ -173,6 +175,7 @@ final class AppModel: AssetDetailServicing {
     var portfolio = PortfolioState()
     let watchlistsStore = WatchlistsStore()
     let accountStore = AccountStore()
+    let noticeStore: NoticeStore
     var lastError: String?
     var credentialMessage: String?
 
@@ -220,6 +223,12 @@ final class AppModel: AssetDetailServicing {
         self.preferences = UserPreferences(storage: services.configurationStore)
         self.brokerRuntime = BrokerRuntime(catalog: services.brokers, core: services.brokerCore)
         let configurationStore = services.configurationStore
+        let clock = services.sessionCoordinator.signer.clock
+        self.noticeStore = NoticeStore(
+            service: services.vicuNotices,
+            configurationStore: configurationStore,
+            now: { clock.serverNow() }
+        )
         self.environment = configurationStore.value(for: AppConfigurationKeys.App.tradeEnvironment)
         self.appearanceMode = configurationStore.value(for: AppConfigurationKeys.App.appearanceMode)
         self.appLanguage = configurationStore.value(for: AppConfigurationKeys.App.appLanguage)

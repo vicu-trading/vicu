@@ -131,6 +131,10 @@ enum APIPaths {
             static let quotesWebSocket = "ws/v1/market/quotes"
         }
 
+        enum Notices {
+            static let listActive = "vicu.app.v1.NoticeService/ListActiveNotices"
+        }
+
         enum Themes {
             static let listThemes = "vicu.app.v1.ThemeService/ListThemes"
             static let getTheme = "vicu.app.v1.ThemeService/GetTheme"

@@ -130,6 +130,7 @@ struct LiveActivityPreviewView: View {
             .padding(.vertical, 16)
         }
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
+        .globalNotice()
         .navigationTitle(L10n.LiveActivity.previewTitle)
         .navigationBarTitleDisplayMode(.inline)
     }

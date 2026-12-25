@@ -76,6 +76,7 @@ struct StockInsightDetailView: View {
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .navigationTitle(L10n.Markets.insightTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .globalNotice()
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
