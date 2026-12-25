@@ -53,10 +53,10 @@ extension AppModel {
     func followNotices() async {
         guard let scope = noticeScope, !Task.isCancelled else { return }
         noticeStore.resume(scope)
-        try? await noticeStore.load(for: scope)
-        guard scope.isUnlocked, !Task.isCancelled, scope == noticeScope else { return }
-        await LiveResource(topic: .notices, realtime: services.realtime).keepCurrent {
-            try await noticeStore.load(for: scope)
+        noticeStore.refresh(for: scope)
+        let updates: any RealtimeSubscribing = scope.isUnlocked ? services.realtime : services.publicNoticeUpdates
+        await LiveResource(topic: .notices, realtime: updates).keepCurrent {
+            noticeStore.refresh(for: scope)
         }
     }
 }

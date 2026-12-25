@@ -32,8 +32,8 @@ private struct NoticePresentation: ViewModifier {
                     presented = nil
                 }
                 .onChange(of: app?.noticeScope) { _, _ in presented = nil }
-                .onChange(of: app?.notices.contains(notice), initial: true) { _, valid in
-                    if valid != true { presented = nil }
+                .onChange(of: app?.notices.first { $0.id == notice.id }, initial: true) { _, current in
+                    if presented != nil { presented = current }
                 }
             }
     }

@@ -251,7 +251,7 @@ private struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             app.noticeStore.showsKeyboard = false
         }
-        .task(id: scenePhase == .background ? nil : app.noticeScope) {
+        .task(id: scenePhase == .background ? nil : app.noticeStore.scopeRevision) {
             guard scenePhase != .background else { return }
             await app.followNotices()
         }

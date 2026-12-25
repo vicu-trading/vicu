@@ -1,10 +1,15 @@
 import RxSwift
 
-protocol RealtimeServicing: Sendable {
+protocol RealtimeSubscribing: Sendable {
     func subscribe(
         to feeds: Set<RealtimeFeed>,
         receive: @escaping @Sendable (RealtimeEvent) -> Void
     ) -> RealtimeSubscription
+}
+
+extension RealtimeConnection: RealtimeSubscribing {}
+
+protocol RealtimeServicing: RealtimeSubscribing {
     func quotes(symbols: [String], includesDepth: Bool) -> Observable<AssetRealtimeEvent>
     @MainActor func setSuspended(_ suspended: Bool)
     @MainActor func restart()

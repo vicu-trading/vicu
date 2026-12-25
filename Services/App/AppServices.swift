@@ -17,6 +17,7 @@ struct AppServices: Sendable {
     let vicuNotices: any VicuNoticeServicing
     let vicuAssistant: any VicuAssistantServicing
     let realtime: any RealtimeServicing
+    let publicNoticeUpdates: any RealtimeSubscribing
     let vicuSessionStore: any VicuSessionStoring
     let deviceKeyStore: any DeviceKeyStoring
     let sessionCoordinator: VicuSessionCoordinator
@@ -50,6 +51,7 @@ struct AppServices: Sendable {
         vicuNotices: (any VicuNoticeServicing)? = nil,
         vicuAssistant: (any VicuAssistantServicing)? = nil,
         realtime: any RealtimeServicing = NoopRealtimeClient(),
+        publicNoticeUpdates: any RealtimeSubscribing = NoopRealtimeClient(),
         vicuSessionStore: any VicuSessionStoring = InMemoryVicuSessionStore(),
         deviceKeyStore: any DeviceKeyStoring = InMemoryDeviceKeyStore(),
         signer: VicuRequestSigner? = nil,
@@ -122,6 +124,7 @@ struct AppServices: Sendable {
         self.vicuNotices = vicuNotices ?? VicuNoticeClient(connect: connectTransport)
         self.vicuAssistant = vicuAssistant ?? VicuAssistantClient(connect: connectTransport)
         self.realtime = realtime
+        self.publicNoticeUpdates = publicNoticeUpdates
         self.vicuSessionStore = vicuSessionStore
         self.deviceKeyStore = resolvedSigner.keyStore
         self.sessionCoordinator = resolvedSessionCoordinator
@@ -156,6 +159,7 @@ struct AppServices: Sendable {
         )
         return AppServices(
             realtime: RealtimeClient(connect: connectTransport),
+            publicNoticeUpdates: RealtimeConnection(transport: PublicNoticeTransport(baseURL: connectTransport.baseURL)),
             vicuSessionStore: sessionStore,
             deviceKeyStore: deviceKeyStore,
             signer: signer,

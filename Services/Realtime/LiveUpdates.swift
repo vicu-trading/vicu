@@ -20,7 +20,7 @@ struct LiveUpdate<Frame: Sendable>: Sendable {
 
 struct LiveUpdates<Frame: Sendable>: AsyncSequence, Sendable {
     let topic: RealtimeTopic<Frame>
-    let realtime: any RealtimeServicing
+    let realtime: any RealtimeSubscribing
     var lifetime: Duration?
 
     func makeAsyncIterator() -> Iterator {
