@@ -120,13 +120,14 @@ struct OptionTradeView: View {
         .onChange(of: store.errorMessage) { _, message in
             showErrorMessage(message)
         }
-        .sheet(item: $confirmation) { snapshot in
-            OptionTradeConfirmationSheet(snapshot: snapshot) {
+        .modifier(TradeConfirmation(
+            confirmation: $confirmation,
+            submit: { snapshot in
                 await store.submit(app: app, snapshot: snapshot)
-            } onSubmitted: { _ in
-                dismiss()
-            }
-        }
+            },
+            onSubmitted: { _ in dismiss() },
+            review: OptionTradeConfirmationSheet.init
+        ))
     }
 
     private func reviewOrder() {
@@ -1449,15 +1450,11 @@ private struct OptionTradeActionSection: View {
 }
 
 private struct OptionTradeConfirmationSheet: View {
-    @Environment(AppToastCenter.self) private var toastCenter
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
     let snapshot: OptionTradeConfirmationSnapshot
-    let onSubmit: () async -> TradeSubmitResult
-    let onSubmitted: (AlpacaOrder) -> Void
-
-    @State private var isSubmitting = false
+    let isSubmitting: Bool
+    let submit: () async -> Void
 
     var body: some View {
         AppActionSheetContainer(
@@ -1514,43 +1511,6 @@ private struct OptionTradeConfirmationSheet: View {
             )
         ]
     }
-
-    private func submit() async {
-        guard !isSubmitting else {
-            return
-        }
-
-        AppFeedback.play(.confirm)
-        isSubmitting = true
-        let result = await onSubmit()
-        finishSubmission(result)
-    }
-
-    private func finishSubmission(_ result: TradeSubmitResult) {
-        switch result {
-        case .success(let submittedOrder):
-            dismiss()
-            showToastAfterSheetDismissal(.success(L10n.Trade.orderSubmitted(locale: locale)))
-            onSubmitted(submittedOrder)
-        case .failure(let message):
-            isSubmitting = false
-            dismiss()
-            showToastAfterSheetDismissal(.error(message))
-        }
-    }
-
-    private func showToastAfterSheetDismissal(_ feedback: OptionTradeConfirmationFeedback) {
-        Task { @MainActor [toastCenter] in
-            try? await Task.sleep(for: .milliseconds(320))
-
-            switch feedback {
-            case .success(let message):
-                toastCenter.show(message)
-            case .error(let message):
-                toastCenter.showErrorMessage(message)
-            }
-        }
-    }
 }
 
 private struct OptionTradeConfirmationHeroHeader: View {
@@ -1604,11 +1564,6 @@ private struct OptionTradeConfirmationHeroHeader: View {
         let unit = L10n.Trade.optionContractUnit(locale: locale)
         return "\(qty) \(unit) · \(snapshot.descriptor.underlyingSymbol) \(snapshot.descriptor.strikeText) \(snapshot.descriptor.typeText(locale: locale))"
     }
-}
-
-private enum OptionTradeConfirmationFeedback {
-    case success(String)
-    case error(String)
 }
 
 private enum OptionTradeFormat {

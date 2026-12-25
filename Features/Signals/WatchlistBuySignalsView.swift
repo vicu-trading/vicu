@@ -5,7 +5,10 @@ struct WatchlistBuySignalsView: View {
     let openAsset: (String) -> Void
 
     @Environment(AppModel.self) private var app
+    @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var blockedPermission: AppPermissionGate?
     @State private var horizon: SignalHorizon
     @State private var result: BuySignalList?
     @State private var loadFailed = false
@@ -31,10 +34,12 @@ struct WatchlistBuySignalsView: View {
 
     var body: some View {
         List {
-            if app.vicuSession?.ready == true,
-               app.notificationPreferences.isEnabled,
-               app.pushAlerts.preferences.signals {
-                AppPermissionReminder(.notifications, title: L10n.Permissions.signalsOff, dismissContext: "signals")
+            if let session = app.vicuSession, session.ready {
+                if app.pushAlerts.wantsSignals {
+                    AppPermissionReminder(.notifications, title: L10n.Permissions.signalsOff, dismissContext: "signals.\(session.userID)")
+                } else if app.pushAlerts.showsSignalsOffReminder {
+                    signalsOffSection
+                }
             }
             Section {
                 Picker(L10n.Signals.text("horizon.title", locale: locale), selection: $horizon) {
@@ -61,13 +66,14 @@ struct WatchlistBuySignalsView: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
+            emptyOrError
+                .listRowBackground(Color.clear)
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(8)
         .contentMargins(.top, AppTheme.Spacing.pageTop, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
-        .overlay { emptyOrError }
         .navigationTitle(L10n.Signals.text("buys.title", locale: locale))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
@@ -82,6 +88,29 @@ struct WatchlistBuySignalsView: View {
             loadFailed = false
         }
         .appFeedback(.selection, trigger: horizon)
+        .onChange(of: app.pushAlerts.sessionGeneration) { blockedPermission = nil }
+        .permissionSheet($blockedPermission)
+    }
+
+    private var signalsOffSection: some View {
+        Section {
+            AppPermissionBanner(
+                systemImage: "bell.slash",
+                title: L10n.Permissions.signalsOff,
+                actionTitle: L10n.Permissions.turnOn,
+                action: turnOnSignals,
+                dismiss: {
+                    withAnimation(reduceMotion ? nil : .default) {
+                        app.pushAlerts.dismissSignalsOffReminder()
+                    }
+                }
+            )
+            .disabled(app.pushAlerts.isUpdating)
+        }
+    }
+
+    private func turnOnSignals() {
+        app.changePushAlert(.signals, isEnabled: true, blocked: $blockedPermission, toastCenter: toastCenter)
     }
 
     @ViewBuilder

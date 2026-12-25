@@ -195,6 +195,7 @@ struct AppSheetActionButton: View {
     var foreground: Color? = nil
     var isEnabled: Bool = true
     var isSubmitting: Bool = false
+    private var wrapsTitle = false
     let action: () async -> Void
 
     init(
@@ -225,6 +226,7 @@ struct AppSheetActionButton: View {
         foreground: Color? = nil,
         isEnabled: Bool = true,
         isSubmitting: Bool = false,
+        wrapsTitle: Bool = false,
         action: @escaping () async -> Void
     ) {
         self.titleText = Text(title)
@@ -234,6 +236,7 @@ struct AppSheetActionButton: View {
         self.foreground = foreground
         self.isEnabled = isEnabled
         self.isSubmitting = isSubmitting
+        self.wrapsTitle = wrapsTitle
         self.action = action
     }
 
@@ -262,7 +265,7 @@ struct AppSheetActionButton: View {
             ZStack {
                 titleText
                     .font(.headline.weight(.semibold))
-                    .lineLimit(1)
+                    .lineLimit(wrapsTitle ? nil : 1)
                     .minimumScaleFactor(0.82)
                     .opacity(isSubmitting ? 0 : 1)
 
@@ -276,7 +279,8 @@ struct AppSheetActionButton: View {
             .foregroundStyle(resolvedForeground)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            .padding(.vertical, wrapsTitle ? 8 : 0)
+            .frame(minHeight: 52, maxHeight: wrapsTitle ? nil : 52)
             .background(
                 isEnabled ? tint : Color(.tertiarySystemFill),
                 in: Capsule()

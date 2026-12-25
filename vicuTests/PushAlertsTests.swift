@@ -1,3 +1,4 @@
+import SwiftUI
 import UserNotifications
 import XCTest
 @testable import vicu
@@ -85,8 +86,9 @@ final class PushAlertsTests: XCTestCase {
 
         fixture.server.fails = true
         fixture.notifier.status = .authorized
+        await fixture.alerts.sceneDidBecomeActive()
         do {
-            try await fixture.alerts.sceneDidBecomeActive()
+            _ = try await fixture.alerts.turnOn(.signals)
             XCTFail("Expected update failure")
         } catch {}
 
@@ -147,30 +149,168 @@ final class PushAlertsTests: XCTestCase {
         XCTAssertEqual(fixture.registrar.registerCount, 0)
     }
 
-    func testReturningFromSettingsWithPermissionFinishesEnabling() async throws {
+    func testReturningFromSettingsOnlyEnablesThroughThePresentedGate() async {
         let fixture = Fixture(status: .denied)
-        _ = try await fixture.alerts.setEnabled(true, for: .signals)
-
-        try await fixture.alerts.sceneDidBecomeActive()
-        XCTAssertFalse(fixture.alerts.isActive(.signals))
-
+        fixture.app.notificationPreferences.isEnabled = false
+        var gate: AppPermissionGate?
+        fixture.app.changePushAlert(
+            .signals, isEnabled: true, blocked: Binding(get: { gate }, set: { gate = $0 }), toastCenter: AppToastCenter()
+        )
+        await fixture.wait { gate != nil }
+        XCTAssertFalse(fixture.app.notificationPreferences.isEnabled)
         fixture.notifier.status = .authorized
-        try await fixture.alerts.sceneDidBecomeActive()
-
-        XCTAssertTrue(fixture.alerts.isActive(.signals))
-        XCTAssertTrue(fixture.server.preferences.signals)
+        await fixture.alerts.sceneDidBecomeActive()
+        XCTAssertFalse(fixture.server.preferences.signals)
+        gate?.onGranted?()
+        await fixture.wait { fixture.alerts.wantsSignals }
+        XCTAssertEqual(fixture.server.updates.count, 1)
         XCTAssertEqual(fixture.registrar.registerCount, 1)
     }
 
     func testPermissionGrantedAfterGivingUpDoesNotEnableAlerts() async throws {
         let fixture = Fixture(status: .denied)
-        _ = try await fixture.alerts.setEnabled(true, for: .signals)
-        fixture.alerts.abandonEnabling()
+        fixture.app.notificationPreferences.isEnabled = false
+        let change = try await fixture.alerts.turnOn(.signals)
+        XCTAssertEqual(change, .needsSystemSettings)
 
         fixture.notifier.status = .authorized
-        try await fixture.alerts.sceneDidBecomeActive()
+        await fixture.alerts.sceneDidBecomeActive()
 
         XCTAssertFalse(fixture.server.preferences.signals)
+        XCTAssertFalse(fixture.app.notificationPreferences.isEnabled)
+    }
+
+    func testOnlyThreeDisabledDestinationsMuteAuthorizedNotifications() {
+        for mask in 0..<8 {
+            let status = AppPermissionStatus(
+                .authorized,
+                alerts: .enabled,
+                style: mask & 1 == 0 ? .none : .banner,
+                lockScreen: mask & 2 == 0 ? .disabled : .enabled,
+                notificationCenter: mask & 4 == 0 ? .disabled : .enabled
+            )
+            XCTAssertEqual(status, mask == 0 ? .muted : .granted)
+        }
+        XCTAssertEqual(AppPermissionStatus(
+            .provisional, alerts: .disabled, lockScreen: .disabled, notificationCenter: .disabled
+        ), .granted)
+    }
+
+    func testMutedShowsGuideButKeepsDeviceUntilPermissionIsDenied() async throws {
+        let fixture = Fixture(status: .authorized, preferences: PushAlertPreferences())
+        await fixture.alerts.load()
+        fixture.registrar.tokenHandler?("abcd")
+        await fixture.wait { fixture.server.devices.count == 1 }
+        fixture.notifier.muted = true
+        await fixture.alerts.sceneDidBecomeActive()
+        XCTAssertTrue(fixture.app.permissions.isDenied(.notifications))
+        XCTAssertTrue(fixture.alerts.isActive(.orderUpdates))
+        XCTAssertEqual(fixture.registrar.unregisterCount, 0)
+        let status = await fixture.alerts.orderUpdatesPromptStatus()
+        XCTAssertEqual(status, .muted)
+        fixture.notifier.status = .denied
+        await fixture.alerts.sceneDidBecomeActive()
+        await fixture.wait { fixture.server.unregisterCount == 1 }
+    }
+
+    func testBusyOrInvalidatedUpdateCannotEnableTheMasterSwitch() async throws {
+        let fixture = Fixture(status: .authorized)
+        fixture.app.notificationPreferences.isEnabled = false
+        let (pause, resume) = AsyncStream.makeStream(of: Void.self)
+        fixture.server.pause = pause
+        let pending = Task { try await fixture.alerts.turnOn(.signals) }
+        await fixture.wait { fixture.server.updates.count == 1 }
+        let busy = try await fixture.alerts.turnOn(.orderUpdates)
+        XCTAssertEqual(busy, .unavailable)
+        XCTAssertFalse(fixture.app.notificationPreferences.isEnabled)
+        fixture.app.vicuSession = nil
+        fixture.alerts.sessionDidChange()
+        resume.finish()
+        let stale = try await pending.value
+        XCTAssertEqual(stale, .unavailable)
+        XCTAssertFalse(fixture.app.notificationPreferences.isEnabled)
+        XCTAssertFalse(fixture.alerts.isUpdating)
+        XCTAssertEqual(fixture.registrar.registerCount, 0)
+    }
+
+    func testUnconfirmedPreferenceDoesNotClearSignalDismissal() async throws {
+        let fixture = Fixture(status: .authorized)
+        fixture.app.notificationPreferences.isEnabled = false
+        fixture.alerts.dismissSignalsOffReminder()
+        fixture.server.ignoresUpdate = true
+        do {
+            _ = try await fixture.alerts.turnOn(.signals)
+            XCTFail("Expected unconfirmed update to fail")
+        } catch {
+            XCTAssertEqual(error as? APIClientError, .invalidResponse)
+        }
+        XCTAssertFalse(fixture.alerts.showsSignalsOffReminder)
+        XCTAssertFalse(fixture.app.notificationPreferences.isEnabled)
+        fixture.server.ignoresUpdate = false
+        _ = try await fixture.alerts.turnOn(.signals)
+        XCTAssertEqual(fixture.registrar.registerCount, 1)
+        fixture.app.notificationPreferences.isEnabled = false
+        XCTAssertTrue(fixture.alerts.showsSignalsOffReminder)
+    }
+
+    func testOrderPromptRefreshesPermissionAndAvoidsAutomaticAuthorization() async {
+        let fixture = Fixture(status: .authorized, preferences: PushAlertPreferences())
+        let initial = await fixture.alerts.orderUpdatesPromptStatus()
+        XCTAssertNil(initial)
+        fixture.notifier.status = .denied
+        let denied = await fixture.alerts.orderUpdatesPromptStatus()
+        XCTAssertEqual(denied, .denied)
+        fixture.notifier.status = .notDetermined
+        let automatic = await fixture.alerts.orderUpdatesPromptStatus()
+        XCTAssertNil(automatic)
+        fixture.app.notificationPreferences.tradeOrderSubmittedNotificationsEnabled = false
+        let manual = await fixture.alerts.orderUpdatesPromptStatus()
+        XCTAssertEqual(manual, .notDetermined)
+        XCTAssertEqual(fixture.notifier.promptCount, 0)
+    }
+
+    func testPromptAndSignalDismissalAreScopedToRegisteredUser() async {
+        let fixture = Fixture(status: .authorized)
+        fixture.app.notificationPreferences.isEnabled = false
+        let original = fixture.alerts.sessionGeneration
+        fixture.alerts.dismissSignalsOffReminder()
+        fixture.alerts.markOrderUpdatesPromptShown(session: original)
+        fixture.app.vicuSession?.userID = "other"
+        fixture.alerts.sessionDidChange()
+        fixture.alerts.markOrderUpdatesPromptShown(session: original)
+        XCTAssertTrue(fixture.alerts.showsSignalsOffReminder)
+        let other = await fixture.alerts.orderUpdatesPromptStatus()
+        XCTAssertEqual(other, .granted)
+        fixture.app.vicuSession?.userID = "usr_test"
+        fixture.alerts.sessionDidChange()
+        XCTAssertFalse(fixture.alerts.showsSignalsOffReminder)
+        let repeated = await fixture.alerts.orderUpdatesPromptStatus()
+        XCTAssertNil(repeated)
+        fixture.app.vicuSession?.accountType = .guest
+        fixture.alerts.sessionDidChange()
+        XCTAssertFalse(fixture.alerts.showsSignalsOffReminder)
+        let guest = await fixture.alerts.orderUpdatesPromptStatus()
+        XCTAssertNil(guest)
+    }
+
+    func testSwitchShowsThePendingChangeUntilTheServerAnswers() async throws {
+        let fixture = Fixture(status: .authorized, preferences: PushAlertPreferences())
+        await fixture.alerts.load()
+        let (pause, resume) = AsyncStream.makeStream(of: Void.self)
+        fixture.server.pause = pause
+        let pending = Task { try await fixture.alerts.setEnabled(false, for: .signals) }
+        await fixture.wait { fixture.server.updates.count == 1 }
+
+        XCTAssertFalse(fixture.alerts.isActive(.signals))
+        XCTAssertTrue(fixture.alerts.preferences.signals)
+
+        fixture.server.fails = true
+        resume.finish()
+        do {
+            _ = try await pending.value
+            XCTFail("Expected the update to fail")
+        } catch {}
+        XCTAssertTrue(fixture.alerts.isActive(.signals))
     }
 
     func testFailedUpdateRestoresTheSwitch() async {
@@ -197,6 +337,23 @@ final class PushAlertsTests: XCTestCase {
         await fixture.wait { fixture.server.unregisterCount == 1 }
         XCTAssertEqual(fixture.registrar.unregisterCount, 1)
         XCTAssertTrue(fixture.server.preferences.signals)
+    }
+
+    func testFailedDeviceRemovalIsRetriedOnNextActivation() async {
+        let fixture = Fixture(status: .authorized, preferences: PushAlertPreferences())
+        await fixture.alerts.load()
+        fixture.registrar.tokenHandler?("abcd")
+        await fixture.wait { fixture.server.devices.count == 1 }
+        fixture.server.fails = true
+        fixture.app.notificationPreferences.isEnabled = false
+        await fixture.wait {
+            fixture.server.unregisterCount == 1 && !fixture.app.services.configurationStore.value(
+                for: AppConfigurationKeys.Notifications.pushRegisteredUserID
+            ).isEmpty
+        }
+        fixture.server.fails = false
+        await fixture.alerts.sceneDidBecomeActive()
+        await fixture.wait { fixture.server.unregisterCount == 2 }
     }
 
     func testTurningNotificationsBackOnRegistersAfterTheRemoval() async throws {
@@ -238,7 +395,7 @@ final class PushAlertsTests: XCTestCase {
         XCTAssertEqual(declined, .declined)
 
         fixture.notifier.status = .authorized
-        try await fixture.alerts.sceneDidBecomeActive()
+        await fixture.alerts.sceneDidBecomeActive()
 
         XCTAssertFalse(fixture.server.preferences.signals)
     }
@@ -446,7 +603,11 @@ private final class PermissionNotifier: AppNotifying, @unchecked Sendable {
     }
 
     func prepare(locale: Locale) async {}
+    var muted = false
     func authorizationStatus() async -> UNAuthorizationStatus { status }
+    func permissionStatus() async -> AppPermissionStatus {
+        muted && status == .authorized ? .muted : AppPermissionStatus(status)
+    }
     func requestAuthorization() async -> Bool {
         promptCount += 1
         status = statusAfterPrompt
@@ -468,6 +629,9 @@ private final class RecordingRegistrar: PushRegistering {
 
 private final class RecordingNotificationsServer: VicuNotificationsServicing, @unchecked Sendable {
     var fails = false
+    var ignoresUpdate = false
+    var pause: AsyncStream<Void>?
+    private(set) var updates: [PushAlertUpdate] = []
     var holdsUnregister = false
     private(set) var devices: [PushDevice] = []
     private(set) var unregisterCount = 0
@@ -478,11 +642,15 @@ private final class RecordingNotificationsServer: VicuNotificationsServicing, @u
     func registerDevice(_ device: PushDevice) async throws { devices.append(device) }
     func unregisterDevice() async throws {
         unregisterCount += 1
+        if fails { throw APIClientError.emptyResponse }
         while holdsUnregister { await Task.detached { try? await Task.sleep(for: .milliseconds(10)) }.value }
     }
     func fetchPreferences() async throws -> PushAlertPreferences { preferences }
     func updatePreferences(_ update: PushAlertUpdate) async throws -> PushAlertPreferences {
+        updates.append(update)
+        if let pause { for await _ in pause {} }
         if fails { throw APIClientError.emptyResponse }
+        if ignoresUpdate { return preferences }
         preferences = preferences.applying(update)
         return preferences
     }

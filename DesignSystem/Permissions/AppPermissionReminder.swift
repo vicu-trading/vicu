@@ -5,12 +5,12 @@ struct AppPermissionReminder: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let permission: AppPermission
-    private let title: LocalizedStringKey
+    private let title: LocalizedStringKey?
     private let dismissContext: String?
 
     init(_ permission: AppPermission, title: LocalizedStringKey? = nil, dismissContext: String? = nil) {
         self.permission = permission
-        self.title = title ?? permission.offTitle
+        self.title = title
         self.dismissContext = dismissContext
     }
 
@@ -20,8 +20,9 @@ struct AppPermissionReminder: View {
             Section {
                 AppPermissionBanner(
                     systemImage: permission.offSystemImage,
-                    title: title,
-                    openSettings: { permissions.openSettings(for: permission) },
+                    title: title ?? permission.offTitle(isMuted: permissions.isMuted(permission)),
+                    actionTitle: L10n.Permissions.openSettings,
+                    action: { permissions.openSettings(for: permission) },
                     dismiss: dismissContext.map { context in
                         {
                             if reduceMotion {
@@ -42,26 +43,27 @@ struct AppPermissionReminder: View {
 struct AppPermissionBanner: View {
     let systemImage: String
     let title: LocalizedStringKey
-    let openSettings: () -> Void
+    let actionTitle: LocalizedStringKey
+    let action: () -> Void
     var dismiss: (() -> Void)?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Group {
-            if dynamicTypeSize.isAccessibilitySize {
+            if dynamicTypeSize >= .xxLarge {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 12) {
                         label
                         closeButton
                     }
-                    settingsButton
+                    actionButton
                 }
             } else {
                 HStack(spacing: 12) {
                     label
                     HStack(spacing: 4) {
-                        settingsButton
+                        actionButton
                         closeButton
                     }
                 }
@@ -78,29 +80,29 @@ struct AppPermissionBanner: View {
                 .foregroundStyle(AppTheme.ColorToken.warning)
                 .accessibilityHidden(true)
             Text(title)
-                .font(.callout.weight(.semibold))
+                .font(AppTypography.description.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private var settingsButton: some View {
-        Button(action: openSettings) {
-            Text(L10n.Permissions.openSettings)
+    private var actionButton: some View {
+        Button(action: action) {
+            Text(actionTitle)
                 .font(AppTypography.control)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                .lineLimit(dynamicTypeSize >= .xxLarge ? nil : 1)
                 .multilineTextAlignment(.center)
-                .modifier(CompactFixedSizeModifier(isEnabled: !dynamicTypeSize.isAccessibilitySize))
+                .modifier(CompactFixedSizeModifier(isEnabled: dynamicTypeSize < .xxLarge))
                 .foregroundStyle(AppTheme.ColorToken.actionPrimaryForeground)
                 .padding(.horizontal, 14)
                 .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 6 : 0)
                 .frame(minHeight: 34)
                 .background(AppTheme.ColorToken.actionPrimary, in: Capsule())
-                .frame(minHeight: 44)
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(AppSheetPressButtonStyle())
-        .accessibilityIdentifier("permission.reminder.openSettings")
+        .accessibilityIdentifier("permission.reminder.action")
     }
 
     @ViewBuilder

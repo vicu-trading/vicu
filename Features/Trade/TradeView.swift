@@ -99,8 +99,9 @@ struct TradeView: View {
 
             store.stopQuotes()
         }
-        .sheet(item: $confirmation) { snapshot in
-            TradeOrderConfirmationSheet(snapshot: snapshot) {
+        .modifier(TradeConfirmation(
+            confirmation: $confirmation,
+            submit: { snapshot in
                 await store.submit(
                     snapshot.order,
                     submissionOrder: snapshot.submissionOrder,
@@ -108,10 +109,10 @@ struct TradeView: View {
                     confirmedEnvironment: snapshot.environment,
                     app: app
                 )
-            } onSubmitted: { order in
-                showSubmittedOrder(order)
-            }
-        }
+            },
+            onSubmitted: showSubmittedOrder,
+            review: TradeOrderConfirmationSheet.init
+        ))
     }
 
     private func reviewOrder() {

@@ -5,17 +5,14 @@ struct AppPermissionGate: Identifiable {
     nonisolated let id: AppPermission.ID
     let permission: AppPermission
     let onGranted: (@MainActor () -> Void)?
-    let onDismissWithoutGrant: (@MainActor () -> Void)?
 
     init(
         _ permission: AppPermission,
-        onGranted: (@MainActor () -> Void)? = nil,
-        onDismissWithoutGrant: (@MainActor () -> Void)? = nil
+        onGranted: (@MainActor () -> Void)? = nil
     ) {
         id = permission.id
         self.permission = permission
         self.onGranted = onGranted
-        self.onDismissWithoutGrant = onDismissWithoutGrant
     }
 }
 
@@ -27,43 +24,9 @@ extension View {
     }
 
     func permissionSheet(_ gate: Binding<AppPermissionGate?>) -> some View {
-        modifier(AppPermissionGateSheetModifier(gate: gate))
-    }
-}
-
-private struct AppPermissionGateSheetModifier: ViewModifier {
-    @Binding var gate: AppPermissionGate?
-    @State private var presentedGate: AppPermissionGate?
-    @State private var didGrant = false
-
-    func body(content: Content) -> some View {
-        content
-            .onChange(of: gate?.id) { _, newID in
-                if let current = gate, newID != nil {
-                    presentedGate = current
-                    didGrant = false
-                }
-            }
-            .sheet(item: $gate, onDismiss: {
-                let closing = presentedGate
-                let granted = didGrant
-                presentedGate = nil
-                didGrant = false
-                if !granted {
-                    closing?.onDismissWithoutGrant?()
-                }
-            }) { item in
-                AppPermissionSheet(permission: item.permission) {
-                    didGrant = true
-                    item.onGranted?()
-                }
-                .onAppear {
-                    if presentedGate?.id != item.id {
-                        presentedGate = item
-                        didGrant = false
-                    }
-                }
-            }
+        sheet(item: gate) { item in
+            AppPermissionSheet(permission: item.permission, onGranted: item.onGranted)
+        }
     }
 }
 
@@ -72,38 +35,21 @@ extension Binding where Value == Bool {
     func requiring(
         _ permission: AppPermission,
         in permissions: AppPermissionCenter,
-        blocked: Binding<AppPermissionGate?>,
-        onGranted: (@MainActor () -> Void)? = nil
+        blocked: Binding<AppPermissionGate?>
     ) -> Binding<Bool> {
         Binding(
-            get: { wrappedValue && permissions.isGranted(permission) },
+            get: { wrappedValue && (permissions.isGranted(permission) || permissions.isMuted(permission)) },
             set: { isOn in
-                guard isOn else {
-                    wrappedValue = false
-                    return
-                }
-                if permissions.isGranted(permission) {
-                    wrappedValue = true
-                    onGranted?()
-                    return
-                }
-                if permissions.isDenied(permission) {
-                    blocked.wrappedValue = AppPermissionGate(permission, onGranted: {
-                        wrappedValue = true
-                        onGranted?()
-                    })
+                guard isOn, !permissions.isGranted(permission) else {
+                    wrappedValue = isOn
                     return
                 }
                 Task { @MainActor in
                     switch await permissions.request(permission) {
                     case .granted:
                         wrappedValue = true
-                        onGranted?()
                     case .blocked:
-                        blocked.wrappedValue = AppPermissionGate(permission, onGranted: {
-                            wrappedValue = true
-                            onGranted?()
-                        })
+                        blocked.wrappedValue = AppPermissionGate(permission) { wrappedValue = true }
                     case .declined, .restricted:
                         break
                     }
@@ -119,20 +65,29 @@ struct AppPermissionSheet: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let permission: AppPermission
+    var title: LocalizedStringKey? = nil
+    var dismissOnGrant = true
+    var onOpenSettings: (() -> Void)? = nil
     var onGranted: (@MainActor () -> Void)? = nil
 
     @State private var didGrant = false
+    @State private var wasMutedBeforeGrant = false
+
+    private var isMuted: Bool {
+        permissions.isMuted(permission) || wasMutedBeforeGrant
+    }
 
     var body: some View {
         AppActionSheetContainer(
-            title: permission.offTitle,
+            title: title ?? permission.offTitle(isMuted: isMuted),
             minHeight: 240,
             fallbackHeight: 380,
             allowsLargeDetent: dynamicTypeSize.isAccessibilitySize
         ) {
             VStack(spacing: 20) {
-                AppPermissionSettingsPreview(permission: permission)
-                AppSheetActionButton(title: L10n.Permissions.openSettings) {
+                AppPermissionSettingsPreview(permission: permission, row: permission.settingsRow(isMuted: isMuted))
+                AppSheetActionButton(title: L10n.Permissions.openSettings, wrapsTitle: dynamicTypeSize.isAccessibilitySize) {
+                    onOpenSettings?()
                     permissions.openSettings(for: permission)
                 }
                 .accessibilityIdentifier("permission.sheet.openSettings")
@@ -141,12 +96,13 @@ struct AppPermissionSheet: View {
             .padding(.bottom, 12)
         }
         .task(id: permission.id) {
-            if await permissions.refresh(permission) == .granted {
+            if await permissions.refresh(permission) == .granted, !Task.isCancelled {
                 handleGranted()
             }
         }
-        .onChange(of: permissions.isGranted(permission)) { _, isGranted in
-            if isGranted { handleGranted() }
+        .onChange(of: permissions.status(of: permission)) { previous, status in
+            wasMutedBeforeGrant = previous == .muted && status == .granted
+            if status == .granted { handleGranted() }
         }
     }
 
@@ -154,18 +110,17 @@ struct AppPermissionSheet: View {
         guard !didGrant else { return }
         didGrant = true
         onGranted?()
-        dismiss()
+        if dismissOnGrant { dismiss() }
     }
 }
 
 private struct AppPermissionSettingsPreview: View {
     let permission: AppPermission
+    let row: AppPermission.SettingsRow
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isOn = false
-
-    private var row: AppPermission.SettingsRow { permission.settingsRow }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -179,6 +134,7 @@ private struct AppPermissionSettingsPreview: View {
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 14)
+            .accessibilityHidden(true)
             AppSheetDivider()
             if case .app = permission.settingsPage {
                 placeholderRow(width: 116)
@@ -189,9 +145,7 @@ private struct AppPermissionSettingsPreview: View {
             placeholderRow(width: 140)
         }
         .appSheetCard(horizontalPadding: 16, verticalPadding: 0)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(row.title))
-        .modifier(SettingsRowAccessibilityValueModifier(control: row.control))
+        .modifier(SettingsRowAccessibilityModifier(row: row))
         .task(id: reduceMotion) {
             guard !reduceMotion else {
                 isOn = true
@@ -205,7 +159,9 @@ private struct AppPermissionSettingsPreview: View {
 
     @ViewBuilder
     private var highlightedRow: some View {
-        if dynamicTypeSize.isAccessibilitySize, case .value(let value) = row.control {
+        if case .choices(let choices) = row.control {
+            choicesRow(choices)
+        } else if dynamicTypeSize.isAccessibilitySize, case .value(let value) = row.control {
             HStack(spacing: 12) {
                 AppSettingsIconBadge(systemImage: row.systemImage, color: row.color)
                 VStack(alignment: .leading, spacing: 4) {
@@ -248,10 +204,50 @@ private struct AppPermissionSettingsPreview: View {
                             .foregroundStyle(.tertiary)
                     }
                     .opacity(isOn ? 1 : 0)
+                case .choices:
+                    EmptyView()
                 }
             }
             .padding(.vertical, 14)
         }
+    }
+
+    private func choicesRow(_ choices: [AppPermission.SettingsRow.Choice]) -> some View {
+        let isStacked = dynamicTypeSize >= .xxLarge
+        let outer = isStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+        let inner = isStacked
+            ? AnyLayout(HStackLayout(spacing: 12))
+            : AnyLayout(VStackLayout(spacing: 8))
+
+        return outer {
+            ForEach(choices) { choice in
+                inner {
+                    Image(systemName: choice.systemImage)
+                        .font(.title)
+                        .foregroundStyle(.secondary)
+                    Text(choice.title)
+                        .font(AppTypography.chip)
+                        .multilineTextAlignment(isStacked ? .leading : .center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: isStacked ? .leading : .center)
+                    ZStack {
+                        Image(systemName: "circle")
+                            .foregroundStyle(.tertiary)
+                            .opacity(isOn ? 0 : 1)
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.primary)
+                            .opacity(isOn ? 1 : 0)
+                    }
+                    .font(.title3)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(choice.title))
+            }
+        }
+        .padding(.vertical, 14)
     }
 
     private func placeholderRow(width: CGFloat) -> some View {
@@ -269,15 +265,18 @@ private struct AppPermissionSettingsPreview: View {
     }
 }
 
-private struct SettingsRowAccessibilityValueModifier: ViewModifier {
-    let control: AppPermission.SettingsRow.Control
+private struct SettingsRowAccessibilityModifier: ViewModifier {
+    let row: AppPermission.SettingsRow
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if case .value(let value) = control {
-            content.accessibilityValue(Text(value))
-        } else {
-            content
+        switch row.control {
+        case .choices:
+            content.accessibilityElement(children: .contain).accessibilityLabel(Text(row.title))
+        case .toggle:
+            content.accessibilityElement(children: .ignore).accessibilityLabel(Text(row.title))
+        case .value(let value):
+            content.accessibilityElement(children: .ignore).accessibilityLabel(Text(row.title)).accessibilityValue(Text(value))
         }
     }
 }

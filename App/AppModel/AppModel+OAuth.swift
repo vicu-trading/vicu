@@ -392,6 +392,9 @@ extension AppModel {
         if deletingAccount {
             services.configurationStore.removeValue(for: AppConfigurationKeys.Watchlists.pendingLegacyWatchlists(userID: session.userID))
             services.configurationStore.removeValue(for: AppConfigurationKeys.Notifications.pushAlerts(userID: session.userID))
+            services.configurationStore.removeValue(for: AppConfigurationKeys.Notifications.signalsOffReminderDismissed(userID: session.userID))
+            services.configurationStore.removeValue(for: AppConfigurationKeys.Notifications.orderUpdatesPromptShown(userID: session.userID))
+            permissions.restoreReminder(for: .notifications, context: "signals.\(session.userID)")
             rememberPasskeyLogin(for: nil)
         }
     }

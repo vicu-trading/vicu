@@ -65,6 +65,7 @@ struct PushAlertPreferences: Codable, Equatable, Sendable {
 
 enum PushAlertChange: Equatable, Sendable {
     case applied
+    case unavailable
     case declined
     case needsSystemSettings
 }
@@ -74,17 +75,20 @@ enum PushAlertChange: Equatable, Sendable {
 final class PushAlertsCoordinator {
     private(set) var preferences = PushAlertPreferences()
     private(set) var isUpdating = false
+    private var pendingChange: PushAlertUpdate?
+    private var isSignalsOffReminderDismissed = false
+    var reviewingOrderID: UUID?
+    private(set) var sessionGeneration = 0
 
     @ObservationIgnored private weak var app: AppModel?
     @ObservationIgnored private let services: AppServices
     @ObservationIgnored private let permissions: AppPermissionCenter
     @ObservationIgnored private let signOutPatience: Duration
-    @ObservationIgnored private var alertAwaitingPermission: PushAlert?
     @ObservationIgnored private var wantedDevice: PushDevice?
     @ObservationIgnored private var registeredDevice: PushDevice?
     @ObservationIgnored private var deviceTask: Task<Void, Never>?
-    @ObservationIgnored private var sessionGeneration = 0
-    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var updateTask: Task<PushAlertPreferences, Error>?
+    @ObservationIgnored private var loadGeneration = 0
 
     init(app: AppModel, signOutPatience: Duration = .seconds(3)) {
         self.app = app
@@ -92,96 +96,122 @@ final class PushAlertsCoordinator {
         self.services = app.services
         self.permissions = app.permissions
         preferences = storedPreferences
+        isSignalsOffReminderDismissed = storedSignalsOffReminderDismissed
         services.pushRegistrar.tokenHandler = { [weak self] token in
             self?.register(token: token)
         }
     }
 
     var isAuthorized: Bool {
-        permissions.isGranted(.notifications)
+        permissions.isGranted(.notifications) || permissions.isMuted(.notifications)
+    }
+
+    var displayedPreferences: PushAlertPreferences {
+        pendingChange.map(preferences.applying) ?? preferences
     }
 
     func isActive(_ alert: PushAlert) -> Bool {
-        preferences.isEnabled(alert) && isAuthorized
+        displayedPreferences.isEnabled(alert) && isAuthorized
+    }
+
+    var wantsSignals: Bool {
+        userID != nil && preferences.signals && app?.notificationPreferences.isEnabled == true
+    }
+
+    var showsSignalsOffReminder: Bool {
+        userID != nil && !wantsSignals && !isSignalsOffReminderDismissed
+    }
+
+    func dismissSignalsOffReminder() {
+        guard showsSignalsOffReminder else { return }
+        setSignalsOffReminderDismissed(true)
+    }
+
+    func orderUpdatesPromptStatus() async -> AppPermissionStatus? {
+        guard let app, let userID, !hasShownPrompt(userID), !permissions.isRequesting(.notifications) else { return nil }
+        let session = sessionGeneration
+        let status = await permissions.refresh(.notifications)
+        guard session == sessionGeneration, self.userID == userID, !hasShownPrompt(userID),
+              !permissions.isRequesting(.notifications), !isUpdating else { return nil }
+        if app.notificationPreferences.isEnabled {
+            if status == .granted && preferences.orderUpdates { return nil }
+            if status == .notDetermined && app.notificationPreferences.allows(.tradeOrderSubmitted) { return nil }
+        }
+        return status
+    }
+
+    private func hasShownPrompt(_ userID: String) -> Bool {
+        services.configurationStore.value(for: AppConfigurationKeys.Notifications.orderUpdatesPromptShown(userID: userID))
+    }
+
+    func markOrderUpdatesPromptShown(session: Int) {
+        guard session == sessionGeneration, let userID else { return }
+        services.configurationStore.setValue(
+            true, for: AppConfigurationKeys.Notifications.orderUpdatesPromptShown(userID: userID)
+        )
+    }
+
+    func turnOn(_ alert: PushAlert) async throws -> PushAlertChange {
+        try await update(.setting(alert, to: true), requiresPermission: true, enableNotifications: true)
     }
 
     func setEnabled(_ isEnabled: Bool, for alert: PushAlert) async throws -> PushAlertChange {
-        alertAwaitingPermission = nil
-        guard isEnabled else {
-            try await update(.setting(alert, to: false))
-            return .applied
-        }
-        switch await permissions.request(.notifications) {
-        case .granted:
-            try await update(.setting(alert, to: true))
-            return .applied
-        case .declined:
-            return .declined
-        case .blocked, .restricted:
-            alertAwaitingPermission = alert
-            return .needsSystemSettings
-        }
-    }
-
-    func requestPermission() async {
-        await permissions.request(.notifications)
-        syncDevice()
+        try await update(.setting(alert, to: isEnabled), requiresPermission: isEnabled)
     }
 
     func setIncludesShortSignals(_ includesShortSignals: Bool) async throws {
-        try await update(PushAlertUpdate(shortSignals: includesShortSignals))
+        _ = try await update(PushAlertUpdate(shortSignals: includesShortSignals))
     }
 
-    func abandonEnabling() {
-        alertAwaitingPermission = nil
+    func requestPermission() async {
+        let session = sessionGeneration
+        await permissions.request(.notifications)
+        if session == sessionGeneration { syncDevice() }
     }
 
     func load() async {
+        loadGeneration += 1
+        let requested = loadGeneration
         await permissions.refresh(.notifications)
-        guard let userID else { return }
-        let requested = generation
-        if let fetched = try? await services.vicuNotifications.fetchPreferences(),
-           requested == generation, !isUpdating, userID == self.userID {
-            store(fetched)
-        }
+        guard requested == loadGeneration, let userID else { return }
+        let fetched = try? await services.vicuNotifications.fetchPreferences()
+        guard requested == loadGeneration, userID == self.userID else { return }
+        if let fetched { store(fetched) }
         syncDevice()
     }
 
-    func sceneDidBecomeActive() async throws {
+    func sceneDidBecomeActive() async {
+        let session = sessionGeneration
         await permissions.refresh(.notifications)
-        if let alert = alertAwaitingPermission, isAuthorized, userID != nil {
-            alertAwaitingPermission = nil
-            do {
-                try await update(.setting(alert, to: true))
-            } catch {
-                syncDevice()
-                throw error
-            }
-        } else {
-            syncDevice()
-        }
+        if session == sessionGeneration { syncDevice() }
     }
 
-    func sessionDidChange() {
-        generation += 1
+    private func invalidateSession() {
+        loadGeneration += 1
         sessionGeneration += 1
-        alertAwaitingPermission = nil
+        updateTask?.cancel()
+        updateTask = nil
+        isUpdating = false
+        pendingChange = nil
+        reviewingOrderID = nil
         deviceTask?.cancel()
         wantedDevice = nil
         registeredDevice = nil
+    }
+
+    func sessionDidChange() {
+        invalidateSession()
+        deviceTask = nil
+        if registeredUserID != userID { stopReceiving() }
         preferences = storedPreferences
-        guard userID != nil else {
-            stopReceiving()
-            return
-        }
+        isSignalsOffReminderDismissed = storedSignalsOffReminderDismissed
+        guard userID != nil else { return }
         Task { await load() }
     }
 
     func prepareForSignOut() async {
-        generation += 1
-        alertAwaitingPermission = nil
+        invalidateSession()
         guard registeredUserID != nil else { return }
-        deviceTask?.cancel()
         stopReceiving()
         let unregistering = unregisterDevice()
         await Self.wait(for: unregistering, atMost: signOutPatience)
@@ -189,21 +219,25 @@ final class PushAlertsCoordinator {
     }
 
     func syncDevice() {
-        guard let userID else { return }
-        if receivesAlerts, app?.notificationPreferences.isEnabled == true {
-            services.pushRegistrar.register()
-        } else if registeredUserID == userID {
+        guard let userID, let app else { return }
+        if wantsSignals {
+            setSignalsOffReminderDismissed(false)
+        }
+        if app.notificationPreferences.isEnabled && preferences.isAnyEnabled {
+            guard permissions.status(of: .notifications) != nil else { return }
+            if isAuthorized {
+                services.pushRegistrar.register()
+                return
+            }
+        }
+        if registeredUserID == userID {
             stopReceiving()
             unregisterDevice()
         }
     }
 
-    private var receivesAlerts: Bool {
-        preferences.isAnyEnabled && isAuthorized
-    }
-
     private var userID: String? {
-        guard let session = app?.vicuSession, session.ready else { return nil }
+        guard let app, !app.isSigningOut, let session = app.vicuSession, session.ready else { return nil }
         return session.userID
     }
 
@@ -212,26 +246,71 @@ final class PushAlertsCoordinator {
         return services.configurationStore.value(for: AppConfigurationKeys.Notifications.pushAlerts(userID: userID))
     }
 
+    private var storedSignalsOffReminderDismissed: Bool {
+        guard let userID else { return false }
+        return services.configurationStore.value(
+            for: AppConfigurationKeys.Notifications.signalsOffReminderDismissed(userID: userID)
+        )
+    }
+
+    private func setSignalsOffReminderDismissed(_ isDismissed: Bool) {
+        guard isSignalsOffReminderDismissed != isDismissed, let userID else { return }
+        isSignalsOffReminderDismissed = isDismissed
+        services.configurationStore.setValue(
+            isDismissed, for: AppConfigurationKeys.Notifications.signalsOffReminderDismissed(userID: userID)
+        )
+    }
+
     private var registeredUserID: String? {
         let value = services.configurationStore.value(for: AppConfigurationKeys.Notifications.pushRegisteredUserID)
         return value.isEmpty ? nil : value
     }
 
-    private func update(_ change: PushAlertUpdate) async throws {
-        guard !isUpdating else { return }
+    private func update(
+        _ change: PushAlertUpdate,
+        requiresPermission: Bool = false,
+        enableNotifications: Bool = false
+    ) async throws -> PushAlertChange {
+        guard !isUpdating, let userID else { return .unavailable }
+        if requiresPermission && permissions.isRequesting(.notifications) { return .unavailable }
         isUpdating = true
-        defer { isUpdating = false }
-        generation += 1
-        let requested = generation
-        let previous = preferences
-        preferences = previous.applying(change)
+        pendingChange = change
+        let session = sessionGeneration
+        defer {
+            if session == sessionGeneration {
+                updateTask = nil
+                isUpdating = false
+                pendingChange = nil
+            }
+        }
+        if requiresPermission {
+            let outcome = await permissions.request(.notifications)
+            guard session == sessionGeneration, userID == self.userID else { return .unavailable }
+            switch outcome {
+            case .granted: break
+            case .declined: return .declined
+            case .blocked, .restricted: return .needsSystemSettings
+            }
+        }
         do {
-            let updated = try await services.vicuNotifications.updatePreferences(change)
-            guard requested == generation else { return }
+            let task = Task { [services] in
+                try Task.checkCancellation()
+                return try await services.vicuNotifications.updatePreferences(change)
+            }
+            updateTask = task
+            let updated = try await task.value
+            guard session == sessionGeneration, userID == self.userID else { return .unavailable }
+            guard updated.applying(change) == updated else { throw APIClientError.invalidResponse }
+            loadGeneration += 1
             store(updated)
-            syncDevice()
+            if enableNotifications, app?.notificationPreferences.isEnabled == false {
+                app?.notificationPreferences.isEnabled = true
+            } else {
+                syncDevice()
+            }
+            return .applied
         } catch {
-            if requested == generation { preferences = previous }
+            guard session == sessionGeneration, userID == self.userID else { return .unavailable }
             throw error
         }
     }
@@ -250,7 +329,7 @@ final class PushAlertsCoordinator {
     }
 
     private func register(token: String) {
-        guard let app, let userID, receivesAlerts, app.notificationPreferences.isEnabled else { return }
+        guard let app, let userID, preferences.isAnyEnabled, isAuthorized, app.notificationPreferences.isEnabled else { return }
         let device = PushDevice(
             token: token,
             environment: .current,
@@ -276,7 +355,12 @@ final class PushAlertsCoordinator {
         return enqueueDeviceRequest { [self] in
             guard session == sessionGeneration, wantedDevice == nil else { return }
             registeredDevice = nil
-            try? await services.vicuNotifications.unregisterDevice()
+            do {
+                try await services.vicuNotifications.unregisterDevice()
+            } catch {
+                guard session == sessionGeneration, wantedDevice == nil, let userID else { return }
+                services.configurationStore.setValue(userID, for: AppConfigurationKeys.Notifications.pushRegisteredUserID)
+            }
         }
     }
 

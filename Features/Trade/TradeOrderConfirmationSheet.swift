@@ -109,15 +109,11 @@ struct TradeOrderConfirmationSnapshot: Identifiable {
 }
 
 struct TradeOrderConfirmationSheet: View {
-    @Environment(AppToastCenter.self) private var toastCenter
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
     let snapshot: TradeOrderConfirmationSnapshot
-    let onSubmit: () async -> TradeSubmitResult
-    let onSubmitted: (AlpacaOrder) -> Void
-
-    @State private var isSubmitting = false
+    let isSubmitting: Bool
+    let submit: () async -> Void
 
     var body: some View {
         AppActionSheetContainer(
@@ -255,48 +251,6 @@ struct TradeOrderConfirmationSheet: View {
     private var sideTint: Color {
         snapshot.order.side.tradeActionTint
     }
-
-    private func submit() async {
-        guard !isSubmitting else {
-            return
-        }
-
-        AppFeedback.play(.confirm)
-        isSubmitting = true
-        let result = await onSubmit()
-        finishSubmission(result)
-    }
-
-    private func finishSubmission(_ result: TradeSubmitResult) {
-        switch result {
-        case .success(let submittedOrder):
-            dismiss()
-            showToastAfterSheetDismissal(.success(L10n.Trade.orderSubmitted(locale: locale)))
-            onSubmitted(submittedOrder)
-        case .failure(let message):
-            isSubmitting = false
-            dismiss()
-            showToastAfterSheetDismissal(.error(message))
-        }
-    }
-
-    private func showToastAfterSheetDismissal(_ feedback: TradeOrderConfirmationFeedback) {
-        Task { @MainActor [toastCenter] in
-            try? await Task.sleep(for: .milliseconds(320))
-
-            switch feedback {
-            case .success(let message):
-                toastCenter.show(message)
-            case .error(let message):
-                toastCenter.showErrorMessage(message)
-            }
-        }
-    }
-}
-
-private enum TradeOrderConfirmationFeedback {
-    case success(String)
-    case error(String)
 }
 
 private struct TradeOrderConfirmationHeroHeader: View {

@@ -117,6 +117,22 @@ enum AppConfigurationKeys {
                 defaultValue: PushAlertPreferences()
             )
         }
+
+        static func orderUpdatesPromptShown(userID: String) -> AppConfigurationKey<Bool> {
+            AppConfigurationKey(
+                namespace: "notifications",
+                name: "orderUpdatesPromptShown.\(userID)",
+                defaultValue: false
+            )
+        }
+
+        static func signalsOffReminderDismissed(userID: String) -> AppConfigurationKey<Bool> {
+            AppConfigurationKey(
+                namespace: "notifications",
+                name: "signalsOffReminderDismissed.\(userID)",
+                defaultValue: false
+            )
+        }
     }
 
     enum Permissions {

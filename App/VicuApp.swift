@@ -55,7 +55,6 @@ struct VicuApp: App {
 
 private struct RootView: View {
     @Environment(AppModel.self) private var app
-    @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var displayedSelectedTab: AppTab?
@@ -257,13 +256,9 @@ private struct RootView: View {
                     Task { await app.refreshAuthProviders() }
                 }
                 Task {
-                    await app.permissions.refreshTracked()
+                    await app.permissions.refreshTracked(excluding: .notifications)
                     if app.isCredentialBootstrapComplete {
-                        do {
-                            try await app.pushAlerts.sceneDidBecomeActive()
-                        } catch {
-                            toastCenter.showError(error, locale: app.appLanguage.locale)
-                        }
+                        await app.pushAlerts.sceneDidBecomeActive()
                     }
                 }
                 Task { @MainActor in
@@ -291,6 +286,7 @@ private struct RootView: View {
 
     private var canPrimeNotifications: Bool {
         scenePhase == .active
+            && app.pushAlerts.reviewingOrderID == nil
             && !showsNotificationPrimer
             && !isRequestingNotificationsAfterPrimer
             && app.credentialGateState == .unlocked

@@ -13,12 +13,13 @@ struct NotificationPermissionPrimer: View {
     }
 }
 
-private struct SampleNotification: View {
+struct SampleNotification: View {
     let title: LocalizedStringKey
     let detailWidth: CGFloat
     let delay: Duration
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var hasArrived = false
 
     private var isShown: Bool { hasArrived || reduceMotion }
@@ -35,11 +36,12 @@ private struct SampleNotification: View {
                         .font(.subheadline.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(L10n.Permissions.sampleTime)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .fixedSize()
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Text(L10n.Permissions.sampleTime)
+                            .font(AppTypography.detail)
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                    }
                 }
                 Capsule()
                     .fill(Color(.tertiarySystemFill))
