@@ -34,9 +34,7 @@ struct OptionTradeView: View {
 
                 OptionTradePriceCard(store: store, focusedField: $focusedField)
 
-                OptionTradeContractsCard(store: store, focusedField: $focusedField)
-
-                OptionTradeErrorSection(store: store, canUseAPI: app.canUseAlpacaAPI)
+                OptionTradeContractsCard(store: store, canUseAPI: app.canUseAlpacaAPI, focusedField: $focusedField)
 
                 if let payoffSpec = store.payoffSpec {
                     OptionPayoffChartCard(
@@ -91,11 +89,15 @@ struct OptionTradeView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            OptionTradeActionSection(
-                store: store,
-                canUseAPI: app.canUseAlpacaAPI,
-                review: reviewOrder
-            )
+            VStack(spacing: 8) {
+                OptionTradeErrorSection(store: store, canUseAPI: app.canUseAlpacaAPI)
+
+                OptionTradeActionSection(
+                    store: store,
+                    canUseAPI: app.canUseAlpacaAPI,
+                    review: reviewOrder
+                )
+            }
             .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
             .padding(.top, 8)
             .padding(.bottom, 8)
@@ -463,6 +465,18 @@ final class OptionTradeStore {
             return !isLoading
         }
         return permissionIssue != nil
+    }
+
+    var permissionIssueMessage: String? {
+        account == nil ? nil : permissionIssue
+    }
+
+    func showsSizeError(canUseAPI: Bool) -> Bool {
+        canUseAPI
+            && !(isLoading && account == nil)
+            && requestedContracts != nil
+            && limitPrice != nil
+            && validation.exceedsAvailableSize
     }
 
     func load(app: AppModel, force: Bool = false) async {
@@ -1181,6 +1195,7 @@ private struct OptionTradePriceCard: View {
 
 private struct OptionTradeContractsCard: View {
     let store: OptionTradeStore
+    let canUseAPI: Bool
     let focusedField: FocusState<OptionTradeFocusedField?>.Binding
 
     @Environment(\.locale) private var locale
@@ -1203,7 +1218,7 @@ private struct OptionTradeContractsCard: View {
                     .foregroundStyle(.secondary)
 
                     Text(AppFormatter.money(store.estimatedNotional, currencyCode: store.currencyCode))
-                        .foregroundStyle(store.estimatedNotional != nil ? .primary : .secondary)
+                        .foregroundStyle(estimatedNotionalColor)
                 }
                 .font(.subheadline.weight(.semibold).monospacedDigit())
                 .lineLimit(1)
@@ -1217,7 +1232,7 @@ private struct OptionTradeContractsCard: View {
                         .focused(focusedField, equals: .contracts)
                         .multilineTextAlignment(.center)
                         .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(showsSizeError ? AppTheme.ColorToken.negative : .primary)
                         .tint(store.intent.side.tradeActionTint)
                         .frame(maxWidth: 160)
 
@@ -1285,6 +1300,17 @@ private struct OptionTradeContractsCard: View {
         )
     }
 
+    private var estimatedNotionalColor: Color {
+        if showsSizeError {
+            return AppTheme.ColorToken.negative
+        }
+        return store.estimatedNotional != nil ? .primary : .secondary
+    }
+
+    private var showsSizeError: Bool {
+        store.showsSizeError(canUseAPI: canUseAPI)
+    }
+
     private var isFocused: Bool {
         focusedField.wrappedValue == .contracts
     }
@@ -1324,10 +1350,14 @@ private struct OptionTradeErrorSection: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                alert.tint.opacity(0.10),
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-            )
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(AppTheme.ColorToken.groupedSurface)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(alert.tint.opacity(0.05))
+                }
+            }
             .overlay {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(alert.tint.opacity(0.24), lineWidth: 0.75)
@@ -1353,7 +1383,8 @@ private struct OptionTradeErrorSection: View {
             )
         }
 
-        if store.hasPermissionIssue, let error = store.validation.errors.first {
+        if store.hasPermissionIssue,
+           let error = store.permissionIssueMessage ?? store.validation.issues.first(where: { $0.kind != .missingInput })?.message {
             return TradeSimpleStatus(
                 systemImage: "exclamationmark.triangle.fill",
                 text: error,
@@ -1392,10 +1423,6 @@ private struct OptionTradeActionSection: View {
         TradeSimpleActionButton(state: buttonState, action: review)
     }
 
-    private var hasRequiredInputs: Bool {
-        store.requestedContracts != nil && store.limitPrice != nil
-    }
-
     private var reviewActionTitle: String {
         L10n.Trade.simpleReviewSide(
             side: store.intent.side.titleText(locale: locale),
@@ -1423,29 +1450,23 @@ private struct OptionTradeActionSection: View {
             )
         }
 
-        if !canUseAPI {
-            return TradeSimpleActionButtonState(
-                title: L10n.Trade.addCredentialsBeforeOrder(locale: locale),
-                tint: AppTheme.ColorToken.warning,
-                isEnabled: false,
-                isError: true
-            )
-        }
-
-        if hasRequiredInputs, let issue = store.validation.firstIssue {
-            return TradeSimpleActionButtonState(
-                title: TradeValidationActionTitle.title(for: issue, locale: locale),
-                tint: AppTheme.ColorToken.negative,
-                isEnabled: false,
-                isError: issue.kind != .missingInput
-            )
-        }
-
         return TradeSimpleActionButtonState(
             title: reviewActionTitle,
             tint: tint,
-            isEnabled: store.validation.canSubmit
+            isEnabled: canUseAPI && store.validation.canSubmit,
+            accessibilityHint: disabledReasonHint
         )
+    }
+
+    private var disabledReasonHint: String? {
+        if !canUseAPI {
+            return L10n.Trade.addCredentialsBeforeOrder(locale: locale)
+        }
+        if store.hasPermissionIssue,
+           let permissionMessage = store.permissionIssueMessage {
+            return permissionMessage
+        }
+        return store.validation.firstIssue?.message
     }
 }
 

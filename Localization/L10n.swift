@@ -1825,9 +1825,6 @@ enum L10n {
         static func notionalBelowOneShare(locale: Locale) -> String {
             L10n.string("trade.error.notional_below_one_share", locale: locale)
         }
-        static func notionalBelowOneShareShort(locale: Locale) -> String {
-            L10n.string("trade.simple.notional_below_one_share_short", locale: locale)
-        }
         static func buyExceedsBuyingPower(locale: Locale) -> String {
             L10n.string("trade.error.buy_exceeds_buying_power", locale: locale)
         }
@@ -1876,18 +1873,6 @@ enum L10n {
         static func limitTimeInForce(locale: Locale) -> String {
             L10n.string("trade.limit.time_in_force", locale: locale)
         }
-        static func simpleInsufficientBuyingPower(locale: Locale) -> String {
-            L10n.string("trade.simple.insufficient_buying_power", locale: locale)
-        }
-        static func simpleExceedsPosition(locale: Locale) -> String {
-            L10n.string("trade.simple.exceeds_position", locale: locale)
-        }
-        static func simpleShortUnavailable(locale: Locale) -> String {
-            L10n.string("trade.simple.short_unavailable", locale: locale)
-        }
-        static func simpleEnterAmount(locale: Locale) -> String {
-            L10n.string("trade.simple.enter_amount", locale: locale)
-        }
         static func simpleOrderUnavailable(locale: Locale) -> String {
             L10n.string("trade.simple.order_unavailable", locale: locale)
         }
@@ -1914,9 +1899,6 @@ enum L10n {
         }
         static func marginToggleSell(locale: Locale) -> String {
             L10n.string("trade.margin.toggle_sell", locale: locale)
-        }
-        static func simpleNotionalMinShort(locale: Locale) -> String {
-            L10n.string("trade.simple.notional_min_short", locale: locale)
         }
         static func simpleAvailablePosition(locale: Locale) -> String {
             L10n.string("trade.simple.available_position", locale: locale)
@@ -1983,9 +1965,6 @@ enum L10n {
         }
         static func limitSetTakeProfitOrStopLoss(locale: Locale) -> String {
             L10n.string("trade.limit.set_take_profit_or_stop_loss", locale: locale)
-        }
-        static func limitCheckTakeProfitStopLoss(locale: Locale) -> String {
-            L10n.string("trade.limit.check_take_profit_stop_loss", locale: locale)
         }
         static func optionContracts(locale: Locale) -> String {
             L10n.string("trade.option.contracts", locale: locale)

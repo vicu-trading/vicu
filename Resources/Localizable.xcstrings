@@ -19357,23 +19357,6 @@
         }
       }
     },
-    "trade.limit.check_take_profit_stop_loss": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check TP / SL"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "检查止盈止损价"
-          }
-        }
-      }
-    },
     "trade.limit.decrease_price": {
       "extractionState": "manual",
       "localizations": {
@@ -20343,23 +20326,6 @@
         }
       }
     },
-    "trade.simple.enter_amount": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter Amount"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "输入金额"
-          }
-        }
-      }
-    },
     "trade.simple.estimated_credit": {
       "extractionState": "manual",
       "localizations": {
@@ -20394,23 +20360,6 @@
         }
       }
     },
-    "trade.simple.exceeds_position": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Exceeds Position"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "超出持仓"
-          }
-        }
-      }
-    },
     "trade.simple.extended_hours_protective_hint": {
       "extractionState": "manual",
       "localizations": {
@@ -20424,23 +20373,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "±3% 限价保护"
-          }
-        }
-      }
-    },
-    "trade.simple.insufficient_buying_power": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Insufficient Buying Power"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "购买力不足"
           }
         }
       }
@@ -20492,40 +20424,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "最大"
-          }
-        }
-      }
-    },
-    "trade.simple.notional_below_one_share_short": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Below 1 share"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "金额不足 1 股"
-          }
-        }
-      }
-    },
-    "trade.simple.notional_min_short": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Min $1.00"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最低 $1.00"
           }
         }
       }
@@ -20628,23 +20526,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "融券购买力"
-          }
-        }
-      }
-    },
-    "trade.simple.short_unavailable": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Short Unavailable"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂不可卖空"
           }
         }
       }

@@ -398,14 +398,13 @@ private struct TradeSimpleHeroInput: View {
     let canUseAPI: Bool
 
     @Environment(\.locale) private var locale
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .center, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(formattedPrimaryText)
                     .font(.system(size: primaryFontSize, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(showsSizeError ? AppTheme.ColorToken.negative : .primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.68)
                     .overlay(alignment: .trailing) {
@@ -445,7 +444,7 @@ private struct TradeSimpleHeroInput: View {
 
                     Text(secondaryEstimateText)
                         .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(canToggleSizingMode ? .primary : .secondary)
+                        .foregroundStyle(estimateColor)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                 }
@@ -470,6 +469,17 @@ private struct TradeSimpleHeroInput: View {
 
     private var rawInputText: String {
         store.activeInputText
+    }
+
+    private var estimateColor: Color {
+        if showsSizeError {
+            return AppTheme.ColorToken.negative
+        }
+        return canToggleSizingMode ? .primary : .secondary
+    }
+
+    private var showsSizeError: Bool {
+        store.showsSizeError(canUseAPI: canUseAPI)
     }
 
     private var formattedPrimaryText: String {
@@ -857,30 +867,19 @@ private struct TradeSimpleActionSection: View {
             )
         }
 
-        if !canUseAPI {
-            return TradeSimpleActionButtonState(
-                title: L10n.Trade.addCredentialsBeforeOrder(locale: locale),
-                tint: AppTheme.ColorToken.warning,
-                isEnabled: false,
-                isError: true
-            )
-        }
-
-        let hasInput = !store.activeInputText.isEmpty
-        if hasInput, let issue = store.validation.firstIssue {
-            return TradeSimpleActionButtonState(
-                title: TradeValidationActionTitle.title(for: issue, locale: locale),
-                tint: AppTheme.ColorToken.negative,
-                isEnabled: false,
-                isError: issue.kind != .missingInput
-            )
-        }
-
         return TradeSimpleActionButtonState(
             title: reviewActionTitle,
             tint: actionTint,
-            isEnabled: store.validation.canSubmit
+            isEnabled: canUseAPI && store.validation.canSubmit,
+            accessibilityHint: disabledReasonHint
         )
+    }
+
+    private var disabledReasonHint: String? {
+        if !canUseAPI {
+            return L10n.Trade.addCredentialsBeforeOrder(locale: locale)
+        }
+        return store.validation.firstIssue?.message
     }
 }
 
@@ -910,15 +909,13 @@ private struct TradeLimitContentLayout: View {
                     TradeLimitPriceCard(store: store, focusedField: $focusedField)
                         .id("limitPriceCard")
 
-                    TradeLimitQuantityCard(store: store, focusedField: $focusedField)
+                    TradeLimitQuantityCard(store: store, canUseAPI: canUseAPI, focusedField: $focusedField)
                         .id("limitQuantityCard")
 
                     TradeLimitTakeProfitStopLossCard(store: store, focusedField: $focusedField)
                         .id("limitBracketCard")
 
                     TradeLimitOptionsBar(store: store, showsExtendedHours: showsExtendedHours)
-
-                    TradeLimitStatusSection(store: store, canUseAPI: canUseAPI)
                 }
                 .padding(.bottom, 16)
                 .frame(maxWidth: .infinity)
@@ -959,14 +956,18 @@ private struct TradeLimitContentLayout: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            TradeLimitActionSection(
-                store: store,
-                canUseAPI: canUseAPI,
-                review: {
-                    focusedField = nil
-                    review()
-                }
-            )
+            VStack(spacing: 6) {
+                TradeLimitStatusSection(store: store, canUseAPI: canUseAPI)
+
+                TradeLimitActionSection(
+                    store: store,
+                    canUseAPI: canUseAPI,
+                    review: {
+                        focusedField = nil
+                        review()
+                    }
+                )
+            }
             .padding(.top, 8)
             .padding(.bottom, 8)
             .background(
@@ -1095,6 +1096,7 @@ private struct TradeLimitPriceCard: View {
 
 private struct TradeLimitQuantityCard: View {
     let store: TradeStore
+    let canUseAPI: Bool
     let focusedField: FocusState<TradeLimitFocusedField?>.Binding
 
     @Environment(AppModel.self) private var app
@@ -1119,7 +1121,7 @@ private struct TradeLimitQuantityCard: View {
                     .foregroundStyle(.secondary)
 
                     Text(AppFormatter.money(store.estimatedNotional, currencyCode: store.currencyCode))
-                        .foregroundStyle(store.estimatedNotional != nil ? .primary : .secondary)
+                        .foregroundStyle(estimatedNotionalColor)
                 }
                 .font(.subheadline.weight(.semibold).monospacedDigit())
                 .lineLimit(1)
@@ -1144,7 +1146,7 @@ private struct TradeLimitQuantityCard: View {
                         .focused(focusedField, equals: .quantity)
                         .multilineTextAlignment(.center)
                         .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(showsSizeError ? AppTheme.ColorToken.negative : .primary)
                         .tint(store.draft.side.tradeActionTint)
                         .frame(maxWidth: 180)
 
@@ -1200,6 +1202,17 @@ private struct TradeLimitQuantityCard: View {
                     .strokeBorder(store.draft.side.tradeActionTint.opacity(0.55), lineWidth: 1.5)
             }
         }
+    }
+
+    private var estimatedNotionalColor: Color {
+        if showsSizeError {
+            return AppTheme.ColorToken.negative
+        }
+        return store.estimatedNotional != nil ? .primary : .secondary
+    }
+
+    private var showsSizeError: Bool {
+        store.showsSizeError(canUseAPI: canUseAPI)
     }
 
     private func sanitizeQuantity(_ rawValue: String) -> String {
@@ -1759,13 +1772,8 @@ private struct TradeLimitStatusSection: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        TradeInlineStatusStrip(status: status)
+        TradeInlineStatusStrip(status: status, reservesSpace: false)
             .padding(.horizontal, 4)
-    }
-
-    private var hasRequiredInputs: Bool {
-        TradeInputFormat.hasPositiveValue(store.draft.quantityText)
-            && TradeInputFormat.hasPositiveValue(store.draft.limitPriceText)
     }
 
     private var status: TradeSimpleStatus? {
@@ -1781,8 +1789,8 @@ private struct TradeLimitStatusSection: View {
             )
         }
 
-        if hasRequiredInputs {
-            if let issue = store.validation.firstIssue, issue.kind != .missingTakeProfitOrStopLoss {
+        if store.hasRequiredInputs {
+            if let issue = store.validation.issues.first(where: { $0.kind != .missingTakeProfitOrStopLoss }) {
                 return TradeSimpleStatus(
                     systemImage: "exclamationmark.triangle.fill",
                     text: issue.message,
@@ -1799,7 +1807,7 @@ private struct TradeLimitStatusSection: View {
             }
         }
 
-        if let message = store.message, hasRequiredInputs {
+        if let message = store.message, store.hasRequiredInputs {
             return TradeSimpleStatus(
                 systemImage: "info.circle",
                 text: message,
@@ -1820,11 +1828,6 @@ private struct TradeLimitActionSection: View {
 
     var body: some View {
         TradeSimpleActionButton(state: buttonState, action: review)
-    }
-
-    private var hasRequiredInputs: Bool {
-        TradeInputFormat.hasPositiveValue(store.draft.quantityText)
-            && TradeInputFormat.hasPositiveValue(store.draft.limitPriceText)
     }
 
     private var reviewActionTitle: String {
@@ -1854,55 +1857,28 @@ private struct TradeLimitActionSection: View {
             )
         }
 
-        if !canUseAPI {
+        if canUseAPI, store.hasRequiredInputs, store.validation.firstIssue?.kind == .missingTakeProfitOrStopLoss {
             return TradeSimpleActionButtonState(
-                title: L10n.Trade.addCredentialsBeforeOrder(locale: locale),
-                tint: AppTheme.ColorToken.warning,
+                title: L10n.Trade.limitSetTakeProfitOrStopLoss(locale: locale),
+                tint: tint,
                 isEnabled: false,
-                isError: true
-            )
-        }
-
-        if hasRequiredInputs, let issue = store.validation.firstIssue {
-            let isSoftMissing = issue.kind == .missingInput || issue.kind == .missingTakeProfitOrStopLoss
-            return TradeSimpleActionButtonState(
-                title: TradeValidationActionTitle.title(for: issue, locale: locale),
-                tint: AppTheme.ColorToken.negative,
-                isEnabled: false,
-                isError: !isSoftMissing
+                accessibilityHint: store.validation.firstIssue?.message
             )
         }
 
         return TradeSimpleActionButtonState(
             title: reviewActionTitle,
             tint: tint,
-            isEnabled: store.validation.canSubmit
+            isEnabled: canUseAPI && store.validation.canSubmit,
+            accessibilityHint: disabledReasonHint
         )
     }
-}
 
-enum TradeValidationActionTitle {
-    static func title(for issue: TradeValidationIssue, locale: Locale) -> String {
-        switch issue.kind {
-        case .missingInput:
-            return L10n.Trade.simpleEnterAmount(locale: locale)
-        case .missingTakeProfitOrStopLoss:
-            return L10n.Trade.limitSetTakeProfitOrStopLoss(locale: locale)
-        case .invalidTakeProfitStopLoss:
-            return L10n.Trade.limitCheckTakeProfitStopLoss(locale: locale)
-        case .notionalBelowMinimum:
-            return L10n.Trade.simpleNotionalMinShort(locale: locale)
-        case .notionalBelowOneShare:
-            return L10n.Trade.notionalBelowOneShareShort(locale: locale)
-        case .buyExceedsBuyingPower, .shortExceedsBuyingPower:
-            return L10n.Trade.simpleInsufficientBuyingPower(locale: locale)
-        case .sellExceedsPosition:
-            return L10n.Trade.simpleExceedsPosition(locale: locale)
-        case .fractionalShortSaleUnsupported:
-            return L10n.Trade.simpleShortUnavailable(locale: locale)
-        case .generic:
-            return L10n.Trade.simpleOrderUnavailable(locale: locale)
+    private var disabledReasonHint: String? {
+        if !canUseAPI {
+            return L10n.Trade.addCredentialsBeforeOrder(locale: locale)
         }
+        return store.validation.firstIssue?.message
     }
 }
 
@@ -1971,28 +1947,28 @@ struct TradeBlinkingCursor: View {
 struct TradeInlineStatusStrip: View {
     let status: TradeSimpleStatus?
     var alignment: Alignment = .leading
+    var reservesSpace: Bool = true
 
     var body: some View {
-        Group {
-            if let status {
-                HStack(spacing: 6) {
-                    Image(systemName: status.systemImage)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(status.tint)
+        if let status {
+            HStack(spacing: 6) {
+                Image(systemName: status.systemImage)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(status.tint)
 
-                    Text(status.text)
-                        .font(AppTypography.caption.weight(.medium))
-                        .foregroundStyle(status.tint == AppTheme.ColorToken.negative ? AppTheme.ColorToken.negative : .secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.76)
-                }
-                .frame(maxWidth: .infinity, alignment: alignment)
-            } else {
-                Color.clear
+                Text(status.text)
+                    .font(AppTypography.caption.weight(.medium))
+                    .foregroundStyle(status.tint == AppTheme.ColorToken.negative ? AppTheme.ColorToken.negative : .secondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .minimumScaleFactor(0.85)
             }
+            .frame(maxWidth: .infinity, minHeight: 20, alignment: alignment)
+        } else if reservesSpace {
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 20, alignment: alignment)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 20, alignment: alignment)
     }
 }
 
@@ -2006,8 +1982,8 @@ struct TradeSimpleActionButtonState {
     let title: String
     let tint: Color
     let isEnabled: Bool
-    var isError = false
     var showsProgress = false
+    var accessibilityHint: String? = nil
 }
 
 struct TradeSimpleActionButton: View {
@@ -2037,14 +2013,12 @@ struct TradeSimpleActionButton: View {
         }
         .buttonStyle(TradeFlatPressButtonStyle())
         .disabled(!state.isEnabled)
+        .accessibilityHint(state.accessibilityHint ?? "")
     }
 
     private var foregroundColor: Color {
         if state.isEnabled || state.showsProgress {
             return .white
-        }
-        if state.isError {
-            return state.tint
         }
         return Color(.secondaryLabel)
     }
@@ -2052,9 +2026,6 @@ struct TradeSimpleActionButton: View {
     private var backgroundColor: Color {
         if state.isEnabled || state.showsProgress {
             return state.tint
-        }
-        if state.isError {
-            return state.tint.opacity(0.14)
         }
         return Color(.tertiarySystemFill)
     }
