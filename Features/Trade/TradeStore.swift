@@ -106,6 +106,17 @@ struct TradeValidationResult: Equatable {
     var canSubmit: Bool {
         issues.isEmpty
     }
+
+    var exceedsAvailableSize: Bool {
+        issues.contains { issue in
+            switch issue.kind {
+            case .buyExceedsBuyingPower, .sellExceedsPosition, .shortExceedsBuyingPower:
+                true
+            default:
+                false
+            }
+        }
+    }
 }
 
 private enum TradeQuoteStreamUpdate {
@@ -121,6 +132,8 @@ private struct TradeContextRequest: Equatable {
 }
 
 private struct TradeSizingConversion {
+    let symbol: String
+    let side: OrderSide
     let sourceMode: TradeSizingMode
     let sourceText: String
     let convertedText: String
@@ -140,7 +153,17 @@ final class TradeStore {
     static let marketSellCollar = Decimal(97) / Decimal(100)
 
     var draft: OrderDraft {
-        didSet { refreshDerivedState() }
+        didSet {
+            if !isApplyingSizingConversion,
+               draft.normalizedSymbol != oldValue.normalizedSymbol
+                || draft.side != oldValue.side
+                || draft.orderType != oldValue.orderType
+                || draft.quantityText != oldValue.quantityText
+                || draft.notionalText != oldValue.notionalText {
+                sizingConversion = nil
+            }
+            refreshDerivedState()
+        }
     }
     var sizingMode: TradeSizingMode
     private(set) var isMarginEnabled = false {
@@ -220,6 +243,7 @@ final class TradeStore {
     private var validationSnapshot: TradeValidationResult = .empty
 
     @ObservationIgnored private var sizingConversion: TradeSizingConversion?
+    @ObservationIgnored private var isApplyingSizingConversion = false
     @ObservationIgnored private var contextSymbol: String?
     @ObservationIgnored private var contextDisposeBag = DisposeBag()
     @ObservationIgnored private let contextRequestSubject = PublishSubject<TradeContextRequest>()
@@ -466,6 +490,7 @@ final class TradeStore {
 
         if isShortSellModeActive, sizingMode == .notional {
             sizingMode = .shares
+            sizingConversion = nil
             var nextDraft = draft
             nextDraft.notionalText = ""
             if draft != nextDraft {
@@ -791,8 +816,6 @@ final class TradeStore {
                 var qty = conversionPrice > 0 ? AppPrecision.truncate(notional / conversionPrice, scale: scale) : 0
                 if orderDraft.side == .buy, qty * limitPrice > notional {
                     qty = max(qty - Self.decimalStep(scale: scale), 0)
-                } else if orderDraft.side == .sell, availableSellQuantity > 0, qty > availableSellQuantity {
-                    qty = AppPrecision.truncate(availableSellQuantity, scale: scale)
                 }
                 wire.notionalText = ""
                 wire.quantityText = qty > 0 ? AppPrecision.plainDecimalString(qty, scale: scale) : ""
@@ -810,10 +833,7 @@ final class TradeStore {
                 ? Self.protectiveMarketLimitPrice(referencePrice: estimatedExecutionPrice, side: .buy, precision: precision)
                 : estimatedExecutionPrice
             if let price = conversionPrice, price > 0 {
-                var qty = AppPrecision.truncate(notional / price, scale: 0)
-                if orderDraft.side == .sell, availableSellQuantity > 0, qty > availableSellQuantity {
-                    qty = AppPrecision.truncate(availableSellQuantity, scale: 0)
-                }
+                let qty = AppPrecision.truncate(notional / price, scale: 0)
                 wire.quantityText = qty > 0 ? AppPrecision.plainDecimalString(qty, scale: 0) : ""
             } else {
                 wire.quantityText = ""
@@ -1065,7 +1085,10 @@ final class TradeStore {
             switch draft.side {
             case .buy:
                 guard let buyBP = effectiveBuyingPower else { return false }
-                let maxNotional = effectiveBuyMaxNotional(buyingPower: buyBP, price: buyQuickFillSharePrice)
+                let maxNotional = effectiveBuyMaxNotional(
+                    buyingPower: buyBP,
+                    price: buyNotionalConversionPrice(executionPrice: estimatedExecutionPrice)
+                )
                 return Self.rounded(maxNotional, scale: 2, mode: .down) >= Self.minimumNotionalOrderAmount
             case .sell:
                 guard availableSellQuantity > 0 else { return false }
@@ -1128,6 +1151,20 @@ final class TradeStore {
         validationSnapshot
     }
 
+    var hasRequiredInputs: Bool {
+        switch draft.orderType {
+        case .market:
+            Self.positiveSizeDecimal(from: activeInputText) != nil
+        case .limit:
+            Self.positiveSizeDecimal(from: draft.quantityText) != nil
+                && limitPriceDecimal != nil
+        }
+    }
+
+    func showsSizeError(canUseAPI: Bool) -> Bool {
+        canUseAPI && !isLoadingContext && hasRequiredInputs && validation.exceedsAvailableSize
+    }
+
     var supportsNotionalOrder: Bool {
         draft.orderType == .market && draft.timeInForce == .day
     }
@@ -1187,6 +1224,19 @@ final class TradeStore {
         return quantity * executionPrice
     }
 
+    private func buyNotionalConversionPrice(executionPrice: Decimal?) -> Decimal? {
+        guard let executionPrice, executionPrice > 0 else {
+            return nil
+        }
+        let scale = allowsFractionalShares ? max(0, precision.shareQuantityDecimals) : 0
+        if (scale == 0 || usesMarketExtendedHoursExecution),
+           draft.orderType == .market,
+           let protectiveLimit = Self.protectiveMarketLimitPrice(referencePrice: executionPrice, side: .buy, precision: precision) {
+            return protectiveLimit
+        }
+        return executionPrice
+    }
+
     private func calculateEstimatedQuantity(executionPrice: Decimal?) -> Decimal? {
         if let quantity = Self.positiveSizeDecimal(from: draft.quantityText) {
             return quantity
@@ -1198,22 +1248,17 @@ final class TradeStore {
             return nil
         }
 
-        let scale = allowsFractionalShares ? max(0, precision.shareQuantityDecimals) : 0
-        let conversionPrice: Decimal
-        if scale == 0,
-           draft.orderType == .market,
-           draft.side == .buy,
-           let protectiveLimit = Self.protectiveMarketLimitPrice(referencePrice: executionPrice, side: .buy, precision: precision) {
-            conversionPrice = protectiveLimit
-        } else {
-            conversionPrice = executionPrice
-        }
+        let scale = (allowsFractionalShares && (!usesMarketExtendedHoursExecution || assetSupportsExtendedHoursFractionalShares))
+            ? max(0, precision.shareQuantityDecimals)
+            : 0
+        let conversionPrice = draft.side == .buy
+            ? (buyNotionalConversionPrice(executionPrice: executionPrice) ?? executionPrice)
+            : executionPrice
         var qty = AppPrecision.truncate(notional / conversionPrice, scale: scale)
-        if draft.side == .sell,
-           qty > availableSellQuantity,
-           let sourceQuantity = convertedSourceQuantity,
-           sourceQuantity <= availableSellQuantity {
-            qty = AppPrecision.truncate(availableSellQuantity, scale: scale)
+        if draft.side == .buy,
+           usesMarketExtendedHoursExecution,
+           qty * conversionPrice > notional {
+            qty = max(qty - Self.decimalStep(scale: scale), 0)
         }
         return qty
     }
@@ -1457,6 +1502,7 @@ final class TradeStore {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .uppercased()
         if currentAssetSymbol != symbol {
+            sizingConversion = nil
             context = nil
             optimisticAccount = nil
             optimisticAsset = nil
@@ -1546,6 +1592,7 @@ final class TradeStore {
                draft.quantityText.isEmpty,
                (context.asset.fractionable == false || (draft.side == .sell && availableSellQuantity <= 0)) {
                 sizingMode = .shares
+                sizingConversion = nil
             }
             fillDefaultLimitPriceIfNeeded()
             isLoadingContext = false
@@ -1681,20 +1728,33 @@ final class TradeStore {
             var nextDraft = draft
             nextDraft.notionalText = ""
             if preserveValue {
-                if hadInput, let previousQuantity, previousQuantity > 0 {
+                if hadInput {
                     let scale = (draft.side == .sell && availableSellQuantity <= 0) ? 0 : maxShareInputScale
-                    let roundedQty = Self.rounded(previousQuantity, scale: scale, mode: .down)
                     restoredText = restoredSizingText(for: .shares, from: previousText, scale: scale)
-                    nextDraft.quantityText = restoredText
-                        ?? (roundedQty > 0 ? Self.apiNumber(roundedQty, scale: scale, mode: .down) : "")
+                    if let restoredText {
+                        nextDraft.quantityText = restoredText
+                    } else if let previousQuantity, previousQuantity > 0 {
+                        let roundedQty = Self.rounded(previousQuantity, scale: scale, mode: .down)
+                        nextDraft.quantityText = roundedQty > 0 ? Self.apiNumber(roundedQty, scale: scale, mode: .down) : ""
+                    } else {
+                        nextDraft.quantityText = ""
+                    }
                 } else {
                     nextDraft.quantityText = ""
                 }
             }
-            sizingConversion = preserveValue && hadInput && restoredText == nil
-                ? TradeSizingConversion(sourceMode: previousMode, sourceText: previousText, convertedText: nextDraft.quantityText)
+            sizingConversion = preserveValue && hadInput && restoredText == nil && !nextDraft.quantityText.isEmpty
+                ? TradeSizingConversion(
+                    symbol: normalizedSymbol,
+                    side: draft.side,
+                    sourceMode: previousMode,
+                    sourceText: previousText,
+                    convertedText: nextDraft.quantityText
+                )
                 : nil
             if draft != nextDraft {
+                isApplyingSizingConversion = true
+                defer { isApplyingSizingConversion = false }
                 draft = nextDraft
             }
         case .notional:
@@ -1702,19 +1762,32 @@ final class TradeStore {
             nextDraft.quantityText = ""
             let moneyScale = max(0, precision.moneyDecimals)
             if preserveValue {
-                if hadInput, let previousNotional, previousNotional > 0 {
-                    let roundedNotional = AppPrecision.truncate(previousNotional, scale: moneyScale)
+                if hadInput {
                     restoredText = restoredSizingText(for: .notional, from: previousText, scale: moneyScale)
-                    nextDraft.notionalText = restoredText
-                        ?? (roundedNotional > 0 ? AppPrecision.plainDecimalString(roundedNotional, scale: moneyScale) : "")
+                    if let restoredText {
+                        nextDraft.notionalText = restoredText
+                    } else if let previousNotional, previousNotional > 0 {
+                        let roundedNotional = AppPrecision.truncate(previousNotional, scale: moneyScale)
+                        nextDraft.notionalText = roundedNotional > 0 ? AppPrecision.plainDecimalString(roundedNotional, scale: moneyScale) : ""
+                    } else {
+                        nextDraft.notionalText = ""
+                    }
                 } else {
                     nextDraft.notionalText = ""
                 }
             }
-            sizingConversion = preserveValue && hadInput && restoredText == nil
-                ? TradeSizingConversion(sourceMode: previousMode, sourceText: previousText, convertedText: nextDraft.notionalText)
+            sizingConversion = preserveValue && hadInput && restoredText == nil && !nextDraft.notionalText.isEmpty
+                ? TradeSizingConversion(
+                    symbol: normalizedSymbol,
+                    side: draft.side,
+                    sourceMode: previousMode,
+                    sourceText: previousText,
+                    convertedText: nextDraft.notionalText
+                )
                 : nil
             if draft != nextDraft {
+                isApplyingSizingConversion = true
+                defer { isApplyingSizingConversion = false }
                 draft = nextDraft
             }
         }
@@ -1722,22 +1795,20 @@ final class TradeStore {
 
     private func restoredSizingText(for mode: TradeSizingMode, from currentText: String, scale: Int) -> String? {
         guard let sizingConversion,
+              sizingConversion.symbol == normalizedSymbol,
+              sizingConversion.side == draft.side,
               sizingConversion.sourceMode == mode,
               sizingConversion.convertedText == currentText,
-              let value = Self.positiveSizeDecimal(from: sizingConversion.sourceText),
-              Self.rounded(value, scale: scale, mode: .down) == value else {
+              let value = Self.positiveSizeDecimal(from: sizingConversion.sourceText) else {
+            return nil
+        }
+        let effectiveScale = (mode == .shares && canLiquidateFractionalPositionOnSellMax && value == availableSellQuantity)
+            ? max(0, precision.shareQuantityDecimals)
+            : scale
+        guard Self.rounded(value, scale: effectiveScale, mode: .down) == value else {
             return nil
         }
         return sizingConversion.sourceText
-    }
-
-    private var convertedSourceQuantity: Decimal? {
-        guard let sizingConversion,
-              sizingConversion.sourceMode == .shares,
-              sizingConversion.convertedText == draft.notionalText else {
-            return nil
-        }
-        return Self.positiveSizeDecimal(from: sizingConversion.sourceText)
     }
 
     func toggleSizingMode() {
@@ -1751,6 +1822,7 @@ final class TradeStore {
     func setSimpleInputText(_ sanitizedText: String) {
         message = nil
         activeQuickFillPercent = nil
+        sizingConversion = nil
 
         switch sizingMode {
         case .shares:
@@ -1773,6 +1845,7 @@ final class TradeStore {
     func prepareMarketOrder() {
         message = nil
         activeQuickFillPercent = nil
+        sizingConversion = nil
         var nextDraft = draft
         nextDraft.orderType = .market
         nextDraft.timeInForce = .day
@@ -1799,23 +1872,27 @@ final class TradeStore {
         let resolvedLimitPrice = NumberParser.decimal(from: nextDraft.limitPriceText).flatMap { $0 > 0 ? $0 : nil }
         if sizingMode == .notional {
             let scale = (draft.side == .sell && availableSellQuantity <= 0) ? 0 : maxShareInputScale
-            let rawQty: Decimal?
-            if let previousNotional, let resolvedLimitPrice, resolvedLimitPrice > 0 {
-                rawQty = previousNotional / resolvedLimitPrice
+            if let restoredText = restoredSizingText(for: .shares, from: draft.notionalText, scale: scale) {
+                nextDraft.quantityText = restoredText
             } else {
-                rawQty = previousEstimatedQty
-            }
+                let rawQty: Decimal?
+                if let previousNotional, let resolvedLimitPrice, resolvedLimitPrice > 0 {
+                    rawQty = previousNotional / resolvedLimitPrice
+                } else {
+                    rawQty = previousEstimatedQty
+                }
 
-            if let rawQty, rawQty > 0 {
-                let roundedQty = Self.rounded(rawQty, scale: scale, mode: .down)
-                nextDraft.quantityText = restoredSizingText(for: .shares, from: draft.notionalText, scale: scale)
-                    ?? (roundedQty > 0 ? Self.apiNumber(roundedQty, scale: scale, mode: .down) : "")
-            } else {
-                nextDraft.quantityText = ""
+                if let rawQty, rawQty > 0 {
+                    let roundedQty = Self.rounded(rawQty, scale: scale, mode: .down)
+                    nextDraft.quantityText = roundedQty > 0 ? Self.apiNumber(roundedQty, scale: scale, mode: .down) : ""
+                } else {
+                    nextDraft.quantityText = ""
+                }
             }
             nextDraft.notionalText = ""
             sizingMode = .shares
         }
+        sizingConversion = nil
         if draft != nextDraft {
             draft = nextDraft
         }
@@ -1835,6 +1912,7 @@ final class TradeStore {
     func setLimitQuantityText(_ sanitizedText: String) {
         message = nil
         activeQuickFillPercent = nil
+        sizingConversion = nil
         if draft.quantityText != sanitizedText || !draft.notionalText.isEmpty {
             var nextDraft = draft
             nextDraft.quantityText = sanitizedText
@@ -2081,6 +2159,7 @@ final class TradeStore {
                 if sizingMode == .notional {
                     sizingMode = .shares
                     nextDraft.notionalText = ""
+                    sizingConversion = nil
                 }
                 if let qty = Self.positiveSizeDecimal(from: nextDraft.quantityText), qty.isFractional {
                     let floored = Self.rounded(qty, scale: 0, mode: .down)
@@ -2232,6 +2311,7 @@ final class TradeStore {
             return false
         }
 
+        sizingConversion = nil
         sizingMode = .shares
         var nextDraft = draft
         nextDraft.notionalText = ""
@@ -2253,10 +2333,11 @@ final class TradeStore {
             return fillQuantity(percent: 1)
         }
 
+        let buyConversionPrice = buyNotionalConversionPrice(executionPrice: estimatedExecutionPrice)
         let base: Decimal?
         switch draft.side {
         case .buy:
-            base = effectiveBuyingPower.map { effectiveBuyMaxNotional(buyingPower: $0, price: buyQuickFillSharePrice) }
+            base = effectiveBuyingPower.map { effectiveBuyMaxNotional(buyingPower: $0, price: buyConversionPrice) }
         case .sell:
             base = sellQuickFillNotionalBase
         }
@@ -2265,7 +2346,7 @@ final class TradeStore {
         let moneyScale = max(0, precision.moneyDecimals)
         var floored = AppPrecision.truncate(base * clampedPercent, scale: moneyScale)
         if draft.side == .buy, let buyBP = effectiveBuyingPower {
-            let maxNotional = effectiveBuyMaxNotional(buyingPower: buyBP, price: buyQuickFillSharePrice)
+            let maxNotional = effectiveBuyMaxNotional(buyingPower: buyBP, price: buyConversionPrice)
             if floored > maxNotional {
                 floored = AppPrecision.truncate(maxNotional, scale: moneyScale)
             }
@@ -2283,6 +2364,7 @@ final class TradeStore {
             return false
         }
 
+        sizingConversion = nil
         sizingMode = .notional
         var nextDraft = draft
         nextDraft.quantityText = ""
@@ -2427,7 +2509,7 @@ final class TradeStore {
     }
 
     private static func positiveSizeDecimal(from text: String) -> Decimal? {
-        NumberParser.decimal(from: OrderDraft.normalizedSizeText(text))
+        NumberParser.decimal(from: OrderDraft.normalizedSizeText(text)).flatMap { $0 > 0 ? $0 : nil }
     }
 
     private static func unique(_ values: [String]) -> [String] {

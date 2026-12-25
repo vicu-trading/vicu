@@ -1103,17 +1103,171 @@ final class TradeStoreEstimationTests: XCTestCase {
 
         XCTAssertTrue(store.quickFillAvailable)
         store.fillQuickAmount(percent: Decimal(1))
-        XCTAssertEqual(store.draft.notionalText, "4120")
+        XCTAssertEqual(store.draft.notionalText, "4000")
+        XCTAssertTrue(store.validation.canSubmit, "\(store.validation.errors)")
 
         store.setSimpleInputText("5000")
         XCTAssertEqual(store.validation.firstIssue?.kind, .buyExceedsBuyingPower)
         store.setSimpleInputText("3500")
         XCTAssertTrue(store.validation.canSubmit, "\(store.validation.errors)")
 
+        store.setExtendedHours(true)
+        store.fillQuickAmount(percent: Decimal(1))
+        XCTAssertEqual(store.draft.notionalText, "4120")
+        XCTAssertTrue(store.validation.canSubmit, "\(store.validation.errors)")
+        store.setExtendedHours(false)
+
+        let wholeStore = TradeStore(
+            symbol: "AAPL",
+            side: .buy,
+            orderType: .market,
+            sizingMode: .notional,
+            allowsFractionalShares: false,
+            seed: seed
+        )
+        wholeStore.setOrderLimits(BrokerOrderLimits(maxCashBuyQuantity: 40, maxMarginBuyQuantity: 150), for: wholeStore.orderLimitsRequest)
+        wholeStore.fillQuickAmount(percent: Decimal(1))
+        XCTAssertEqual(wholeStore.draft.notionalText, "4120")
+        XCTAssertTrue(wholeStore.validation.canSubmit, "\(wholeStore.validation.errors)")
+
         store.setOrderLimits(BrokerOrderLimits(maxCashBuyQuantity: 0, maxMarginBuyQuantity: 150), for: store.orderLimitsRequest)
         XCTAssertFalse(store.quickFillAvailable)
         store.setSimpleInputText("100")
         XCTAssertEqual(store.validation.firstIssue?.kind, .buyExceedsBuyingPower)
+    }
+
+    func testSizingModeSwitchPreservesOversizedInputAndExpiresStaleConversion() {
+        let buySeed = TradeSeedContext(
+            account: makeAccount(buyingPower: "3566.19", cash: "3566.19", nonMarginableBuyingPower: "3566.19"),
+            asset: makeAsset(fractionable: true),
+            latestQuote: makeQuote(bid: 135.30, ask: 135.34),
+            latestTrade: makeTrade(price: 135.34)
+        )
+        let buyStore = TradeStore(symbol: "AAPL", side: .buy, orderType: .market, sizingMode: .shares, seed: buySeed)
+        buyStore.setSimpleInputText("5555")
+        XCTAssertTrue(buyStore.validation.exceedsAvailableSize)
+
+        buyStore.toggleSizingMode()
+        XCTAssertEqual(buyStore.sizingMode, .notional)
+        XCTAssertEqual(buyStore.draft.notionalText, "751813.7")
+        XCTAssertTrue(buyStore.validation.exceedsAvailableSize)
+
+        buyStore.toggleSizingMode()
+        XCTAssertEqual(buyStore.sizingMode, .shares)
+        XCTAssertEqual(buyStore.draft.quantityText, "5555")
+
+        buyStore.toggleSizingMode()
+        XCTAssertEqual(buyStore.sizingMode, .notional)
+        buyStore.prepareLimitOrder()
+        XCTAssertEqual(buyStore.draft.orderType, .limit)
+        XCTAssertEqual(buyStore.sizingMode, .shares)
+        XCTAssertEqual(buyStore.draft.quantityText, "5555")
+        XCTAssertTrue(buyStore.validation.exceedsAvailableSize)
+
+        buyStore.setTakeProfitStopLossEnabled(true)
+        XCTAssertEqual(buyStore.validation.firstIssue?.kind, .missingTakeProfitOrStopLoss)
+        XCTAssertTrue(buyStore.validation.exceedsAvailableSize)
+        XCTAssertTrue(buyStore.showsSizeError(canUseAPI: true))
+
+        buyStore.prepareMarketOrder()
+        buyStore.setSimpleInputText("2")
+        buyStore.toggleSizingMode()
+        XCTAssertEqual(buyStore.sizingMode, .notional)
+        buyStore.setSimpleInputText("270.68")
+        buyStore.realtimeQuote = makeQuote(bid: 200.00, ask: 200.00)
+        buyStore.toggleSizingMode()
+        XCTAssertEqual(buyStore.draft.quantityText, "1.3534")
+
+        let quickFillStore = TradeStore(symbol: "AAPL", side: .buy, orderType: .market, sizingMode: .shares, seed: buySeed)
+        quickFillStore.setSimpleInputText("10")
+        quickFillStore.toggleSizingMode()
+        quickFillStore.fillQuickAmount(percent: Decimal(1))
+        quickFillStore.realtimeQuote = makeQuote(bid: 200.00, ask: 200.00)
+        quickFillStore.toggleSizingMode()
+        XCTAssertEqual(quickFillStore.draft.quantityText, "17.8309")
+
+        let wholeBuySeed = TradeSeedContext(
+            account: makeAccount(buyingPower: "1000.00", cash: "1000.00", nonMarginableBuyingPower: "1000.00"),
+            asset: makeAsset(fractionable: true),
+            latestQuote: makeQuote(bid: 99.90, ask: 100.00),
+            latestTrade: makeTrade(price: 100.00)
+        )
+        let wholeBuyStore = TradeStore(
+            symbol: "AAPL",
+            side: .buy,
+            orderType: .market,
+            sizingMode: .shares,
+            allowsFractionalShares: false,
+            seed: wholeBuySeed
+        )
+        wholeBuyStore.setSimpleInputText("1")
+        wholeBuyStore.toggleSizingMode()
+        XCTAssertEqual(wholeBuyStore.estimatedQuantity, Decimal(0))
+        wholeBuyStore.toggleSizingMode()
+        XCTAssertEqual(wholeBuyStore.draft.quantityText, "1")
+
+        let fractionalHoldingSeed = TradeSeedContext(
+            account: makeAccount(buyingPower: "1000.00", cash: "1000.00", nonMarginableBuyingPower: "1000.00"),
+            asset: makeAsset(fractionable: true),
+            position: makePosition(quantity: "0.5", quantityAvailable: "0.5", marketValue: "50.00", currentPrice: "100.00"),
+            latestQuote: makeQuote(bid: 100.00, ask: 100.05),
+            latestTrade: makeTrade(price: 100.00)
+        )
+        let wholeSellStore = TradeStore(
+            symbol: "AAPL",
+            side: .sell,
+            orderType: .market,
+            sizingMode: .notional,
+            allowsFractionalShares: false,
+            seed: fractionalHoldingSeed
+        )
+        wholeSellStore.setSimpleInputText("100")
+        XCTAssertEqual(wholeSellStore.validation.firstIssue?.kind, .sellExceedsPosition)
+
+        let ehSeed = TradeSeedContext(
+            account: makeAccount(buyingPower: "1000.00", cash: "1000.00", nonMarginableBuyingPower: "1000.00"),
+            asset: makeAsset(fractionable: true),
+            latestQuote: makeQuote(bid: 99.90, ask: 100.00),
+            latestTrade: makeTrade(price: 100.00)
+        )
+        let ehStore = TradeStore(
+            symbol: "AAPL",
+            side: .buy,
+            orderType: .market,
+            extendedHours: true,
+            sizingMode: .notional,
+            seed: ehSeed
+        )
+        ehStore.setSimpleInputText("1000")
+        let ehWire = ehStore.resolvedSubmissionDraft(for: ehStore.draft)
+        XCTAssertEqual(ehStore.estimatedQuantity, Decimal(string: ehWire.quantityText))
+        ehStore.toggleSizingMode()
+        XCTAssertTrue(ehStore.validation.canSubmit, "\(ehStore.validation.errors)")
+
+        let sellDropSeed = TradeSeedContext(
+            account: makeAccount(buyingPower: "1000.00", cash: "1000.00", nonMarginableBuyingPower: "1000.00"),
+            asset: makeAsset(fractionable: true),
+            position: makePosition(quantity: "10", quantityAvailable: "10", marketValue: "1000.00", currentPrice: "100.00"),
+            latestQuote: makeQuote(bid: 100.00, ask: 100.05),
+            latestTrade: makeTrade(price: 100.00)
+        )
+        let sellDropStore = TradeStore(symbol: "AAPL", side: .sell, orderType: .market, sizingMode: .shares, seed: sellDropSeed)
+        sellDropStore.setSimpleInputText("10")
+        sellDropStore.toggleSizingMode()
+        XCTAssertEqual(sellDropStore.sizingMode, .notional)
+        XCTAssertEqual(sellDropStore.draft.notionalText, "1000")
+        XCTAssertTrue(sellDropStore.validation.canSubmit, "\(sellDropStore.validation.errors)")
+
+        sellDropStore.realtimeQuote = makeQuote(bid: 95.00, ask: 95.05)
+        XCTAssertEqual(sellDropStore.estimatedQuantity, Decimal(string: "10.5263"))
+        XCTAssertEqual(sellDropStore.validation.firstIssue?.kind, .sellExceedsPosition)
+        XCTAssertFalse(sellDropStore.validation.canSubmit)
+        XCTAssertTrue(sellDropStore.validation.exceedsAvailableSize)
+
+        sellDropStore.toggleSizingMode()
+        XCTAssertEqual(sellDropStore.sizingMode, .shares)
+        XCTAssertEqual(sellDropStore.draft.quantityText, "10")
+        XCTAssertTrue(sellDropStore.validation.canSubmit, "\(sellDropStore.validation.errors)")
     }
 
     func testShortCoverBuyAndLockedLongPositionBehavior() {
