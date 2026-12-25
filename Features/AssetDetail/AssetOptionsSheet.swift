@@ -20,6 +20,9 @@ struct AssetOptionsSheet: View {
                     store: store,
                     hasCredentials: app.canBrowseMarkets
                 )
+                .vicuRefreshable(isLoading: store.isLoading || store.isLoadingExpirations) {
+                    store.refreshAll(forceReload: true)
+                }
             }
             .background(Color(.systemBackground))
             .navigationTitle(L10n.AssetDetail.optionsTitle(symbol: store.symbol, locale: app.appLanguage.locale))
@@ -276,9 +279,6 @@ private struct AssetOptionsContent: View {
                 }
 
             }
-        }
-        .refreshable {
-            store.refreshAll(forceReload: true)
         }
     }
 }

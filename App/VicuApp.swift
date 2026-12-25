@@ -55,6 +55,8 @@ struct VicuApp: App {
 }
 
 private struct RootView: View {
+    @UserPreference(AppConfigurationKeys.App.loadingStyle) private var loadingStyle
+    @UserPreference(AppConfigurationKeys.App.refreshStyle) private var refreshStyle
     @UserPreference(AppConfigurationKeys.App.marketColors) private var marketColors
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -290,6 +292,8 @@ private struct RootView: View {
                 break
             }
         }
+        .environment(\.vicuLoadingStyle, loadingStyle)
+        .environment(\.vicuRefreshStyle, refreshStyle)
         .environment(\.marketColors, marketColors)
         .onChange(of: marketColors, initial: true) { _, mode in
             if mode.share(in: MarketColorMode.sharedDefaults) {
@@ -490,8 +494,7 @@ private enum OrdersRoute: Hashable {
 private struct CredentialBootstrapView: View {
     var body: some View {
         VStack(spacing: 12) {
-            ProgressView()
-                .controlSize(.regular)
+            VicuParticleMark()
 
             Text(L10n.BrokerSettings.bootstrapLoading)
                 .font(AppTypography.detail)

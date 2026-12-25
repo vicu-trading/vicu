@@ -132,7 +132,7 @@ struct NotificationSettingsView: View {
             AppSettingsRow(
                 title: L10n.NotificationSettings.signalAlerts,
                 systemImage: AppIcon.Settings.signalMarkers,
-                badgeColor: .gray
+                badgeColor: .teal
             )
         }
         .disabled(!isAllowed || alerts.isUpdating)

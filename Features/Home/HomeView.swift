@@ -76,7 +76,7 @@ struct HomeView: View {
             }
         }
         .animation(.snappy(duration: 0.18), value: loadingState)
-        .refreshable {
+        .vicuRefreshable {
             await app.refresh()
         }
         .task(id: intelligenceSignature) {

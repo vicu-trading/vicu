@@ -192,8 +192,48 @@ struct WatchlistsView: View {
         }
     }
 
-    @ViewBuilder
+    private var displaysWatchlist: Bool {
+        app.canBrowseMarkets && !store.needsInitialLoad
+    }
+
     private var content: some View {
+        VStack(spacing: 0) {
+            if displaysWatchlist && !isEditing {
+                WatchlistChipBar(
+                    watchlists: store.watchlists,
+                    selectedWatchlistID: store.selectedWatchlist?.id,
+                    canEditLists: store.isStoredOnServer,
+                    select: { store.select($0) },
+                    addSymbol: { presentedSheet = .addSymbol($0) },
+                    edit: beginEditing,
+                    delete: { pendingDelete = $0 }
+                )
+            }
+
+            watchlistBody
+                .vicuRefreshable {
+                    if displaysWatchlist {
+                        await refresh()
+                    } else {
+                        await store.load(app: app, forceReload: true, isUserInitiated: true)
+                    }
+                }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if displaysWatchlist, !isEditing, !selectedSymbols.isEmpty {
+                        WatchlistListHeader(
+                            openBuySignals: openBuySignals,
+                            sortOrder: $sortOrder
+                        )
+                        .padding(.horizontal, AppTheme.Spacing.pageHorizontal + 4)
+                        .background(AppTheme.ColorToken.pageBackground)
+                    }
+                }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    @ViewBuilder
+    private var watchlistBody: some View {
         if !app.canBrowseMarkets {
             paddedEmptyState {
                 AppEmptyStateView(
@@ -222,29 +262,12 @@ struct WatchlistsView: View {
             } else {
                 WatchlistsLoadingView()
             }
-        } else {
-            VStack(spacing: 0) {
-                if !isEditing {
-                    WatchlistChipBar(
-                        watchlists: store.watchlists,
-                        selectedWatchlistID: store.selectedWatchlist?.id,
-                        canEditLists: store.isStoredOnServer,
-                        select: { store.select($0) },
-                        addSymbol: { presentedSheet = .addSymbol($0) },
-                        edit: beginEditing,
-                        delete: { pendingDelete = $0 }
-                    )
-                }
-
-                if let selectedWatchlist {
-                    if selectedWatchlist.symbols.isEmpty {
-                        emptyWatchlist(selectedWatchlist)
-                    } else {
-                        symbolsList(selectedWatchlist)
-                    }
-                }
+        } else if let selectedWatchlist {
+            if selectedWatchlist.symbols.isEmpty {
+                emptyWatchlist(selectedWatchlist)
+            } else {
+                symbolsList(selectedWatchlist)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
 
@@ -304,19 +327,6 @@ struct WatchlistsView: View {
         .scrollContentBackground(.hidden)
         .contentMargins(.top, isEditing ? 8 : 4, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if !isEditing {
-                WatchlistListHeader(
-                    openBuySignals: openBuySignals,
-                    sortOrder: $sortOrder
-                )
-                .padding(.horizontal, AppTheme.Spacing.pageHorizontal + 4)
-                .background(AppTheme.ColorToken.pageBackground)
-            }
-        }
-        .refreshable {
-            await refresh()
-        }
     }
 
     @ViewBuilder
@@ -430,9 +440,6 @@ struct WatchlistsView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .refreshable {
-            await refresh()
-        }
     }
 
     private var quotesState: WatchlistQuotesState {
@@ -465,9 +472,6 @@ struct WatchlistsView: View {
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
                 .padding(.top, AppTheme.Spacing.pageTop)
                 .padding(.bottom, AppTheme.Spacing.pageBottom)
-        }
-        .refreshable {
-            await store.load(app: app, forceReload: true, isUserInitiated: true)
         }
     }
 

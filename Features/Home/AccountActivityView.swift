@@ -28,7 +28,7 @@ struct AccountActivityView: View {
         .task {
             await loadIfNeeded()
         }
-        .refreshable {
+        .vicuRefreshable {
             await loadActivities(reset: true)
         }
         .toolbar(.hidden, for: .tabBar)
@@ -37,7 +37,7 @@ struct AccountActivityView: View {
     @ViewBuilder
     private var content: some View {
         if isLoading && activityRows.isEmpty {
-            ProgressView(L10n.AccountActivity.loading)
+            VicuLoadingView(L10n.AccountActivity.loading)
                 .frame(maxWidth: .infinity, minHeight: 280)
         } else if activityRows.isEmpty, let loadErrorMessage {
             ContentUnavailableView {

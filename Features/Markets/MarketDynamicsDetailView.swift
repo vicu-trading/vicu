@@ -135,7 +135,7 @@ struct MarketDynamicsDetailView: View {
         .onChange(of: temperature != nil) { _, _ in
             syncSelectedSegmentToAvailableData()
         }
-        .refreshable {
+        .vicuRefreshable {
             await refresh(forceRefresh: true)
         }
         .task {

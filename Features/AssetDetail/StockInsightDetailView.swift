@@ -101,7 +101,7 @@ struct StockInsightDetailView: View {
                 await app.followStockInsight(symbol: symbol, forceRefresh: retry)
             }
         }
-        .refreshable {
+        .vicuRefreshable {
             if await app.fetchStockInsight(symbol: symbol, forceRefresh: true).isGenerating {
                 insightRefreshToken += 1
             }

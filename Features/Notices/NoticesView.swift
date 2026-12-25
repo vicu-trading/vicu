@@ -4,6 +4,7 @@ struct NoticesView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.locale) private var locale
+    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 24
     @State private var presented: AppNotice?
 
     var body: some View {
@@ -31,7 +32,7 @@ struct NoticesView: View {
         .globalNotice()
         .navigationTitle(L10n.Notices.title)
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable {
+        .vicuRefreshable {
             do {
                 try await app.loadNotices()
             } catch where !error.isRequestCancellation {
@@ -47,9 +48,11 @@ struct NoticesView: View {
     private var unavailable: some View {
         switch app.noticeStore.phase {
         case .loading:
-            ProgressView()
+            VicuLoadingView()
+                .allowsHitTesting(false)
         case .loaded:
             ContentUnavailableView(L10n.Notices.empty, systemImage: "megaphone")
+                .allowsHitTesting(false)
         case .failed:
             ContentUnavailableView {
                 Label(L10n.Notices.loadFailed, systemImage: "exclamationmark.triangle")
@@ -66,7 +69,7 @@ struct NoticesView: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             NoticeIcon(severity: notice.severity)
                 .font(.body)
-                .frame(minWidth: 24)
+                .frame(minWidth: iconWidth)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: notice.title.text(locale: locale))

@@ -1,7 +1,21 @@
 import SwiftUI
 import UIKit
 
+extension EnvironmentValues {
+    @Entry var usesParticleChartLoader = false
+}
+
+struct ChartParticleLoader: View {
+    var body: some View {
+        VicuParticleMark(initialPhase: 1.02)
+            .unredacted()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .transition(.opacity.animation(.easeOut(duration: 0.15)))
+    }
+}
+
 struct FinancialChartView: View {
+    @Environment(\.usesParticleChartLoader) private var usesParticleChartLoader
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let series: FinancialChartSeries
@@ -14,7 +28,6 @@ struct FinancialChartView: View {
     @Binding var isScrubbing: Bool
 
     @State private var viewport: FinancialChartViewport
-    @State private var lastHapticPointID: TimeInterval?
     @State private var scrubSplitX: CGFloat = 0
     @State private var trailingDimOpacity: Double = 1.0
     @State private var scrubAxisDates: [Date?] = []
@@ -203,6 +216,8 @@ struct FinancialChartView: View {
                             }
                         )
                     }
+                } else if isLoading && usesParticleChartLoader {
+                    ChartParticleLoader()
                 } else if isLoading {
                     FinancialChartLoadingWaveView(
                         market: style.market,
@@ -508,13 +523,8 @@ struct FinancialChartView: View {
             return
         }
 
-        if lastHapticPointID != nearest.id {
-            if let previous = selection?.point {
-                AppFeedback.play(Self.crossesSession(from: previous, to: index, in: lookupPoints) ? .chartDay : .chartTick)
-            } else {
-                AppFeedback.play(.chartStart)
-            }
-            lastHapticPointID = nearest.id
+        if let previous = selection?.point, Self.crossesSession(from: previous, to: index, in: lookupPoints) {
+            AppFeedback.play(.chartDay)
         }
 
         selection = FinancialChartSelection(point: nearest, index: index, axisDates: scrubAxisDates)
@@ -533,7 +543,6 @@ struct FinancialChartView: View {
     private func clearSelection() {
         selection = nil
         isScrubbing = false
-        lastHapticPointID = nil
         scrubAxisDates = []
         withAnimation(.easeOut(duration: 0.18)) {
             trailingDimOpacity = 1.0

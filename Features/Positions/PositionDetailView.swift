@@ -65,7 +65,7 @@ struct PositionDetailView: View {
                 }
             }
         }
-        .refreshable {
+        .vicuRefreshable {
             await loadPosition()
             await loadUnderlyingPrice()
         }
@@ -99,7 +99,7 @@ struct PositionDetailView: View {
     @ViewBuilder
     private var content: some View {
         if isLoading && position == nil {
-            ProgressView(L10n.PositionDetail.loading)
+            VicuLoadingView(L10n.PositionDetail.loading)
                 .frame(maxWidth: .infinity, minHeight: 280)
         } else if let position {
             PositionOverviewPanel(position: position, title: L10n.PositionDetail.overview)

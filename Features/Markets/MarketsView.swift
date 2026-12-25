@@ -196,7 +196,7 @@ struct MarketsView: View {
                 marketDiscoveryContent
             }
         }
-        .refreshable {
+        .vicuRefreshable {
             await refreshAll(forceRefresh: true, isUserInitiated: true)
         }
     }

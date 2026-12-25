@@ -71,7 +71,7 @@ struct PositionsView: View {
             }
         }
         .toolbar(.hidden, for: .tabBar)
-        .refreshable {
+        .vicuRefreshable {
             await refreshPositions()
         }
     }
@@ -103,7 +103,7 @@ struct PositionsView: View {
                 }
             }
         }
-        .refreshable {
+        .vicuRefreshable {
             await refreshPositions()
         }
         .task {
@@ -121,7 +121,7 @@ struct PositionsView: View {
     @ViewBuilder
     private func content(snapshot: PositionCategorySnapshot) -> some View {
         if snapshot.isEmpty, !app.portfolio.hasLoadedPositions, app.portfolio.isRefreshing || !hasLoaded {
-            ProgressView(L10n.Positions.loading)
+            VicuLoadingView(L10n.Positions.loading)
                 .frame(maxWidth: .infinity, minHeight: 280)
         } else if snapshot.isEmpty, !app.portfolio.hasLoadedPositions {
             PortfolioLoadFailureView(title: L10n.Positions.loadFailedTitle, style: .page)

@@ -32,6 +32,7 @@ final class AssetOptionsStore {
     @ObservationIgnored private weak var app: AppModel?
     @ObservationIgnored private var rowIDs = Set<String>()
     @ObservationIgnored private var activeResetRequestKey: AssetOptionsRequestKey?
+    @ObservationIgnored private var loadedRequestKey: AssetOptionsRequestKey?
 
     init(symbol: String, displayName: String) {
         self.symbol = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -127,7 +128,7 @@ final class AssetOptionsStore {
     }
 
     func loadMoreIfNeeded(force: Bool = false) {
-        guard let nextPageToken else {
+        guard let nextPageToken, !isLoading, !isLoadingMore else {
             return
         }
 
@@ -202,7 +203,7 @@ final class AssetOptionsStore {
             .do(onNext: { [weak self] _ in
                 self?.beginLoadMore()
             })
-            .flatMapFirst { request in
+            .flatMapLatest { request in
                 assetOptionsChainLoad(app: app, request: request)
             }
             .observe(on: MainScheduler.instance)
@@ -219,13 +220,20 @@ final class AssetOptionsStore {
 
     private func beginResetLoad(_ request: AssetOptionsChainRequest) {
         activeResetRequestKey = request.requestKey
-        rows = []
-        rowIDs = []
-        nextPageToken = nil
+        if loadedRequestKey != request.requestKey {
+            clearRows()
+        }
         isLoading = true
         isLoadingMore = false
         errorMessage = nil
         loadMoreErrorMessage = nil
+    }
+
+    private func clearRows() {
+        rows = []
+        rowIDs = []
+        nextPageToken = nil
+        loadedRequestKey = nil
     }
 
     private func beginLoadMore() {
@@ -275,6 +283,7 @@ final class AssetOptionsStore {
             if request.isReset {
                 rows = Self.sortedRows(pageRows)
                 rowIDs = Set(rows.map(\.id))
+                loadedRequestKey = request.requestKey
                 activeResetRequestKey = nil
                 isLoading = false
             } else {
@@ -287,9 +296,6 @@ final class AssetOptionsStore {
             }
 
             if request.isReset {
-                rows = []
-                rowIDs = []
-                nextPageToken = nil
                 errorMessage = displayErrorMessage(for: error)
                 activeResetRequestKey = nil
                 isLoading = false
@@ -315,7 +321,7 @@ final class AssetOptionsStore {
             return activeResetRequestKey == nil || activeResetRequestKey == request.requestKey
         }
 
-        return true
+        return !isLoading && request.pageToken == nextPageToken
     }
 
     private func setExpirationOptions(_ expirations: [AssetOptionExpiration]) {

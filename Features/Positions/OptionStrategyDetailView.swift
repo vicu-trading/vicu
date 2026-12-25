@@ -109,7 +109,7 @@ struct OptionStrategyDetailView: View {
         .sheet(item: $sharePayload) { payload in
             OptionStrategyShareSheet(payload: payload)
         }
-        .refreshable {
+        .vicuRefreshable {
             await refresh()
         }
         .task(id: initialGroup.underlying) {

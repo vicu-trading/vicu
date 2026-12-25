@@ -55,15 +55,54 @@ final class PageCacheTests: XCTestCase {
 
 extension PageCacheTests {
     @MainActor
-    private func marketApp(api: MarketCacheFixture, cache: MemoryPageCacheStore) -> AppModel {
+    private func marketApp(
+        api: MarketCacheFixture, cache: MemoryPageCacheStore, options: OptionPages? = nil
+    ) -> AppModel {
         let services = AppServices.testing(
             vicuTrading: api,
-            vicuMarket: MarketCacheFixtureMarket(),
+            vicuMarket: MarketCacheFixtureMarket(options: options),
             pageCache: cache
         )
         let app = AppModel(services: services)
         app.activateTestAccount(environment: .paper)
         return app
+    }
+
+    @MainActor
+    func testRefreshingOptionsKeepsRowsUntilResultsArrive() async throws {
+        func page(_ symbol: String) -> AlpacaOptionChainPage {
+            AlpacaOptionChainPage(snapshots: [AlpacaOptionSnapshot(
+                contractSymbol: symbol, latestTrade: nil, latestQuote: nil, greeks: nil, impliedVolatility: nil
+            )], nextPageToken: nil)
+        }
+        func settle(_ condition: () -> Bool) async {
+            for _ in 0..<400 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+        }
+        let first = "AAPL270115C00200000", second = "AAPL270115C00210000"
+        let options = OptionPages()
+        options.results = [.success(page(first)), .success(page(second)), .failure(.emptyResponse)]
+        let app = marketApp(api: MarketCacheFixture(), cache: MemoryPageCacheStore(), options: options)
+        let store = AssetOptionsStore(symbol: "AAPL", displayName: "Apple")
+        store.start(app: app)
+        defer { store.stop() }
+        await settle { !store.rows.isEmpty && !store.isLoading }
+        XCTAssertEqual(store.rows.map(\.id), [first])
+
+        store.reloadOptions(forceReload: true)
+        await settle { store.isLoading }
+        XCTAssertTrue(store.isLoading)
+        XCTAssertEqual(store.rows.map(\.id), [first])
+        await settle { !store.isLoading }
+        XCTAssertEqual(store.rows.map(\.id), [second])
+
+        store.reloadOptions(forceReload: true)
+        await settle { store.errorMessage != nil }
+        XCTAssertNotNil(store.errorMessage)
+        XCTAssertEqual(store.rows.map(\.id), [second])
+
+        store.selectFilter(.puts)
+        await settle { store.rows.isEmpty }
+        XCTAssertTrue(store.rows.isEmpty)
     }
 
     @MainActor
@@ -158,7 +197,19 @@ private actor MarketCacheFixture: VicuTradingServicing {
     func getAsset(target: VicuAccountTargetDTO, symbolOrAssetID: String) async throws -> AlpacaAsset { throw APIClientError.emptyResponse }
 }
 
+@MainActor
+private final class OptionPages {
+    var results: [Result<AlpacaOptionChainPage, APIClientError>] = []
+
+    func next() throws -> AlpacaOptionChainPage {
+        guard !results.isEmpty else { return AlpacaOptionChainPage(snapshots: [], nextPageToken: nil) }
+        return try results.removeFirst().get()
+    }
+}
+
 private struct MarketCacheFixtureMarket: VicuMarketServicing {
+    var options: OptionPages?
+
     func fetchMarketOverviewData() async throws -> VicuMarketOverviewData {
         VicuMarketOverviewData(
             indexQuotes: [],
@@ -173,7 +224,8 @@ private struct MarketCacheFixtureMarket: VicuMarketServicing {
     func fetchStockSnapshot(symbol: String) async throws -> AlpacaStockSnapshot? { nil }
     func fetchDailyBars(symbol: String, from startDate: Date, to endDate: Date) async throws -> [AlpacaMarketBar] { [] }
     func fetchOptionChain(symbol: String, type: AlpacaOptionContractType?, expirationDate: String?, limit: Int, pageToken: String?) async throws -> AlpacaOptionChainPage {
-        AlpacaOptionChainPage(snapshots: [], nextPageToken: nil)
+        guard let options else { return AlpacaOptionChainPage(snapshots: [], nextPageToken: nil) }
+        return try await options.next()
     }
     func fetchOptionSnapshots(symbols: [String], limit: Int) async throws -> AlpacaOptionSnapshotsPage {
         AlpacaOptionSnapshotsPage(snapshots: [], nextPageToken: nil)

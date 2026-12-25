@@ -27,6 +27,9 @@ struct AssetNewsSheet: View {
     var body: some View {
         NavigationStack {
             content
+                .vicuRefreshable {
+                    await loadNews(reset: true, forceReload: true)
+                }
                 .background(Color(.systemBackground))
                 .navigationTitle(L10n.AssetDetail.newsTitle(symbol: symbol, locale: app.appLanguage.locale))
                 .navigationBarTitleDisplayMode(.inline)
@@ -102,9 +105,6 @@ struct AssetNewsSheet: View {
                 }
 
             }
-        }
-        .refreshable {
-            await loadNews(reset: true, forceReload: true)
         }
     }
 
@@ -383,8 +383,7 @@ private final class AssetNewsRelativeTimeFormatter: @unchecked Sendable {
 private struct AssetNewsLoadingView: View {
     var body: some View {
         VStack(spacing: 12) {
-            ProgressView()
-                .controlSize(.regular)
+            VicuParticleMark()
 
             Text(L10n.AssetDetail.newsLoading)
                 .font(AppTypography.detail)

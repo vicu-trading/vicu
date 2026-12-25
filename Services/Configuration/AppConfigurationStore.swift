@@ -21,6 +21,18 @@ enum AppConfigurationKeys {
             defaultValue: .live
         )
 
+        static let loadingStyle = AppConfigurationKey<VicuLoadingStyle>(
+            namespace: "app",
+            name: "particle_loading_style",
+            defaultValue: .monochrome
+        )
+
+        static let refreshStyle = AppConfigurationKey<VicuLoadingStyle>(
+            namespace: "app",
+            name: "loading_style",
+            defaultValue: .color
+        )
+
         static let marketColors = AppConfigurationKey<MarketColorMode>(
             namespace: "app",
             name: MarketColorMode.storageKey,

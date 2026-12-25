@@ -140,7 +140,7 @@ struct MembershipView: View {
         }
         .globalNotice()
         .navigationTitle("acct.membership")
-        .refreshable { await app.refreshVicuUserSessionSilently() }
+        .vicuRefreshable { await app.refreshVicuUserSessionSilently() }
         .task { await app.refreshVicuUserSessionSilently() }
     }
 }
@@ -180,7 +180,7 @@ struct AccountSecurityView: View {
         .navigationBarTitleDisplayMode(.inline)
         .appFeedback(.completed, trigger: completed)
         .task { await reload() }
-        .refreshable { await reload() }
+        .vicuRefreshable { await reload() }
     }
 
     private func passkeySection(_ user: VicuSession) -> some View {

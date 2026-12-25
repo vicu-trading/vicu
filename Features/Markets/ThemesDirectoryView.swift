@@ -178,7 +178,7 @@ struct ThemesDirectoryView: View {
         .sheet(item: $rotationSharePayload) { payload in
             ThemeRotationShareSheet(payload: payload)
         }
-        .refreshable {
+        .vicuRefreshable {
             _ = try? await app.fetchInvestmentThemes(forceRefresh: true)
         }
         .task(id: app.canBrowseMarkets) {
@@ -208,7 +208,7 @@ struct ThemesDirectoryView: View {
             ContentUnavailableView(L10n.Markets.themesEmpty, systemImage: AppIcon.Market.overviewEmpty)
                 .frame(maxWidth: .infinity, minHeight: 240)
         } else {
-            ProgressView()
+            VicuLoadingView()
                 .frame(maxWidth: .infinity, minHeight: 240)
         }
     }

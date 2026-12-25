@@ -53,7 +53,12 @@ final class AppFeedback {
 
     func prepare() {
         guard isActive, let settings = preferences?[FeedbackPreferences.key] else { return }
+        if !settings.chartHaptics { output.stopChart() }
         output.prepare(sounds: settings.sounds, haptics: settings.haptics)
+    }
+
+    func endChartScrub() {
+        output.stopChart()
     }
 
     func prepareHaptics() {
@@ -208,6 +213,32 @@ final class AppFeedback {
         for key in keys { orders.notePlayed(key, at: now) }
         guard !pattern.isSilent else { return }
         output.play(pattern)
+    }
+}
+
+@MainActor
+final class ChartScrubFeedback {
+    private var lastX: CGFloat?
+    private let feedback: AppFeedback
+
+    init(feedback: AppFeedback = .shared) {
+        self.feedback = feedback
+    }
+
+    func move(to x: CGFloat, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        if let previous = lastX {
+            guard abs(x - previous) >= 0.5 else { return }
+            feedback.emit(.chartTick, at: time)
+        } else {
+            feedback.emit(.chartStart, at: time)
+        }
+        lastX = x
+    }
+
+    func end() {
+        guard lastX != nil else { return }
+        lastX = nil
+        feedback.endChartScrub()
     }
 }
 

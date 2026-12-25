@@ -202,7 +202,7 @@ struct SymbolSignalView: View {
         .task(id: analysisFollowID) {
             await followPendingAnalysis()
         }
-        .refreshable {
+        .vicuRefreshable {
             await load()
         }
     }

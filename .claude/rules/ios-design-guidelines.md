@@ -96,6 +96,8 @@
 | 快捷仓位比例（`25% / 50% / 75% / 最大`） | 无描边浅填充，选中态反色高亮 | 四周硬边框按钮 |
 | 筛选弹窗内的多选标的列表 | Sheet 内用 `NavigationLink` 推入二级原生 `List(.insetGrouped)` + `.searchable` | 在竖向 `ScrollView` 内再嵌套竖向 `ScrollView` 下拉框 |
 | 确认/操作抽屉弹窗 | 统一复用 `DesignSystem/Components/AppConfirmationSheet.swift` 家族组件（`AppActionSheetContainer`、`AppSheetCloseButton`、`AppSheetInfoCard`、`AppSheetActionButton`、`AppSheetDivider`） | 各页面重复手绘 Sheet 标题栏、自定义 `×` 按钮和底部按钮 |
+| 下拉刷新 | `ScrollView`、`List`、`Form` 统一使用 `.vicuRefreshable` | 系统 `.refreshable`、自建刷新控件 |
+| 整块内容等待加载 | `VicuLoadingView`，仅在没有可展示数据时出现 | 遮挡已有数据，或整页使用 `ProgressView()` |
 | 不可逆破坏性操作（撤单、平仓、删自选、删 API 凭证） | 必须有显式二次确认（确认抽屉或原生 `.alert` / `.confirmationDialog`）+ `role: .destructive` | 点击即直接执行不可逆删除 |
 
 ### 4.2 表单、键盘与 CTA 文案细节
@@ -191,4 +193,4 @@
 - [ ] **输入与动效**：主动打字是否 0ms 瞬时直出（无 `.numericText` 滚动）？数字键盘弹窗是否有完成栏并兼容 `,`？
 - [ ] **加载与防跳动**：本地已有数据是否首帧直出？异步区是否用 1:1 `.redacted` 中性占位或固定行高预留，无布局闪烁？
 - [ ] **手势与无障碍**：滚动内图表是否横向仲裁？小按钮热区是否 ≥ `44×44pt`？失败态是否有重试按钮？声音与触感是否符合共用规范、已去重并尊重偏好？
-- [ ] **金融与真机**：计算是否全 `Decimal`、术语是否专业统一、所有改动是否已通过单元测试并安装到真机验证？
+- [ ] **金融与真机**：计算是否全 `Decimal`、术语是否专业统一、有对应测试的改动是否已只运行相关测试？是否已构建并安装到真机？
