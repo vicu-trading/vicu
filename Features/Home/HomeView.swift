@@ -7,11 +7,14 @@ struct HomeView: View {
     @State private var activeNavigation: HomeNavigationRoute?
 
     var body: some View {
-        if app.activeAccountContext == nil {
-            guestBody
-        } else {
-            connectedBody
+        Group {
+            if app.activeAccountContext == nil {
+                guestBody
+            } else {
+                connectedBody
+            }
         }
+        .modifier(HomeNoticeToolbar())
     }
 
     private var guestBody: some View {
@@ -124,7 +127,7 @@ private struct HomeNoticeSection: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        if let notice = app.homeNotice {
+        if let notice = app.homeNotice, notice.severity != .info {
             HomeNoticeCard(notice: notice)
                 .padding(.top, topSpacing)
                 .transition(.opacity)

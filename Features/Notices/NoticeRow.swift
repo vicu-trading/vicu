@@ -7,32 +7,31 @@ struct NoticeRow: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             NoticeIcon(severity: notice.severity)
-                .font(.body)
+                .font(.subheadline)
 
             Text(verbatim: notice.title.text(locale: locale))
-                .font(AppTypography.control)
+                .font(AppTypography.rowMeta)
                 .foregroundStyle(.primary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                 .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
 
             Image(systemName: "chevron.forward")
-                .font(.footnote.weight(.semibold))
+                .font(.caption2.weight(.medium))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, 16)
+        .padding(.leading, 14)
+        .padding(.trailing, 12)
         .padding(.vertical, 8)
-        .frame(minHeight: 48)
+        .frame(minWidth: 44, minHeight: 36)
         .accessibilityElement(children: .combine)
     }
 }
 
 struct SurfaceNoticeRow: View {
     let notice: AppNotice
-    var fill = AppTheme.ColorToken.plainSurface
 
     @State private var presented: AppNotice?
 
@@ -41,10 +40,17 @@ struct SurfaceNoticeRow: View {
             presented = notice
         } label: {
             NoticeRow(notice: notice)
-                .background(fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.vertical, 4)
                 .contentShape(Rectangle())
         }
         .buttonStyle(AppSheetPressButtonStyle())
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(AppTheme.ColorToken.groupedSurface)
+                .shadow(color: .black.opacity(0.07), radius: 6, y: 2)
+                .padding(.vertical, 4)
+        }
+        .frame(maxWidth: .infinity)
         .noticeDetail($presented)
     }
 }

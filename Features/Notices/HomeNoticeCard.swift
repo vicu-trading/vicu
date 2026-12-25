@@ -1,5 +1,65 @@
 import SwiftUI
 
+struct HomeNoticeToolbar: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @Environment(\.locale) private var locale
+    @State private var isAtTop = true
+    @State private var availableWidth: CGFloat = 0
+    @State private var presented: AppNotice?
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top < 16
+            } action: { _, atTop in
+                isAtTop = atTop
+            }
+            .toolbar {
+                if isAtTop, availableWidth > 0, let notice = app.homeNotice, notice.severity == .info {
+                    ToolbarItem(placement: .topBarLeading) {
+                        HStack(spacing: 0) {
+                            Button {
+                                presented = notice
+                            } label: {
+                                HStack(spacing: 7) {
+                                    NoticeIcon(severity: notice.severity)
+                                    Text(verbatim: notice.title.text(locale: locale))
+                                        .lineLimit(1)
+                                        .foregroundStyle(.primary)
+                                }
+                                .font(AppTypography.detail)
+                                .padding(.leading, 6)
+                                .padding(.trailing, notice.isDismissible ? 0 : 6)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .accessibilityIdentifier("notice.home")
+
+                            if notice.isDismissible {
+                                Button {
+                                    app.noticeStore.dismiss(notice)
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .accessibilityLabel(L10n.Notices.dismiss)
+                                .accessibilityIdentifier("notice.home.dismiss")
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: max(88, availableWidth - 132))
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+            }
+            .noticeDetail($presented)
+    }
+}
+
 struct HomeNoticeCard: View {
     let notice: AppNotice
 

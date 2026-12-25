@@ -182,7 +182,7 @@ struct MarketsView: View {
     private var discoverLayout: some View {
         BasicLayout(L10n.Markets.title, titleDisplayMode: .inline, style: .scroll(spacing: 16)) {
             if (!app.canBrowseMarkets || overview == nil), let notice = app.notice(on: .markets) {
-                SurfaceNoticeRow(notice: notice, fill: AppTheme.ColorToken.groupedSurface)
+                SurfaceNoticeRow(notice: notice)
                     .accessibilityIdentifier("notice.markets")
             }
             if !app.canBrowseMarkets {

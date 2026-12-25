@@ -13,15 +13,13 @@ extension AppNotice {
             ),
             sample(
                 severity: .info,
-                title: Copy(english: "Updated terms take effect January 15", chinese: "服务条款将于 1 月 15 日更新"),
+                title: Copy(english: "Try sounds and haptics", chinese: "体验声音与触感"),
                 body: Copy(
-                    english: "Sample notice. Please read the changes before January 15.",
-                    chinese: "这是一条示例公告。新条款自 1 月 15 日起生效，请在此之前阅读变更内容。"
+                    english: "Go to More › Sounds & Haptics to preview the feedback and adjust its strength.",
+                    chinese: "前往「更多 › 声音与触感」，试听操作音效，调整触感力度。"
                 ),
                 surfaces: [.home],
-                minutesAgo: 420,
-                linkTitle: Copy(english: "View changes", chinese: "查看变更"),
-                linkAddress: "/terms/"
+                minutesAgo: 420
             ),
             sample(
                 severity: .warning,

@@ -16,11 +16,13 @@ struct GlobalNoticeStrip: View {
                 } label: {
                     NoticeRow(notice: notice)
                         .modifier(FloatingNoticeSurface())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-                .padding(.top, 8)
-                .padding(.bottom, bottomSpacing)
+                .padding(.top, 4)
+                .padding(.bottom, max(0, bottomSpacing - 4))
                 .transition(.opacity)
                 .accessibilityIdentifier("notice.global")
             }
@@ -50,7 +52,7 @@ struct NoticeTradeBar<Bar: View>: View {
 }
 
 private struct FloatingNoticeSurface: ViewModifier {
-    private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+    private let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
@@ -61,7 +63,7 @@ private struct FloatingNoticeSurface: ViewModifier {
             content
                 .contentShape(shape)
                 .background(.regularMaterial, in: shape)
-                .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+                .shadow(color: .black.opacity(0.07), radius: 6, y: 2)
         }
     }
 }
