@@ -5063,22 +5063,6 @@
         }
       }
     },
-    "feedback.footer": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sounds respect Silent Mode and mix with other audio. Manage notification sounds separately in iOS Settings."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音效遵循设备静音模式，可与其他音频同时播放。通知声音由系统设置单独控制。"
-          }
-        }
-      }
-    },
     "feedback.glass": {
       "localizations": {
         "en": {

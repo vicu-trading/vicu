@@ -36,15 +36,11 @@ struct FeedbackSettingsView: View {
             }
             .tint(.green)
 
-            Section {
+            Section("feedback.preview") {
                 preview("feedback.tick", .favoriteAdded)
                 preview("feedback.latch", .accountChanged)
                 preview("feedback.glass", .saved)
                 preview("feedback.knock", .orderRejected)
-            } header: {
-                Text("feedback.preview")
-            } footer: {
-                Text("feedback.footer")
             }
         }
         .navigationTitle("feedback.title")
