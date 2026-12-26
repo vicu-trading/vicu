@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum BasicLayoutStyle {
-    case scroll(spacing: CGFloat = AppTheme.Spacing.section)
+    case scroll(spacing: CGFloat = AppTheme.Spacing.section, holdsLiveUpdates: Bool = false)
     case form
     case list
 }
@@ -70,18 +70,29 @@ struct BasicLayout<TitleAccessory: View, Content: View>: View {
             }
     }
 
+    private func scrollContent(spacing: CGFloat) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: spacing) {
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .padding(.top, AppTheme.Spacing.pageTop)
+            .padding(.bottom, AppTheme.Spacing.pageBottom)
+        }
+    }
+
     @ViewBuilder
     private var contentBody: some View {
         switch style {
-        case .scroll(let spacing):
-            ScrollView {
-                VStack(alignment: .leading, spacing: spacing) {
-                    content
+        case .scroll(let spacing, let holdsLiveUpdates):
+            Group {
+                if holdsLiveUpdates {
+                    scrollContent(spacing: spacing)
+                        .holdsLiveUpdatesWhileScrolling()
+                } else {
+                    scrollContent(spacing: spacing)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-                .padding(.top, AppTheme.Spacing.pageTop)
-                .padding(.bottom, AppTheme.Spacing.pageBottom)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .scrollContentBackground(.hidden)

@@ -2,11 +2,28 @@ import Foundation
 
 extension AppModel {
     var investmentThemes: [InvestmentTheme] {
-        themeCatalog.map { $0.withQuote(themeQuotes[$0.slug].flatMap(\.quote)) }
+        investmentThemes(using: themeQuotes)
+    }
+
+    func investmentThemes(using quotes: [String: VersionedThemeQuote]) -> [InvestmentTheme] {
+        themeCatalog.map { $0.withQuote(quotes[$0.slug]?.quote) }
     }
 
     var themeDetailsBySlug: [String: InvestmentThemeDetail] {
         themeDetailRecords.mapValues(composedDetail)
+    }
+
+    var themeMemberships: [String: InvestmentThemeDetail] {
+        themeDetailRecords.mapValues { InvestmentThemeDetail(theme: $0.theme, members: $0.members) }
+    }
+
+    func portfolioThemeExposures(for themes: [InvestmentTheme]) -> [PortfolioThemeExposure] {
+        services.marketIntelligence.computePortfolioExposures(
+            positions: portfolio.positions,
+            themes: themes,
+            detailsBySlug: themeMemberships,
+            currencyCode: portfolio.account?.currency ?? "USD"
+        )
     }
 
     func themeDetail(for slug: String) -> InvestmentThemeDetail? {

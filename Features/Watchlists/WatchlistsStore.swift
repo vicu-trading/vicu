@@ -46,6 +46,8 @@ final class WatchlistsStore {
     @ObservationIgnored private var attemptedImports = Set<String>()
     @ObservationIgnored private var contextGeneration = 0
     @ObservationIgnored private var quotesRequestID = 0
+    @ObservationIgnored private var streamedDuringLoad: Set<String> = []
+    @ObservationIgnored private var streamedPreviousCloses: [String: Double] = [:]
     @ObservationIgnored private var companyNamesRequestID = 0
     @ObservationIgnored private var companyNamesLanguage: AppLanguage?
     @ObservationIgnored private var realtimeDisposeBag = DisposeBag()
@@ -759,10 +761,39 @@ final class WatchlistsStore {
     }
 
     func resetQuotes() {
-        quotesRequestID += 1
+        beginQuotesRequest()
         quotes = [:]
         isLoadingQuotes = false
         quotesFailed = false
+    }
+
+    private func beginQuotesRequest() {
+        quotesRequestID += 1
+        streamedDuringLoad.removeAll(keepingCapacity: true)
+        streamedPreviousCloses.removeAll(keepingCapacity: true)
+    }
+
+    static func keepingStreamedPrice(
+        of current: MarketActiveSymbol,
+        previousClose: Double?,
+        over snapshot: MarketActiveSymbol
+    ) -> MarketActiveSymbol {
+        guard let price = current.price else { return snapshot }
+        let move = RealtimePriceChange(
+            price: price,
+            previousClose: previousClose,
+            priorPrice: snapshot.price,
+            priorChange: snapshot.change,
+            priorPercent: snapshot.percentChange
+        )
+        return MarketActiveSymbol(
+            symbol: current.symbol,
+            companyName: snapshot.companyName ?? current.companyName,
+            price: price,
+            change: move.change ?? current.change,
+            percentChange: move.percentChange ?? current.percentChange,
+            volume: snapshot.volume ?? current.volume
+        )
     }
 
     func loadQuotes(for symbols: [String], app: AppModel) async {
@@ -771,7 +802,7 @@ final class WatchlistsStore {
             return
         }
 
-        quotesRequestID += 1
+        beginQuotesRequest()
         let requestID = quotesRequestID
         isLoadingQuotes = true
         defer {
@@ -786,7 +817,15 @@ final class WatchlistsStore {
                 return
             }
 
-            quotes.merge(fetched) { _, new in new }
+            guard !Task.isCancelled else { return }
+            quotes.merge(fetched) { current, snapshot in
+                guard streamedDuringLoad.contains(current.symbol) else { return snapshot }
+                return Self.keepingStreamedPrice(
+                    of: current,
+                    previousClose: streamedPreviousCloses[current.symbol],
+                    over: snapshot
+                )
+            }
             quotesFailed = false
         } catch where error.isRequestCancellation || error is CancellationError {
             return
@@ -889,44 +928,31 @@ final class WatchlistsStore {
                 channels: AlpacaRealtimeChannel.tradeQuote
             )
             let bag = DisposeBag()
-            var interruption = RealtimeInterruption()
-            source
-                .buffer(
-                    timeSpan: Self.realtimeRefreshInterval,
-                    count: Self.realtimeMaxBatchSize,
-                    scheduler: MainScheduler.instance
-                )
-                .filter { !$0.isEmpty }
-                .map { events in (prices: Self.latestPrices(from: events), hasResumed: Self.hasResumed(events, after: &interruption)) }
+            let previousBag = realtimeDisposeBag
+            defer { withExtendedLifetime(previousBag) {} }
+            realtimeDisposeBag = bag
+            realtimeSignature = signature
+            realtimeTradeBatches(from: source, every: Self.realtimeRefreshInterval, limit: Self.realtimeMaxBatchSize)
                 .observe(on: MainScheduler.instance)
                 .subscribe(
-                    onNext: { [weak self, weak app] update in
-                        Task { @MainActor [weak self, weak app] in
-                            guard let self, let app, self.realtimeSignature == signature else { return }
-                            self.applyRealtimePrices(update.prices, app: app)
-                            if update.hasResumed {
+                    onNext: { [weak self, weak app, weak bag] update in
+                        guard let self, let app, self.realtimeDisposeBag === bag else { return }
+                        self.applyRealtimePrices(update.trades, app: app)
+                        if update.hasResumed {
+                            Task { @MainActor [weak self, weak app, weak bag] in
+                                guard let self, let app, self.realtimeDisposeBag === bag else { return }
                                 await self.loadQuotes(for: symbols, app: app)
                             }
                         }
                     },
-                    onError: { [weak self] _ in
-                        Task { @MainActor [weak self] in
-                            if self?.realtimeSignature == signature {
-                                self?.realtimeSignature = ""
-                            }
-                        }
+                    onError: { [weak self, weak bag] _ in
+                        if self?.realtimeDisposeBag === bag { self?.realtimeSignature = "" }
                     },
-                    onCompleted: { [weak self] in
-                        Task { @MainActor [weak self] in
-                            if self?.realtimeSignature == signature {
-                                self?.realtimeSignature = ""
-                            }
-                        }
+                    onCompleted: { [weak self, weak bag] in
+                        if self?.realtimeDisposeBag === bag { self?.realtimeSignature = "" }
                     }
                 )
                 .disposed(by: bag)
-            realtimeDisposeBag = bag
-            realtimeSignature = signature
         } catch {
             stopRealtime()
         }
@@ -937,48 +963,29 @@ final class WatchlistsStore {
         realtimeSignature = ""
     }
 
-    private static func latestPrices(from events: [AssetRealtimeEvent]) -> [String: AlpacaRealtimeTrade] {
-        var latest: [String: AlpacaRealtimeTrade] = [:]
-        for case .trade(let trade) in events {
-            if let price = trade.price, price.isFinite, price > 0 {
-                latest[WatchlistSymbolParser.listSymbol(from: trade.symbol)] = trade
-            }
-        }
-        return latest
-    }
-
-    private static func hasResumed(_ events: [AssetRealtimeEvent], after interruption: inout RealtimeInterruption) -> Bool {
-        var hasResumed = false
-        for case .connection(let status) in events where interruption.ends(with: status) {
-            hasResumed = true
-        }
-        return hasResumed
-    }
-
     private func applyRealtimePrices(_ updates: [String: AlpacaRealtimeTrade], app: AppModel) {
+        if isLoadingQuotes {
+            streamedDuringLoad.formUnion(updates.keys)
+            streamedPreviousCloses.merge(updates.compactMapValues(\.previousClose)) { _, latest in latest }
+        }
         var next = quotes
         var hasChanges = false
         for (symbol, trade) in updates {
             guard let price = trade.price else { continue }
             let baseline = next[symbol] ?? app.cachedSearchQuote(forSymbol: symbol)
-            let previousClose: Double? = if let previousClose = trade.previousClose {
-                previousClose
-            } else if let oldPrice = baseline?.price, let oldChange = baseline?.change {
-                oldPrice - oldChange
-            } else {
-                nil
-            }
-            let percentChange: Double? = if let previousClose, previousClose > 0 {
-                (price - previousClose) / previousClose
-            } else {
-                baseline?.percentChange
-            }
+            let move = RealtimePriceChange(
+                price: price,
+                previousClose: trade.previousClose,
+                priorPrice: baseline?.price,
+                priorChange: baseline?.change,
+                priorPercent: baseline?.percentChange
+            )
             let quote = MarketActiveSymbol(
                 symbol: symbol,
                 companyName: baseline?.companyName,
                 price: price,
-                change: previousClose.map { price - $0 } ?? baseline?.change,
-                percentChange: percentChange,
+                change: move.change,
+                percentChange: move.percentChange,
                 volume: baseline?.volume
             )
             guard quote != next[symbol] else { continue }
@@ -1071,6 +1078,8 @@ enum WatchlistChangeDisplay: String, Codable {
 enum WatchlistSymbolParser {
     private static let occOptionRegex = try? NSRegularExpression(pattern: "^([A-Z][A-Z0-9]*(?:\\.[A-Z0-9]+)?)([0-9]{6})([CP])([0-9]{1,8})$")
 
+    private static let minimumOptionSymbolLength = 9
+
     private static func isOptionSymbol(_ candidate: String) -> Bool {
         guard let occOptionRegex else {
             return false
@@ -1120,7 +1129,15 @@ enum WatchlistSymbolParser {
         return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private static func isPlainTicker(_ raw: String) -> Bool {
+        (1...16).contains(raw.utf8.count) && raw.utf8.allSatisfy { (65...90).contains($0) }
+    }
+
     static func canonicalEquitySymbol(from raw: String) -> String? {
+        guard !isPlainTicker(raw) else {
+            return raw
+        }
+
         var candidate = symbol(from: raw)
         guard !candidate.isEmpty, !candidate.contains("/") else {
             return nil
@@ -1147,7 +1164,7 @@ enum WatchlistSymbolParser {
             return nil
         }
 
-        if Self.isOptionSymbol(dotNormalized) {
+        if dotNormalized.utf8.count >= minimumOptionSymbolLength, Self.isOptionSymbol(dotNormalized) {
             return nil
         }
 

@@ -1,3 +1,4 @@
+import RxSwift
 import XCTest
 @testable import vicu
 
@@ -48,6 +49,78 @@ final class WatchlistsStoreTests: XCTestCase {
         store.quotes["BRK.B"] = makeQuote("BRK.B", percent: 0.012, price: 460)
         XCTAssertEqual(store.quote(for: " mu ")?.symbol, "MU")
         XCTAssertEqual(store.quote(for: "brk-b")?.price, 460)
+    }
+
+    func testTradeBurstFromBackgroundThreadIsBatchedPerSymbol() {
+        let source = Observable<AssetRealtimeEvent>.create { observer in
+            for index in 0..<256 {
+                observer.onNext(.trade(AlpacaRealtimeTrade(
+                    symbol: index.isMultiple(of: 2) ? "AAPL" : "brk-b",
+                    price: Double(index + 1),
+                    size: nil,
+                    exchange: nil,
+                    timestamp: nil,
+                    conditions: nil,
+                    tape: nil,
+                    previousClose: index == 0 ? 120 : nil
+                )))
+            }
+            observer.onCompleted()
+            return Disposables.create()
+        }
+        .subscribe(on: ConcurrentDispatchQueueScheduler(qos: .userInitiated))
+        let received = expectation(description: "batch")
+        var batches: [RealtimeTradeBatch] = []
+        let subscription = realtimeTradeBatches(from: source, every: .seconds(60), limit: 256)
+            .observe(on: MainScheduler.instance)
+            .subscribe(onNext: { batch in
+                batches.append(batch)
+                received.fulfill()
+            })
+        defer { subscription.dispose() }
+
+        wait(for: [received], timeout: 5)
+
+        XCTAssertEqual(batches.count, 1)
+        XCTAssertEqual(batches.first?.trades["AAPL"]?.price, 255)
+        XCTAssertEqual(batches.first?.trades["BRK.B"]?.price, 256)
+        XCTAssertEqual(batches.first?.trades["AAPL"]?.previousClose, 120)
+        XCTAssertNil(batches.first?.trades["BRK.B"]?.previousClose)
+    }
+
+    func testInterruptionIsConsumedOnceAndIsLocalToEachSubscription() {
+        let source = PublishSubject<AssetRealtimeEvent>()
+        let batches = realtimeTradeBatches(from: source, every: .seconds(60), limit: 1)
+            .observe(on: MainScheduler.instance)
+        let finished = expectation(description: "both subscriptions completed")
+        finished.expectedFulfillmentCount = 2
+        var resumed = [Int]()
+        let first = batches.subscribe(onNext: { _ in resumed.append(1) }, onCompleted: { finished.fulfill() })
+        defer { first.dispose() }
+        source.onNext(.connection(.disconnected))
+        let second = batches.subscribe(onNext: { _ in resumed.append(2) }, onCompleted: { finished.fulfill() })
+        defer { second.dispose() }
+        source.onNext(.connection(.connecting))
+        source.onNext(.connection(.live))
+        source.onNext(.connection(.live))
+        source.onCompleted()
+        wait(for: [finished], timeout: 5)
+        XCTAssertEqual(resumed, [1])
+    }
+
+    func testStreamedPriceUsesTheSnapshotCloseWhenTheTradeHasNone() {
+        let current = MarketActiveSymbol(symbol: "AAPL", companyName: nil, price: 101, change: 6, percentChange: 6.0 / 95, volume: nil)
+        let snapshot = MarketActiveSymbol(symbol: "AAPL", companyName: "Apple", price: 100.5, change: 0.5, percentChange: 0.005, volume: 10)
+
+        let inferred = WatchlistsStore.keepingStreamedPrice(of: current, previousClose: nil, over: snapshot)
+        XCTAssertEqual(inferred.price, 101)
+        XCTAssertEqual(inferred.change, 1)
+        XCTAssertEqual(inferred.percentChange, 0.01)
+        XCTAssertEqual(inferred.companyName, "Apple")
+        XCTAssertEqual(inferred.volume, 10)
+
+        let explicit = WatchlistsStore.keepingStreamedPrice(of: current, previousClose: 101, over: snapshot)
+        XCTAssertEqual(explicit.change, 0)
     }
 
     func testQuotableEquitySymbolsFiltersCryptoOptionsAndNormalizesDash() {

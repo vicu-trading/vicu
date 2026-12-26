@@ -1,7 +1,11 @@
 import Foundation
+import Synchronization
 import SwiftUI
 
 enum AppLocale {
+    private static let resolvedIdentifiers = Mutex<[String: String]>([:])
+    private static let resolvedLocales = Mutex<[String: Locale]>([:])
+
     static let defaultIdentifier = "en"
     static let simplifiedChineseIdentifier = "zh-Hans"
     static let supportedIdentifiers = [defaultIdentifier, simplifiedChineseIdentifier]
@@ -19,11 +23,24 @@ enum AppLocale {
     }
 
     static func resolvedLocale(for locale: Locale) -> Locale {
-        Locale(identifier: resolvedIdentifier(for: locale))
+        let identifier = resolvedIdentifier(for: locale)
+        return resolvedLocales.withLock { cache in
+            if let cached = cache[identifier] { return cached }
+            let resolved = Locale(identifier: identifier)
+            cache[identifier] = resolved
+            return resolved
+        }
     }
 
     static func resolvedIdentifier(for locale: Locale) -> String {
-        resolvedIdentifier(forPreferences: localePreferences(for: locale))
+        let source = locale.identifier
+        if let cached = resolvedIdentifiers.withLock({ $0[source] }) { return cached }
+        let resolved = resolvedIdentifier(forPreferences: localePreferences(for: locale))
+        resolvedIdentifiers.withLock { cache in
+            if cache.count >= 32 { cache.removeAll(keepingCapacity: true) }
+            cache[source] = resolved
+        }
+        return resolved
     }
 
     static func resolvedIdentifier(forPreferences preferences: [String]) -> String {
@@ -93,7 +110,20 @@ enum L10n {
         return String(format: string(key, locale: resolvedLocale), locale: resolvedLocale, arguments: arguments)
     }
 
+    private static let localizedBundles = Mutex<[String: Bundle]>([:])
+
     private static func localizedBundle(for locale: Locale) -> Bundle {
+        let identifier = locale.identifier
+        if let cached = localizedBundles.withLock({ $0[identifier] }) { return cached }
+        let bundle = resolveBundle(for: locale)
+        localizedBundles.withLock { cache in
+            if cache.count >= 32 { cache.removeAll(keepingCapacity: true) }
+            cache[identifier] = bundle
+        }
+        return bundle
+    }
+
+    private static func resolveBundle(for locale: Locale) -> Bundle {
         for candidate in AppLocale.localizationCandidates(for: locale) {
             guard let path = Bundle.main.path(forResource: candidate, ofType: "lproj"),
                   let bundle = Bundle(path: path) else {

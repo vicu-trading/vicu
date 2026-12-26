@@ -932,10 +932,11 @@ private struct WatchlistSymbolRowContainer: View {
             open: open,
             toggleChange: toggleChange
         )
+        .equatable()
     }
 }
 
-private struct WatchlistQuoteRow: View {
+private struct WatchlistQuoteRow: Equatable, View {
     @Environment(\.marketColors) private var market
     let symbol: String
     let companyName: String?
@@ -946,6 +947,18 @@ private struct WatchlistQuoteRow: View {
     let isEditing: Bool
     let open: () -> Void
     let toggleChange: () -> Void
+    var precision = AppPrecision.current
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.symbol == rhs.symbol
+            && lhs.companyName == rhs.companyName
+            && lhs.quote == rhs.quote
+            && lhs.isHeld == rhs.isHeld
+            && lhs.quotesState == rhs.quotesState
+            && lhs.changeDisplay == rhs.changeDisplay
+            && lhs.isEditing == rhs.isEditing
+            && lhs.precision == rhs.precision
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -1011,34 +1024,22 @@ private struct WatchlistQuoteRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func animationPriceValue(_ price: Double) -> Double {
-        guard let decimal = AppPrecision.decimal(from: price) else {
-            return 0
-        }
-        let truncated = AppPrecision.truncatePrice(decimal, category: .stock)
-        return NSDecimalNumber(decimal: truncated).doubleValue
-    }
-
     @ViewBuilder
     private var trailing: some View {
         if let quote, let price = quote.price {
-            let animatedPrice = animationPriceValue(price)
             Button(action: toggleChange) {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(AppFormatter.price(price, category: .stock))
                         .font(AppTypography.rowTitle.weight(.medium).monospacedDigit())
                         .foregroundStyle(.primary)
-                        .contentTransition(.numericText(value: animatedPrice))
 
                     Text(changeText(for: quote))
                         .font(.footnote.weight(.medium).monospacedDigit())
                         .foregroundStyle(changeTint(for: quote))
-                        .contentTransition(.numericText())
                 }
                 .lineLimit(1)
                 .frame(minWidth: 72, minHeight: 44, alignment: .trailing)
                 .contentShape(Rectangle())
-                .animation(.easeOut(duration: 0.16), value: animatedPrice)
             }
             .buttonStyle(.plain)
             .accessibilityHint(L10n.Watchlists.changeToggleHint)

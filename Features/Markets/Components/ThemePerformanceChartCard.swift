@@ -62,7 +62,9 @@ enum ThemeRankAxis {
     }
 }
 
-struct ThemePerformanceChartCard: View {
+struct ThemePerformanceChartCard: View, Equatable {
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.history == rhs.history }
+
     @Environment(\.marketColors) private var market
     let history: ThemeHistory
     @Environment(\.locale) private var locale
@@ -71,6 +73,8 @@ struct ThemePerformanceChartCard: View {
     @State private var selectedMetric: ThemeHistoryMetric = .returnVsBenchmark
     @State private var selectedDateISO: String?
     @State private var isScrubbing = false
+    @Namespace private var chartSpace
+    @State private var plotFrame: CGRect = .zero
 
     private var availableRanges: [ThemeHistoryRange] {
         ThemeHistoryRange.available(pointCount: history.points.count)
@@ -223,6 +227,7 @@ struct ThemePerformanceChartCard: View {
     }
 
     private var chartView: some View {
+        let space = chartSpace
         let points = normalizedPoints
         let rankedPoints = points.filter { $0.rank > 0 }
         let ranks = rankedPoints.map(\.rank)
@@ -295,23 +300,27 @@ struct ThemePerformanceChartCard: View {
         .chartXAxis(.hidden)
         .chartXScale(domain: 0...Double(max(points.count - 1, 1)))
         .modifier(ThemeChartYAxis(metric: selectedMetric, ranks: ranks))
-        .frame(height: 156)
-        .chartOverlay { proxy in
-            GeometryReader { geometry in
-                if let plotFrame = proxy.plotFrame {
-                    FinancialChartGestureOverlay(
-                        allowsZoomAndPan: false,
-                        isZoomed: false,
-                        onScrubChanged: { location in
-                            scrub(to: location.x - geometry[plotFrame].minX, proxy: proxy, points: points)
-                        },
-                        onScrubEnded: endScrub,
-                        onPinchChanged: { _, _ in },
-                        onPanChanged: { _ in },
-                        onDoubleTapReset: {}
-                    )
-                }
+        .chartPlotStyle { plot in
+            plot.onGeometryChange(for: CGRect.self) { geometry in
+                geometry.frame(in: .named(space))
+            } action: { frame in
+                plotFrame = frame
             }
+        }
+        .frame(height: 156)
+        .coordinateSpace(name: space)
+        .overlay {
+            FinancialChartGestureOverlay(
+                allowsZoomAndPan: false,
+                isZoomed: false,
+                onScrubChanged: { location in
+                    scrub(to: location.x - plotFrame.minX, points: points)
+                },
+                onScrubEnded: endScrub,
+                onPinchChanged: { _, _ in },
+                onPanChanged: { _ in },
+                onDoubleTapReset: {}
+            )
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.string(
@@ -322,10 +331,11 @@ struct ThemePerformanceChartCard: View {
         ))
     }
 
-    private func scrub(to plotX: CGFloat, proxy: ChartProxy, points: [RebasedPoint]) {
-        guard !points.isEmpty, let position: Double = proxy.value(atX: plotX) else {
+    private func scrub(to plotX: CGFloat, points: [RebasedPoint]) {
+        guard !points.isEmpty, plotFrame.width > 0, plotX.isFinite else {
             return
         }
+        let position = Double(min(max(plotX / plotFrame.width, 0), 1)) * Double(max(points.count - 1, 1))
         let index = max(0, min(Int(position.rounded()), points.count - 1))
         let dateISO = points[index].sessionDateISO
         if selectedDateISO != dateISO {

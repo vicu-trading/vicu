@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 struct MarketOverview: Codable, Sendable {
     let clock: AlpacaMarketClock
@@ -14,7 +15,7 @@ struct MarketOverview: Codable, Sendable {
     }
 }
 
-struct AlpacaCalendarDay: Codable, Identifiable, Sendable {
+struct AlpacaCalendarDay: Codable, Equatable, Identifiable, Sendable {
     let date: String
     let coreStart: String
     let coreEnd: String
@@ -96,9 +97,34 @@ struct MarketSessionProgress: Codable, Sendable {
 }
 
 enum MarketSessionSchedule {
+    private struct Resolved {
+        let days: [AlpacaCalendarDay]
+        let overnightDays: [AlpacaCalendarDay]
+        let intervals: [MarketSessionInterval]
+    }
+
+    private static let recent = Mutex<[Resolved]>([])
+
     static func intervals(
         from days: [AlpacaCalendarDay],
         overnightDays: [AlpacaCalendarDay] = []
+    ) -> [MarketSessionInterval] {
+        let matches: (Resolved) -> Bool = { $0.days == days && $0.overnightDays == overnightDays }
+        if let cached = recent.withLock({ $0 }).first(where: matches) {
+            return cached.intervals
+        }
+        let intervals = resolveIntervals(from: days, overnightDays: overnightDays)
+        recent.withLock { entries in
+            guard !entries.contains(where: matches) else { return }
+            if entries.count == 4 { entries.removeLast() }
+            entries.insert(Resolved(days: days, overnightDays: overnightDays, intervals: intervals), at: 0)
+        }
+        return intervals
+    }
+
+    private static func resolveIntervals(
+        from days: [AlpacaCalendarDay],
+        overnightDays: [AlpacaCalendarDay]
     ) -> [MarketSessionInterval] {
         days.flatMap { intervals(for: $0, overnightDays: overnightDays) }
             .filter { $0.start < $0.end }
@@ -349,7 +375,10 @@ enum AlpacaDateParser {
 }
 
 private final class LockedAlpacaDateParser: @unchecked Sendable {
+    private static let maximumCachedDates = 1_024
+
     private let lock = NSLock()
+    private var cachedDates: [String: Date] = [:]
     private let fractionalSecondsFormatter = makeFormatter(fractionalSeconds: true)
     private let standardFormatter = makeFormatter(fractionalSeconds: false)
     private let dateOnlyFormatter = makeDateOnlyFormatter()
@@ -358,9 +387,20 @@ private final class LockedAlpacaDateParser: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
 
-        return fractionalSecondsFormatter.date(from: text)
+        if let cached = cachedDates[text] {
+            return cached
+        }
+
+        let date = fractionalSecondsFormatter.date(from: text)
             ?? standardFormatter.date(from: text)
             ?? dateOnlyFormatter.date(from: text)
+        if let date {
+            if cachedDates.count >= Self.maximumCachedDates {
+                cachedDates.removeAll(keepingCapacity: true)
+            }
+            cachedDates[text] = date
+        }
+        return date
     }
 
     private static func makeFormatter(fractionalSeconds: Bool) -> ISO8601DateFormatter {

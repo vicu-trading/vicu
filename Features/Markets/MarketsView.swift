@@ -46,22 +46,6 @@ struct MarketsView: View {
         "\(app.pageCacheScopeID ?? "none")-\(app.environment.rawValue)-\(app.canBrowseMarkets)"
     }
 
-    private var portfolioExposures: [PortfolioThemeExposure] {
-        app.services.marketIntelligence.computePortfolioExposures(
-            positions: app.portfolio.positions,
-            themes: app.investmentThemes,
-            detailsBySlug: app.themeDetailsBySlug,
-            currencyCode: app.portfolio.account?.currency ?? "USD"
-        )
-    }
-
-    private var heldCountByThemeSlug: [String: Int] {
-        Dictionary(
-            portfolioExposures.map { ($0.theme.slug, $0.matchedSymbols.count) },
-            uniquingKeysWith: { first, _ in first }
-        )
-    }
-
     private func buySignalsList(horizon: SignalHorizon) -> some View {
         WatchlistBuySignalsView(
             store: app.watchlistsStore,
@@ -72,6 +56,10 @@ struct MarketsView: View {
 
     private var showsWatchlist: Bool {
         segment == .watchlist
+    }
+
+    private var isDiscoverVisible: Bool {
+        navigationPath.isEmpty && !isThemesDirectoryPresented && !isDynamicsDetailPresented && assistantLaunch == nil && app.selectedTab == .markets
     }
 
     var body: some View {
@@ -180,7 +168,7 @@ struct MarketsView: View {
     }
 
     private var discoverLayout: some View {
-        BasicLayout(L10n.Markets.title, titleDisplayMode: .inline, style: .scroll(spacing: 16)) {
+        BasicLayout(L10n.Markets.title, titleDisplayMode: .inline, style: .scroll(spacing: 16, holdsLiveUpdates: true)) {
             if let notice = app.notice(on: .markets) {
                 NoticeCard(notice: notice)
                     .accessibilityIdentifier("notice.markets")
@@ -209,7 +197,8 @@ struct MarketsView: View {
                     overview: overview,
                     referenceDate: context.date,
                     cachedAt: app.cachedMarketOverviewAt,
-                    cacheIsStale: app.isMarketOverviewFromStaleCache
+                    cacheIsStale: app.isMarketOverviewFromStaleCache,
+                    showsLiveQuotes: isDiscoverVisible
                 )
             }
 
@@ -228,13 +217,8 @@ struct MarketsView: View {
                 }
             )
 
-            InvestmentThemesSection(
-                themes: app.investmentThemes,
-                heldCountBySlug: heldCountByThemeSlug,
-                followedSlugs: app.followedThemeSlugs,
-                isLoading: app.isLoadingInvestmentThemes,
-                hasLoadedThemes: app.hasLoadedInvestmentThemes,
-                errorMessage: app.investmentThemesError,
+            MarketThemesContent(
+                isVisible: isDiscoverVisible,
                 sort: $themeShelfSort,
                 onSelectTheme: { theme in
                     navigationPath.append(.theme(ThemeNavigationDestination(theme: theme)))
@@ -246,13 +230,6 @@ struct MarketsView: View {
                     Task {
                         await loadInvestmentThemes(forceRefresh: true)
                     }
-                }
-            )
-
-            PortfolioThemeLensCard(
-                exposures: portfolioExposures,
-                onSelectTheme: { theme in
-                    navigationPath.append(.theme(ThemeNavigationDestination(theme: theme)))
                 }
             )
         } else if isLoading || !hasLoadError {
@@ -396,6 +373,41 @@ struct MarketsView: View {
     }
 }
 
+private struct MarketThemesContent: View {
+    @Environment(AppModel.self) private var app
+    let isVisible: Bool
+    @Binding var sort: ThemeShelfSort
+    let onSelectTheme: (InvestmentTheme) -> Void
+    let onOpenDirectory: () -> Void
+    let onRetry: () -> Void
+
+    var body: some View {
+        LiveWhileVisible(isVisible) {
+            app.themeQuotes
+        } content: { quotes in
+            let themes = app.investmentThemes(using: quotes)
+            let exposures = app.portfolioThemeExposures(for: themes)
+            InvestmentThemesSection(
+                themes: themes,
+                heldCountBySlug: Dictionary(
+                    exposures.map { ($0.theme.slug, $0.matchedSymbols.count) },
+                    uniquingKeysWith: { first, _ in first }
+                ),
+                followedSlugs: app.followedThemeSlugs,
+                isLoading: app.isLoadingInvestmentThemes,
+                hasLoadedThemes: app.hasLoadedInvestmentThemes,
+                errorMessage: app.investmentThemesError,
+                sort: $sort,
+                onSelectTheme: onSelectTheme,
+                onOpenDirectory: onOpenDirectory,
+                onRetry: onRetry
+            )
+
+            PortfolioThemeLensCard(exposures: exposures, onSelectTheme: onSelectTheme)
+        }
+    }
+}
+
 struct ThemeNavigationDestination: Identifiable, Hashable {
     let theme: InvestmentTheme
     var id: String { theme.slug }
@@ -408,6 +420,7 @@ struct MarketStatusCard: View {
     var cachedAt: Date?
     var cacheIsStale = false
     var usesSkeletonStyle = false
+    var showsLiveQuotes = false
 
     var body: some View {
         let intervals = MarketSessionSchedule.intervals(
@@ -468,7 +481,7 @@ struct MarketStatusCard: View {
                     .foregroundStyle(.secondary)
             }
 
-            MarketIndexProxyPanel(overview: overview, session: session)
+            MarketIndexProxyPanel(overview: overview, session: session, showsLiveQuotes: showsLiveQuotes)
         }
         .padding(16)
         .background {

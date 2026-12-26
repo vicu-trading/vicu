@@ -5,25 +5,15 @@ struct ThemeBreadthBar: View {
     let quote: ThemeQuoteSummary?
     var height: CGFloat = 3.5
 
-    var body: some View {
-        GeometryReader { geometry in
-            let totalWidth = geometry.size.width
-            if let quote, quote.totalBreadthCount > 0 {
-                let gap: CGFloat = 1.5
-                let segments = [
-                    (ratio: quote.advancerRatio, color: market.up),
-                    (ratio: quote.unchangedRatio, color: Color(.tertiaryLabel)),
-                    (ratio: quote.declinerRatio, color: market.down)
-                ].filter { $0.ratio > 0 }
-                let usableWidth = max(totalWidth - gap * CGFloat(max(segments.count - 1, 0)), 0)
+    private static let gap: CGFloat = 1.5
 
-                HStack(spacing: gap) {
-                    ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
-                        RoundedRectangle(cornerRadius: height / 2, style: .continuous)
-                            .fill(segment.color)
-                            .frame(width: max(usableWidth * segment.ratio, 2))
-                    }
-                }
+    var body: some View {
+        ZStack {
+            if let quote, quote.totalBreadthCount > 0 {
+                let ratios = [quote.advancerRatio, quote.unchangedRatio, quote.declinerRatio]
+                BreadthSegment(ratios: ratios, index: 0, gap: Self.gap).fill(market.up)
+                BreadthSegment(ratios: ratios, index: 1, gap: Self.gap).fill(Color(.tertiaryLabel))
+                BreadthSegment(ratios: ratios, index: 2, gap: Self.gap).fill(market.down)
             } else {
                 Capsule()
                     .fill(Color(.tertiarySystemFill))
@@ -31,6 +21,22 @@ struct ThemeBreadthBar: View {
         }
         .frame(height: height)
         .accessibilityHidden(true)
+    }
+}
+
+private struct BreadthSegment: Shape {
+    let ratios: [Double]
+    let index: Int
+    let gap: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        guard ratios[index] > 0 else { return Path() }
+        let visibleCount = ratios.count { $0 > 0 }
+        let usableWidth = max(rect.width - gap * CGFloat(visibleCount - 1), 0)
+        let width = { (ratio: Double) in max(usableWidth * ratio, 2) }
+        let start = ratios[..<index].reduce(CGFloat.zero) { $1 > 0 ? $0 + width($1) + gap : $0 }
+        let bar = CGRect(x: rect.minX + start, y: rect.minY, width: width(ratios[index]), height: rect.height)
+        return RoundedRectangle(cornerRadius: rect.height / 2, style: .continuous).path(in: bar)
     }
 }
 
@@ -354,8 +360,6 @@ struct InvestmentThemeCard: View {
                     .foregroundStyle(changeTint)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .contentTransition(.numericText())
-                    .animation(.easeOut(duration: 0.16), value: theme.quote?.changePercent)
 
                 VStack(alignment: .leading, spacing: 4) {
                     ThemeBreadthBar(quote: isPlaceholder ? nil : theme.quote, height: 3.5)

@@ -412,6 +412,10 @@
 		0F5000000000000000000115 /* Features/AssetDetail/Components/AssetTechnicalsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000215 /* Features/AssetDetail/Components/AssetTechnicalsPanel.swift */; };
 		FAAC00000000000000000501 = {isa = PBXBuildFile; fileRef = FAAC00000000000000000502; };
 		0F5000000000000000000301 /* vicuTests/TechnicalPatternTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5000000000000000000302 /* TechnicalPatternTests.swift */; };
+		0C0FC0000000000000000103 /* DesignSystem/Components/LiveWhileVisible.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C0FC0000000000000000203 /* DesignSystem/Components/LiveWhileVisible.swift */; };
+		0C0FC0000000000000000113 /* DesignSystem/Components/ScrollActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C0FC0000000000000000213 /* DesignSystem/Components/ScrollActivity.swift */; };
+		0C0FC0000000000000000104 /* DesignSystem/Components/GroupedRowBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C0FC0000000000000000204 /* DesignSystem/Components/GroupedRowBackground.swift */; };
+		0C0FC0000000000000000105 /* Services/Realtime/RealtimeTradeBatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C0FC0000000000000000205 /* Services/Realtime/RealtimeTradeBatch.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -844,6 +848,10 @@
 		0F5000000000000000000215 /* Features/AssetDetail/Components/AssetTechnicalsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/AssetDetail/Components/AssetTechnicalsPanel.swift; sourceTree = "<group>"; };
 		FAAC00000000000000000502 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/FeedbackTests.swift; sourceTree = "<group>"; };
 		0F5000000000000000000302 /* TechnicalPatternTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = vicuTests/TechnicalPatternTests.swift; sourceTree = "<group>"; };
+		0C0FC0000000000000000203 /* DesignSystem/Components/LiveWhileVisible.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Components/LiveWhileVisible.swift; sourceTree = "<group>"; };
+		0C0FC0000000000000000213 /* DesignSystem/Components/ScrollActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Components/ScrollActivity.swift; sourceTree = "<group>"; };
+		0C0FC0000000000000000204 /* DesignSystem/Components/GroupedRowBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Components/GroupedRowBackground.swift; sourceTree = "<group>"; };
+		0C0FC0000000000000000205 /* Services/Realtime/RealtimeTradeBatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Realtime/RealtimeTradeBatch.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1064,6 +1072,10 @@
 				0ADE70000000000000000210 /* Diagnostics/DiagnosticsCenter.swift */,
 				0ADE70000000000000000211 /* Diagnostics/AppDiagnostics.swift */,
 				0ADE70000000000000000212 /* Diagnostics/DiagnosticsSectionsView.swift */,
+				0C0FC0000000000000000203 /* DesignSystem/Components/LiveWhileVisible.swift */,
+				0C0FC0000000000000000213 /* DesignSystem/Components/ScrollActivity.swift */,
+				0C0FC0000000000000000204 /* DesignSystem/Components/GroupedRowBackground.swift */,
+				0C0FC0000000000000000205 /* Services/Realtime/RealtimeTradeBatch.swift */,
 				0A0000000000000000000247 /* Features/More/MoreView.swift */,
 				0A0000000000000000000249 /* Features/Settings/SettingsView.swift */,
 				AE0100000000000000000249 /* Features/Settings/AppearanceSettingsView.swift */,
@@ -1641,6 +1653,10 @@
 				0ADE70000000000000000110 /* Diagnostics/DiagnosticsCenter.swift in Sources */,
 				0ADE70000000000000000111 /* Diagnostics/AppDiagnostics.swift in Sources */,
 				0ADE70000000000000000112 /* Diagnostics/DiagnosticsSectionsView.swift in Sources */,
+				0C0FC0000000000000000103 /* DesignSystem/Components/LiveWhileVisible.swift in Sources */,
+				0C0FC0000000000000000113 /* DesignSystem/Components/ScrollActivity.swift in Sources */,
+				0C0FC0000000000000000104 /* DesignSystem/Components/GroupedRowBackground.swift in Sources */,
+				0C0FC0000000000000000105 /* Services/Realtime/RealtimeTradeBatch.swift in Sources */,
 				0A0000000000000000000119 /* Shared/Utilities/AppFormatting.swift in Sources */,
 				0A00000000000000000001C1 /* Shared/Utilities/ErrorCancellation.swift in Sources */,
 				0A0000000000000000000121 /* DesignSystem/AppTypography.swift in Sources */,

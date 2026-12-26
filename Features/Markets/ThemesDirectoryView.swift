@@ -17,28 +17,33 @@ struct ThemesDirectoryView: View {
     @State private var selectedTheme: InvestmentTheme?
     @State private var rotationSharePayload: ThemeRotationSharePayload?
 
-    private var portfolioExposures: [String: PortfolioThemeExposure] {
-        let list = app.services.marketIntelligence.computePortfolioExposures(
-            positions: app.portfolio.positions,
-            themes: app.investmentThemes,
-            detailsBySlug: app.themeDetailsBySlug,
-            currencyCode: app.portfolio.account?.currency ?? "USD"
-        )
-        return Dictionary(list.map { ($0.theme.slug, $0) }, uniquingKeysWith: { first, _ in first })
+    private struct Listing {
+        let themes: [InvestmentTheme]
+        let heldCounts: [String: Int]
     }
 
-    private func filteredThemes(exposures: [String: PortfolioThemeExposure]) -> [InvestmentTheme] {
+    private func listing(using quotes: [String: VersionedThemeQuote]) -> Listing {
+        let themes = app.investmentThemes(using: quotes)
+        let heldCounts = Dictionary(
+            app.portfolioThemeExposures(for: themes).map { ($0.theme.slug, $0.matchedSymbols.count) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return Listing(themes: filteredThemes(themes, heldCounts: heldCounts), heldCounts: heldCounts)
+    }
+
+    private func filteredThemes(_ themes: [InvestmentTheme], heldCounts: [String: Int]) -> [InvestmentTheme] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let intel = LocalMarketIntelligenceService()
+        let detailsBySlug = query.isEmpty ? [:] : app.themeMemberships
 
-        let matched = app.investmentThemes.filter { theme in
+        let matched = themes.filter { theme in
             switch filter {
             case .all:
                 break
             case .following:
                 guard app.isFollowingTheme(theme.slug) else { return false }
             case .held:
-                guard (exposures[theme.slug]?.matchedSymbols.count ?? 0) > 0 else { return false }
+                guard (heldCounts[theme.slug] ?? 0) > 0 else { return false }
             }
 
             guard !query.isEmpty else { return true }
@@ -49,7 +54,7 @@ struct ThemesDirectoryView: View {
                 || theme.slug.lowercased().contains(query) {
                 return true
             }
-            let symbols = intel.resolvedMemberSymbols(for: theme, detailsBySlug: app.themeDetailsBySlug)
+            let symbols = intel.resolvedMemberSymbols(for: theme, detailsBySlug: detailsBySlug)
             return symbols.contains { $0.lowercased().contains(query) }
         }
 
@@ -80,60 +85,19 @@ struct ThemesDirectoryView: View {
     }
 
     var body: some View {
-        let exposures = portfolioExposures
-        let themes = filteredThemes(exposures: exposures)
-
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                if app.investmentThemes.isEmpty {
-                    catalogStatus
-                } else if themes.isEmpty {
-                    if !searchText.isEmpty {
-                        ContentUnavailableView.search(text: searchText)
-                            .frame(maxWidth: .infinity, minHeight: 240)
-                    } else {
-                        ContentUnavailableView {
-                            Label(
-                                L10n.string(filter == .following ? "markets.themes.empty_following" : "markets.themes.empty_held", locale: locale),
-                                systemImage: filter == .following ? "star" : "briefcase"
-                            )
-                        } actions: {
-                            Button(L10n.string("markets.themes.show_all", locale: locale)) {
-                                filter = .all
-                            }
-                            .buttonStyle(.bordered)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 240)
-                    }
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(Array(themes.enumerated()), id: \.element.id) { index, theme in
-                            ThemeDirectoryRow(
-                                theme: theme,
-                                heldCount: exposures[theme.slug]?.matchedSymbols.count ?? 0,
-                                isFollowing: app.isFollowingTheme(theme.slug),
-                                showsMonthlyChange: sort == .change20D,
-                                locale: locale,
-                                onTap: { selectedTheme = theme }
-                            )
-
-                            if index < themes.count - 1 {
-                                Divider()
-                                    .padding(.leading, 16)
-                                    .opacity(0.6)
-                            }
-                        }
-                    }
-                    .background(
-                        AppTheme.ColorToken.groupedSurface,
-                        in: RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous)
-                    )
+            LiveWhileVisible(selectedTheme == nil && rotationSharePayload == nil && app.selectedTab == .markets) {
+                app.themeQuotes
+            } content: { quotes in
+                VStack(alignment: .leading, spacing: 0) {
+                    directoryContent(listing(using: quotes))
                 }
             }
             .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
             .padding(.top, 12)
             .padding(.bottom, AppTheme.Spacing.pageBottom)
         }
+        .holdsLiveUpdatesWhileScrolling()
         .scrollDismissesKeyboard(.interactively)
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .globalNotice()
@@ -187,6 +151,54 @@ struct ThemesDirectoryView: View {
                 _ = try? await app.fetchInvestmentThemes()
             }
             await app.followThemeQuotes()
+        }
+    }
+
+    @ViewBuilder
+    private func directoryContent(_ listing: Listing) -> some View {
+        if app.themeCatalog.isEmpty {
+            catalogStatus
+        } else if listing.themes.isEmpty {
+            if !searchText.isEmpty {
+                ContentUnavailableView.search(text: searchText)
+                    .frame(maxWidth: .infinity, minHeight: 240)
+            } else {
+                ContentUnavailableView {
+                    Label(
+                        L10n.string(filter == .following ? "markets.themes.empty_following" : "markets.themes.empty_held", locale: locale),
+                        systemImage: filter == .following ? "star" : "briefcase"
+                    )
+                } actions: {
+                    Button(L10n.string("markets.themes.show_all", locale: locale)) {
+                        filter = .all
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .frame(maxWidth: .infinity, minHeight: 240)
+            }
+        } else {
+            let lastID = listing.themes.last?.id
+            ForEach(listing.themes) { theme in
+                let isLast = theme.id == lastID
+                VStack(spacing: 0) {
+                    ThemeDirectoryRow(
+                        theme: theme,
+                        heldCount: listing.heldCounts[theme.slug] ?? 0,
+                        isFollowing: app.isFollowingTheme(theme.slug),
+                        showsMonthlyChange: sort == .change20D,
+                        locale: locale,
+                        onTap: { selectedTheme = theme }
+                    )
+                    .equatable()
+
+                    if !isLast {
+                        Divider()
+                            .padding(.leading, 16)
+                            .opacity(0.6)
+                    }
+                }
+                .groupedRowBackground(isFirst: theme.id == listing.themes.first?.id, isLast: isLast)
+            }
         }
     }
 
@@ -254,15 +266,7 @@ struct ThemesDirectoryView: View {
 
             Divider()
 
-            Button {
-                rotationSharePayload = ThemeRotationSharePayload(
-                    themes: app.investmentThemes,
-                    temperatureScore: app.cloudMarketTemperature?.score
-                )
-            } label: {
-                Label(L10n.Common.share, systemImage: "square.and.arrow.up")
-            }
-            .disabled(!app.investmentThemes.contains { $0.quote != nil })
+            ThemeRotationShareButton { rotationSharePayload = $0 }
         } label: {
             Image(systemName: AppIcon.Market.more)
                 .foregroundStyle(.primary)
@@ -291,7 +295,24 @@ struct ThemesDirectoryView: View {
     }
 }
 
-private struct ThemeDirectoryRow: View {
+private struct ThemeRotationShareButton: View {
+    @Environment(AppModel.self) private var app
+    let present: (ThemeRotationSharePayload) -> Void
+
+    var body: some View {
+        Button {
+            present(ThemeRotationSharePayload(
+                themes: app.investmentThemes,
+                temperatureScore: app.cloudMarketTemperature?.score
+            ))
+        } label: {
+            Label(L10n.Common.share, systemImage: "square.and.arrow.up")
+        }
+        .disabled(!app.investmentThemes.contains { $0.quote != nil })
+    }
+}
+
+private struct ThemeDirectoryRow: Equatable, View {
     @Environment(\.marketColors) private var market
     let theme: InvestmentTheme
     let heldCount: Int
@@ -299,6 +320,16 @@ private struct ThemeDirectoryRow: View {
     let showsMonthlyChange: Bool
     let locale: Locale
     let onTap: () -> Void
+    var precision = AppPrecision.current
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.theme == rhs.theme
+            && lhs.heldCount == rhs.heldCount
+            && lhs.isFollowing == rhs.isFollowing
+            && lhs.showsMonthlyChange == rhs.showsMonthlyChange
+            && lhs.locale == rhs.locale
+            && lhs.precision == rhs.precision
+    }
 
     var body: some View {
         Button(action: onTap) {

@@ -10,32 +10,21 @@ struct MarketIndexQuote: Codable, Equatable, Identifiable, Sendable {
     let percentChange: Double?
 
     func updating(price latestPrice: Double, previousClose latestPreviousClose: Double? = nil) -> MarketIndexQuote {
-        let previousClose = latestPreviousClose ?? inferredPreviousClose
-        let latestChange = previousClose.map { latestPrice - $0 }
-        let latestPercentChange = previousClose.flatMap { close -> Double? in
-            close == 0 ? nil : (latestPrice - close) / close
-        }
-
+        let move = RealtimePriceChange(
+            price: latestPrice,
+            previousClose: latestPreviousClose,
+            priorPrice: price,
+            priorChange: change,
+            priorPercent: percentChange
+        )
         return MarketIndexQuote(
             id: id,
             title: title,
             symbol: symbol,
             price: latestPrice,
-            change: latestChange,
-            percentChange: latestPercentChange
+            change: move.change,
+            percentChange: move.percentChange
         )
-    }
-
-    private var inferredPreviousClose: Double? {
-        if let price, let change {
-            return price - change
-        }
-
-        if let price, let percentChange, percentChange != -1 {
-            return price / (1 + percentChange)
-        }
-
-        return nil
     }
 }
 

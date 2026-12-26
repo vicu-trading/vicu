@@ -130,6 +130,7 @@ struct ThemeDetailView: View {
 
                 if let history = activeHistory, history.points.count >= 2 {
                     ThemePerformanceChartCard(history: history)
+                        .equatable()
                 }
 
                 if let detail {
@@ -376,8 +377,6 @@ struct ThemeDetailView: View {
                     Text(activeQuote.map { AppFormatter.signedPercent($0.changeFraction) } ?? AppFormatter.placeholder)
                         .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(heroChangeTint)
-                        .contentTransition(.numericText())
-                        .animation(.easeOut(duration: 0.16), value: activeQuote?.changePercent)
                 }
 
                 Spacer(minLength: 8)
@@ -619,31 +618,34 @@ struct ThemeDetailView: View {
             if layout == .list {
                 memberSortPicker
 
-                VStack(spacing: 0) {
-                    ForEach(Array(members.enumerated()), id: \.element.id) { index, member in
-                        ThemeMemberRow(
-                            member: member,
-                            isHeld: held.contains(member.symbol.uppercased()),
-                            hasBuySignal: buySignalSymbols.contains(member.symbol.uppercased()),
-                            onAddToWatchlist: {
-                                Task { await addSymbolToDefaultWatchlist(member.symbol) }
-                            },
-                            onAskAI: {
-                                askAssistant(.stock(symbol: member.symbol))
-                            }
-                        )
+                let lastID = members.last?.id
+                LazyVStack(spacing: 0) {
+                    ForEach(members) { member in
+                        let isLast = member.id == lastID
+                        VStack(spacing: 0) {
+                            ThemeMemberRow(
+                                member: member,
+                                isHeld: held.contains(member.symbol.uppercased()),
+                                hasBuySignal: buySignalSymbols.contains(member.symbol.uppercased()),
+                                locale: locale,
+                                onAddToWatchlist: {
+                                    Task { await addSymbolToDefaultWatchlist(member.symbol) }
+                                },
+                                onAskAI: {
+                                    askAssistant(.stock(symbol: member.symbol))
+                                }
+                            )
+                            .equatable()
 
-                        if index < members.count - 1 {
-                            Divider()
-                                .padding(.leading, 64)
-                                .opacity(0.6)
+                            if !isLast {
+                                Divider()
+                                    .padding(.leading, 64)
+                                    .opacity(0.6)
+                            }
                         }
+                        .groupedRowBackground(isFirst: member.id == members.first?.id, isLast: isLast)
                     }
                 }
-                .background(
-                    AppTheme.ColorToken.groupedSurface,
-                    in: RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous)
-                )
             } else {
                 InteractiveThemeHeatmap(
                     members: members,
@@ -857,15 +859,23 @@ private enum ThemeMemberLayout: String {
     case heatmap
 }
 
-private struct ThemeMemberRow: View {
+private struct ThemeMemberRow: Equatable, View {
     @Environment(\.marketColors) private var market
     let member: ThemeMember
     let isHeld: Bool
     let hasBuySignal: Bool
+    let locale: Locale
     let onAddToWatchlist: () -> Void
     let onAskAI: () -> Void
+    var precision = AppPrecision.current
 
-    @Environment(\.locale) private var locale
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.member == rhs.member
+            && lhs.isHeld == rhs.isHeld
+            && lhs.hasBuySignal == rhs.hasBuySignal
+            && lhs.locale == rhs.locale
+            && lhs.precision == rhs.precision
+    }
 
     var body: some View {
         NavigationLink {

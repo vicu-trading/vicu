@@ -13,7 +13,7 @@ final class MarketIndexProxyStore {
 
     private(set) var overview: MarketOverview
     private weak var app: AppModel?
-    private var realtimeDisposeBag = DisposeBag()
+    @ObservationIgnored private var realtimeDisposeBag = DisposeBag()
 
     init(overview: MarketOverview, app: AppModel) {
         self.overview = overview
@@ -24,20 +24,28 @@ final class MarketIndexProxyStore {
         liveQuotes.isEmpty ? overview.indexQuotes : liveQuotes
     }
 
-    var realtimeFeed: AlpacaMarketDataFeed {
-        MarketSessionSnapshot.current(for: overview).session == .overnight ? .overnight : .iex
-    }
-
     func sync(overview newOverview: MarketOverview) {
-        self.overview = newOverview
-        if liveQuotes.isEmpty {
-            liveQuotes = newOverview.indexQuotes
-        } else {
-            apply(newOverview.indexQuotes)
+        let hasNewQuotes = newOverview.indexQuotes != overview.indexQuotes
+        let current = displayedQuotes
+        overview = newOverview
+        guard hasNewQuotes || liveQuotes.isEmpty else { return }
+        let next = newOverview.indexQuotes.map { quote in
+            guard quote.price == nil,
+                  let held = current.first(where: { $0.symbol == quote.symbol }),
+                  held.price != nil else { return quote }
+            return MarketIndexQuote(
+                id: quote.id,
+                title: quote.title,
+                symbol: quote.symbol,
+                price: held.price,
+                change: held.change,
+                percentChange: held.percentChange
+            )
         }
+        if liveQuotes != next { liveQuotes = next }
     }
 
-    func bindRealtime() {
+    func bindRealtime(feed: AlpacaMarketDataFeed) {
         guard let app, app.canBrowseMarkets, !overview.indexQuotes.isEmpty else {
             stopRealtime()
             return
@@ -46,33 +54,26 @@ final class MarketIndexProxyStore {
         do {
             let source = try app.streamAssetMarketData(
                 symbols: overview.indexQuotes.map(\.symbol),
-                feed: realtimeFeed,
+                feed: feed,
                 channels: AlpacaRealtimeChannel.tradeQuote
             )
             let disposeBag = DisposeBag()
-            var interruption = RealtimeInterruption()
-            source
-                .buffer(
-                    timeSpan: Self.realtimeVisualRefreshInterval,
-                    count: Self.realtimeVisualRefreshMaxBatchSize,
-                    scheduler: MainScheduler.instance
-                )
-                .filter { !$0.isEmpty }
-                .map { events in
-                    var hasResumed = false
-                    for case .connection(let status) in events where interruption.ends(with: status) {
-                        hasResumed = true
-                    }
-                    return (updates: MarketIndexRealtimeReducer.latestPrices(from: events), hasResumed: hasResumed)
-                }
+            let previousBag = realtimeDisposeBag
+            defer { withExtendedLifetime(previousBag) {} }
+            realtimeDisposeBag = disposeBag
+            realtimeTradeBatches(
+                from: source,
+                every: Self.realtimeVisualRefreshInterval,
+                limit: Self.realtimeVisualRefreshMaxBatchSize
+            )
                 .observe(on: MainScheduler.instance)
                 .subscribe(
-                    onNext: { [weak self, weak app] batch in
-                        Task { @MainActor [weak self, weak app] in
-                            if let updates = batch.updates {
-                                self?.apply(updates)
-                            }
-                            if batch.hasResumed, let app {
+                    onNext: { [weak self, weak app, weak disposeBag] batch in
+                        guard let self, self.realtimeDisposeBag === disposeBag else { return }
+                        self.apply(batch.trades)
+                        if batch.hasResumed {
+                            Task { @MainActor [weak self, weak app, weak disposeBag] in
+                                guard let self, let app, self.realtimeDisposeBag === disposeBag else { return }
                                 _ = try? await app.fetchMarketOverview(forceRefresh: true)
                             }
                         }
@@ -80,7 +81,6 @@ final class MarketIndexProxyStore {
                     onError: { _ in }
                 )
                 .disposed(by: disposeBag)
-            realtimeDisposeBag = disposeBag
         } catch {
             stopRealtime()
         }
@@ -90,45 +90,22 @@ final class MarketIndexProxyStore {
         realtimeDisposeBag = DisposeBag()
     }
 
-    private func apply(_ updates: [MarketIndexRealtimePrice]) {
+    private func apply(_ updates: [String: AlpacaRealtimeTrade]) {
         var nextQuotes = displayedQuotes
         var didChange = false
 
-        for update in updates {
-            guard let index = nextQuotes.firstIndex(where: { $0.symbol == update.symbol }) else {
+        for index in nextQuotes.indices {
+            let symbol = WatchlistSymbolParser.listSymbol(from: nextQuotes[index].symbol)
+            guard let trade = updates[symbol], let price = trade.price else {
                 continue
             }
 
-            let updatedQuote = nextQuotes[index].updating(price: update.price, previousClose: update.previousClose)
+            let updatedQuote = nextQuotes[index].updating(price: price, previousClose: trade.previousClose)
             guard updatedQuote != nextQuotes[index] else {
                 continue
             }
 
             nextQuotes[index] = updatedQuote
-            didChange = true
-        }
-
-        if didChange {
-            liveQuotes = nextQuotes
-        }
-    }
-
-    private func apply(_ quotes: [MarketIndexQuote]) {
-        var nextQuotes = displayedQuotes
-        var didChange = false
-
-        for quote in quotes {
-            guard let index = nextQuotes.firstIndex(where: { $0.symbol == quote.symbol }) else {
-                continue
-            }
-
-            let currentQuote = nextQuotes[index]
-            let nextQuote = quote.price == nil && currentQuote.price != nil ? currentQuote : quote
-            guard nextQuote != currentQuote else {
-                continue
-            }
-
-            nextQuotes[index] = nextQuote
             didChange = true
         }
 
@@ -145,27 +122,37 @@ struct MarketIndexProxyPanel: View {
 
     let overview: MarketOverview
     var session: MarketSession? = nil
+    let showsLiveQuotes: Bool
 
     var body: some View {
-        IndexProxyGrid(quotes: store?.displayedQuotes ?? overview.indexQuotes)
-            .onAppear {
-                isVisible = true
-                let current = ensureStore()
-                current.sync(overview: overview)
-                current.bindRealtime()
+        LiveWhileVisible(isVisible && showsLiveQuotes) {
+            store?.displayedQuotes ?? overview.indexQuotes
+        } content: { quotes in
+            let matches = quotes.elementsEqual(overview.indexQuotes) {
+                $0.id == $1.id && $0.symbol == $1.symbol && $0.title == $1.title
             }
-            .onChange(of: baselineID) { _, _ in
-                ensureStore().sync(overview: overview)
-            }
-            .onChange(of: realtimeStreamID) { _, _ in
-                if isVisible {
-                    ensureStore().bindRealtime()
-                }
-            }
-            .onDisappear {
-                isVisible = false
+            IndexProxyGrid(quotes: matches ? quotes : overview.indexQuotes)
+        }
+        .onAppear {
+            isVisible = true
+            let current = ensureStore()
+            current.sync(overview: overview)
+            if showsLiveQuotes { current.bindRealtime(feed: realtimeFeed) }
+        }
+        .onChange(of: overview.indexQuotes) { _, _ in
+            ensureStore().sync(overview: overview)
+        }
+        .onChange(of: realtimeStreamID) { _, _ in
+            if isVisible && showsLiveQuotes {
+                ensureStore().bindRealtime(feed: realtimeFeed)
+            } else {
                 store?.stopRealtime()
             }
+        }
+        .onDisappear {
+            isVisible = false
+            store?.stopRealtime()
+        }
     }
 
     private func ensureStore() -> MarketIndexProxyStore {
@@ -177,25 +164,8 @@ struct MarketIndexProxyPanel: View {
         return created
     }
 
-    private var displayedQuotes: [MarketIndexQuote] {
-        store?.displayedQuotes ?? overview.indexQuotes
-    }
-
-    private var baselineID: String {
-        overview.indexQuotes
-            .map { quote in
-                [
-                    quote.symbol,
-                    quote.price.map(String.init(describing:)) ?? "",
-                    quote.change.map(String.init(describing:)) ?? "",
-                    quote.percentChange.map(String.init(describing:)) ?? ""
-                ].joined(separator: ":")
-            }
-            .joined(separator: "|")
-    }
-
     private var realtimeStreamID: String {
-        guard app.canBrowseMarkets, !overview.indexQuotes.isEmpty else {
+        guard showsLiveQuotes, app.canBrowseMarkets, !overview.indexQuotes.isEmpty else {
             return "none"
         }
         return "\(realtimeFeed.rawValue):\(symbolSummary)"
@@ -256,8 +226,7 @@ private struct IndexProxyTile: Equatable, View {
                     quote.price,
                     priceCategory: .stock,
                     font: .system(size: 16, weight: .bold, design: .rounded),
-                    minimumScaleFactor: 0.72,
-                    isAnimated: true
+                    minimumScaleFactor: 0.72
                 )
 
                 Text(AppFormatter.signedPercent(quote.percentChange))
@@ -294,33 +263,5 @@ private struct IndexProxyTile: Equatable, View {
 
     private var percentTint: Color {
         market.percentRatio(quote.percentChange)
-    }
-}
-
-private struct MarketIndexRealtimePrice {
-    let symbol: String
-    let price: Double
-    let previousClose: Double?
-
-    init?(event: AssetRealtimeEvent) {
-        guard case .trade(let trade) = event, let price = trade.price, price.isFinite, price > 0 else { return nil }
-        symbol = trade.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        self.price = price
-        previousClose = trade.previousClose
-    }
-}
-
-private enum MarketIndexRealtimeReducer {
-    static func latestPrices(from events: [AssetRealtimeEvent]) -> [MarketIndexRealtimePrice]? {
-        var latestBySymbol: [String: MarketIndexRealtimePrice] = [:]
-        for event in events {
-            guard let update = MarketIndexRealtimePrice(event: event) else {
-                continue
-            }
-
-            latestBySymbol[update.symbol] = update
-        }
-
-        return latestBySymbol.isEmpty ? nil : Array(latestBySymbol.values)
     }
 }
