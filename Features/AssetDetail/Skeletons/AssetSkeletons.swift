@@ -8,21 +8,15 @@ struct OptionsChainSkeleton: View {
     }
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(0..<rowCount, id: \.self) { index in
-                    OptionsChainSkeletonRow(index: index)
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(0..<rowCount, id: \.self) { index in
+                OptionsChainSkeletonRow(index: index)
 
-                    if index < rowCount - 1 {
-                        Divider()
-                    }
+                if index < rowCount - 1 {
+                    Divider()
                 }
             }
-            .padding(.top, 4)
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-            .padding(.bottom, AppTheme.Spacing.pageBottom)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .redacted(reason: .placeholder)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -105,6 +99,9 @@ struct AssetSkeletonCapsule: View {
 }
 
 #Preview("Options Chain") {
-    OptionsChainSkeleton(rowCount: 5)
-        .background(Color(.systemBackground))
+    ScrollView {
+        OptionsChainSkeleton(rowCount: 5)
+            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+    }
+    .background(Color(.systemBackground))
 }

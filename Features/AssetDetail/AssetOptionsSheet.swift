@@ -227,8 +227,6 @@ private struct AssetOptionsContent: View {
                 systemImage: "building.columns",
                 description: Text(L10n.string("acct.connectBrokerDetail", locale: locale))
             )
-        } else if store.awaitsFirstPage {
-            AssetOptionsLoadingView()
         } else {
             optionList
         }
@@ -251,7 +249,9 @@ private struct AssetOptionsContent: View {
                 store.loadMoreIfNeeded()
             }
         ) {
-            if let message = store.firstPageError {
+            if store.awaitsFirstPage {
+                OptionsChainSkeleton()
+            } else if let message = store.firstPageError {
                 ContentUnavailableView {
                     Label(L10n.Markets.dataUnavailable, systemImage: "exclamationmark.triangle")
                 } description: {
@@ -377,11 +377,5 @@ private struct AssetOptionMetric: View {
                 .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private struct AssetOptionsLoadingView: View {
-    var body: some View {
-        OptionsChainSkeleton(rowCount: 6)
     }
 }

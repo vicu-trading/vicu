@@ -159,6 +159,7 @@ struct VicuParticleMark: View {
         }
         .frame(maxWidth: 300)
         .frame(height: 108)
+        .opacity(isPullRefreshing ? 0 : 1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

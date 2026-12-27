@@ -278,9 +278,9 @@ private struct OptionPayoffGestureOverlay: UIViewRepresentable {
         }
 
         @objc func handleScrub(_ gesture: UIGestureRecognizer) {
-            guard let view = gesture.view else { return }
             switch gesture.state {
             case .began, .changed:
+                guard let view = gesture.view else { return }
                 isLongPressScrubbing = gesture === longPressGesture
                 let x = gesture.location(in: view).x
                 parent.onScrubChanged(x)

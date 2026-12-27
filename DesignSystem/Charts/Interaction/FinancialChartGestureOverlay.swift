@@ -88,10 +88,9 @@ struct FinancialChartGestureOverlay: UIViewRepresentable {
         }
 
         @objc func handleScrub(_ gesture: UIGestureRecognizer) {
-            guard let view = gesture.view, view.bounds.width > 1 else { return }
-            let location = gesture.location(in: view)
-
             if gesture === panGesture && parent.allowsZoomAndPan && parent.isZoomed && !isLongPressScrubbing {
+                guard let view = gesture.view, view.bounds.width > 1 else { return }
+                let location = gesture.location(in: view)
                 switch gesture.state {
                 case .began:
                     lastPanX = location.x
@@ -108,6 +107,8 @@ struct FinancialChartGestureOverlay: UIViewRepresentable {
 
             switch gesture.state {
             case .began, .changed:
+                guard let view = gesture.view, view.bounds.width > 1 else { return }
+                let location = gesture.location(in: view)
                 isLongPressScrubbing = gesture === longPressGesture
                 parent.onScrubChanged(location)
                 feedback.move(to: location.x)

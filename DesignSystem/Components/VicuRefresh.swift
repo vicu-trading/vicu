@@ -181,8 +181,8 @@ private final class VicuPullProbe {
     private var style = VicuLoadingStyle.color
 
     func attach() {
-        if let scroll, scroll.window != nil { return }
-        guard let state, let view, let match = view.nearestScrollView, match !== scroll else { return }
+        if let scroll, let control, scroll.window != nil, scroll.refreshControl === control { return }
+        guard let state, let view, let match = view.nearestScrollView else { return }
         detach()
         scroll = match
         let pan = match.panGestureRecognizer
@@ -383,8 +383,7 @@ struct VicuRefreshIndicator: View {
         let phase = state.phase
         let isIdle = phase == .idle
         let side: CGFloat = style == .color ? 40 : 36
-        let distance = state.distance
-        let progress = isIdle ? min(1, distance / VicuRefreshState.threshold) : 1
+        let progress = isIdle ? min(1, state.distance / VicuRefreshState.threshold) : 1
         if progress > 0 {
             TimelineView(.animation(minimumInterval: 1 / 60, paused: isIdle || reduced)) { tick in
                 let burst = Self.burst(phase, at: tick.date)

@@ -140,6 +140,7 @@ private final class HapticEngine {
     private var chartPlayer: (any CHHapticAdvancedPatternPlayer)?
     private var chartTask: Task<Void, Never>?
     private var chartDeadline = ContinuousClock.now
+    private static let chartIdleTimeout: Duration = .milliseconds(110)
     private var chartFallsBack = false
 
     func prepare() {
@@ -184,6 +185,10 @@ private final class HapticEngine {
     }
 
     func warmChart() {
+        if chartTask != nil {
+            chartDeadline = .now + Self.chartIdleTimeout
+            return
+        }
         chartFallsBack = false
         guard let engine = try? resolveCore() else { return }
         engine.start { @Sendable _ in }
@@ -209,7 +214,7 @@ private final class HapticEngine {
             impact(FeedbackHaptic.micro.impact(at: strength))
             return
         }
-        chartDeadline = .now + .milliseconds(110)
+        chartDeadline = .now + Self.chartIdleTimeout
         guard chartTask == nil else { return }
         chartTask = Task { [weak self] in
             await self?.runChart(strength)
