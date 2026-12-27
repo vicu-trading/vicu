@@ -39,26 +39,3 @@ struct AppAccountAvatar: View {
         .frame(width: size, height: size)
     }
 }
-
-struct VicuBrandMark: View {
-    var dipProgress: CGFloat = 1
-    var rallyProgress: CGFloat = 1
-
-    var body: some View {
-        ZStack {
-            layer("VicuDip", progress: dipProgress, anchor: .top)
-            layer("VicuRally", progress: rallyProgress, anchor: .bottom)
-        }
-        .scaleEffect(1.25)
-        .accessibilityHidden(true)
-    }
-
-    private func layer(_ name: String, progress: CGFloat, anchor: UnitPoint) -> some View {
-        Image(name)
-            .resizable()
-            .scaledToFit()
-            .mask {
-                Rectangle().scaleEffect(x: 1, y: progress, anchor: anchor)
-            }
-    }
-}

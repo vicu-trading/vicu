@@ -8,7 +8,7 @@ struct FeedbackPreferences: Codable, Equatable, Sendable {
     var keypadSounds = true
     var chartHaptics = true
     var orderSounds = true
-    var strength: HapticStrength = .strong
+    var strength: HapticStrength = .light
 }
 
 extension FeedbackPreferences {
@@ -33,19 +33,21 @@ extension FeedbackPreferences {
 
 enum HapticStrength: String, Codable, CaseIterable, Sendable {
     case light, medium, strong
+}
 
-    var scale: CGFloat {
-        switch self {
-        case .light: 0.48
-        case .medium: 0.74
-        case .strong: 1
-        }
+struct HapticImpact: Equatable, Sendable {
+    enum Weight: Int, Sendable {
+        case light, medium, heavy
     }
+
+    var weight: Weight
+    var intensity: CGFloat
+    var body: TimeInterval = 0
 }
 
 enum FeedbackEvent: CaseIterable, Sendable {
     case selection, copied, favoriteAdded, favoriteRemoved, watchlistSaved, saved, accountChanged
-    case authenticated, messageSent, answerCompleted, completed, warning, error
+    case authenticated, messageSent, answerCompleted, completed, warning, error, pullRefresh
     case chartStart, chartTick, chartDay, chartSnap
     case keypadTap, keypadDelete, keypadClear, priceStep, review, confirm
     case orderSubmitted, orderPartial, orderFilled, orderCanceled, orderReplaced, orderRejected, orderUnknown
@@ -61,37 +63,43 @@ enum FeedbackSound: String, CaseIterable, Sendable {
 }
 
 enum FeedbackHaptic: Sendable {
-    case selection, micro, tick, light, firm, success, warning, error
+    case selection, micro, scrub, tick, light, firm, success, warning, error
 
-    var reducedSequence: (first: Self, remaining: [Self], interval: Duration)? {
-        switch self {
-        case .success: (.tick, [.firm], .milliseconds(115))
-        case .warning: (.firm, [.tick], .milliseconds(140))
-        case .error: (.firm, [.tick, .firm], .milliseconds(85))
+    func sequence(at strength: HapticStrength) -> (pulses: [Self], interval: TimeInterval)? {
+        switch (self, strength) {
+        case (_, .light): nil
+        case (.firm, _): ([.firm], 0)
+        case (.success, _): ([.tick, .firm], 0.115)
+        case (.warning, _): ([.firm, .tick], 0.14)
+        case (.error, _): ([.firm, .tick, .firm], 0.085)
         default: nil
         }
     }
 
-    static let minimumIntensity: CGFloat = 0.3
-
-    func intensity(at strength: HapticStrength) -> CGFloat {
-        max(Self.minimumIntensity, baseIntensity * strength.scale)
-    }
-
-    private var baseIntensity: CGFloat {
-        switch self {
-        case .micro: 0.46
-        case .tick: 0.72
-        case .selection: 0.80
-        case .light: 0.90
-        case .firm, .success, .warning, .error: 1
+    func impact(at strength: HapticStrength) -> HapticImpact {
+        switch (self, strength) {
+        case (.micro, .light), (.scrub, .light): .init(weight: .light, intensity: 0.46)
+        case (.micro, .medium), (.scrub, .medium): .init(weight: .medium, intensity: 0.66)
+        case (.micro, .strong), (.scrub, .strong): .init(weight: .medium, intensity: 0.88)
+        case (.tick, .light): .init(weight: .medium, intensity: 0.72)
+        case (.tick, .medium): .init(weight: .heavy, intensity: 0.66)
+        case (.tick, .strong): .init(weight: .heavy, intensity: 0.86)
+        case (.selection, .light): .init(weight: .medium, intensity: 0.80)
+        case (.selection, .medium): .init(weight: .heavy, intensity: 0.76)
+        case (.selection, .strong): .init(weight: .heavy, intensity: 0.94)
+        case (.light, .light): .init(weight: .medium, intensity: 0.90)
+        case (.light, .medium): .init(weight: .heavy, intensity: 0.86)
+        case (.light, .strong): .init(weight: .heavy, intensity: 1)
+        case (_, .light): .init(weight: .heavy, intensity: 1)
+        case (_, .medium): .init(weight: .heavy, intensity: 1, body: 0.045)
+        case (_, .strong): .init(weight: .heavy, intensity: 1, body: 0.09)
         }
     }
 }
 
 struct FeedbackPattern: Equatable, Sendable {
     var haptic: FeedbackHaptic?
-    var strength: HapticStrength = .strong
+    var strength: HapticStrength = .light
     var sound: FeedbackSound?
     var volume: Float
     var group: Group
@@ -101,7 +109,7 @@ struct FeedbackPattern: Equatable, Sendable {
         case choice, action, chart, keypad, step, order, alert
     }
 
-    init(_ haptic: FeedbackHaptic, _ sound: FeedbackSound? = nil, _ volume: Float = 0,
+    init(_ haptic: FeedbackHaptic?, _ sound: FeedbackSound? = nil, _ volume: Float = 0,
          group: Group = .action, interval: TimeInterval = 0.12) {
         self.haptic = haptic
         self.sound = sound
@@ -130,6 +138,7 @@ enum FeedbackCatalog {
     static func pattern(for event: FeedbackEvent) -> FeedbackPattern {
         switch event {
         case .selection: .init(.selection, group: .choice, interval: 0.06)
+        case .pullRefresh: .init(nil, .tick, 0.45)
         case .copied, .favoriteAdded, .messageSent: .init(.light, .tick, 0.58)
         case .favoriteRemoved, .answerCompleted, .review, .confirm: .init(.light)
         case .watchlistSaved: .init(.success, .latch, 0.58)
@@ -139,7 +148,7 @@ enum FeedbackCatalog {
         case .warning: .init(.warning, group: .alert, interval: 0.4)
         case .error: .init(.error, group: .alert, interval: 0.4)
         case .chartStart, .chartSnap: .init(.light, group: .chart, interval: 0.05)
-        case .chartTick: .init(.micro, group: .chart, interval: 0.05)
+        case .chartTick: .init(.scrub, group: .chart, interval: 0.05)
         case .chartDay: .init(.tick, group: .chart, interval: 0.05)
         case .keypadTap: .init(.tick, .tick, 0.15, group: .keypad, interval: 0.035)
         case .keypadDelete: .init(.light, .tick, 0.14, group: .keypad, interval: 0.035)

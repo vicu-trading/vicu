@@ -144,7 +144,7 @@ struct BrokerManager: View {
         .globalNotice()
         .navigationTitle(listTitle)
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await reload() }
+        .vicuRefreshable { await reload() }
         .brokerAction($action)
     }
 

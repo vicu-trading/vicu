@@ -6,6 +6,7 @@ import UIKit
 protocol FeedbackOutput: AnyObject {
     func prepare(sounds: Bool, haptics: Bool)
     func prepareHaptics()
+    func stopChart()
     func play(_ pattern: FeedbackPattern)
     func suspend()
 }
@@ -22,10 +23,14 @@ final class FeedbackEngine: FeedbackOutput {
 
     func play(_ pattern: FeedbackPattern) {
         if let tone = pattern.sound { sound.play(tone, volume: pattern.volume) }
-        if let pulse = pattern.haptic { haptic?.play(pulse, strength: pattern.strength) }
+        guard let pulse = pattern.haptic else { return }
+        if pattern.group == .chart && pulse != .scrub { haptic?.warmChart() }
+        haptic?.play(pulse, strength: pattern.strength)
     }
 
     func prepareHaptics() { haptic?.prepare() }
+
+    func stopChart() { haptic?.stopChart() }
 
     func suspend() {
         sound.stop()
@@ -126,52 +131,158 @@ private final class SoundEngine: Sendable {
 
 @MainActor
 private final class HapticEngine {
-    private let soft = UIImpactFeedbackGenerator(style: .soft)
     private let micro = UIImpactFeedbackGenerator(style: .light)
     private let standard = UIImpactFeedbackGenerator(style: .medium)
     private let firm = UIImpactFeedbackGenerator(style: .heavy)
     private let notification = UINotificationFeedbackGenerator()
     private var sequence: Task<Void, Never>?
+    private var core: CHHapticEngine?
+    private var chartPlayer: (any CHHapticAdvancedPatternPlayer)?
+    private var chartTask: Task<Void, Never>?
+    private var chartDeadline = ContinuousClock.now
+    private var chartFallsBack = false
 
     func prepare() {
-        soft.prepare()
         micro.prepare()
         standard.prepare()
         firm.prepare()
     }
 
     func stop() {
+        stopChart()
         sequence?.cancel()
         sequence = nil
     }
 
     func play(_ pulse: FeedbackHaptic, strength: HapticStrength) {
         switch pulse {
+        case .scrub:
+            guard sequence == nil else { return }
+            continueChart(strength)
         case .success, .warning, .error:
             stop()
-            if strength != .strong, let steps = pulse.reducedSequence {
-                run(steps.first, then: steps.remaining, every: steps.interval, strength: strength)
+            if let steps = pulse.sequence(at: strength) {
+                run(steps.pulses.map { $0.impact(at: strength) }, every: steps.interval)
             } else {
                 notify(pulse)
             }
         case .selection, .micro, .tick, .light, .firm:
             guard sequence == nil else { return }
-            impact(pulse, strength: strength)
+            if let steps = pulse.sequence(at: strength) {
+                run(steps.pulses.map { $0.impact(at: strength) }, every: steps.interval)
+            } else {
+                impact(pulse.impact(at: strength))
+            }
         }
     }
 
-    private func run(
-        _ first: FeedbackHaptic, then remaining: [FeedbackHaptic], every interval: Duration, strength: HapticStrength
-    ) {
-        impact(first, strength: strength)
-        sequence = Task { [weak self] in
-            for next in remaining {
-                try? await Task.sleep(for: interval)
-                guard !Task.isCancelled else { return }
-                self?.impact(next, strength: strength)
+    func stopChart() {
+        chartTask?.cancel()
+        chartTask = nil
+        try? chartPlayer?.stop(atTime: CHHapticTimeImmediate)
+        chartPlayer = nil
+    }
+
+    func warmChart() {
+        chartFallsBack = false
+        guard let engine = try? resolveCore() else { return }
+        engine.start { @Sendable _ in }
+    }
+
+    private func resolveCore() throws -> CHHapticEngine {
+        if let core { return core }
+        let engine = try CHHapticEngine()
+        engine.playsHapticsOnly = true
+        engine.isAutoShutdownEnabled = true
+        engine.stoppedHandler = { @Sendable [weak self] _ in
+            Task { @MainActor in self?.stopChart() }
+        }
+        engine.resetHandler = { @Sendable [weak self] in
+            Task { @MainActor in self?.stopChart() }
+        }
+        core = engine
+        return engine
+    }
+
+    private func continueChart(_ strength: HapticStrength) {
+        if chartFallsBack {
+            impact(FeedbackHaptic.micro.impact(at: strength))
+            return
+        }
+        chartDeadline = .now + .milliseconds(110)
+        guard chartTask == nil else { return }
+        chartTask = Task { [weak self] in
+            await self?.runChart(strength)
+            guard !Task.isCancelled else { return }
+            self?.stopChart()
+        }
+    }
+
+    private func runChart(_ strength: HapticStrength) async {
+        do {
+            let engine = try resolveCore()
+            try await engine.start()
+            guard !Task.isCancelled, ContinuousClock.now < chartDeadline else { return }
+            let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
+                .init(parameterID: .hapticIntensity, value: Float(FeedbackHaptic.scrub.impact(at: strength).intensity)),
+                .init(parameterID: .hapticSharpness, value: 0.32)
+            ], relativeTime: 0, duration: 30)
+            let player = try engine.makeAdvancedPlayer(with: CHHapticPattern(events: [event], parameters: []))
+            player.loopEnabled = true
+            try player.start(atTime: CHHapticTimeImmediate)
+            chartPlayer = player
+            while !Task.isCancelled && ContinuousClock.now < chartDeadline {
+                try await Task.sleep(until: chartDeadline, clock: .continuous)
             }
+        } catch {
+            guard !Task.isCancelled else { return }
+            core = nil
+            chartFallsBack = true
+            if ContinuousClock.now < chartDeadline { impact(FeedbackHaptic.micro.impact(at: strength)) }
+        }
+    }
+
+    private func run(_ impacts: [HapticImpact], every interval: TimeInterval) {
+        sequence = Task { [weak self] in
+            await self?.perform(impacts, every: interval)
+            guard !Task.isCancelled else { return }
             self?.sequence = nil
         }
+    }
+
+    private func perform(_ impacts: [HapticImpact], every interval: TimeInterval) async {
+        do {
+            let engine = try resolveCore()
+            try await engine.start()
+            guard !Task.isCancelled else { return }
+            let player = try engine.makePlayer(with: Self.pattern(impacts, every: interval))
+            try player.start(atTime: CHHapticTimeImmediate)
+            try? await Task.sleep(for: .seconds(interval * Double(impacts.count - 1) + (impacts.last?.body ?? 0)))
+            if Task.isCancelled { try? player.stop(atTime: CHHapticTimeImmediate) }
+        } catch {
+            guard !Task.isCancelled else { return }
+            core = nil
+            for (index, next) in impacts.enumerated() {
+                if index > 0 { try? await Task.sleep(for: .seconds(interval)) }
+                guard !Task.isCancelled else { return }
+                impact(next)
+            }
+        }
+    }
+
+    private static func pattern(_ impacts: [HapticImpact], every interval: TimeInterval) throws -> CHHapticPattern {
+        let events = impacts.enumerated().flatMap { index, impact in
+            let time = interval * Double(index)
+            let intensity = CHHapticEventParameter(parameterID: .hapticIntensity, value: Float(impact.intensity))
+            let hit = CHHapticEvent(eventType: .hapticTransient, parameters: [
+                intensity, .init(parameterID: .hapticSharpness, value: 0.4)
+            ], relativeTime: time)
+            guard impact.body > 0 else { return [hit] }
+            return [hit, CHHapticEvent(eventType: .hapticContinuous, parameters: [
+                intensity, .init(parameterID: .hapticSharpness, value: 0.25)
+            ], relativeTime: time, duration: impact.body)]
+        }
+        return try CHHapticPattern(events: events, parameters: [])
     }
 
     private func notify(_ pulse: FeedbackHaptic) {
@@ -182,20 +293,13 @@ private final class HapticEngine {
         }
     }
 
-    private func impact(_ pulse: FeedbackHaptic, strength: HapticStrength) {
-        let generator = generator(for: pulse, strength: strength)
-        generator.impactOccurred(intensity: pulse.intensity(at: strength))
-        generator.prepare()
-    }
-
-    private func generator(for pulse: FeedbackHaptic, strength: HapticStrength) -> UIImpactFeedbackGenerator {
-        switch (pulse, strength) {
-        case (.micro, .strong): micro
-        case (.micro, _): soft
-        case (.firm, .strong): firm
-        case (.firm, .medium), (_, .strong): standard
-        case (.firm, .light), (_, .medium): micro
-        case (_, .light): soft
+    private func impact(_ impact: HapticImpact) {
+        let generator = switch impact.weight {
+        case .light: micro
+        case .medium: standard
+        case .heavy: firm
         }
+        generator.impactOccurred(intensity: impact.intensity)
+        generator.prepare()
     }
 }

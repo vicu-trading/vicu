@@ -7,8 +7,8 @@ struct AccountActivityView: View {
     @State private var activityRows: [AccountActivityRowModel] = []
     @State private var nextPageToken: String?
     @State private var hasLoaded = false
-    @State private var isLoading = false
-    @State private var isLoadingMore = false
+    @State private var loading = PageLoadState()
+    @State private var context: ActiveAccountContext?
     @State private var loadErrorMessage: String?
 
     private let pageSize = 100
@@ -17,18 +17,29 @@ struct AccountActivityView: View {
         BasicLayout(L10n.AccountActivity.title, titleDisplayMode: .inline, style: .list) {
             AppInfiniteScrollView(
                 spacing: 18,
-                canLoadMore: nextPageToken != nil,
-                isLoadingMore: isLoadingMore,
-                loadMoreTrigger: activityRows.count,
+                canLoadMore: nextPageToken != nil && !loading.hasLoadMoreError && !loading.isLoading,
+                isLoadingMore: loading.isLoadingMore,
+                loadMoreTrigger: nextPageToken,
                 loadMore: loadMoreActivities
             ) {
                 content
+                if loading.hasLoadMoreError {
+                    LoadMoreRetryButton { Task { await loadMoreActivities() } }
+                }
             }
         }
-        .task {
-            await loadIfNeeded()
+        .task(id: app.activeAccountContext) {
+            if context != app.activeAccountContext {
+                context = app.activeAccountContext
+                loading = PageLoadState()
+                activityRows = []
+                nextPageToken = nil
+                hasLoaded = false
+                loadErrorMessage = nil
+            }
+            if !hasLoaded { await loadActivities(reset: true) }
         }
-        .refreshable {
+        .vicuRefreshable(isLoading: loading.isLoading) {
             await loadActivities(reset: true)
         }
         .toolbar(.hidden, for: .tabBar)
@@ -36,10 +47,10 @@ struct AccountActivityView: View {
 
     @ViewBuilder
     private var content: some View {
-        if isLoading && activityRows.isEmpty {
-            ProgressView(L10n.AccountActivity.loading)
-                .frame(maxWidth: .infinity, minHeight: 280)
-        } else if activityRows.isEmpty, let loadErrorMessage {
+        if !hasLoaded, loading.isLoading || loadErrorMessage == nil {
+            VicuLoadingView(L10n.AccountActivity.loading)
+                .frame(maxWidth: .infinity, minHeight: 320)
+        } else if !hasLoaded, let loadErrorMessage {
             ContentUnavailableView {
                 Label(L10n.AccountActivity.errorTitle, systemImage: "exclamationmark.triangle")
             } description: {
@@ -69,41 +80,17 @@ struct AccountActivityView: View {
         .frame(maxWidth: .infinity, minHeight: 320)
     }
 
-    private func loadIfNeeded() async {
-        guard !hasLoaded else {
-            return
-        }
-
-        await loadActivities(reset: true)
-    }
-
     private func loadActivities(reset: Bool) async {
-        guard reset || nextPageToken != nil else {
-            return
-        }
-
-        guard !isLoading, !isLoadingMore else {
-            return
-        }
-
-        if reset {
-            isLoading = true
-            nextPageToken = nil
-        } else {
-            isLoadingMore = true
-        }
-        defer {
-            isLoading = false
-            isLoadingMore = false
-            hasLoaded = true
-        }
-
+        guard context == app.activeAccountContext, reset || nextPageToken != nil,
+              let id = loading.begin(reset: reset) else { return }
+        defer { loading.finish(id) }
+        let pageToken = reset ? nil : nextPageToken
         do {
             let page = try await app.fetchAccountActivities(
                 pageSize: pageSize,
-                pageToken: reset ? nil : nextPageToken
+                pageToken: pageToken
             )
-            guard !Task.isCancelled else {
+            guard loading.isCurrent(id), context == app.activeAccountContext else {
                 return
             }
 
@@ -112,12 +99,13 @@ struct AccountActivityView: View {
             } else {
                 appendActivities(page.activities.map { AccountActivityRowModel(activity: $0, locale: locale) })
             }
+            hasLoaded = true
             loadErrorMessage = nil
             nextPageToken = page.nextPageToken
-        } catch where error.isRequestCancellation {
-            return
         } catch {
-            if activityRows.isEmpty {
+            guard loading.isCurrent(id), context == app.activeAccountContext else { return }
+            loading.finish(id, failed: true)
+            if !hasLoaded {
                 loadErrorMessage = APIErrorDisplayMessage.message(for: error, locale: locale)
             } else {
                 toastCenter.showError(error, locale: locale)

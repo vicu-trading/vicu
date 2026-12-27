@@ -1,5 +1,45 @@
 import SwiftUI
 
+struct PageLoadState {
+    private var requestID: UUID?
+    private(set) var isLoading = false
+    private(set) var hasLoadMoreError = false
+
+    var isLoadingMore: Bool { requestID != nil && !isLoading }
+
+    mutating func begin(reset: Bool) -> UUID? {
+        guard !isLoading, reset || !isLoadingMore else { return nil }
+        let id = UUID()
+        requestID = id
+        isLoading = reset
+        hasLoadMoreError = false
+        return id
+    }
+
+    func isCurrent(_ id: UUID) -> Bool {
+        requestID == id && !Task.isCancelled
+    }
+
+    mutating func finish(_ id: UUID, failed: Bool = false) {
+        guard requestID == id else { return }
+        hasLoadMoreError = failed && isLoadingMore
+        requestID = nil
+        isLoading = false
+    }
+}
+
+struct LoadMoreRetryButton: View {
+    let retry: () -> Void
+
+    var body: some View {
+        Button(action: retry) {
+            Label(L10n.Common.retry, systemImage: "arrow.clockwise")
+                .frame(minHeight: 44)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
 struct AppInfiniteScrollView<LoadMoreTrigger: Equatable, Content: View, LoadingFooter: View>: View {
     private let alignment: HorizontalAlignment
     private let spacing: CGFloat

@@ -108,7 +108,7 @@ struct ThemeBriefDetailView: View {
         .task {
             await app.followThemeBrief(slug: slug)
         }
-        .refreshable {
+        .vicuRefreshable {
             await app.fetchCloudThemeBrief(slug: slug)
         }
     }

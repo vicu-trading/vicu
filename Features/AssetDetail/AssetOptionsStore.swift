@@ -23,15 +23,14 @@ final class AssetOptionsStore {
     private(set) var loadMoreErrorMessage: String?
 
     @ObservationIgnored private let chainRequests = PublishSubject<AssetOptionsChainRequest>()
-    @ObservationIgnored private let loadMoreRequests = PublishSubject<AssetOptionsChainRequest>()
     @ObservationIgnored private let expirationRequests = PublishSubject<AssetOptionsExpirationRequest>()
     @ObservationIgnored private var chainDisposeBag = DisposeBag()
-    @ObservationIgnored private var loadMoreDisposeBag = DisposeBag()
     @ObservationIgnored private var expirationDisposeBag = DisposeBag()
-    @ObservationIgnored private var isStarted = false
+    @ObservationIgnored private var context: MarketContext?
     @ObservationIgnored private weak var app: AppModel?
     @ObservationIgnored private var rowIDs = Set<String>()
     @ObservationIgnored private var activeResetRequestKey: AssetOptionsRequestKey?
+    private var loadedRequestKey: AssetOptionsRequestKey?
 
     init(symbol: String, displayName: String) {
         self.symbol = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -43,8 +42,16 @@ final class AssetOptionsStore {
         expirationOptions.count > quickExpirationOptions.count
     }
 
+    var awaitsFirstPage: Bool {
+        loadedRequestKey == nil && errorMessage == nil
+    }
+
+    var firstPageError: String? {
+        loadedRequestKey == nil ? errorMessage : nil
+    }
+
     var canLoadMore: Bool {
-        nextPageToken != nil && loadMoreErrorMessage == nil
+        !isLoading && nextPageToken != nil && loadMoreErrorMessage == nil
     }
 
     var loadMoreTrigger: AssetOptionsLoadMoreTrigger {
@@ -57,23 +64,26 @@ final class AssetOptionsStore {
     }
 
     func start(app: AppModel) {
-        guard !isStarted else {
-            return
+        if context != app.marketContext {
+            stop()
+            context = app.marketContext
+            clearRows()
+            expirationOptions = []
+            rebuildExpirationDerivedState()
+            errorMessage = nil
+            expirationErrorMessage = nil
+            loadMoreErrorMessage = nil
         }
-
-        isStarted = true
+        guard self.app == nil, context != nil else { return }
         self.app = app
         bindExpirationPipeline(app: app)
         bindChainPipeline(app: app)
-        bindLoadMorePipeline(app: app)
         refreshAll(forceReload: false)
     }
 
     func stop() {
         chainDisposeBag = DisposeBag()
-        loadMoreDisposeBag = DisposeBag()
         expirationDisposeBag = DisposeBag()
-        isStarted = false
         app = nil
         activeResetRequestKey = nil
         isLoading = false
@@ -127,7 +137,7 @@ final class AssetOptionsStore {
     }
 
     func loadMoreIfNeeded(force: Bool = false) {
-        guard let nextPageToken else {
+        guard let nextPageToken, !isLoading, !isLoadingMore else {
             return
         }
 
@@ -135,7 +145,7 @@ final class AssetOptionsStore {
             return
         }
 
-        loadMoreRequests.onNext(
+        chainRequests.onNext(
             AssetOptionsChainRequest(
                 symbol: symbol,
                 filter: selectedFilter,
@@ -173,43 +183,24 @@ final class AssetOptionsStore {
         chainDisposeBag = DisposeBag()
 
         chainRequests
-            .observe(on: MainScheduler.instance)
             .distinctUntilChanged { lhs, rhs in
-                lhs.requestKey == rhs.requestKey
-                    && !lhs.forceReload
-                    && !rhs.forceReload
+                lhs.isReset && rhs.isReset && lhs.requestKey == rhs.requestKey
+                    && !lhs.forceReload && !rhs.forceReload
             }
             .do(onNext: { [weak self] request in
-                self?.beginResetLoad(request)
+                if request.isReset {
+                    self?.beginResetLoad(request)
+                } else {
+                    self?.beginLoadMore()
+                }
             })
-            .debounce(.milliseconds(60), scheduler: MainScheduler.instance)
             .flatMapLatest { request in
                 assetOptionsChainLoad(app: app, request: request)
             }
-            .observe(on: MainScheduler.instance)
             .subscribe(onNext: { [weak self] result in
                 self?.applyChainResult(result)
             })
             .disposed(by: chainDisposeBag)
-    }
-
-    private func bindLoadMorePipeline(app: AppModel) {
-        loadMoreDisposeBag = DisposeBag()
-
-        loadMoreRequests
-            .observe(on: MainScheduler.instance)
-            .filter { $0.pageToken != nil }
-            .do(onNext: { [weak self] _ in
-                self?.beginLoadMore()
-            })
-            .flatMapFirst { request in
-                assetOptionsChainLoad(app: app, request: request)
-            }
-            .observe(on: MainScheduler.instance)
-            .subscribe(onNext: { [weak self] result in
-                self?.applyChainResult(result)
-            })
-            .disposed(by: loadMoreDisposeBag)
     }
 
     private func beginExpirationLoad() {
@@ -219,13 +210,20 @@ final class AssetOptionsStore {
 
     private func beginResetLoad(_ request: AssetOptionsChainRequest) {
         activeResetRequestKey = request.requestKey
-        rows = []
-        rowIDs = []
-        nextPageToken = nil
+        if loadedRequestKey != request.requestKey {
+            clearRows()
+        }
         isLoading = true
         isLoadingMore = false
         errorMessage = nil
         loadMoreErrorMessage = nil
+    }
+
+    private func clearRows() {
+        rows = []
+        rowIDs = []
+        nextPageToken = nil
+        loadedRequestKey = nil
     }
 
     private func beginLoadMore() {
@@ -275,6 +273,7 @@ final class AssetOptionsStore {
             if request.isReset {
                 rows = Self.sortedRows(pageRows)
                 rowIDs = Set(rows.map(\.id))
+                loadedRequestKey = request.requestKey
                 activeResetRequestKey = nil
                 isLoading = false
             } else {
@@ -287,9 +286,6 @@ final class AssetOptionsStore {
             }
 
             if request.isReset {
-                rows = []
-                rowIDs = []
-                nextPageToken = nil
                 errorMessage = displayErrorMessage(for: error)
                 activeResetRequestKey = nil
                 isLoading = false
@@ -312,10 +308,10 @@ final class AssetOptionsStore {
         }
 
         if request.isReset {
-            return activeResetRequestKey == nil || activeResetRequestKey == request.requestKey
+            return activeResetRequestKey == request.requestKey
         }
 
-        return true
+        return !isLoading && request.pageToken == nextPageToken
     }
 
     private func setExpirationOptions(_ expirations: [AssetOptionExpiration]) {
@@ -489,6 +485,7 @@ private func assetOptionsChainLoad(
         let observerBox = AssetOptionsChainLoadObserverBox(observer)
         let task = Task { @MainActor [app, request, observerBox] in
             do {
+                if request.isReset { try await Task.sleep(for: .milliseconds(60)) }
                 let page = try await app.fetchAssetOptionChain(
                     symbol: request.symbol,
                     type: request.filter.contractType,
@@ -499,8 +496,6 @@ private func assetOptionsChainLoad(
                 )
                 try Task.checkCancellation()
                 observerBox.onNext(.success(request, page))
-            } catch where error.isRequestCancellation {
-                return
             } catch {
                 guard !Task.isCancelled else {
                     return
@@ -530,8 +525,6 @@ private func assetOptionsExpirationLoad(
                 )
                 try Task.checkCancellation()
                 observerBox.onNext(.success(request, expirations))
-            } catch where error.isRequestCancellation {
-                return
             } catch {
                 guard !Task.isCancelled else {
                     return

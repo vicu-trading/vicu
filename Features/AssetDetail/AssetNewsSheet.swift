@@ -13,9 +13,10 @@ struct AssetNewsSheet: View {
 
     @State private var rows: [AssetNewsRowModel] = []
     @State private var nextPageToken: String?
-    @State private var isLoading = false
-    @State private var isLoadingMore = false
-    @State private var hasLoadMoreError = false
+    @State private var loading = PageLoadState()
+    @State private var context: MarketContext?
+    @State private var hasLoaded = false
+    @State private var loadErrorMessage: String?
     @State private var selectedWebPage: AssetNewsWebPage?
 
     init(symbol: String, displayName: String) {
@@ -27,6 +28,9 @@ struct AssetNewsSheet: View {
     var body: some View {
         NavigationStack {
             content
+                .vicuRefreshable(isLoading: loading.isLoading) {
+                    await loadNews(reset: true, forceReload: true)
+                }
                 .background(Color(.systemBackground))
                 .navigationTitle(L10n.AssetDetail.newsTitle(symbol: symbol, locale: app.appLanguage.locale))
                 .navigationBarTitleDisplayMode(.inline)
@@ -44,8 +48,16 @@ struct AssetNewsSheet: View {
             .frame(width: 0, height: 0)
             .allowsHitTesting(false)
         }
-        .task {
-            await loadNews(reset: true)
+        .task(id: app.marketContext) {
+            if context != app.marketContext {
+                context = app.marketContext
+                loading = PageLoadState()
+                rows = []
+                nextPageToken = nil
+                hasLoaded = false
+                loadErrorMessage = nil
+            }
+            if !hasLoaded { await loadNews(reset: true) }
         }
     }
 
@@ -57,8 +69,6 @@ struct AssetNewsSheet: View {
                 systemImage: AppIcon.More.alpaca,
                 description: Text(L10n.PortfolioEmpty.connectDescription)
             )
-        } else if isLoading && rows.isEmpty {
-            AssetNewsLoadingView()
         } else {
             newsList
         }
@@ -74,14 +84,29 @@ struct AssetNewsSheet: View {
                 bottom: AppTheme.Spacing.pageBottom,
                 trailing: AppTheme.Spacing.pageHorizontal
             ),
-            canLoadMore: nextPageToken != nil && !hasLoadMoreError,
-            isLoadingMore: isLoadingMore,
+            canLoadMore: nextPageToken != nil && !loading.hasLoadMoreError && !loading.isLoading,
+            isLoadingMore: loading.isLoadingMore,
             loadMoreTrigger: AssetNewsLoadMoreTrigger(pageToken: nextPageToken, count: rows.count),
             loadMore: {
-                await loadMoreIfNeeded()
+                await loadNews(reset: false)
             }
         ) {
-            if rows.isEmpty {
+            if !hasLoaded, loading.isLoading || loadErrorMessage == nil {
+                VicuLoadingView(L10n.AssetDetail.newsLoading)
+                    .frame(maxWidth: .infinity, minHeight: 360)
+            } else if !hasLoaded, let loadErrorMessage {
+                ContentUnavailableView {
+                    Label(L10n.Markets.dataUnavailable, systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(verbatim: loadErrorMessage)
+                } actions: {
+                    Button(L10n.Common.retry) {
+                        Task { await loadNews(reset: true, forceReload: true) }
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .frame(maxWidth: .infinity, minHeight: 360)
+            } else if rows.isEmpty {
                 ContentUnavailableView(
                     L10n.AssetDetailEmpty.newsTitle,
                     systemImage: "newspaper",
@@ -100,57 +125,30 @@ struct AssetNewsSheet: View {
                         Divider()
                     }
                 }
-
             }
-        }
-        .refreshable {
-            await loadNews(reset: true, forceReload: true)
+
+            if loading.hasLoadMoreError {
+                LoadMoreRetryButton { Task { await loadNews(reset: false, forceReload: true) } }
+            }
         }
     }
 
     @MainActor
     private func loadNews(reset: Bool, forceReload: Bool = false) async {
-        guard app.canBrowseMarkets else {
-            rows = []
-            nextPageToken = nil
-            hasLoadMoreError = false
-            isLoading = false
-            isLoadingMore = false
-            return
-        }
-
-        if reset {
-            guard !isLoading else {
-                return
-            }
-
-            isLoading = true
-            hasLoadMoreError = false
-            nextPageToken = nil
-        } else {
-            guard !isLoading, !isLoadingMore, nextPageToken != nil else {
-                return
-            }
-
-            isLoadingMore = true
-            hasLoadMoreError = false
-        }
-
-        defer {
-            isLoading = false
-            isLoadingMore = false
-        }
-
+        guard context == app.marketContext, app.canBrowseMarkets, reset || nextPageToken != nil,
+              let id = loading.begin(reset: reset) else { return }
+        defer { loading.finish(id) }
+        let pageToken = reset ? nil : nextPageToken
         do {
             let page = try await app.fetchAssetNews(
                 symbol: symbol,
                 start: lookbackStart,
                 limit: Self.pageSize,
-                pageToken: reset ? nil : nextPageToken,
+                pageToken: pageToken,
                 forceReload: forceReload
             )
 
-            guard !Task.isCancelled else {
+            guard loading.isCurrent(id), context == app.marketContext else {
                 return
             }
 
@@ -159,7 +157,7 @@ struct AssetNewsSheet: View {
                 articles.map(AssetNewsRowModel.init(article:))
             }.value
 
-            guard !Task.isCancelled else {
+            guard loading.isCurrent(id), context == app.marketContext else {
                 return
             }
 
@@ -167,37 +165,19 @@ struct AssetNewsSheet: View {
 
             if reset {
                 rows = pageRows
+                hasLoaded = true
+                loadErrorMessage = nil
             } else {
                 appendUnique(pageRows)
             }
-        } catch where error.isRequestCancellation {
-            return
         } catch {
-            guard !Task.isCancelled else {
-                return
-            }
-
+            guard loading.isCurrent(id), context == app.marketContext else { return }
+            loading.finish(id, failed: true)
             if reset {
-                rows = []
-                nextPageToken = nil
-            } else {
-                hasLoadMoreError = true
+                loadErrorMessage = APIErrorDisplayMessage.message(for: error, locale: app.appLanguage.locale)
             }
-            toastCenter.showError(error, locale: app.appLanguage.locale)
+            if !reset || hasLoaded { toastCenter.showError(error, locale: app.appLanguage.locale) }
         }
-    }
-
-    @MainActor
-    private func loadMoreIfNeeded(force: Bool = false) async {
-        guard nextPageToken != nil else {
-            return
-        }
-
-        if hasLoadMoreError, !force {
-            return
-        }
-
-        await loadNews(reset: false, forceReload: force)
     }
 
     private func appendUnique(_ newRows: [AssetNewsRowModel]) {
@@ -377,20 +357,6 @@ private final class AssetNewsRelativeTimeFormatter: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return formatter.localizedString(for: date, relativeTo: Date())
-    }
-}
-
-private struct AssetNewsLoadingView: View {
-    var body: some View {
-        VStack(spacing: 12) {
-            ProgressView()
-                .controlSize(.regular)
-
-            Text(L10n.AssetDetail.newsLoading)
-                .font(AppTypography.detail)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

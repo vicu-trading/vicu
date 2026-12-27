@@ -11,6 +11,8 @@ extension MarketColorMode {
 }
 
 struct AppearanceSettingsView: View {
+    @UserPreference(AppConfigurationKeys.App.loadingStyle) private var loadingStyle
+    @UserPreference(AppConfigurationKeys.App.refreshStyle) private var refreshStyle
     @UserPreference(AppConfigurationKeys.App.marketColors) private var marketColors
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
@@ -43,6 +45,23 @@ struct AppearanceSettingsView: View {
                 Text("settings.appearance.market_footer")
             }
 
+            Section("settings.appearance.loading") {
+                VStack(spacing: 8) {
+                    stylePicker("settings.appearance.data_loading", selection: $loadingStyle)
+                    VicuParticleMark()
+                        .environment(\.vicuLoadingStyle, loadingStyle)
+                        .frame(maxWidth: .infinity)
+                }
+                .padding(.vertical, 4)
+                VStack(spacing: 12) {
+                    stylePicker("settings.appearance.pull_refresh", selection: $refreshStyle)
+                    VicuBrandMark(style: refreshStyle)
+                        .frame(width: 32, height: 32)
+                        .frame(maxWidth: .infinity)
+                }
+                .padding(.vertical, 4)
+            }
+
             Section("settings.appearance.app_icon") {
                 AppIconPicker()
             }
@@ -53,54 +72,107 @@ struct AppearanceSettingsView: View {
         .appFeedback(.selection, trigger: app.appearanceMode)
         .appFeedback(.selection, trigger: marketColors)
     }
+
+    private func stylePicker(_ title: LocalizedStringKey, selection: Binding<VicuLoadingStyle>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(AppTypography.rowTitle)
+                .accessibilityHidden(true)
+            Picker(title, selection: selection.withFeedback(.selection)) {
+                Text("settings.appearance.loading_mono").tag(VicuLoadingStyle.monochrome)
+                Text("settings.appearance.loading_color").tag(VicuLoadingStyle.color)
+            }
+            .pickerStyle(.segmented)
+        }
+    }
 }
 
 struct MarketColorPreview: View {
-    @Environment(\.colorScheme) private var scheme
     let mode: MarketColorMode
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let palette = MarketHeatPalette(colorScheme: scheme, market: mode)
-        VStack(spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    samples
-                }
-                VStack(spacing: 4) {
-                    samples
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                example(rising: true)
+                Divider().frame(height: 60)
+                example(rising: false)
             }
-            .font(AppTypography.control.monospacedDigit())
-            .lineLimit(1)
-
-            HStack(spacing: 2) {
-                ForEach((-5...5).reversed(), id: \.self) { index in
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(palette.fill(changePercent: Double(index), smallestMove: 1, largestMove: 5))
-                }
+            VStack(spacing: 16) {
+                example(rising: true)
+                example(rising: false)
             }
-            .frame(height: 12)
         }
-        .accessibilityHidden(true)
     }
 
-    @ViewBuilder
-    private var samples: some View {
-        Text(verbatim: "↑ +1.28%")
-            .foregroundStyle(mode.up)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        Text(verbatim: "0.00%")
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity)
-        Text(verbatim: "↓ -0.64%")
-            .foregroundStyle(mode.down)
-            .frame(maxWidth: .infinity, alignment: .trailing)
+    private func example(rising: Bool) -> some View {
+        let direction: MarketDirection = rising ? .rising : .falling
+        let caption = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 4))
+        return VStack(spacing: 8) {
+            MarketCandleSample(mode: mode, rising: rising)
+                .frame(maxWidth: 176)
+                .frame(height: 62)
+                .accessibilityHidden(true)
+
+            caption {
+                HStack(spacing: 4) {
+                    Image(systemName: direction.symbolName)
+                        .accessibilityHidden(true)
+                    Text(rising ? "settings.appearance.rising" : "settings.appearance.falling")
+                }
+                Text(verbatim: rising ? "+1.28%" : "−1.28%")
+                    .monospacedDigit()
+            }
+            .font(AppTypography.control)
+            .foregroundStyle(mode.color(for: direction))
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct MarketCandleSample: View {
+    let mode: MarketColorMode
+    let rising: Bool
+
+    private static let candles: [(open: CGFloat, close: CGFloat, low: CGFloat, high: CGFloat)] = [
+        (10, 26, 2, 34), (25, 44, 18, 49), (44, 33, 27, 53),
+        (34, 59, 28, 64), (59, 69, 50, 80), (69, 61, 55, 74), (61, 89, 57, 98)
+    ]
+
+    var body: some View {
+        Canvas { context, size in
+            let step = size.width / CGFloat(Self.candles.count)
+            let width = min(12, step * 0.56)
+            func y(_ price: CGFloat) -> CGFloat {
+                (rising ? 100 - price : price) * size.height / 100
+            }
+            for (index, bar) in Self.candles.enumerated() {
+                let x = (CGFloat(index) + 0.5) * step
+                let open = y(bar.open)
+                let close = y(bar.close)
+                let tint = GraphicsContext.Shading.color(close < open ? mode.up : mode.down)
+                var wick = Path()
+                wick.move(to: CGPoint(x: x, y: y(bar.high)))
+                wick.addLine(to: CGPoint(x: x, y: y(bar.low)))
+                context.stroke(wick, with: tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                let body = CGRect(x: x - width / 2, y: min(open, close), width: width, height: abs(close - open))
+                context.fill(Path(roundedRect: body, cornerRadius: 1.5), with: tint)
+            }
+        }
     }
 }
 
 enum AppIconChoice: CaseIterable {
     case original
     case reversed
+
+    @MainActor static var current: Self {
+        Self(alternateName: UIApplication.shared.alternateIconName)
+    }
 
     init(alternateName: String?) {
         self = alternateName == Self.reversed.alternateName ? .reversed : .original
@@ -129,7 +201,7 @@ private struct AppIconPicker: View {
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
     @Environment(AppToastCenter.self) private var toastCenter
-    @State private var current = AppIconChoice(alternateName: UIApplication.shared.alternateIconName)
+    @State private var current = AppIconChoice.current
     @State private var pending: AppIconChoice?
     @State private var failed = false
 
@@ -159,7 +231,7 @@ private struct AppIconPicker: View {
         .padding(.vertical, 6)
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, pending == nil else { return }
-            let resolved = AppIconChoice(alternateName: UIApplication.shared.alternateIconName)
+            let resolved = AppIconChoice.current
             if resolved != current {
                 current = resolved
                 failed = false
@@ -185,7 +257,7 @@ private struct AppIconPicker: View {
                     L10n.string("settings.appearance.icon_error", locale: locale)
                 ).post()
             }
-            current = AppIconChoice(alternateName: UIApplication.shared.alternateIconName)
+            current = .current
             pending = nil
         }
     }

@@ -78,7 +78,7 @@ struct OptionDetailView: View {
                 store.handleAccountContextChanged()
             }
         }
-        .refreshable {
+        .vicuRefreshable(isLoading: store.isLoadingSnapshot || store.isLoadingChart) {
             store.reloadAll(forceReload: true)
         }
         .onChange(of: store.snapshotErrorMessage) { _, message in

@@ -74,8 +74,8 @@ struct HomeHeroView: View {
 
     var body: some View {
         Group {
-            if showsInitialSkeleton {
-                HomeHeroSkeleton()
+            if showsInitialSkeleton && !app.portfolio.hasLoadedAccount && app.portfolio.history.isEmpty {
+                HomeHeroSkeleton(showsParticles: true)
             } else {
                 content
             }
@@ -154,6 +154,7 @@ struct HomeHeroView: View {
                 selection: $chartSelection,
                 isScrubbing: $isChartScrubbing
             )
+            .environment(\.usesParticleChartLoader, true)
 
             ZStack {
                 HStack(spacing: 8) {

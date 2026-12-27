@@ -40,7 +40,7 @@ struct SettingsView: View {
                         AppSettingsRow(
                             title: L10n.Settings.fractionalShares,
                             systemImage: AppIcon.Settings.fractionalShares,
-                            badgeColor: .gray
+                            badgeColor: .indigo
                         )
                     }
                     .tint(.green)
@@ -57,7 +57,7 @@ struct SettingsView: View {
                         AppSettingsRow(
                             title: L10n.Chart.tradeMarkers,
                             systemImage: AppIcon.Settings.tradeMarkers,
-                            badgeColor: .gray
+                            badgeColor: .blue
                         )
                     }
                     .tint(.green)
@@ -67,7 +67,7 @@ struct SettingsView: View {
                     AppSettingsRow(
                         title: L10n.Chart.signalMarkers,
                         systemImage: AppIcon.Settings.signalMarkers,
-                        badgeColor: .gray
+                        badgeColor: .teal
                     )
                 }
                 .tint(.green)
@@ -132,7 +132,7 @@ struct SettingsView: View {
                     title: L10n.Settings.termsOfUse,
                     destination: URL(string: "https://vicu.trading/terms/")!,
                     systemImage: AppIcon.Settings.termsOfUse,
-                    badgeColor: .gray
+                    badgeColor: .indigo
                 )
                 .accessibilityIdentifier("settings.termsOfUse")
 
@@ -159,7 +159,7 @@ struct SettingsView: View {
                     title: L10n.Settings.version,
                     detail: AppVersionInfo.formattedVersion,
                     systemImage: AppIcon.Settings.version,
-                    badgeColor: .gray
+                    badgeColor: .blue
                 )
                 .devToolkitUnlockGesture()
 

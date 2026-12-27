@@ -239,7 +239,7 @@ private struct OptionPayoffGestureOverlay: UIViewRepresentable {
         view.backgroundColor = .clear
         view.isMultipleTouchEnabled = false
 
-        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleScrub(_:)))
         pan.maximumNumberOfTouches = 1
         pan.delegate = context.coordinator
         context.coordinator.panGesture = pan
@@ -247,7 +247,7 @@ private struct OptionPayoffGestureOverlay: UIViewRepresentable {
 
         let longPress = UILongPressGestureRecognizer(
             target: context.coordinator,
-            action: #selector(Coordinator.handleLongPress(_:))
+            action: #selector(Coordinator.handleScrub(_:))
         )
         longPress.minimumPressDuration = 0.14
         longPress.allowableMovement = 12
@@ -258,12 +258,17 @@ private struct OptionPayoffGestureOverlay: UIViewRepresentable {
         return view
     }
 
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        coordinator.feedback.end()
+    }
+
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.parent = self
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var parent: OptionPayoffGestureOverlay
+        let feedback = ChartScrubFeedback()
         weak var panGesture: UIPanGestureRecognizer?
         weak var longPressGesture: UILongPressGestureRecognizer?
         private var isLongPressScrubbing = false
@@ -272,28 +277,17 @@ private struct OptionPayoffGestureOverlay: UIViewRepresentable {
             self.parent = parent
         }
 
-        @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
+        @objc func handleScrub(_ gesture: UIGestureRecognizer) {
             guard let view = gesture.view else { return }
             switch gesture.state {
             case .began, .changed:
-                parent.onScrubChanged(gesture.location(in: view).x)
-            case .ended, .cancelled, .failed:
-                parent.onScrubEnded()
-            default:
-                break
-            }
-        }
-
-        @objc func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
-            guard let view = gesture.view else { return }
-            switch gesture.state {
-            case .began:
-                isLongPressScrubbing = true
-                parent.onScrubChanged(gesture.location(in: view).x)
-            case .changed:
-                parent.onScrubChanged(gesture.location(in: view).x)
+                isLongPressScrubbing = gesture === longPressGesture
+                let x = gesture.location(in: view).x
+                parent.onScrubChanged(x)
+                feedback.move(to: x)
             case .ended, .cancelled, .failed:
                 isLongPressScrubbing = false
+                feedback.end()
                 parent.onScrubEnded()
             default:
                 break

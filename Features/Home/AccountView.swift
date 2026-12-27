@@ -77,7 +77,7 @@ struct AccountView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .refreshable {
+        .vicuRefreshable {
             let core = Task { await loadCore() }
             var slotError: Error?
             do {

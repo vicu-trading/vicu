@@ -387,7 +387,7 @@ struct OrderDetailView: View {
             .environment(\.closingCombinationIDs, app.portfolio.closingCombinationIDs)
             .environment(\.positionIntents, positionIntent.map { [order.id: $0] } ?? [:])
         }
-        .refreshable {
+        .vicuRefreshable {
             await loadOrder()
         }
         .task(id: order.id) {

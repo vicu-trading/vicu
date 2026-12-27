@@ -415,6 +415,7 @@ private struct AssetChartSection: View {
                     selection: $chartSelection,
                     isScrubbing: $isChartScrubbing
                 )
+                .environment(\.usesParticleChartLoader, true)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if store.selectedRange == .oneDay {

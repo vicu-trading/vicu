@@ -111,6 +111,48 @@ final class MarketColorsTests: XCTestCase {
         XCTAssertFalse(snapshot.isFresh(at: fetched.addingTimeInterval(-1)))
     }
 
+    func testParticlesAppearOnlyWhileWaitingForChartData() async throws {
+        let window = try makeWindow(width: 400, height: 500)
+        defer { close(window) }
+        let app = AppModel(services: .testing())
+        let store = AssetDetailStore(symbol: "AAPL")
+        store.isLoading = true
+        store.isLoadingChart = true
+
+        @ViewBuilder
+        func content(home: Bool, loading: Bool) -> some View {
+            Group {
+                if home && loading {
+                    HomeHeroView(showsInitialSkeleton: true)
+                } else if home {
+                    HomeHeroSkeleton()
+                } else {
+                    AssetHeroChartInteractionSection(store: store)
+                }
+            }
+            .environment(app)
+            .environment(app.brokerRuntime)
+            .environment(app.permissions)
+            .environment(AppToastCenter())
+            .environment(\.scenePhase, .active)
+            .environment(\.vicuLoadingStyle, .color)
+        }
+
+        let host = UIHostingController(rootView: content(home: true, loading: true))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        for home in [true, false] {
+            for loading in [true, false] {
+                store.isLoadingChart = loading
+                host.rootView = content(home: home, loading: loading)
+                try await Task.sleep(for: .milliseconds(160))
+                let colors = tally(capture(window))
+                XCTAssertEqual(colors.red > 200, loading, "home \(home), loading \(loading)")
+                XCTAssertEqual(colors.green > 200, loading, "home \(home), loading \(loading)")
+            }
+        }
+    }
+
     func testCandlesRecolorInPlaceWhenTheModeChanges() async throws {
         let points = (0..<12).map { index -> FinancialChartPoint in
             let base = Double(index)
@@ -221,9 +263,19 @@ final class MarketColorsTests: XCTestCase {
                     attachment.lifetime = .keepAlways
                     add(attachment)
                     let list = try XCTUnwrap(host.view.firstDescendant(UICollectionView.self))
-                    XCTAssertEqual(list.numberOfSections, 3)
+                    XCTAssertEqual(list.numberOfSections, 4)
+                    XCTAssertEqual(list.numberOfItems(inSection: 2), 2)
                     XCTAssertLessThanOrEqual(list.contentSize.width, width)
                     XCTAssertEqual(list.visibleCells.filter { $0.frame.maxX > width + 0.5 || $0.frame.minX < -0.5 }.count, 0)
+                    if width == 402 && size == .large {
+                        app.preferences[AppConfigurationKeys.App.marketColors] = .redUp
+                        try await Task.sleep(for: .milliseconds(350))
+                        let reversed = XCTAttachment(image: capture(window))
+                        reversed.name = "Appearance-\(language)-402-redUp"
+                        reversed.lifetime = .keepAlways
+                        add(reversed)
+                        app.preferences[AppConfigurationKeys.App.marketColors] = .greenUp
+                    }
                     close(window)
                 }
             }
@@ -237,8 +289,20 @@ final class MarketColorsTests: XCTestCase {
             XCTAssertLessThanOrEqual(fitted.width, 250.5)
             return fitted.height
         }
-        XCTAssertLessThan(height(.large), 60)
-        XCTAssertGreaterThan(height(.accessibility5), 150)
+        XCTAssertLessThan(height(.large), 120)
+        XCTAssertGreaterThan(height(.accessibility5), height(.large) * 2)
+    }
+
+    func testCandlePreviewSwapsColorsWithoutSwappingTrends() throws {
+        for rising in [true, false] {
+            for mode in MarketColorMode.allCases {
+                let renderer = ImageRenderer(content: MarketCandleSample(mode: mode, rising: rising)
+                    .frame(width: 156, height: 62))
+                let colors = tally(try XCTUnwrap(renderer.uiImage))
+                XCTAssertGreaterThan(min(colors.green, colors.red), 25)
+                XCTAssertEqual(colors.green > colors.red, rising == (mode == .greenUp))
+            }
+        }
     }
 
     func testIconChoiceUsesARegisteredAlternateAndFallsBackToTheOriginal() throws {

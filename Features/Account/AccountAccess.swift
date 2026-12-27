@@ -790,7 +790,7 @@ private struct AccountAccessFlow: View {
             if app.isCredentialBootstrapComplete {
                 content(route)
             } else {
-                ProgressView()
+                VicuLoadingView()
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -873,7 +873,7 @@ private struct AccountAccessFlow: View {
         return VStack(spacing: 0) {
             Spacer(minLength: 0)
             if markSize > 0 {
-                VicuBrandMark()
+                LoginBrandMark()
                     .frame(width: markSize, height: markSize)
                     .accessibilityHidden(true)
                     .padding(.bottom, markBottom)

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct HomeHeroSkeleton: View {
+    var showsParticles = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
@@ -13,8 +15,14 @@ struct HomeHeroSkeleton: View {
                 }
             }
 
-            HomeChartSkeleton()
-                .frame(height: 216)
+            Group {
+                if showsParticles {
+                    ChartParticleLoader()
+                } else {
+                    HomeChartSkeleton()
+                }
+            }
+            .frame(height: 216)
 
             HStack(spacing: 12) {
                 HomeRangePickerSkeleton()

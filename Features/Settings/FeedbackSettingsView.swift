@@ -48,6 +48,7 @@ struct FeedbackSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: settings.sounds) { AppFeedback.shared.prepare() }
         .onChange(of: settings.haptics) { AppFeedback.shared.prepare() }
+        .onChange(of: settings.chartHaptics) { AppFeedback.shared.prepare() }
     }
 
     private func preview(_ label: LocalizedStringKey, _ event: FeedbackEvent) -> some View {

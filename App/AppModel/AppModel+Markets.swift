@@ -695,6 +695,8 @@ extension AppModel {
             pageToken: pageToken,
             context: activeContext
         )
+        try Task.checkCancellation()
+        guard isCurrentMarketContext(activeContext) else { throw CancellationError() }
         optionCache.chainPageCache[cacheKey] = TimedCacheEntry(value: page, cachedAt: Date())
         return page
     }
@@ -739,6 +741,8 @@ extension AppModel {
                 context: activeContext
             )
 
+            try Task.checkCancellation()
+            guard isCurrentMarketContext(activeContext) else { throw CancellationError() }
             for contract in page.contracts {
                 if let expirationDate = contract.expirationDate, !expirationDate.isEmpty {
                     expirations.insert(expirationDate)
@@ -899,6 +903,8 @@ extension AppModel {
             pageToken: pageToken,
             context: activeContext
         )
+        try Task.checkCancellation()
+        guard isCurrentMarketContext(activeContext) else { throw CancellationError() }
         newsCache.pageCache[cacheKey] = TimedCacheEntry(value: page, cachedAt: Date())
         return page
     }

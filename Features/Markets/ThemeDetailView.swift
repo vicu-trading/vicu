@@ -242,7 +242,7 @@ struct ThemeDetailView: View {
                 Task { await loadDetail(forceRefresh: true) }
             }
         }
-        .refreshable {
+        .vicuRefreshable {
             async let briefLoad: CloudThemeBrief? = app.fetchCloudThemeBrief(slug: initialTheme.slug)
             async let historyLoad: ThemeHistory? = app.fetchThemeHistory(slug: initialTheme.slug, days: ThemeHistoryRange.requestedSessions, forceRefresh: true)
             await loadDetail(forceRefresh: true)

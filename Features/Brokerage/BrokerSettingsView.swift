@@ -153,32 +153,34 @@ struct BrokerOnboardingView: View {
     }
 }
 
+struct LoginBrandMark: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var icon = AppIconChoice.current
+    var progress: Double = 1
+
+    var body: some View {
+        VicuBrandMark(icon: icon, progress: progress)
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                if phase == .active { icon = .current }
+            }
+    }
+}
+
 private struct OnboardingHeroMark: View {
     let size: CGSize
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var dipProgress: CGFloat = 0
-    @State private var rallyProgress: CGFloat = 0
+    @State private var revealed = false
 
     var body: some View {
         let side = max(0, min(size.width, size.height))
-        VicuBrandMark(dipProgress: dipProgress, rallyProgress: rallyProgress)
+        LoginBrandMark(progress: revealed || reduceMotion ? 1 : 0)
             .frame(width: side, height: side)
             .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .onAppear {
-                guard dipProgress == 0 else { return }
-                if reduceMotion {
-                    dipProgress = 1
-                    rallyProgress = 1
-                } else {
-                    withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.55).delay(0.1)) {
-                        dipProgress = 1
-                    }
-                    withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.7).delay(0.6)) {
-                        rallyProgress = 1
-                    }
-                }
+            .animation(reduceMotion ? nil : .linear(duration: 1.08), value: revealed)
+            .onAppear { revealed = true }
+            .transaction { transaction in
+                if reduceMotion { transaction.disablesAnimations = true }
             }
     }
 }
@@ -465,7 +467,7 @@ private struct BrokerAccountSettingsView: View {
 
         }
         .tint(.primary)
-        .refreshable {
+        .vicuRefreshable {
             guard app.vicuSession != nil else { return }
             do {
                 try await app.refreshVicuUserSession()

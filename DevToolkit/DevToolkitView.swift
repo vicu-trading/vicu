@@ -116,7 +116,7 @@ struct DevToolkitSettingsEntry: View {
                 DevToolkitPage()
             } label: {
                 HStack(spacing: 12) {
-                    AppSettingsIconBadge(systemImage: "hammer", color: .gray)
+                    AppSettingsIconBadge(systemImage: "hammer", color: .purple)
                     Text(verbatim: "开发者选项")
                         .font(AppTypography.rowTitle)
                         .foregroundStyle(.primary)

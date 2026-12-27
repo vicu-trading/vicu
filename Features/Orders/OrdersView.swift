@@ -70,7 +70,7 @@ struct OrdersView: View {
                 }
             }
         }
-        .refreshable {
+        .vicuRefreshable {
             await app.refresh()
         }
         .sheet(item: $presentedSheet, onDismiss: handleSheetDismissed) { sheet in

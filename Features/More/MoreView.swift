@@ -29,8 +29,28 @@ struct MoreView: View {
         List {
             if app.isGuestSession {
                 guestSection
-            } else {
-                accountSections
+            } else if let user = app.vicuSession {
+                profileSection(user)
+            }
+
+            Section {
+                NavigationLink {
+                    NoticesView()
+                } label: {
+                    AppSettingsRow(
+                        title: L10n.Notices.title,
+                        systemImage: AppIcon.More.notices,
+                        badgeColor: .blue
+                    )
+                }
+                .accessibilityIdentifier("more.notices")
+            }
+
+            if !app.isGuestSession, let user = app.vicuSession {
+                Section {
+                    tradingAccountRows(user)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+                } header: { Text(L10n.More.brokerageSection) }
             }
 
             Section {
@@ -54,7 +74,7 @@ struct MoreView: View {
                         title: "feedback.title",
                         detail: feedbackSummary,
                         systemImage: "waveform",
-                        badgeColor: .gray
+                        badgeColor: .purple
                     )
                 }
 
@@ -65,7 +85,7 @@ struct MoreView: View {
                         title: L10n.Settings.appearance,
                         subtitle: app.appearanceMode.titleText(locale: locale) + " · " + marketColors.title(locale: locale),
                         systemImage: AppIcon.Settings.appearance,
-                        badgeColor: .gray
+                        badgeColor: .indigo
                     )
                 }
                 .accessibilityIdentifier("more.appearance")
@@ -76,24 +96,11 @@ struct MoreView: View {
                     AppSettingsRow(
                         title: L10n.More.settingsRowTitle,
                         systemImage: AppIcon.More.settings,
-                        badgeColor: .gray
+                        badgeColor: .teal
                     )
                 }
             } header: {
                 Text(L10n.More.preferencesSection)
-            }
-
-            Section {
-                NavigationLink {
-                    NoticesView()
-                } label: {
-                    AppSettingsRow(
-                        title: L10n.Notices.title,
-                        systemImage: AppIcon.More.notices,
-                        badgeColor: .gray
-                    )
-                }
-                .accessibilityIdentifier("more.notices")
             }
         }
         .listStyle(.insetGrouped)
@@ -107,29 +114,22 @@ struct MoreView: View {
         }
     }
 
-    @ViewBuilder
-    private var accountSections: some View {
-        if let user = app.vicuSession {
-            Section {
-                NavigationLink {
-                    AccountProfileView()
-                } label: {
-                    HStack(spacing: 14) {
-                        AppAccountAvatar(size: 48, iconSize: 44)
-                        Text(verbatim: user.accountTitle)
-                            .font(AppTypography.rowTitle)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Spacer()
-                        Text(verbatim: user.tier.displayTitle(locale: locale)).font(AppTypography.control)
-                    }.padding(.vertical, 6).accessibilityElement(children: .combine)
-                }
+    private func profileSection(_ user: VicuSession) -> some View {
+        Section {
+            NavigationLink {
+                AccountProfileView()
+            } label: {
+                HStack(spacing: 14) {
+                    AppAccountAvatar(size: 48, iconSize: 44)
+                    Text(verbatim: user.accountTitle)
+                        .font(AppTypography.rowTitle)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer()
+                    Text(verbatim: user.tier.displayTitle(locale: locale)).font(AppTypography.control)
+                }.padding(.vertical, 6).accessibilityElement(children: .combine)
             }
-            Section {
-                tradingAccountRows(user)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
-            } header: { Text(L10n.More.brokerageSection) }
         }
     }
 

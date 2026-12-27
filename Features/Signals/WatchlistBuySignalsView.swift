@@ -81,7 +81,7 @@ struct WatchlistBuySignalsView: View {
         .task(id: loadTaskID) {
             await load()
         }
-        .refreshable {
+        .vicuRefreshable {
             await load()
         }
         .onChange(of: horizon) { _, _ in

@@ -23,7 +23,7 @@ struct FinancialChartGestureOverlay: UIViewRepresentable {
 
         let longPress = UILongPressGestureRecognizer(
             target: coordinator,
-            action: #selector(Coordinator.handleLongPress(_:))
+            action: #selector(Coordinator.handleScrub(_:))
         )
         longPress.minimumPressDuration = 0.10
         longPress.allowableMovement = 24
@@ -33,7 +33,7 @@ struct FinancialChartGestureOverlay: UIViewRepresentable {
 
         let pan = UIPanGestureRecognizer(
             target: coordinator,
-            action: #selector(Coordinator.handlePan(_:))
+            action: #selector(Coordinator.handleScrub(_:))
         )
         pan.maximumNumberOfTouches = 1
         pan.delegate = coordinator
@@ -60,6 +60,10 @@ struct FinancialChartGestureOverlay: UIViewRepresentable {
         return view
     }
 
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        coordinator.feedback.end()
+    }
+
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.parent = self
         context.coordinator.pinchGesture?.isEnabled = allowsZoomAndPan
@@ -69,6 +73,7 @@ struct FinancialChartGestureOverlay: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var parent: FinancialChartGestureOverlay
+        let feedback = ChartScrubFeedback()
         weak var longPressGesture: UILongPressGestureRecognizer?
         weak var panGesture: UIPanGestureRecognizer?
         weak var pinchGesture: UIPinchGestureRecognizer?
@@ -82,29 +87,11 @@ struct FinancialChartGestureOverlay: UIViewRepresentable {
             self.parent = parent
         }
 
-        @objc func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
-            guard let view = gesture.view else { return }
-            let location = gesture.location(in: view)
-
-            switch gesture.state {
-            case .began:
-                isLongPressScrubbing = true
-                parent.onScrubChanged(location)
-            case .changed:
-                parent.onScrubChanged(location)
-            case .ended, .cancelled, .failed:
-                isLongPressScrubbing = false
-                parent.onScrubEnded()
-            default:
-                break
-            }
-        }
-
-        @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
+        @objc func handleScrub(_ gesture: UIGestureRecognizer) {
             guard let view = gesture.view, view.bounds.width > 1 else { return }
             let location = gesture.location(in: view)
 
-            if parent.allowsZoomAndPan && parent.isZoomed && !isLongPressScrubbing {
+            if gesture === panGesture && parent.allowsZoomAndPan && parent.isZoomed && !isLongPressScrubbing {
                 switch gesture.state {
                 case .began:
                     lastPanX = location.x
@@ -121,8 +108,12 @@ struct FinancialChartGestureOverlay: UIViewRepresentable {
 
             switch gesture.state {
             case .began, .changed:
+                isLongPressScrubbing = gesture === longPressGesture
                 parent.onScrubChanged(location)
+                feedback.move(to: location.x)
             case .ended, .cancelled, .failed:
+                isLongPressScrubbing = false
+                feedback.end()
                 parent.onScrubEnded()
             default:
                 break
@@ -137,6 +128,7 @@ struct FinancialChartGestureOverlay: UIViewRepresentable {
             switch gesture.state {
             case .began:
                 lastPinchScale = 1.0
+                feedback.end()
                 parent.onScrubEnded()
             case .changed:
                 let currentScale = max(gesture.scale, 0.01)
@@ -154,6 +146,7 @@ struct FinancialChartGestureOverlay: UIViewRepresentable {
 
         @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
             guard gesture.state == .ended else { return }
+            feedback.end()
             parent.onScrubEnded()
             parent.onDoubleTapReset()
         }

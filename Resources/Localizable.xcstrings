@@ -12251,13 +12251,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Settings"
+            "value": "More"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设置"
+            "value": "更多"
           }
         }
       }
@@ -18169,6 +18169,22 @@
         }
       }
     },
+    "settings.appearance.data_loading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data Loading"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据加载"
+          }
+        }
+      }
+    },
     "settings.appearance.display_mode": {
       "localizations": {
         "en": {
@@ -18181,6 +18197,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示模式"
+          }
+        }
+      }
+    },
+    "settings.appearance.falling": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Down"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下跌"
           }
         }
       }
@@ -18265,6 +18297,54 @@
         }
       }
     },
+    "settings.appearance.loading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading & Refresh"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加载与刷新"
+          }
+        }
+      }
+    },
+    "settings.appearance.loading_color": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "彩色"
+          }
+        }
+      }
+    },
+    "settings.appearance.loading_mono": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monochrome"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "黑白"
+          }
+        }
+      }
+    },
     "settings.appearance.market_colors": {
       "localizations": {
         "en": {
@@ -18297,6 +18377,22 @@
         }
       }
     },
+    "settings.appearance.pull_refresh": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull to Refresh"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下拉刷新"
+          }
+        }
+      }
+    },
     "settings.appearance.red_left": {
       "localizations": {
         "en": {
@@ -18325,6 +18421,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "红涨绿跌"
+          }
+        }
+      }
+    },
+    "settings.appearance.rising": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上涨"
           }
         }
       }

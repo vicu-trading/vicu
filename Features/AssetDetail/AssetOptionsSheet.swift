@@ -20,6 +20,9 @@ struct AssetOptionsSheet: View {
                     store: store,
                     hasCredentials: app.canBrowseMarkets
                 )
+                .vicuRefreshable(isLoading: store.isLoading || store.isLoadingExpirations) {
+                    store.refreshAll(forceReload: true)
+                }
             }
             .background(Color(.systemBackground))
             .navigationTitle(L10n.AssetDetail.optionsTitle(symbol: store.symbol, locale: app.appLanguage.locale))
@@ -30,13 +33,14 @@ struct AssetOptionsSheet: View {
                 }
             }
         }
-        .task {
+        .task(id: app.marketContext) {
             store.start(app: app)
         }
         .onChange(of: store.expirationErrorMessage) { _, message in
             showErrorMessage(message)
         }
         .onChange(of: store.errorMessage) { _, message in
+            guard store.firstPageError == nil else { return }
             showErrorMessage(message)
         }
         .onChange(of: store.loadMoreErrorMessage) { _, message in
@@ -223,7 +227,7 @@ private struct AssetOptionsContent: View {
                 systemImage: "building.columns",
                 description: Text(L10n.string("acct.connectBrokerDetail", locale: locale))
             )
-        } else if store.isLoading && store.rows.isEmpty {
+        } else if store.awaitsFirstPage {
             AssetOptionsLoadingView()
         } else {
             optionList
@@ -247,7 +251,17 @@ private struct AssetOptionsContent: View {
                 store.loadMoreIfNeeded()
             }
         ) {
-            if store.rows.isEmpty {
+            if let message = store.firstPageError {
+                ContentUnavailableView {
+                    Label(L10n.Markets.dataUnavailable, systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(verbatim: message)
+                } actions: {
+                    Button(L10n.Common.retry) { store.refreshAll() }
+                        .buttonStyle(.bordered)
+                }
+                .frame(maxWidth: .infinity, minHeight: 360)
+            } else if store.rows.isEmpty {
                 ContentUnavailableView(
                     L10n.AssetDetailEmpty.optionsTitle,
                     systemImage: AppIcon.Position.option,
@@ -274,11 +288,11 @@ private struct AssetOptionsContent: View {
                         Divider()
                     }
                 }
-
             }
-        }
-        .refreshable {
-            store.refreshAll(forceReload: true)
+
+            if store.loadMoreErrorMessage != nil {
+                LoadMoreRetryButton { store.loadMoreIfNeeded(force: true) }
+            }
         }
     }
 }

@@ -204,7 +204,7 @@ struct AssetDetailView: View {
         .onChange(of: store.errorMessage) { _, message in
             showErrorMessage(message)
         }
-        .refreshable {
+        .vicuRefreshable {
             let isUSEquity = store.asset?.assetClass == "us_equity"
             async let insightRefresh: StockInsightFetch? = isUSEquity
                 ? app.fetchStockInsight(symbol: store.symbol, forceRefresh: true)

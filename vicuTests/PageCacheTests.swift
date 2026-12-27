@@ -55,15 +55,148 @@ final class PageCacheTests: XCTestCase {
 
 extension PageCacheTests {
     @MainActor
-    private func marketApp(api: MarketCacheFixture, cache: MemoryPageCacheStore) -> AppModel {
+    private func marketApp(
+        api: MarketCacheFixture, cache: MemoryPageCacheStore, options: OptionPages? = nil
+    ) -> AppModel {
         let services = AppServices.testing(
             vicuTrading: api,
-            vicuMarket: MarketCacheFixtureMarket(),
+            vicuMarket: MarketCacheFixtureMarket(options: options),
             pageCache: cache
         )
         let app = AppModel(services: services)
         app.activateTestAccount(environment: .paper)
         return app
+    }
+
+    @MainActor
+    func testRefreshSupersedesPaginationAndAllowsRetry() throws {
+        var state = PageLoadState()
+        let page = try XCTUnwrap(state.begin(reset: false))
+        XCTAssertNil(state.begin(reset: false))
+        let refresh = try XCTUnwrap(state.begin(reset: true))
+        XCTAssertFalse(state.isCurrent(page))
+        state.finish(page, failed: true)
+        XCTAssertTrue(state.isLoading)
+        XCTAssertFalse(state.hasLoadMoreError)
+        state.finish(refresh)
+        let next = try XCTUnwrap(state.begin(reset: false))
+        state.finish(next, failed: true)
+        XCTAssertTrue(state.hasLoadMoreError)
+        let retry = try XCTUnwrap(state.begin(reset: false))
+        XCTAssertFalse(state.hasLoadMoreError)
+        state.finish(retry)
+        XCTAssertFalse(state.isLoadingMore)
+    }
+
+    @MainActor
+    func testLateOptionSnapshotCannotOverwriteRefreshOrCache() async throws {
+        let options = OptionPages()
+        options.suspendNext = true
+        options.results = [
+            .success(.init(snapshots: [], nextPageToken: "old")),
+            .success(.init(snapshots: [], nextPageToken: "current"))
+        ]
+        let app = marketApp(api: MarketCacheFixture(), cache: MemoryPageCacheStore(), options: options)
+        let store = AssetOptionsStore(symbol: "AAPL", displayName: "Apple")
+        store.start(app: app)
+        defer { store.stop() }
+        for _ in 0..<400 where options.pending == nil { try await Task.sleep(for: .milliseconds(5)) }
+        let pending = try XCTUnwrap(options.pending)
+        store.reloadOptions(forceReload: true)
+        for _ in 0..<400 where store.isLoading { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(store.nextPageToken, "current")
+        pending.resume()
+        for _ in 0..<400 where options.pending != nil { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertNil(options.pending)
+        XCTAssertEqual(store.nextPageToken, "current")
+        let cached = try await app.fetchAssetOptionChain(symbol: "AAPL")
+        XCTAssertEqual(cached.nextPageToken, "current")
+    }
+
+    @MainActor
+    func testOptionPaginationFailureCanRetrySameToken() async throws {
+        let options = OptionPages()
+        options.results = [.success(.init(snapshots: [], nextPageToken: "next")), .failure(.emptyResponse)]
+        let app = marketApp(api: MarketCacheFixture(), cache: MemoryPageCacheStore(), options: options)
+        let store = AssetOptionsStore(symbol: "AAPL", displayName: "Apple")
+        store.start(app: app)
+        defer { store.stop() }
+        for _ in 0..<400 where store.isLoading { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(store.canLoadMore)
+        store.loadMoreIfNeeded()
+        for _ in 0..<400 where store.isLoadingMore { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertNotNil(store.loadMoreErrorMessage)
+        XCTAssertFalse(store.canLoadMore)
+        XCTAssertEqual(store.nextPageToken, "next")
+        store.loadMoreIfNeeded(force: true)
+        for _ in 0..<400 where store.isLoadingMore { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertNil(store.loadMoreErrorMessage)
+        XCTAssertNil(store.nextPageToken)
+    }
+
+    @MainActor
+    func testOptionsSeparateLoadingFailureAndEmpty() async {
+        func settle(_ condition: () -> Bool) async {
+            for _ in 0..<400 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+        }
+        let options = OptionPages()
+        options.results = [.failure(.emptyResponse)]
+        let app = marketApp(api: MarketCacheFixture(), cache: MemoryPageCacheStore(), options: options)
+        let store = AssetOptionsStore(symbol: "AAPL", displayName: "Apple")
+        XCTAssertTrue(store.awaitsFirstPage)
+        store.start(app: app)
+        defer { store.stop() }
+        await settle { store.firstPageError != nil }
+        XCTAssertNotNil(store.firstPageError)
+        XCTAssertFalse(store.awaitsFirstPage)
+
+        store.refreshAll()
+        await settle { store.firstPageError == nil && !store.awaitsFirstPage && !store.isLoading }
+        XCTAssertNil(store.firstPageError)
+        XCTAssertFalse(store.awaitsFirstPage)
+        XCTAssertTrue(store.rows.isEmpty)
+
+        store.reloadOptions(forceReload: true)
+        await settle { store.isLoading }
+        XCTAssertTrue(store.isLoading)
+        XCTAssertFalse(store.awaitsFirstPage)
+    }
+
+    @MainActor
+    func testRefreshingOptionsKeepsRowsUntilResultsArrive() async throws {
+        func page(_ symbol: String) -> AlpacaOptionChainPage {
+            AlpacaOptionChainPage(snapshots: [AlpacaOptionSnapshot(
+                contractSymbol: symbol, latestTrade: nil, latestQuote: nil, greeks: nil, impliedVolatility: nil
+            )], nextPageToken: nil)
+        }
+        func settle(_ condition: () -> Bool) async {
+            for _ in 0..<400 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+        }
+        let first = "AAPL270115C00200000", second = "AAPL270115C00210000"
+        let options = OptionPages()
+        options.results = [.success(page(first)), .success(page(second)), .failure(.emptyResponse)]
+        let app = marketApp(api: MarketCacheFixture(), cache: MemoryPageCacheStore(), options: options)
+        let store = AssetOptionsStore(symbol: "AAPL", displayName: "Apple")
+        store.start(app: app)
+        defer { store.stop() }
+        await settle { !store.rows.isEmpty && !store.isLoading }
+        XCTAssertEqual(store.rows.map(\.id), [first])
+
+        store.reloadOptions(forceReload: true)
+        await settle { store.isLoading }
+        XCTAssertTrue(store.isLoading)
+        XCTAssertEqual(store.rows.map(\.id), [first])
+        await settle { !store.isLoading }
+        XCTAssertEqual(store.rows.map(\.id), [second])
+
+        store.reloadOptions(forceReload: true)
+        await settle { store.errorMessage != nil }
+        XCTAssertNotNil(store.errorMessage)
+        XCTAssertEqual(store.rows.map(\.id), [second])
+
+        store.selectFilter(.puts)
+        await settle { store.rows.isEmpty }
+        XCTAssertTrue(store.rows.isEmpty)
     }
 
     @MainActor
@@ -158,7 +291,28 @@ private actor MarketCacheFixture: VicuTradingServicing {
     func getAsset(target: VicuAccountTargetDTO, symbolOrAssetID: String) async throws -> AlpacaAsset { throw APIClientError.emptyResponse }
 }
 
+@MainActor
+private final class OptionPages {
+    var results: [Result<AlpacaOptionChainPage, APIClientError>] = []
+
+    var suspendNext = false
+    var pending: CheckedContinuation<Void, Never>?
+
+    func next() async throws -> AlpacaOptionChainPage {
+        guard !results.isEmpty else { return AlpacaOptionChainPage(snapshots: [], nextPageToken: nil) }
+        let result = results.removeFirst()
+        if suspendNext {
+            suspendNext = false
+            await withCheckedContinuation { pending = $0 }
+            pending = nil
+        }
+        return try result.get()
+    }
+}
+
 private struct MarketCacheFixtureMarket: VicuMarketServicing {
+    var options: OptionPages?
+
     func fetchMarketOverviewData() async throws -> VicuMarketOverviewData {
         VicuMarketOverviewData(
             indexQuotes: [],
@@ -173,7 +327,8 @@ private struct MarketCacheFixtureMarket: VicuMarketServicing {
     func fetchStockSnapshot(symbol: String) async throws -> AlpacaStockSnapshot? { nil }
     func fetchDailyBars(symbol: String, from startDate: Date, to endDate: Date) async throws -> [AlpacaMarketBar] { [] }
     func fetchOptionChain(symbol: String, type: AlpacaOptionContractType?, expirationDate: String?, limit: Int, pageToken: String?) async throws -> AlpacaOptionChainPage {
-        AlpacaOptionChainPage(snapshots: [], nextPageToken: nil)
+        guard let options else { return AlpacaOptionChainPage(snapshots: [], nextPageToken: nil) }
+        return try await options.next()
     }
     func fetchOptionSnapshots(symbols: [String], limit: Int) async throws -> AlpacaOptionSnapshotsPage {
         AlpacaOptionSnapshotsPage(snapshots: [], nextPageToken: nil)

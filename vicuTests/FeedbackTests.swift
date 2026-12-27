@@ -3,6 +3,46 @@ import XCTest
 @testable import vicu
 
 final class FeedbackTests: XCTestCase {
+    @MainActor
+    func testRefreshSoundsOnceOnReleaseWithoutAdditionalHaptic() {
+        let sink = useSharedRecorder(identity: "refresh")
+        let state = VicuRefreshState()
+        state.beginDrag(at: 0)
+        state.endDrag(at: 40) {}
+        XCTAssertTrue(sink.patterns.isEmpty)
+        for _ in 0..<2 {
+            state.beginDrag(at: 0)
+            state.endDrag(at: 100) {}
+        }
+        XCTAssertEqual(sink.patterns.map(\.sound), [.tick])
+        XCTAssertNil(sink.patterns.first?.haptic)
+        XCTAssertTrue(FeedbackPreferences(sounds: false).silences(.pullRefresh))
+    }
+
+    @MainActor
+    func testChartMotionContinuesBetweenDataPointsAndEndsOnRelease() {
+        let sink = FeedbackRecorder()
+        let feedback = AppFeedback(output: sink)
+        let prefs = UserPreferences(storage: MemoryAppConfigurationStore())
+        feedback.configure(prefs, active: true) { "chart" }
+        let scrub = ChartScrubFeedback(feedback: feedback)
+        scrub.move(to: 32, at: 0)
+        scrub.move(to: 32.1, at: 0.06)
+        scrub.move(to: 33, at: 0.12)
+        scrub.move(to: 34, at: 0.13)
+        scrub.move(to: 35, at: 0.18)
+        scrub.move(to: 35, at: 0.4)
+        XCTAssertEqual(sink.patterns.map(\.haptic), [.light, .scrub, .scrub])
+        XCTAssertTrue(sink.patterns.allSatisfy { $0.sound == nil })
+        scrub.end()
+        scrub.end()
+        XCTAssertEqual(sink.chartStops, 1)
+        prefs[FeedbackPreferences.key].chartHaptics = false
+        scrub.move(to: 36, at: 0.5)
+        scrub.move(to: 44, at: 0.6)
+        XCTAssertEqual(sink.patterns.count, 3)
+    }
+
     func testAudioResources() throws {
         let durations: [FeedbackSound: TimeInterval] = [.tick: 0.06, .latch: 0.1, .glass: 0.36, .knock: 0.3]
         for tone in FeedbackSound.allCases {
@@ -64,22 +104,41 @@ final class FeedbackTests: XCTestCase {
         let json = #"{"sounds":false,"haptics":false,"keypadSounds":false,"chartHaptics":false,"orderSounds":false}"#
         let settings = try JSONDecoder().decode(FeedbackPreferences.self, from: Data(json.utf8))
         XCTAssertEqual(settings, .init(sounds: false, haptics: false, keypadSounds: false,
-                                       chartHaptics: false, orderSounds: false, strength: .strong))
+                                       chartHaptics: false, orderSounds: false, strength: .light))
     }
 
-    func testStrengthScalesImpactsAndKeepsNotificationPatternsDistinct() {
-        for pulse in [FeedbackHaptic.micro, .tick, .selection, .light, .firm] {
-            XCTAssertLessThan(pulse.intensity(at: .light), pulse.intensity(at: .medium))
-            XCTAssertLessThan(pulse.intensity(at: .medium), pulse.intensity(at: .strong))
-            XCTAssertLessThanOrEqual(pulse.intensity(at: .strong), 1)
-            XCTAssertNil(pulse.reducedSequence)
+    func testStrengthTiersStartAtThePreviousMaximumAndKeepRising() {
+        let pulses: [FeedbackHaptic] = [.micro, .tick, .selection, .light, .firm]
+        let previousMaximum: [HapticImpact] = [
+            .init(weight: .light, intensity: 0.46), .init(weight: .medium, intensity: 0.72),
+            .init(weight: .medium, intensity: 0.8), .init(weight: .medium, intensity: 0.9),
+            .init(weight: .heavy, intensity: 1)
+        ]
+        XCTAssertEqual(pulses.map { $0.impact(at: .light) }, previousMaximum)
+        func force(_ impact: HapticImpact) -> Double {
+            Double(impact.weight.rawValue) * 10 + Double(impact.intensity) + impact.body
         }
-        XCTAssertEqual(FeedbackHaptic.selection.intensity(at: .strong), 0.8)
-        XCTAssertEqual(FeedbackHaptic.success.reducedSequence?.first, .tick)
-        XCTAssertEqual(FeedbackHaptic.success.reducedSequence?.remaining, [.firm])
-        XCTAssertEqual(FeedbackHaptic.warning.reducedSequence?.first, .firm)
-        XCTAssertEqual(FeedbackHaptic.warning.reducedSequence?.remaining, [.tick])
-        XCTAssertEqual(FeedbackHaptic.error.reducedSequence?.remaining, [.tick, .firm])
+        for strength in HapticStrength.allCases {
+            let forces = pulses.map { force($0.impact(at: strength)) }
+            XCTAssertEqual(forces, forces.sorted())
+            XCTAssertEqual(Set(forces).count, forces.count)
+        }
+        for pulse in pulses + [.scrub] {
+            let forces = HapticStrength.allCases.map { force(pulse.impact(at: $0)) }
+            XCTAssertLessThan(forces[0], forces[1])
+            XCTAssertLessThan(forces[1], forces[2])
+            XCTAssertTrue(HapticStrength.allCases.allSatisfy { pulse.impact(at: $0).intensity <= 1 })
+        }
+        for strength in [HapticStrength.medium, .strong] {
+            XCTAssertEqual(FeedbackHaptic.firm.sequence(at: strength)?.pulses, [.firm])
+            XCTAssertEqual(FeedbackHaptic.success.sequence(at: strength)?.pulses, [.tick, .firm])
+            XCTAssertEqual(FeedbackHaptic.warning.sequence(at: strength)?.pulses, [.firm, .tick])
+            XCTAssertEqual(FeedbackHaptic.error.sequence(at: strength)?.pulses, [.firm, .tick, .firm])
+            XCTAssertNil(FeedbackHaptic.selection.sequence(at: strength))
+        }
+        for pulse in [FeedbackHaptic.firm, .success, .warning, .error] {
+            XCTAssertNil(pulse.sequence(at: .light))
+        }
     }
 
     @MainActor
@@ -248,16 +307,6 @@ final class FeedbackTests: XCTestCase {
         let bright = zip(glass.dropFirst(), glass).reduce(Float.zero) { $0 + pow($1.0 - $1.1, 2) }
         let total = glass.reduce(Float.zero) { $0 + $1 * $1 }
         XCTAssertGreaterThan(bright / total, 0.008)
-    }
-
-    func testEveryStrengthStaysPerceptible() {
-        for strength in HapticStrength.allCases {
-            for pulse in [FeedbackHaptic.micro, .tick, .selection, .light, .firm] {
-                XCTAssertGreaterThanOrEqual(pulse.intensity(at: strength), FeedbackHaptic.minimumIntensity)
-            }
-        }
-        XCTAssertEqual(FeedbackHaptic.micro.intensity(at: .strong), 0.46)
-        XCTAssertEqual(FeedbackHaptic.tick.intensity(at: .strong), 0.72)
     }
 
     func testUnknownStrengthFallsBackAndSettingsRoundTrip() throws {
@@ -573,6 +622,8 @@ private final class FeedbackIdentity {
 @MainActor
 final class FeedbackRecorder: FeedbackOutput {
     var patterns: [FeedbackPattern] = []
+    var chartStops = 0
+    func stopChart() { chartStops += 1 }
     func prepare(sounds: Bool, haptics: Bool) {}
     func prepareHaptics() {}
     var onPlay: () -> Void = {}
