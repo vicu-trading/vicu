@@ -2,6 +2,7 @@ import SwiftUI
 
 enum BasicLayoutStyle {
     case scroll(spacing: CGFloat = AppTheme.Spacing.section, holdsLiveUpdates: Bool = false)
+    case reading(spacing: CGFloat)
     case form
     case list
 }
@@ -76,7 +77,7 @@ struct BasicLayout<TitleAccessory: View, Content: View>: View {
                 content
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .pagePadding()
             .padding(.top, AppTheme.Spacing.pageTop)
             .padding(.bottom, AppTheme.Spacing.pageBottom)
         }
@@ -97,11 +98,18 @@ struct BasicLayout<TitleAccessory: View, Content: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .scrollContentBackground(.hidden)
 
+        case .reading(let spacing):
+            scrollContent(spacing: spacing)
+                .preservesFormPosition(anchorsEndOnResize: true)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .scrollContentBackground(.hidden)
+
         case .form:
             Form {
                 content
             }
             .formStyle(.grouped)
+            .readableFormMargins()
             .scrollContentBackground(.hidden)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -123,11 +131,11 @@ private struct BasicLayoutNavigationTitleModifier: ViewModifier {
         case .localized(let key):
             content
                 .navigationTitle(key)
-                .navigationBarTitleDisplayMode(titleDisplayMode)
+                .adaptiveDetailTitle(titleDisplayMode)
         case .verbatim(let text):
             content
                 .navigationTitle(Text(verbatim: text))
-                .navigationBarTitleDisplayMode(titleDisplayMode)
+                .adaptiveDetailTitle(titleDisplayMode)
         case nil:
             content
                 .navigationTitle("")

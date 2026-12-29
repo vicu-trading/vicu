@@ -2,8 +2,10 @@ import SwiftUI
 
 struct HomeOverviewMetricsCard: View {
     @Environment(\.marketColors) private var market
+    @Environment(\.prefersStackedMetrics) private var prefersStackedMetrics
     let allocation: PortfolioAllocationBreakdown
     let totalUnrealizedPL: Double
+    let hasLoadedPositions: Bool
     let hasPositions: Bool
     var showsInitialSkeleton = false
 
@@ -16,7 +18,7 @@ struct HomeOverviewMetricsCard: View {
     }
 
     private var unrealizedPLTint: Color {
-        guard hasPositions else { return .secondary }
+        guard hasLoadedPositions, hasPositions else { return .secondary }
         return market.money(totalUnrealizedPL)
     }
 
@@ -35,28 +37,28 @@ struct HomeOverviewMetricsCard: View {
                             .accessibilityHidden(true)
                     }
 
-                    HStack(spacing: 0) {
+                    HomeOverviewLayout {
                         metricCell(
                             title: L10n.Account.buyingPower,
                             value: AppFormatter.compactMoney(allocation.buyingPower, currencyCode: currencyCode),
                             valueTint: .primary
                         )
 
-                        Divider()
-                            .padding(.vertical, 12)
+                        HomeOverviewDivider()
 
                         metricCell(
                             title: L10n.HomeAI.overviewMarketValue,
-                            value: AppFormatter.compactMoney(positionsMarketValue, currencyCode: currencyCode),
+                            value: hasLoadedPositions
+                                ? AppFormatter.compactMoney(positionsMarketValue, currencyCode: currencyCode)
+                                : AppFormatter.placeholder,
                             valueTint: .primary
                         )
 
-                        Divider()
-                            .padding(.vertical, 12)
+                        HomeOverviewDivider()
 
                         metricCell(
                             title: L10n.HomeAI.unrealizedPLTitle,
-                            value: hasPositions
+                            value: hasLoadedPositions && hasPositions
                                 ? AppFormatter.signedCompactMoney(totalUnrealizedPL, currencyCode: currencyCode)
                                 : AppFormatter.placeholder,
                             valueTint: unrealizedPLTint
@@ -78,20 +80,58 @@ struct HomeOverviewMetricsCard: View {
         value: String,
         valueTint: Color
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(AppTypography.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-
-            Text(value)
-                .font(.headline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(valueTint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+        let label = Text(title)
+            .font(AppTypography.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+        let amount = Text(verbatim: value)
+            .font(.headline.weight(.semibold).monospacedDigit())
+            .foregroundStyle(valueTint)
+            .lineLimit(1)
+        return Group {
+            if prefersStackedMetrics {
+                AdaptiveLabelValue {
+                    label
+                } value: {
+                    amount.minimumScaleFactor(0.8)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    label
+                    ZStack(alignment: .leadingFirstTextBaseline) {
+                        Text(verbatim: "0")
+                            .font(.headline.weight(.semibold).monospacedDigit())
+                            .hidden()
+                        amount.minimumScaleFactor(0.5)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
-        .padding(.vertical, 14)
+        .padding(.vertical, prefersStackedMetrics ? 10 : 14)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct HomeOverviewLayout<Content: View>: View {
+    @Environment(\.prefersStackedMetrics) private var prefersStackedMetrics
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let layout = prefersStackedMetrics
+            ? AnyLayout(VStackLayout(spacing: 0))
+            : AnyLayout(HStackLayout(alignment: .bottom, spacing: 0))
+        layout { content() }
+    }
+}
+
+struct HomeOverviewDivider: View {
+    @Environment(\.prefersStackedMetrics) private var prefersStackedMetrics
+
+    var body: some View {
+        Divider()
+            .padding(prefersStackedMetrics ? .horizontal : .vertical, 12)
     }
 }

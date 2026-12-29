@@ -39,8 +39,8 @@ struct DevHeaderRulesView: View {
                             .labelsHidden()
                             .tint(.green)
                         }
+                        .modifier(DevHeaderRuleDeletion(rule: rule))
                     }
-                    .onDelete { offsets in store.headerRules.remove(atOffsets: offsets) }
                 }
             }
         }
@@ -60,6 +60,26 @@ struct DevHeaderRulesView: View {
                 }
             }
         }
+    }
+}
+
+private struct DevHeaderRuleDeletion: ViewModifier {
+    let rule: DevHeaderRule
+    @State private var confirmsDelete = false
+
+    func body(content: Content) -> some View {
+        content
+            .swipeActions(allowsFullSwipe: false) {
+                Button { confirmsDelete = true } label: {
+                    Text(verbatim: "删除")
+                }
+                .tint(.red)
+            }
+            .confirmationDialog(Text(verbatim: "删除规则"), isPresented: $confirmsDelete, titleVisibility: .visible) {
+                Button(role: .destructive) {
+                    DevToolkitStore.shared.deleteRule(rule)
+                } label: { Text(verbatim: "删除") }
+            }
     }
 }
 
@@ -150,6 +170,12 @@ struct DevHeaderRuleEditView: View {
             if original != nil {
                 Section {
                     Button(role: .destructive) { confirmsDelete = true } label: { Text(verbatim: "删除规则") }
+                        .confirmationDialog(Text(verbatim: "删除规则"), isPresented: $confirmsDelete, titleVisibility: .visible) {
+                            Button(role: .destructive) {
+                                DevToolkitStore.shared.deleteRule(rule)
+                                dismiss()
+                            } label: { Text(verbatim: "删除") }
+                        }
                 }
             }
         }
@@ -172,12 +198,6 @@ struct DevHeaderRuleEditView: View {
                 Spacer()
                 Button { focused = nil } label: { Text(verbatim: "完成") }
             }
-        }
-        .confirmationDialog(Text(verbatim: "删除规则"), isPresented: $confirmsDelete, titleVisibility: .visible) {
-            Button(role: .destructive) {
-                DevToolkitStore.shared.deleteRule(rule)
-                dismiss()
-            } label: { Text(verbatim: "删除") }
         }
     }
 

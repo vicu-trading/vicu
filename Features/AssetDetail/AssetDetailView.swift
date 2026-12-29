@@ -2,12 +2,17 @@ import SwiftUI
 
 struct AssetDetailView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.adaptiveProfile) private var profile
+    @Environment(\.isPresentingAssetOptions) private var isPresentingAssetOptions
+    @Environment(\.locale) private var locale
     @Environment(AppToastCenter.self) private var toastCenter
 
     @State private var store: AssetDetailStore
     @State private var scrollChrome = AssetDetailScrollChromeState()
+    @State private var presentedAssetNotice: AppNotice?
     @State private var showsNews = false
-    @State private var showsOptions = false
+    private let presentOptions: ((AssetOptionsPresentation) -> Void)?
+    @State private var options: AssetOptionsPresentation?
     @State private var newsSheetDetent: PresentationDetent = .fraction(Self.newsSheetCompactFraction)
     @State private var assetSharePayload: AssetSharePayload?
     @State private var assetSharePreparationTask: Task<Void, Never>?
@@ -31,19 +36,43 @@ struct AssetDetailView: View {
         store.setSignalPeriods(periods)
     }
 
-    init(symbol: String, opensSignals horizon: SignalHorizon? = nil) {
+    init(
+        symbol: String,
+        opensSignals horizon: SignalHorizon? = nil,
+        presentOptions: ((AssetOptionsPresentation) -> Void)? = nil
+    ) {
+        self.presentOptions = presentOptions
         _store = State(initialValue: AssetDetailStore(symbol: symbol))
         _signalsHorizon = State(initialValue: horizon)
         _opensSignalsOnAppear = State(initialValue: horizon != nil)
     }
 
     var body: some View {
+        let notice = app.assetNotice(for: store.symbol)
+        let usesToolbarNotice = profile.placesAssetNoticeInToolbar(viewport: scrollChrome.viewportHeight)
+            && store.headerConnectionStatus == nil
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            AssetDetailMarketDataContent(
+                store: store,
+                insightRefreshToken: insightRefreshToken,
+                showOptions: openOptions,
+                showInsightDetail: { showsStockInsightDetail = true },
+                openTheme: { theme in
+                    selectedThemeDestination = ThemeNavigationDestination(theme: theme)
+                },
+                sharePosition: { position in
+                    positionSharePayload = AssetPositionSharePayload(
+                        symbol: store.symbol,
+                        displayName: store.displayName,
+                        exchange: store.exchangeText,
+                        position: position
+                    )
+                }
+            ) {
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(spacing: 0) {
-                        if let notice = app.assetNotice(for: store.symbol) {
-                            SurfaceNoticeRow(notice: notice)
+                        if let notice, !usesToolbarNotice {
+                            SurfaceNoticeRow(notice: notice, open: { presentedAssetNotice = notice })
                                 .accessibilityIdentifier("notice.asset")
                                 .padding(.vertical, -4)
                                 .padding(.bottom, AppTheme.Spacing.group)
@@ -63,28 +92,13 @@ struct AssetDetailView: View {
                         }
                     )
                 }
-
-                AssetDetailMarketDataContent(
-                    store: store,
-                    insightRefreshToken: insightRefreshToken,
-                    showOptions: { showsOptions = true },
-                    showInsightDetail: { showsStockInsightDetail = true },
-                    openTheme: { theme in
-                        selectedThemeDestination = ThemeNavigationDestination(theme: theme)
-                    },
-                    sharePosition: { position in
-                        positionSharePayload = AssetPositionSharePayload(
-                            symbol: store.symbol,
-                            displayName: store.displayName,
-                            exchange: store.exchangeText,
-                            position: position
-                        )
-                    }
-                )
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .pagePadding()
             .padding(.top, AppTheme.Spacing.pageTop)
             .padding(.bottom, AppTheme.Spacing.pageBottom)
+            .coordinateSpace(name: AssetDetailSpace.content)
+            .environment(scrollChrome)
+            .id(AssetDetailSpace.content)
         }
         .onScrollPhaseChange { _, newPhase in
             scrollChrome.updateScrollPhase(newPhase)
@@ -94,25 +108,55 @@ struct AssetDetailView: View {
         } action: { _, metrics in
             scrollChrome.update(metrics: metrics)
         }
+        .preservesListEnd(lastID: AssetDetailSpace.content)
         .onAppear {
             scrollChrome.reset()
         }
         .background(Color(.systemBackground).ignoresSafeArea())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBarWhenCompact()
         .toolbar {
             ToolbarItem(placement: .principal) {
-                AssetDetailNavPrincipalView(
-                    store: store,
-                    scrollChrome: scrollChrome
-                )
+                if usesToolbarNotice, let notice, !scrollChrome.showsHeaderTitle {
+                    Button {
+                        presentedAssetNotice = notice
+                    } label: {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 6) {
+                                NoticeIcon(severity: notice.severity)
+                                Text(verbatim: notice.title.text(locale: locale))
+                                    .font(AppTypography.detail)
+                            }
+                            .fixedSize()
+                            NoticeIcon(severity: notice.severity)
+                        }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("notice.asset")
+                    .accessibilityLabel(Text(verbatim: notice.title.text(locale: locale)))
+                } else {
+                    AssetDetailNavPrincipalView(
+                        store: store,
+                        scrollChrome: scrollChrome
+                    )
+                }
             }
 
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
                 AssetDetailFavoriteToolbarButton(symbol: store.symbol)
+            }
 
-                AssetDetailActionsToolbarMenu(
+            if isPreparingAssetShare {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+            }
+
+            PageOverflowMenu(title: L10n.AssetDetailMore.actions(locale: app.appLanguage.locale)) {
+                AssetDetailActionsToolbarItems(
                     supportsSignals: store.asset?.assetClass == "us_equity",
                     isPreparingShare: isPreparingAssetShare,
                     showSignals: { showSignals() },
@@ -124,6 +168,7 @@ struct AssetDetailView: View {
             NoticeTradeBar(scrollChrome: scrollChrome) {
                 AssetDetailTradeBarContainer(
                     store: store,
+                    isPresentingOptions: isPresentingAssetOptions || options != nil,
                     scrollChrome: scrollChrome,
                     supportsNews: app.isBrokerFeatureEnabled(.marketNews),
                     showOrders: {
@@ -132,15 +177,15 @@ struct AssetDetailView: View {
                     showNews: {
                         showsNews = true
                     },
-                    showOptions: {
-                        showsOptions = true
-                    },
+                    showOptions: openOptions,
                     requiresBrokerAccount: app.activeAccountContext == nil,
                     connectBroker: { app.requireBrokerAccount() },
                     openTrade: openTrade(_:)
                 )
             }
         }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .noticeDetail($presentedAssetNotice)
         .navigationDestination(item: $tradeDestination) { destination in
             TradeView(
                 symbol: destination.symbol,
@@ -238,14 +283,7 @@ struct AssetDetailView: View {
             .presentationDetents([.fraction(Self.newsSheetCompactFraction), .large], selection: $newsSheetDetent)
             .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showsOptions) {
-            AssetOptionsSheet(
-                symbol: store.symbol,
-                displayName: store.displayName
-            )
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
-        }
+        .assetOptionsSheet($options)
         .sheet(item: $assetSharePayload) { payload in
             AssetShareSheet(payload: payload, store: store)
         }
@@ -285,7 +323,7 @@ struct AssetDetailView: View {
                 }
 
                 toastCenter.showErrorMessage(
-                    L10n.AssetPositionShare.prepareFailed(locale: app.appLanguage.locale)
+                    L10n.string("markets.data_unavailable", locale: app.appLanguage.locale)
                 )
                 return
             }
@@ -314,6 +352,15 @@ struct AssetDetailView: View {
             feed: store.feed,
             signal: signal
         )
+    }
+
+    private func openOptions() {
+        let presentation = AssetOptionsPresentation(symbol: store.symbol, displayName: store.displayName)
+        if let presentOptions {
+            presentOptions(presentation)
+        } else {
+            options = presentation
+        }
     }
 
     private func openTrade(_ side: OrderSide) {

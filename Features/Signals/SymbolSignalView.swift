@@ -106,7 +106,7 @@ struct SymbolSignalView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
+            AdaptiveColumns {
                 if availableHorizons.count > 1 {
                     Picker(L10n.Signals.text("horizon.title", locale: locale), selection: horizonBinding) {
                         ForEach(availableHorizons) { item in
@@ -119,7 +119,7 @@ struct SymbolSignalView: View {
 
                 content
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .pagePadding()
             .padding(.top, AppTheme.Spacing.pageTop)
             .padding(.bottom, AppTheme.Spacing.pageBottom)
         }
@@ -140,23 +140,22 @@ struct SymbolSignalView: View {
         }
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .navigationTitle(L10n.Signals.text("title", locale: locale))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                VStack(spacing: 0) {
-                    Text(L10n.Signals.text("title", locale: locale))
-                        .font(.headline)
-                    Text(symbol)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+        .adaptiveNavigationHeading(L10n.Signals.text("title", locale: locale), subtitle: symbol) {
+            VStack(spacing: 0) {
+                Text(L10n.Signals.text("title", locale: locale))
+                    .font(.headline)
+                Text(symbol)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
+        }
+        .hidesTabBarWhenCompact()
+        .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     sharePayload = makeSharePayload()
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
+                    Label(L10n.Signals.text("share.title", locale: locale), systemImage: "square.and.arrow.up")
                 }
                 .disabled(!canShare)
                 .accessibilityLabel(L10n.Signals.text("share.title", locale: locale))
@@ -216,10 +215,12 @@ struct SymbolSignalView: View {
                     showsHorizon: availableHorizons.count == 1,
                     locale: locale
                 )
+                .adaptiveColumn(.leading)
                 if let interval = current.activeInterval {
                     ActiveSignalCard(signal: current, interval: interval, locale: locale) {
                         showInterval(interval, of: current)
                     }
+                    .adaptiveColumn(.leading)
                 }
                 SignalAnalysisCard(
                     signal: current,
@@ -230,10 +231,12 @@ struct SymbolSignalView: View {
                         retryToken += 1
                     }
                 )
+                .adaptiveColumn(.leading)
                 SignalHistoryCard(signal: current, locale: locale) { interval in
                     showInterval(interval, of: current)
                 }
                 .id(current.horizon)
+                .adaptiveColumn(.trailing)
                 VStack(alignment: .leading, spacing: 8) {
                     SignalPrincipleSection(signal: current, locale: locale)
                         .id(current.horizon)
@@ -243,6 +246,7 @@ struct SymbolSignalView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 16)
+                .adaptiveColumn(.trailing)
             } else {
                 ContentUnavailableView(
                     L10n.Signals.text("insufficient.title", locale: locale),

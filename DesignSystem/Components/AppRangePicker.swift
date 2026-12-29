@@ -4,6 +4,8 @@ enum AppRangePickerLayout {
     case fill
     case compact
 
+    static let controlHeight: CGFloat = 44
+
     var spacing: CGFloat {
         switch self {
         case .fill:
@@ -82,9 +84,9 @@ struct AppRangePicker<Option: Identifiable & Equatable>: View {
                 .font(layout.font)
                 .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.85)
                 .foregroundStyle(isSelected ? Color.primary : Color(.secondaryLabel))
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 4)
                 .frame(maxWidth: .infinity)
                 .frame(height: layout.height)
                 .background {
@@ -94,7 +96,8 @@ struct AppRangePicker<Option: Identifiable & Equatable>: View {
                             .matchedGeometryEffect(id: "app-range-picker-pill", in: pillNamespace)
                     }
                 }
-                .contentShape(Capsule())
+                .frame(minHeight: AppRangePickerLayout.controlHeight)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(isDisabled)

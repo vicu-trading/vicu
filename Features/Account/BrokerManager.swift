@@ -1,12 +1,6 @@
 import SwiftUI
 
 extension VicuLinkedIdentity {
-    func brokerSummary(_ locale: Locale) -> String {
-        [brokerName(locale), tradeEnvironment?.titleText(locale: locale), "••••" + subject.suffix(4)].compactMap { $0 }.joined(separator: " · ")
-    }
-}
-
-extension VicuLinkedIdentity {
     func brokerName(_ locale: Locale) -> String {
         brokerProvider.map { L10n.Broker.name($0, locale: locale) } ?? provider
     }
@@ -61,9 +55,13 @@ private enum BrokerAction: Equatable {
 }
 
 struct BrokerManager: View {
+    let usesRegularWidth: Bool
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.adaptiveProfile) private var profile
+    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 60
     @State private var detail: VicuLinkedIdentity?
+    @State private var listIsExpanded = false
     @State private var action: BrokerAction?
     @State private var loading = false
     @State private var failed = false
@@ -98,6 +96,18 @@ struct BrokerManager: View {
     }
 
     var body: some View {
+        NavigationStack {
+            content
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        AppSheetCloseButton(isDisabled: app.isOAuthAuthorizing)
+                    }
+                }
+        }
+        .presentationDetents([preferredDetent, .large], selection: sheetDetent)
+    }
+
+    private var content: some View {
         Group {
             if app.vicuSession?.connections.isEmpty == true {
                 BrokerConnectSheet(embedded: true)
@@ -115,7 +125,21 @@ struct BrokerManager: View {
                 BrokerConnectionDetailView(snapshot: identity) { detail = nil }
             }
         }
-        .presentationDetents(fitsHalfSheet ? [.medium, .large] : [.large])
+    }
+
+    private var preferredDetent: PresentationDetent {
+        guard fitsHalfSheet, detail == nil, !failed, !connections.isEmpty else { return .large }
+        guard usesRegularWidth else { return .medium }
+        return .height(profile.listSheetHeight(rows: connections.count, rowHeight: rowHeight))
+    }
+
+    private var sheetDetent: Binding<PresentationDetent> {
+        Binding {
+            listIsExpanded ? .large : preferredDetent
+        } set: { detent in
+            guard preferredDetent != .large else { return }
+            listIsExpanded = detent == .large
+        }
     }
 
     private var connectionList: some View {
@@ -291,6 +315,7 @@ struct BrokerActionLabel: View {
     @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 36
     let title: LocalizedStringKey
     let systemImage: String
+    var detail: LocalizedStringKey?
 
     var body: some View {
         let size = min(markSize, 52)
@@ -300,8 +325,19 @@ struct BrokerActionLabel: View {
                 .frame(width: size, height: size)
                 .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: size / 4, style: .continuous))
                 .accessibilityHidden(true)
-            Text(title)
-                .font(AppTypography.rowTitle)
+            let name = Text(title).font(AppTypography.rowTitle)
+            if let detail {
+                AdaptiveLabelValue {
+                    name
+                } value: {
+                    Text(detail)
+                        .font(AppTypography.rowMeta)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                name
+            }
         }
         .foregroundStyle(.primary)
         .frame(minHeight: 48)
@@ -330,7 +366,7 @@ struct BrokerConnectionDetailView: View {
     }
 
     var body: some View {
-        List {
+        AdaptiveFormColumns {
             Section {
                 AccountIdentityHeader(title: identity.brokerName(locale)) {
                     if let provider = identity.brokerProvider {
@@ -349,6 +385,7 @@ struct BrokerConnectionDetailView: View {
                     Text(identity.createdAt, format: .dateTime.year().month().day()).monospacedDigit()
                 }
             }
+        } secondary: {
             Section {
                 if !identity.oauthConnected || identity.brokerProvider == .longbridge {
                     Button("acct.reconnect") { app.reconnectBroker(identity) }
@@ -364,11 +401,11 @@ struct BrokerConnectionDetailView: View {
                 Button("acct.disconnect", role: .destructive) { action = .disconnect(identity) }
             }
         }
-        .listStyle(.insetGrouped)
         .disabled(app.isOAuthAuthorizing)
         .globalNotice()
         .navigationTitle("acct.connectionDetail")
-        .navigationBarTitleDisplayMode(.inline)
+        .detailListMargins()
+        .adaptiveDetailTitle()
         .navigationBarBackButtonHidden(app.isOAuthAuthorizing)
         .brokerAction($action, onDisconnect: onDisconnect ?? { dismiss() })
     }
@@ -438,7 +475,11 @@ private struct BrokerActionModifier: ViewModifier {
 
     private func message(_ target: BrokerAction) -> String {
         guard target.disconnects else { return target.identity.brokerAccountDetail(locale) }
-        return [target.identity.brokerSummary(locale), L10n.string("acct.removeHint", locale: locale)].joined(separator: "\n")
+        return [
+            target.identity.brokerName(locale),
+            target.identity.brokerAccountDetail(locale),
+            L10n.string("acct.removeHint", locale: locale)
+        ].joined(separator: "\n")
     }
 
     private func perform(_ target: BrokerAction) async {

@@ -336,7 +336,7 @@ struct ShareCardTitle: View {
                 }
             }
 
-            if let subtitle, !subtitle.isEmpty {
+            if let subtitle, !subtitle.isEmpty, subtitle.caseInsensitiveCompare(title) != .orderedSame {
                 Text(subtitle)
                     .font(.system(size: emphasis == .large ? 20 : 16, weight: .semibold, design: .rounded))
                     .monospacedDigit()
@@ -381,6 +381,14 @@ struct ShareCardPill {
     let text: String
     var accessory: Accessory?
     var tint: Color?
+
+    static func percentChange(_ ratio: Decimal, fractionLength: Int? = nil) -> ShareCardPill {
+        let direction = MarketDirection.percentRatio(ratio, fractionLength: fractionLength)
+        let text = direction == .flat
+            ? AppFormatter.percent(ratio, fractionLength: fractionLength)
+            : AppFormatter.signedPercent(ratio, fractionLength: fractionLength)
+        return .change(text, direction: direction)
+    }
 
     static func change(_ text: String, direction: MarketDirection) -> ShareCardPill {
         ShareCardPill(text: text, accessory: .change(direction))

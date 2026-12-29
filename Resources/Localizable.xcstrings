@@ -1572,6 +1572,23 @@
         }
       }
     },
+    "acct.membershipTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Membership"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会员与权益"
+          }
+        }
+      }
+    },
     "acct.methods": {
       "localizations": {
         "en": {
@@ -2094,13 +2111,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open the latest email on the iPhone where you requested it, or request a new one."
+            "value": "Open the latest email on the device you used to request it, or request a new email."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在发起请求的 iPhone 上打开最新邮件，或重新发送验证邮件。"
+            "value": "请在发起请求的设备上打开最新邮件，或重新发送验证邮件。"
           }
         }
       }
@@ -5402,23 +5419,6 @@
         }
       }
     },
-    "asset_position_share.prepare_failed": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The image could not be prepared for Photos."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法为照片准备图片。"
-          }
-        }
-      }
-    },
     "share_poster.preparing_image": {
       "extractionState": "manual",
       "localizations": {
@@ -8430,13 +8430,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Market Value"
+            "value": "Gross Market Value"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "持仓市值"
+            "value": "持仓总市值"
           }
         }
       }
@@ -12241,23 +12241,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "偏好设置"
-          }
-        }
-      }
-    },
-    "more.settings.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "More"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更多"
           }
         }
       }
@@ -17642,13 +17625,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Market Value"
+            "value": "Net Market Value"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "市值"
+            "value": "持仓净市值"
           }
         }
       }

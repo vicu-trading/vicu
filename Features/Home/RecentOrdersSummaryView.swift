@@ -3,6 +3,7 @@ import SwiftUI
 struct RecentOrdersSummaryView: View {
     @Environment(AppModel.self) private var app
     var showsInitialSkeleton = false
+    let openOrder: (AlpacaOrder) -> Void
 
     private var recentOrders: [AlpacaOrder] {
         Array(app.portfolio.orders.prefix(3))
@@ -58,7 +59,7 @@ struct RecentOrdersSummaryView: View {
     }
 
     private func orderList(_ orders: [AlpacaOrder]) -> some View {
-        OrderSummaryListCard(orders: orders)
+        OrderSummaryListCard(orders: orders, openOrder: openOrder)
             .environment(\.closingCombinationIDs, app.portfolio.closingCombinationIDs)
             .environment(\.positionIntents, app.portfolio.positionIntents)
     }
@@ -91,7 +92,7 @@ struct PortfolioLoadFailureView: View {
 
 #Preview {
     NavigationStack {
-        RecentOrdersSummaryView()
+        RecentOrdersSummaryView { _ in }
             .environment(AppModel())
     }
 }

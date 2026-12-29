@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AssetSharePayload: Identifiable {
     let id = UUID()
+    let posterSession = SharePosterSession()
     let symbol: String
     let displayName: String
     let exchange: String
@@ -138,6 +139,7 @@ struct AssetShareSheet: View {
 
     var body: some View {
         SharePosterSheet(
+            session: payload.posterSession,
             title: L10n.AssetShare.title,
             previewAccessibility: L10n.AssetShare.previewAccessibility,
             sharePreviewTitle: L10n.AssetShare.sharePreviewTitle(symbol: payload.symbol, locale: locale),

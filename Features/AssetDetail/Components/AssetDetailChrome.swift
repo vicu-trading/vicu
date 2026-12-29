@@ -7,6 +7,7 @@ final class AssetDetailScrollChromeState {
     private static let headerTitleRevealOffset: CGFloat = 56
     private static let headerTitleHideOffset: CGFloat = 18
 
+    private(set) var viewportHeight: CGFloat = 0
     private(set) var showsHeaderTitle = false
     private(set) var isTradeBarVisible = true
 
@@ -25,6 +26,9 @@ final class AssetDetailScrollChromeState {
     }
 
     func update(metrics: AssetDetailScrollMetrics) {
+        if viewportHeight != metrics.viewportHeight {
+            viewportHeight = metrics.viewportHeight
+        }
         updateHeaderTitleVisibility(for: Self.headerRevealRegion(for: metrics.normalizedOffsetY - noticeHeight))
         updateTradeBarVisibility(for: metrics)
     }
@@ -86,6 +90,7 @@ private enum AssetDetailHeaderRevealRegion: Equatable {
 }
 
 struct AssetDetailScrollMetrics: Equatable {
+    let viewportHeight: CGFloat
     let rawOffsetY: CGFloat
     let normalizedOffsetY: CGFloat
     let maxOffsetY: CGFloat
@@ -101,6 +106,7 @@ struct AssetDetailScrollMetrics: Equatable {
                 + geometry.contentInsets.bottom
         )
 
+        viewportHeight = geometry.containerSize.height.rounded(.down)
         rawOffsetY = raw.rounded()
         normalizedOffsetY = normalized.rounded()
         maxOffsetY = maxOffset.rounded()
@@ -207,36 +213,25 @@ struct AssetDetailNavPrincipalView: View {
     }
 }
 
-struct AssetDetailActionsToolbarMenu: View {
+struct AssetDetailActionsToolbarItems: View {
     @Environment(\.locale) private var locale
     let supportsSignals: Bool
     let isPreparingShare: Bool
     let showSignals: () -> Void
     let share: () -> Void
 
+    @ViewBuilder
     var body: some View {
-        Menu {
-            if supportsSignals {
-                Button(action: showSignals) {
-                    Label(L10n.Signals.text("toolbar", locale: locale), systemImage: "waveform.path.ecg")
-                }
-            }
-
-            Button(action: share) {
-                Label(L10n.Common.share, systemImage: "square.and.arrow.up")
-            }
-        } label: {
-            if isPreparingShare {
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(.primary)
-            } else {
-                Image(systemName: "ellipsis")
-                    .foregroundStyle(.primary)
+        if supportsSignals {
+            Button(action: showSignals) {
+                Label(L10n.Signals.text("toolbar", locale: locale), systemImage: "waveform.path.ecg")
             }
         }
+
+        Button(action: share) {
+            Label(L10n.Common.share, systemImage: "square.and.arrow.up")
+        }
         .disabled(isPreparingShare)
-        .accessibilityLabel(L10n.AssetDetailMore.actions(locale: locale))
     }
 }
 
@@ -274,7 +269,7 @@ struct AssetDetailFavoriteToolbarButton: View {
                 }
             }
         } label: {
-            Image(systemName: isFavorite ? "heart.fill" : "heart")
+            Label(L10n.Markets.favorites, systemImage: isFavorite ? "heart.fill" : "heart")
                 .foregroundStyle(.primary)
         } primaryAction: {
             Task { await toggleFavorite() }
@@ -351,6 +346,7 @@ private struct AssetRealtimeStatusPill: View {
 
 struct AssetDetailTradeBarContainer: View {
     let store: AssetDetailStore
+    let isPresentingOptions: Bool
     let scrollChrome: AssetDetailScrollChromeState
     let supportsNews: Bool
     let showOrders: () -> Void
@@ -361,7 +357,7 @@ struct AssetDetailTradeBarContainer: View {
     let openTrade: (OrderSide) -> Void
 
     var body: some View {
-        let isVisible = scrollChrome.isTradeBarVisible
+        let isVisible = scrollChrome.isTradeBarVisible && !isPresentingOptions
 
         ZStack {
             if store.canShowTradeActions {
@@ -379,6 +375,7 @@ struct AssetDetailTradeBarContainer: View {
             }
         }
         .animation(.spring(response: 0.38, dampingFraction: 0.82), value: store.canShowTradeActions)
+        .animation(.easeOut(duration: 0.15), value: isPresentingOptions)
     }
 }
 
@@ -443,10 +440,12 @@ struct AssetTradeActionBar<Leading: View>: View {
     @ViewBuilder let leading: (Bool) -> Leading
 
     var body: some View {
-        tradeContent
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 10)
+        TrailingColumn {
+            tradeContent
+        }
+        .pagePadding(16)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
     }
 
     @ViewBuilder

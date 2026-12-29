@@ -84,35 +84,37 @@ struct AppSettingsRow: View {
         HStack(spacing: 12) {
             AppSettingsIconBadge(systemImage: systemImage, color: badgeColor)
 
-            VStack(alignment: .leading, spacing: 2) {
+            let name = VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(AppTypography.rowTitle)
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
 
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(AppTypography.detail)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
                 }
             }
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
 
             if let detail, !detail.isEmpty {
-                Spacer(minLength: 12)
+                AdaptiveLabelValue {
+                    name
+                } value: {
+                    HStack(spacing: 6) {
+                        if let detailDotColor {
+                            AppSettingsStatusDot(color: detailDotColor, size: 7)
+                        }
 
-                HStack(spacing: 6) {
-                    if let detailDotColor {
-                        AppSettingsStatusDot(color: detailDotColor, size: 7)
+                        Text(detail)
+                            .font(AppTypography.rowMeta.monospacedDigit())
+                            .foregroundStyle(detailColor)
+                            .lineLimit(nil)
                     }
-
-                    Text(detail)
-                        .font(AppTypography.rowMeta.monospacedDigit())
-                        .foregroundStyle(detailColor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
                 }
+            } else {
+                name
             }
         }
         .padding(.vertical, 2)

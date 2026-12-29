@@ -45,7 +45,8 @@ struct FeedbackSettingsView: View {
         }
         .globalNotice()
         .navigationTitle("feedback.title")
-        .navigationBarTitleDisplayMode(.inline)
+        .detailListMargins()
+        .adaptiveDetailTitle()
         .onChange(of: settings.sounds) { AppFeedback.shared.prepare() }
         .onChange(of: settings.haptics) { AppFeedback.shared.prepare() }
         .onChange(of: settings.chartHaptics) { AppFeedback.shared.prepare() }

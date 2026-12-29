@@ -5,6 +5,15 @@ struct WatchlistsView: View {
     let store: WatchlistsStore
     @Binding var isEditingBinding: Bool
     let isVisible: Bool
+    let selectedSymbol: String?
+    let needsDefaultSelection: Bool
+    @Binding var presentedSheet: WatchlistsSheet?
+    @Binding var activeTrade: WatchlistTradeRequest?
+    @Environment(\.isListDetailExpanded) private var isListDetailExpanded
+    let changeGroup: ([String]) -> Void
+    @Environment(\.usesSidebarControls) private var usesSidebarControls
+    let previewAsset: (String) -> Void
+    let manageList: () -> Void
     let openAsset: (String) -> Void
     let openBuySignals: () -> Void
 
@@ -14,10 +23,8 @@ struct WatchlistsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @UserPreference(AppConfigurationKeys.Watchlists.sortOrder) private var sortOrder
     @UserPreference(AppConfigurationKeys.Watchlists.changeDisplay) private var changeDisplay
-    @State private var presentedSheet: WatchlistsSheet?
     @State private var pendingDelete: UserWatchlist?
     @State private var editMode: EditMode = .inactive
-    @State private var activeTrade: WatchlistTradeRequest?
     @State private var editingWatchlistID: String?
     @State private var draftName = ""
     @State private var isSavingName = false
@@ -29,6 +36,11 @@ struct WatchlistsView: View {
 
     private var isEditing: Bool {
         editMode.isEditing
+    }
+
+    private var defaultSymbol: String? {
+        guard needsDefaultSelection, app.canBrowseMarkets, !store.needsInitialLoad else { return nil }
+        return store.sortedSymbols(selectedSymbols, by: sortOrder).first
     }
 
     private var contextID: String {
@@ -65,6 +77,12 @@ struct WatchlistsView: View {
             .task(id: contextID) {
                 await store.load(app: app)
             }
+            .onChange(of: defaultSymbol, initial: true) { _, symbol in
+                if let symbol { previewAsset(symbol) }
+            }
+            .onChange(of: isEditing || presentedSheet != nil || pendingDelete != nil || activeTrade != nil) { _, managing in
+                if managing { manageList() }
+            }
             .task(id: quotesTaskID) {
                 await followQuotes()
             }
@@ -100,6 +118,11 @@ struct WatchlistsView: View {
                     isEditingBinding = editing
                 }
             }
+            .onChange(of: selectedWatchlist) { old, current in
+                guard let current, let selectedSymbol, !current.contains(selectedSymbol),
+                      old?.id != current.id || old?.contains(selectedSymbol) == true else { return }
+                changeGroup(store.sortedSymbols(current.symbols, by: sortOrder))
+            }
             .onChange(of: store.selectedWatchlistID) { _, watchlistID in
                 if watchlistID != editingWatchlistID {
                     endEditing()
@@ -107,20 +130,15 @@ struct WatchlistsView: View {
             }
             .sheet(item: $presentedSheet) { sheet in
                 switch sheet {
-                case .create:
-                    WatchlistCreateSheet(store: store)
-                case .addSymbol(let watchlist):
-                    WatchlistSymbolSheet(store: store, watchlist: watchlist)
+                case .create(let draft):
+                    WatchlistCreateSheet(store: store, draft: draft)
+                case .addSymbol(let watchlist, let search):
+                    WatchlistSymbolSheet(store: store, watchlist: watchlist, search: search)
                 }
             }
             .sheet(item: $pendingDelete) { watchlist in
                 WatchlistDeleteConfirmationSheet(watchlist: watchlist) {
                     await delete(watchlist)
-                }
-            }
-            .sheet(item: $activeTrade) { trade in
-                NavigationStack {
-                    TradeView(symbol: trade.symbol, side: trade.side, showsCloseButton: true)
                 }
             }
             .alert(
@@ -175,8 +193,8 @@ struct WatchlistsView: View {
                 }
             }
         } else {
-            ToolbarItem(placement: .topBarTrailing) {
-                WatchlistsMenuButton(
+            PageOverflowMenu(title: L10n.string("watchlists.actions.title", locale: locale)) {
+                WatchlistsMenuItems(
                     selectedWatchlist: selectedWatchlist,
                     canEdit: store.isStoredOnServer || !selectedSymbols.isEmpty,
                     canDelete: store.isStoredOnServer,
@@ -198,7 +216,9 @@ struct WatchlistsView: View {
 
     private var content: some View {
         VStack(spacing: 0) {
-            if displaysWatchlist && !isEditing {
+            if displaysWatchlist, !isEditing, usesSidebarControls, let selectedWatchlist {
+                sidebarControls(selectedWatchlist)
+            } else if displaysWatchlist && !isEditing {
                 WatchlistChipBar(
                     watchlists: store.watchlists,
                     selectedWatchlistID: store.selectedWatchlist?.id,
@@ -208,6 +228,7 @@ struct WatchlistsView: View {
                     edit: beginEditing,
                     delete: { pendingDelete = $0 }
                 )
+                .transition(.identity)
             }
 
             watchlistBody
@@ -219,17 +240,70 @@ struct WatchlistsView: View {
                     }
                 }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    if displaysWatchlist, !isEditing, !selectedSymbols.isEmpty {
+                    if displaysWatchlist, !usesSidebarControls, !isEditing, !selectedSymbols.isEmpty {
                         WatchlistListHeader(
                             openBuySignals: openBuySignals,
                             sortOrder: $sortOrder
                         )
                         .padding(.horizontal, AppTheme.Spacing.pageHorizontal + 4)
                         .background(AppTheme.ColorToken.pageBackground)
+                        .transition(.identity)
                     }
                 }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func sidebarControls(_ current: UserWatchlist) -> some View {
+        HStack(spacing: 0) {
+            Menu {
+                Picker(L10n.Watchlists.title, selection: Binding(
+                    get: { current.id },
+                    set: { id in
+                        guard id != current.id else { return }
+                        AppFeedback.play(.selection)
+                        store.select(id)
+                    }
+                )) {
+                    ForEach(store.watchlists) { list in
+                        Text(verbatim: list.displayName(locale: locale)).tag(list.id)
+                    }
+                }
+                .pickerStyle(.inline)
+                Button(action: presentCreate) {
+                    Label(L10n.Watchlists.createTitle, systemImage: "plus.rectangle.on.rectangle")
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(verbatim: current.displayName(locale: locale))
+                        .font(.headline)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityValue(L10n.Watchlists.assetCount(current.symbols.count, locale: locale))
+
+            Spacer(minLength: 4)
+
+            if !selectedSymbols.isEmpty {
+                Button(action: openBuySignals) {
+                    Label(L10n.Signals.text("buys.title", locale: locale), systemImage: "waveform.path.ecg")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .help(L10n.Signals.text("buys.title", locale: locale))
+                WatchlistSortMenu(sortOrder: $sortOrder, iconOnly: true)
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .padding(.leading, AppTheme.Spacing.pageHorizontal + 4)
+        .padding(.trailing, AppTheme.Spacing.pageHorizontal)
     }
 
     @ViewBuilder
@@ -295,7 +369,8 @@ struct WatchlistsView: View {
                         open: { openAsset(symbol) },
                         toggleChange: { changeDisplay = changeDisplay.toggled }
                     )
-                    .listRowInsets(AppTheme.Spacing.assetRowInsets)
+                    .listRowInsets(usesSidebarControls ? AppTheme.Spacing.sidebarAssetRowInsets : AppTheme.Spacing.assetRowInsets)
+                    .listRowBackground(symbol == selectedSymbol ? AppTheme.ColorToken.selectedRow : AppTheme.ColorToken.groupedSurface)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) {
                             remove(symbol, from: watchlist)
@@ -326,6 +401,7 @@ struct WatchlistsView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .contentMargins(.top, isEditing ? 8 : 4, for: .scrollContent)
+        .preservesListEnd(lastID: displayedSymbols.last)
         .scrollDismissesKeyboard(.interactively)
     }
 
@@ -393,21 +469,12 @@ struct WatchlistsView: View {
         )
 
         return List {
-            Section {
-                AppEmptyStateView(
-                    title: L10n.Watchlists.noAssetsTitle,
-                    message: L10n.Watchlists.noAssetsDescription,
-                    systemImage: AppIcon.Market.watchlists,
-                    style: .page
-                ) {
-                    Button {
-                        presentedSheet = .addSymbol(watchlist)
-                    } label: {
-                        AppEmptyStateActionButton(L10n.Watchlists.addSymbolTitle, systemImage: "plus")
-                    }
+            if !isListDetailExpanded || !needsDefaultSelection {
+                Section {
+                    EmptyWatchlistPrompt { presentedSheet = .addSymbol(watchlist) }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
                 }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
             }
 
             if !uniqueCandidates.isEmpty {
@@ -432,6 +499,7 @@ struct WatchlistsView: View {
                             .accessibilityLabel(L10n.Watchlists.addSymbolNamed(symbol, locale: locale))
                         }
                         .frame(minHeight: 48)
+                        .listRowBackground(AppTheme.ColorToken.groupedSurface)
                     }
                 } header: {
                     Text(L10n.Watchlists.fromPositionsTitle)
@@ -469,7 +537,7 @@ struct WatchlistsView: View {
     private func paddedEmptyState<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         ScrollView {
             content()
-                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                .pagePadding()
                 .padding(.top, AppTheme.Spacing.pageTop)
                 .padding(.bottom, AppTheme.Spacing.pageBottom)
         }
@@ -479,7 +547,7 @@ struct WatchlistsView: View {
         guard app.requireRegisteredAccount() else {
             return
         }
-        presentedSheet = .create
+        presentedSheet = .create(WatchlistCreationDraft())
     }
 
     private func beginEditing(_ watchlist: UserWatchlist) {
@@ -613,11 +681,14 @@ struct WatchlistsView: View {
     }
 }
 
-private struct WatchlistTradeRequest: Identifiable {
-    let symbol: String
-    let side: OrderSide
+struct WatchlistTradeRequest: Identifiable {
+    let id = UUID()
+    let store: TradeStore
 
-    var id: String { "\(symbol)-\(side.rawValue)" }
+    @MainActor
+    init(symbol: String, side: OrderSide) {
+        store = TradeStore(symbol: symbol, side: side, orderType: .market, sizingMode: .shares, seed: nil)
+    }
 }
 
 private enum WatchlistQuotesState {
@@ -626,7 +697,7 @@ private enum WatchlistQuotesState {
     case failed
 }
 
-private struct WatchlistsMenuButton: View {
+private struct WatchlistsMenuItems: View {
     let selectedWatchlist: UserWatchlist?
     let canEdit: Bool
     let canDelete: Bool
@@ -639,58 +710,53 @@ private struct WatchlistsMenuButton: View {
     let importFromBroker: (VicuLinkedIdentity) -> Void
     @Environment(\.locale) private var locale
 
+    @ViewBuilder
     var body: some View {
-        Menu {
-            Button {
-                if let selectedWatchlist { addSymbol(selectedWatchlist) }
-            } label: {
-                Label(L10n.Watchlists.addSymbolTitle, systemImage: "plus")
-            }
-            .disabled(selectedWatchlist == nil || !canAddSymbol)
-
-            Button(action: create) {
-                Label(L10n.Watchlists.createTitle, systemImage: "plus.rectangle.on.rectangle")
-            }
-
-            if importConnections.count == 1, let connection = importConnections.first {
-                Button {
-                    importFromBroker(connection)
-                } label: {
-                    Label(L10n.Watchlists.importAction, systemImage: "tray.and.arrow.down")
-                }
-            } else if !importConnections.isEmpty {
-                Menu {
-                    ForEach(importConnections) { connection in
-                        Button(connection.localizedDisplayLabel(locale: locale)) {
-                            importFromBroker(connection)
-                        }
-                    }
-                } label: {
-                    Label(L10n.Watchlists.importAction, systemImage: "tray.and.arrow.down")
-                }
-            }
-
-            Divider()
-
-            Button {
-                if let selectedWatchlist { edit(selectedWatchlist) }
-            } label: {
-                Label(L10n.Watchlists.editTitle, systemImage: "pencil")
-            }
-            .disabled(selectedWatchlist == nil || !canEdit)
-
-            if let selectedWatchlist, canDelete, !selectedWatchlist.isDefault {
-                Button(role: .destructive) {
-                    delete(selectedWatchlist)
-                } label: {
-                    Label(L10n.Watchlists.deleteListAction, systemImage: "trash")
-                }
-            }
+        Button {
+            if let selectedWatchlist { addSymbol(selectedWatchlist) }
         } label: {
-            Image(systemName: AppIcon.Market.more)
-                .foregroundStyle(.primary)
+            Label(L10n.Watchlists.addSymbolTitle, systemImage: "plus")
         }
-        .accessibilityLabel(L10n.Watchlists.actionsTitle)
+        .disabled(selectedWatchlist == nil || !canAddSymbol)
+
+        Button(action: create) {
+            Label(L10n.Watchlists.createTitle, systemImage: "plus.rectangle.on.rectangle")
+        }
+
+        if importConnections.count == 1, let connection = importConnections.first {
+            Button {
+                importFromBroker(connection)
+            } label: {
+                Label(L10n.Watchlists.importAction, systemImage: "tray.and.arrow.down")
+            }
+        } else if !importConnections.isEmpty {
+            Menu {
+                ForEach(importConnections) { connection in
+                    Button(connection.localizedDisplayLabel(locale: locale)) {
+                        importFromBroker(connection)
+                    }
+                }
+            } label: {
+                Label(L10n.Watchlists.importAction, systemImage: "tray.and.arrow.down")
+            }
+        }
+
+        Divider()
+
+        Button {
+            if let selectedWatchlist { edit(selectedWatchlist) }
+        } label: {
+            Label(L10n.Watchlists.editTitle, systemImage: "pencil")
+        }
+        .disabled(selectedWatchlist == nil || !canEdit)
+
+        if let selectedWatchlist, canDelete, !selectedWatchlist.isDefault {
+            Button(role: .destructive) {
+                delete(selectedWatchlist)
+            } label: {
+                Label(L10n.Watchlists.deleteListAction, systemImage: "trash")
+            }
+        }
     }
 }
 
@@ -745,9 +811,9 @@ private struct WatchlistChipBar: View {
                             .id(watchlist.id)
                     }
                 }
-                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                .pagePadding()
             }
-            .scrollClipDisabled()
+            .clipped()
             .onChange(of: selectedWatchlistID) { _, watchlistID in
                 guard let watchlistID else {
                     return
@@ -846,16 +912,32 @@ private struct WatchlistListHeader: View {
 
             Spacer(minLength: 0)
 
-            Menu {
-                Picker(selection: $sortOrder) {
-                    ForEach(WatchlistSortOrder.allCases) { order in
-                        Text(order.title).tag(order)
-                    }
-                } label: {
-                    Text(L10n.Watchlists.sortTitle)
+            WatchlistSortMenu(sortOrder: $sortOrder)
+        }
+        .textCase(nil)
+    }
+}
+
+private struct WatchlistSortMenu: View {
+    @Binding var sortOrder: WatchlistSortOrder
+    var iconOnly = false
+
+    var body: some View {
+        Menu {
+            Picker(selection: $sortOrder) {
+                ForEach(WatchlistSortOrder.allCases) { order in
+                    Text(order.title).tag(order)
                 }
-                .pickerStyle(.inline)
             } label: {
+                Text(L10n.Watchlists.sortTitle)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            if iconOnly {
+                Image(systemName: sortOrder == .custom ? "arrow.up.arrow.down" : "arrow.up.arrow.down.circle.fill")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            } else {
                 HStack(spacing: 4) {
                     Text(sortOrder.title)
                     Image(systemName: "chevron.up.chevron.down")
@@ -867,10 +949,10 @@ private struct WatchlistListHeader: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
-            .accessibilityLabel(L10n.Watchlists.sortTitle)
-            .accessibilityValue(Text(sortOrder.title))
         }
-        .textCase(nil)
+        .accessibilityLabel(L10n.Watchlists.sortTitle)
+        .accessibilityValue(Text(sortOrder.title))
+        .help(L10n.Watchlists.sortTitle)
         .appFeedback(.selection, trigger: sortOrder)
     }
 }
@@ -940,7 +1022,22 @@ private struct WatchlistSymbolRowContainer: View {
     }
 }
 
+private struct WatchlistAssetName: View {
+    let name: String
+    var isCompact = false
+
+    var body: some View {
+        Text(verbatim: name)
+            .font(AppTypography.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(isCompact ? 1 : nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+    }
+}
+
 private struct WatchlistQuoteRow: Equatable, View {
+    @Environment(\.usesSidebarControls) private var usesSidebarControls
     @Environment(\.marketColors) private var market
     let symbol: String
     let companyName: String?
@@ -995,10 +1092,10 @@ private struct WatchlistQuoteRow: Equatable, View {
     }
 
     private var identity: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: usesSidebarControls ? 8 : 12) {
             SymbolLogoView(
                 symbol: symbol,
-                size: 36,
+                size: usesSidebarControls ? 32 : 36,
                 assetClass: "us_equity",
                 assetName: companyName
             )
@@ -1010,17 +1107,16 @@ private struct WatchlistQuoteRow: Equatable, View {
                         .font(AppTypography.rowTitle.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
+                        .minimumScaleFactor(usesSidebarControls ? 0.78 : 1)
+                        .layoutPriority(1)
 
                     if isHeld {
-                        SearchMicroTag(text: L10n.Search.badgeHeld, tint: .primary)
+                        HeldSymbolBadge()
                     }
                 }
 
                 if let companyName, !companyName.isEmpty {
-                    Text(verbatim: companyName)
-                        .font(AppTypography.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    WatchlistAssetName(name: companyName, isCompact: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1042,6 +1138,7 @@ private struct WatchlistQuoteRow: Equatable, View {
                         .foregroundStyle(changeTint(for: quote))
                 }
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .frame(minWidth: 72, minHeight: 44, alignment: .trailing)
                 .contentShape(Rectangle())
             }
@@ -1084,7 +1181,7 @@ private struct WatchlistQuoteRow: Equatable, View {
 
 @MainActor
 @Observable
-private final class WatchlistAssetSearch {
+final class WatchlistAssetSearch {
     var text = ""
     private(set) var results: [AlpacaAsset] = []
     private(set) var errorMessage: String?
@@ -1121,24 +1218,30 @@ private final class WatchlistAssetSearch {
     }
 }
 
+@MainActor
+@Observable
+final class WatchlistCreationDraft {
+    var name = ""
+    var selectedAssets: [AlpacaAsset] = []
+    var isSaving = false
+    let search = WatchlistAssetSearch()
+}
+
 private struct WatchlistCreateSheet: View {
     let store: WatchlistsStore
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
-    @State private var name = ""
-    @State private var selectedAssets: [AlpacaAsset] = []
-    @State private var search = WatchlistAssetSearch()
-    @State private var isSaving = false
+    @Bindable var draft: WatchlistCreationDraft
     @FocusState private var isNameFocused: Bool
 
     private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSaving
+        !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !draft.isSaving
     }
 
     private var selectedSymbols: [String] {
-        selectedAssets.map { WatchlistSymbolParser.listSymbol(from: $0.symbol) }
+        draft.selectedAssets.map { WatchlistSymbolParser.listSymbol(from: $0.symbol) }
     }
 
     private var selectedSymbolSet: Set<String> {
@@ -1146,11 +1249,12 @@ private struct WatchlistCreateSheet: View {
     }
 
     var body: some View {
+        @Bindable var search = draft.search
         NavigationStack {
             Form {
                 if search.query.isEmpty {
                     Section {
-                        TextField(L10n.Watchlists.namePlaceholder, text: $name)
+                        TextField(L10n.Watchlists.namePlaceholder, text: $draft.name)
                             .focused($isNameFocused)
                             .textInputAutocapitalization(.words)
                             .submitLabel(.done)
@@ -1159,19 +1263,19 @@ private struct WatchlistCreateSheet: View {
                     }
 
                     Section {
-                        if selectedAssets.isEmpty {
+                        if draft.selectedAssets.isEmpty {
                             Text(L10n.Watchlists.noAssetsTitle)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         } else {
-                            ForEach(selectedAssets) { asset in
+                            ForEach(draft.selectedAssets) { asset in
                                 WatchlistAssetIdentity(asset: asset)
                                     .frame(minHeight: 52)
                                     .listRowInsets(AppTheme.Spacing.assetRowInsets)
                                     .accessibilityElement(children: .combine)
                                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                         Button(role: .destructive) {
-                                            selectedAssets.removeAll { $0.id == asset.id }
+                                            draft.selectedAssets.removeAll { $0.id == asset.id }
                                         } label: {
                                             Label(L10n.Watchlists.removeSymbolAction, systemImage: "trash")
                                         }
@@ -1190,7 +1294,7 @@ private struct WatchlistCreateSheet: View {
                     )
                 }
             }
-            .disabled(isSaving)
+            .disabled(draft.isSaving)
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
             .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
@@ -1202,14 +1306,15 @@ private struct WatchlistCreateSheet: View {
                 prompt: L10n.Search.prompt
             )
             .scrollDismissesKeyboard(.interactively)
-            .interactiveDismissDisabled(isSaving)
+            .interactiveDismissDisabled(draft.isSaving)
+            .verticalBarsDisabled()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    AppSheetCloseButton(isDisabled: isSaving)
+                    AppSheetCloseButton(isDisabled: draft.isSaving)
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
-                    if isSaving {
+                    if draft.isSaving {
                         ProgressView()
                     } else {
                         Button(L10n.Watchlists.createAction) {
@@ -1221,7 +1326,7 @@ private struct WatchlistCreateSheet: View {
                 }
             }
             .onAppear {
-                isNameFocused = true
+                isNameFocused = search.query.isEmpty && draft.name.isEmpty
             }
             .task(id: search.query) {
                 await search.run(app: app, locale: locale)
@@ -1235,11 +1340,11 @@ private struct WatchlistCreateSheet: View {
             return
         }
 
-        isSaving = true
-        defer { isSaving = false }
+        draft.isSaving = true
+        defer { draft.isSaving = false }
 
         do {
-            let watchlist = try await store.create(name: name, symbols: selectedSymbols, app: app)
+            let watchlist = try await store.create(name: draft.name, symbols: selectedSymbols, app: app)
             toastCenter.show(L10n.Watchlists.createdToast(name: watchlist.displayName(locale: locale), locale: locale))
             dismiss()
         } catch where error.isRequestCancellation {
@@ -1253,9 +1358,9 @@ private struct WatchlistCreateSheet: View {
         let symbol = WatchlistSymbolParser.listSymbol(from: asset.symbol)
         AppFeedback.play(.selection)
         if selectedSymbolSet.contains(symbol) {
-            selectedAssets.removeAll { WatchlistSymbolParser.listSymbol(from: $0.symbol) == symbol }
+            draft.selectedAssets.removeAll { WatchlistSymbolParser.listSymbol(from: $0.symbol) == symbol }
         } else {
-            selectedAssets.append(asset)
+            draft.selectedAssets.append(asset)
         }
     }
 }
@@ -1285,12 +1390,10 @@ private struct WatchlistAssetIdentity: View {
                     }
                 }
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
 
                 if let name = asset.name, !name.isEmpty {
-                    Text(verbatim: name)
-                        .font(AppTypography.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    WatchlistAssetName(name: name)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1354,7 +1457,7 @@ private struct WatchlistSymbolSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.locale) private var locale
-    @State private var search = WatchlistAssetSearch()
+    @Bindable var search: WatchlistAssetSearch
     @State private var suggestedAssets: [AlpacaAsset] = []
 
     private var currentWatchlist: UserWatchlist {
@@ -1451,6 +1554,7 @@ private struct WatchlistSymbolSheet: View {
                 placement: .navigationBarDrawer(displayMode: .always),
                 prompt: L10n.Search.prompt
             )
+            .verticalBarsDisabled()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     AppSheetCloseButton()
@@ -1530,15 +1634,37 @@ private struct WatchlistAssetSearchResultsSection: View {
     }
 }
 
-private enum WatchlistsSheet: Identifiable {
-    case create
-    case addSymbol(UserWatchlist)
+struct EmptyWatchlistPrompt: View {
+    let add: () -> Void
+
+    var body: some View {
+        AppEmptyStateView(
+            title: L10n.Watchlists.noAssetsTitle,
+            message: L10n.Watchlists.noAssetsDescription,
+            systemImage: AppIcon.Market.watchlists,
+            style: .page
+        ) {
+            Button(action: add) {
+                AppEmptyStateActionButton(L10n.Watchlists.addSymbolTitle, systemImage: "plus")
+            }
+        }
+    }
+}
+
+enum WatchlistsSheet: Identifiable {
+    case create(WatchlistCreationDraft)
+    case addSymbol(UserWatchlist, WatchlistAssetSearch)
+
+    @MainActor
+    static func addSymbol(_ watchlist: UserWatchlist) -> Self {
+        .addSymbol(watchlist, WatchlistAssetSearch())
+    }
 
     var id: String {
         switch self {
         case .create:
             "create"
-        case .addSymbol(let watchlist):
+        case .addSymbol(let watchlist, _):
             "add-symbol-\(watchlist.id)"
         }
     }

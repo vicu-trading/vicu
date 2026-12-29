@@ -34,6 +34,7 @@ struct AssetNewsSheet: View {
                 .background(Color(.systemBackground))
                 .navigationTitle(L10n.AssetDetail.newsTitle(symbol: symbol, locale: app.appLanguage.locale))
                 .navigationBarTitleDisplayMode(.inline)
+                .verticalBarsDisabled()
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         AppSheetCloseButton()

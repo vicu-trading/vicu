@@ -388,8 +388,8 @@ struct HomeHoldingsRingCard: View {
                         .accessibilityHidden(true)
                 }
             }
-            .contentShape(Rectangle())
             .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.Positions.viewAllAccessibility(count: positionCount, locale: locale))
@@ -519,7 +519,7 @@ struct HomeHoldingsRingCard: View {
     }
 
     private func row(_ segment: HomeHoldingsSegment, color: Color) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Circle()
                 .fill(color)
                 .frame(width: 8, height: 8)
@@ -543,49 +543,62 @@ struct HomeHoldingsRingCard: View {
                 )
             }
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title(for: segment))
-                    .font(AppTypography.rowTitle.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-
-                if let subtitle = subtitle(for: segment) {
-                    Text(subtitle)
-                        .font(AppTypography.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer(minLength: 12)
-
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(segment.isUnpriced ? AppFormatter.placeholder : AppFormatter.percent(segment.weight, fractionLength: 1))
-                    .font(AppTypography.rowValue)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-
-                if let unrealizedPL = segment.unrealizedPL {
-                    Text(AppFormatter.signedCompactMoney(unrealizedPL, currencyCode: currencyCode(for: segment)))
-                        .font(AppTypography.caption.monospacedDigit())
-                        .foregroundStyle(profitLossColor(unrealizedPL))
-                        .lineLimit(1)
-                } else if let unpricedText = unpricedText(for: segment) {
-                    Text(unpricedText)
-                        .font(AppTypography.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
+            holdingIdentity(segment)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            holdingMetrics(segment)
+                .layoutPriority(1)
 
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
         }
+        .multilineTextAlignment(.leading)
+        .padding(.vertical, 5)
         .frame(minHeight: 56)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    private func holdingIdentity(_ segment: HomeHoldingsSegment) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title(for: segment))
+                .font(AppTypography.rowTitle.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+
+            if let subtitle = subtitle(for: segment) {
+                Text(subtitle)
+                    .font(AppTypography.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.74)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func holdingMetrics(_ segment: HomeHoldingsSegment) -> some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            Text(segment.isUnpriced ? AppFormatter.placeholder : AppFormatter.percent(segment.weight, fractionLength: 1))
+                .font(AppTypography.rowValue)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+
+            if let unrealizedPL = segment.unrealizedPL {
+                Text(AppFormatter.signedCompactMoney(unrealizedPL, currencyCode: currencyCode(for: segment)))
+                    .font(AppTypography.caption.monospacedDigit())
+                    .foregroundStyle(profitLossColor(unrealizedPL))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            } else if let unpricedText = unpricedText(for: segment) {
+                Text(unpricedText)
+                    .font(AppTypography.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
     }
 
     private func currencyCode(for segment: HomeHoldingsSegment) -> String {

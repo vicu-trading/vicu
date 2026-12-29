@@ -96,9 +96,8 @@ struct AppInfiniteScrollView<LoadMoreTrigger: Equatable, Content: View, LoadingF
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, contentMargins.top)
-            .padding(.leading, contentMargins.leading)
             .padding(.bottom, contentMargins.bottom)
-            .padding(.trailing, contentMargins.trailing)
+            .pagePadding(contentMargins.leading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .scrollContentBackground(.hidden)

@@ -24,6 +24,7 @@ enum AppTheme {
         static let icon = Color(.secondaryLabel)
         static let pageBackground = Color(.systemGroupedBackground)
         static let groupedSurface = Color(.secondarySystemGroupedBackground)
+        static let selectedRow = Color(.systemGray5)
         static let plainSurface = Color(.secondarySystemBackground)
 
         static let temperatureFreezing = dynamic(light: (0.10, 0.36, 0.86), dark: (0.36, 0.56, 1.00))
@@ -53,6 +54,7 @@ enum AppTheme {
         static let section: CGFloat = 28
         static let group: CGFloat = 12
         static let rowVertical: CGFloat = 14
+        static let sidebarAssetRowInsets = EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12)
         static let assetRowInsets = EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20)
     }
 

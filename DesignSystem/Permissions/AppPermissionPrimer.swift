@@ -32,7 +32,7 @@ struct AppPermissionPrimer<Illustration: View>: View {
                 }
                 .accessibilityIdentifier("permission.primer.continue")
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .pagePadding()
             .padding(.top, 28)
             .padding(.bottom, 12)
             .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { contentHeight = $0 }

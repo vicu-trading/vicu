@@ -278,6 +278,21 @@
 		0A90A90A90A90A90A90A9011 /* DesignSystem/Components/OrderPriceEditorCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A90A90A90A90A90A90A9012 /* DesignSystem/Components/OrderPriceEditorCard.swift */; };
 		0A90A90A90A90A90A90A9013 /* Features/Orders/OrderModificationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A90A90A90A90A90A90A9014 /* Features/Orders/OrderModificationSheet.swift */; };
 		0A91A91A91A91A91A91A9101 /* DesignSystem/Components/AppMarqueeText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A91A91A91A91A91A91A9102 /* DesignSystem/Components/AppMarqueeText.swift */; };
+		AD27DD00000000000000A201 /* DesignSystem/Adaptive/Core/AdaptiveColumnStrategy.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A202 /* DesignSystem/Adaptive/Core/AdaptiveColumnStrategy.swift */; };
+		AD27DD00000000000000A203 /* DesignSystem/Adaptive/Core/AdaptiveNavigationStrategy.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A204 /* DesignSystem/Adaptive/Core/AdaptiveNavigationStrategy.swift */; };
+		AD27DD00000000000000A205 /* DesignSystem/Adaptive/Core/AdaptiveProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A206 /* DesignSystem/Adaptive/Core/AdaptiveProfile.swift */; };
+		AD27DD00000000000000A207 /* DesignSystem/Adaptive/Core/AdaptiveWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A208 /* DesignSystem/Adaptive/Core/AdaptiveWindow.swift */; };
+		AD27DD00000000000000A209 /* DesignSystem/Adaptive/Layout/AdaptiveColumns.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A210 /* DesignSystem/Adaptive/Layout/AdaptiveColumns.swift */; };
+		AD27DD00000000000000A211 /* DesignSystem/Adaptive/Layout/PageMargins.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A212 /* DesignSystem/Adaptive/Layout/PageMargins.swift */; };
+		AD27DD00000000000000A213 /* DesignSystem/Adaptive/Layout/TrailingColumn.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A214 /* DesignSystem/Adaptive/Layout/TrailingColumn.swift */; };
+		AD27DD00000000000000A215 /* DesignSystem/Adaptive/Navigation/ListDetailSplit.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A216 /* DesignSystem/Adaptive/Navigation/ListDetailSplit.swift */; };
+		AD27DD00000000000000A217 /* DesignSystem/Adaptive/Navigation/SidebarRowBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A218 /* DesignSystem/Adaptive/Navigation/SidebarRowBackground.swift */; };
+		AD27DD00000000000000A219 /* DesignSystem/Adaptive/Navigation/TabBarVisibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A220 /* DesignSystem/Adaptive/Navigation/TabBarVisibility.swift */; };
+		AD27DD00000000000000A221 /* DesignSystem/Adaptive/Platform/FoldReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A222 /* DesignSystem/Adaptive/Platform/FoldReader.swift */; };
+		AD27DD00000000000000A223 /* DesignSystem/Adaptive/Platform/PageOverflowMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A224 /* DesignSystem/Adaptive/Platform/PageOverflowMenu.swift */; };
+		AD27DD00000000000000A225 /* DesignSystem/Adaptive/Platform/VerticalBarReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A226 /* DesignSystem/Adaptive/Platform/VerticalBarReader.swift */; };
+		AD27DD00000000000000A227 /* DesignSystem/Adaptive/Platform/SplitTabInsets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A228 /* DesignSystem/Adaptive/Platform/SplitTabInsets.swift */; };
+		AD27DD00000000000000A229 /* DesignSystem/Adaptive/Platform/KeyboardOverlapReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27DD00000000000000A22A /* DesignSystem/Adaptive/Platform/KeyboardOverlapReader.swift */; };
 		0A93A93A93A93A93A93A9301 /* DesignSystem/Components/AppSettingsComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A93A93A93A93A93A93A9302 /* DesignSystem/Components/AppSettingsComponents.swift */; };
 		0A0F80000000000000000101 /* DesignSystem/Charts/Models/FinancialChartModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0F80000000000000000201 /* DesignSystem/Charts/Models/FinancialChartModels.swift */; };
 		0A0F80000000000000000102 /* DesignSystem/Charts/Engine/FinancialChartYAxisSolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0F80000000000000000202 /* DesignSystem/Charts/Engine/FinancialChartYAxisSolver.swift */; };
@@ -719,6 +734,21 @@
 		0A90A90A90A90A90A90A9012 /* DesignSystem/Components/OrderPriceEditorCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Components/OrderPriceEditorCard.swift; sourceTree = "<group>"; };
 		0A90A90A90A90A90A90A9014 /* Features/Orders/OrderModificationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Orders/OrderModificationSheet.swift; sourceTree = "<group>"; };
 		0A91A91A91A91A91A91A9102 /* DesignSystem/Components/AppMarqueeText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Components/AppMarqueeText.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A202 /* DesignSystem/Adaptive/Core/AdaptiveColumnStrategy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Core/AdaptiveColumnStrategy.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A204 /* DesignSystem/Adaptive/Core/AdaptiveNavigationStrategy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Core/AdaptiveNavigationStrategy.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A206 /* DesignSystem/Adaptive/Core/AdaptiveProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Core/AdaptiveProfile.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A208 /* DesignSystem/Adaptive/Core/AdaptiveWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Core/AdaptiveWindow.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A210 /* DesignSystem/Adaptive/Layout/AdaptiveColumns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Layout/AdaptiveColumns.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A212 /* DesignSystem/Adaptive/Layout/PageMargins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Layout/PageMargins.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A214 /* DesignSystem/Adaptive/Layout/TrailingColumn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Layout/TrailingColumn.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A216 /* DesignSystem/Adaptive/Navigation/ListDetailSplit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Navigation/ListDetailSplit.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A218 /* DesignSystem/Adaptive/Navigation/SidebarRowBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Navigation/SidebarRowBackground.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A220 /* DesignSystem/Adaptive/Navigation/TabBarVisibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Navigation/TabBarVisibility.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A222 /* DesignSystem/Adaptive/Platform/FoldReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Platform/FoldReader.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A224 /* DesignSystem/Adaptive/Platform/PageOverflowMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Platform/PageOverflowMenu.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A226 /* DesignSystem/Adaptive/Platform/VerticalBarReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Platform/VerticalBarReader.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A228 /* DesignSystem/Adaptive/Platform/SplitTabInsets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Platform/SplitTabInsets.swift; sourceTree = "<group>"; };
+		AD27DD00000000000000A22A /* DesignSystem/Adaptive/Platform/KeyboardOverlapReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Adaptive/Platform/KeyboardOverlapReader.swift; sourceTree = "<group>"; };
 		0A93A93A93A93A93A93A9302 /* DesignSystem/Components/AppSettingsComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Components/AppSettingsComponents.swift; sourceTree = "<group>"; };
 		0A0F80000000000000000201 /* DesignSystem/Charts/Models/FinancialChartModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Charts/Models/FinancialChartModels.swift; sourceTree = "<group>"; };
 		0A0F80000000000000000202 /* DesignSystem/Charts/Engine/FinancialChartYAxisSolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/Charts/Engine/FinancialChartYAxisSolver.swift; sourceTree = "<group>"; };
@@ -1158,6 +1188,21 @@
 				0A90A90A90A90A90A90A9002 /* DesignSystem/Components/QuoteSizeRatioBar.swift */,
 				0A90A90A90A90A90A90A9012 /* DesignSystem/Components/OrderPriceEditorCard.swift */,
 				0A91A91A91A91A91A91A9102 /* DesignSystem/Components/AppMarqueeText.swift */,
+				AD27DD00000000000000A202 /* DesignSystem/Adaptive/Core/AdaptiveColumnStrategy.swift */,
+				AD27DD00000000000000A204 /* DesignSystem/Adaptive/Core/AdaptiveNavigationStrategy.swift */,
+				AD27DD00000000000000A206 /* DesignSystem/Adaptive/Core/AdaptiveProfile.swift */,
+				AD27DD00000000000000A208 /* DesignSystem/Adaptive/Core/AdaptiveWindow.swift */,
+				AD27DD00000000000000A210 /* DesignSystem/Adaptive/Layout/AdaptiveColumns.swift */,
+				AD27DD00000000000000A212 /* DesignSystem/Adaptive/Layout/PageMargins.swift */,
+				AD27DD00000000000000A214 /* DesignSystem/Adaptive/Layout/TrailingColumn.swift */,
+				AD27DD00000000000000A216 /* DesignSystem/Adaptive/Navigation/ListDetailSplit.swift */,
+				AD27DD00000000000000A218 /* DesignSystem/Adaptive/Navigation/SidebarRowBackground.swift */,
+				AD27DD00000000000000A220 /* DesignSystem/Adaptive/Navigation/TabBarVisibility.swift */,
+				AD27DD00000000000000A222 /* DesignSystem/Adaptive/Platform/FoldReader.swift */,
+				AD27DD00000000000000A224 /* DesignSystem/Adaptive/Platform/PageOverflowMenu.swift */,
+				AD27DD00000000000000A226 /* DesignSystem/Adaptive/Platform/VerticalBarReader.swift */,
+				AD27DD00000000000000A228 /* DesignSystem/Adaptive/Platform/SplitTabInsets.swift */,
+				AD27DD00000000000000A22A /* DesignSystem/Adaptive/Platform/KeyboardOverlapReader.swift */,
 				0A0000000000000000000226 /* Localization/L10n.swift */,
 				0A0000000000000000000228 /* Services/API/APIRequest.swift */,
 				0A0000000000000000000229 /* Services/API/APIClient.swift */,
@@ -1728,6 +1773,21 @@
 				0A90A90A90A90A90A90A9011 /* DesignSystem/Components/OrderPriceEditorCard.swift in Sources */,
 				0A90A90A90A90A90A90A9013 /* Features/Orders/OrderModificationSheet.swift in Sources */,
 				0A91A91A91A91A91A91A9101 /* DesignSystem/Components/AppMarqueeText.swift in Sources */,
+				AD27DD00000000000000A201 /* DesignSystem/Adaptive/Core/AdaptiveColumnStrategy.swift in Sources */,
+				AD27DD00000000000000A203 /* DesignSystem/Adaptive/Core/AdaptiveNavigationStrategy.swift in Sources */,
+				AD27DD00000000000000A205 /* DesignSystem/Adaptive/Core/AdaptiveProfile.swift in Sources */,
+				AD27DD00000000000000A207 /* DesignSystem/Adaptive/Core/AdaptiveWindow.swift in Sources */,
+				AD27DD00000000000000A209 /* DesignSystem/Adaptive/Layout/AdaptiveColumns.swift in Sources */,
+				AD27DD00000000000000A211 /* DesignSystem/Adaptive/Layout/PageMargins.swift in Sources */,
+				AD27DD00000000000000A213 /* DesignSystem/Adaptive/Layout/TrailingColumn.swift in Sources */,
+				AD27DD00000000000000A215 /* DesignSystem/Adaptive/Navigation/ListDetailSplit.swift in Sources */,
+				AD27DD00000000000000A217 /* DesignSystem/Adaptive/Navigation/SidebarRowBackground.swift in Sources */,
+				AD27DD00000000000000A219 /* DesignSystem/Adaptive/Navigation/TabBarVisibility.swift in Sources */,
+				AD27DD00000000000000A221 /* DesignSystem/Adaptive/Platform/FoldReader.swift in Sources */,
+				AD27DD00000000000000A223 /* DesignSystem/Adaptive/Platform/PageOverflowMenu.swift in Sources */,
+				AD27DD00000000000000A225 /* DesignSystem/Adaptive/Platform/VerticalBarReader.swift in Sources */,
+				AD27DD00000000000000A227 /* DesignSystem/Adaptive/Platform/SplitTabInsets.swift in Sources */,
+				AD27DD00000000000000A229 /* DesignSystem/Adaptive/Platform/KeyboardOverlapReader.swift in Sources */,
 				0A0000000000000000000126 /* Localization/L10n.swift in Sources */,
 				0A0000000000000000000128 /* Services/API/APIRequest.swift in Sources */,
 				0A0000000000000000000129 /* Services/API/APIClient.swift in Sources */,

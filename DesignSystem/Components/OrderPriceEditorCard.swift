@@ -278,22 +278,36 @@ struct TradeLimitBookChip: View {
         isSelected && price != nil
     }
 
+    private var label: some View {
+        Text(title)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(titleColor)
+    }
+
+    private var amount: some View {
+        Text(formattedPrice)
+            .font(.caption.weight(.bold).monospacedDigit())
+            .foregroundStyle(priceColor)
+    }
+
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-                Text(title)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(titleColor)
-
-                Text(formattedPrice)
-                    .font(.caption.weight(.bold).monospacedDigit())
-                    .foregroundStyle(priceColor)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    label
+                    amount
+                }
+                VStack(spacing: 1) {
+                    label
+                    amount
+                }
             }
             .lineLimit(1)
             .minimumScaleFactor(0.75)
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity)
-            .frame(height: 38)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .frame(minHeight: 44)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
                 fillColor,
                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -450,6 +464,7 @@ struct OrderPriceEditorCard<FocusField: Hashable>: View {
                     bookChip(title: L10n.Trade.limitMid(locale: locale), price: midPrice, selection: .mid)
                     bookChip(title: L10n.Trade.limitAsk(locale: locale), price: askPrice, selection: .ask)
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)

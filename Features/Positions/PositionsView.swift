@@ -58,19 +58,21 @@ struct PositionsView: View {
                     }
 
                     if !options.isEmpty {
-                        OptionStrategyPositionList(
-                            positions: options,
-                            stocks: positions.filter { $0.assetCategory != .option },
-                            precomputedGroups: cachedStrategies,
-                            locale: locale
-                        )
+                        LazyVStack(spacing: 12) {
+                            OptionStrategyPositionRows(
+                                positions: options,
+                                stocks: positions.filter { $0.assetCategory != .option },
+                                precomputedGroups: cachedStrategies,
+                                locale: locale
+                            )
+                        }
                     }
                 }
                 .opacity(app.portfolio.isRefreshing ? 0.6 : 1)
                 .animation(.easeOut(duration: 0.2), value: app.portfolio.isRefreshing)
             }
         }
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBarWhenCompact()
         .vicuRefreshable {
             await refreshPositions()
         }
@@ -87,7 +89,7 @@ struct PositionsView: View {
                 .opacity(app.portfolio.isRefreshing && !snapshot.isEmpty ? 0.6 : 1)
                 .animation(.easeOut(duration: 0.2), value: app.portfolio.isRefreshing)
         }
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBarWhenCompact()
         .toolbar {
             if !app.portfolio.positions.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -97,7 +99,7 @@ struct PositionsView: View {
                             account: app.portfolio.account
                         )
                     } label: {
-                        Image(systemName: "square.and.arrow.up")
+                        Label(L10n.Common.share, systemImage: "square.and.arrow.up")
                     }
                     .accessibilityLabel(L10n.Common.share)
                 }
@@ -133,42 +135,48 @@ struct PositionsView: View {
                 style: .page
             )
         } else {
-            PositionsSummaryPanel(
-                positions: app.portfolio.positions,
-                account: app.portfolio.account
-            )
+            AdaptiveCardGrid(spacing: 12) {
+                VStack(spacing: 18) {
+                    PositionsSummaryPanel(
+                        positions: app.portfolio.positions,
+                        account: app.portfolio.account
+                    )
 
-            if let selectedCategory = snapshot.selectedCategory {
-                PositionCategoryFilter(
-                    selection: Binding(
-                        get: { selectedCategory },
-                        set: { self.selectedCategory = $0 }
-                    ),
-                    categories: snapshot.visibleCategories,
-                    counts: snapshot.counts,
-                    locale: locale
-                )
-            }
-
-            if snapshot.selectedCategory == .option {
-                OptionStrategyPositionList(
-                    positions: snapshot.visiblePositions,
-                    stocks: app.portfolio.positions.filter { $0.assetCategory != .option },
-                    precomputedGroups: app.portfolio.optionStrategies,
-                    locale: locale
-                )
-            } else {
-                LazyVStack(spacing: 12) {
-                    ForEach(snapshot.visiblePositions) { position in
-                        NavigationLink {
-                            PositionDetailView(position: position)
-                        } label: {
-                            PositionListCard(position: position, locale: locale)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(position.listAccessibilityTitle(locale: locale))
+                    if let selectedCategory = snapshot.selectedCategory {
+                        PositionCategoryFilter(
+                            selection: Binding(
+                                get: { selectedCategory },
+                                set: { self.selectedCategory = $0 }
+                            ),
+                            categories: snapshot.visibleCategories,
+                            counts: snapshot.counts,
+                            locale: locale
+                        )
                     }
                 }
+                positionCards(snapshot: snapshot)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func positionCards(snapshot: PositionCategorySnapshot) -> some View {
+        if snapshot.selectedCategory == .option {
+            OptionStrategyPositionRows(
+                positions: snapshot.visiblePositions,
+                stocks: app.portfolio.positions.filter { $0.assetCategory != .option },
+                precomputedGroups: app.portfolio.optionStrategies,
+                locale: locale
+            )
+        } else {
+            ForEach(snapshot.visiblePositions) { position in
+                NavigationLink {
+                    PositionDetailView(position: position)
+                } label: {
+                    PositionListCard(position: position, locale: locale)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(position.listAccessibilityTitle(locale: locale))
             }
         }
     }
@@ -228,51 +236,65 @@ private struct PositionsSummaryPanel: View {
                     .foregroundStyle(.secondary)
             }
 
-            HStack(spacing: 12) {
+            metrics(
                 PositionsSummaryMetric(
                     title: L10n.Positions.totalMarketValue,
                     value: AppFormatter.compactMoney(totalMarketValue, currencyCode: currencyCode),
                     tint: .primary
-                )
-
+                ),
                 PositionsSummaryMetric(
                     title: L10n.Positions.totalUnrealizedPL,
                     value: AppFormatter.signedCompactMoney(totalUnrealizedPL, currencyCode: currencyCode),
                     tint: PositionDisplay.tint(market, for: totalUnrealizedPL)
-                )
-
+                ),
                 PositionsSummaryMetric(
                     title: L10n.Positions.totalIntradayPL,
                     value: AppFormatter.signedCompactMoney(totalIntradayPL, currencyCode: currencyCode),
                     tint: PositionDisplay.tint(market, for: totalIntradayPL)
                 )
-            }
+            )
 
             Divider()
                 .opacity(0.36)
 
-            HStack(spacing: 12) {
+            metrics(
                 PositionsSummaryMetric(
                     title: L10n.Account.buyingPower,
                     value: AppFormatter.compactMoney(account?.buyingPower, currencyCode: currencyCode),
                     tint: .primary
-                )
-
+                ),
                 PositionsSummaryMetric(
                     title: L10n.Account.cash,
                     value: AppFormatter.compactMoney(account?.cash, currencyCode: currencyCode),
                     tint: .primary
-                )
-
+                ),
                 PositionsSummaryMetric(
                     title: L10n.AccountDetail.portfolioValue,
                     value: AppFormatter.compactMoney(account?.portfolioValue, currencyCode: currencyCode),
                     tint: .primary
                 )
-            }
+            )
         }
         .padding(18)
         .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous))
+    }
+
+    private func metrics(_ items: PositionsSummaryMetric...) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: 12) {
+                ForEach(items.indices, id: \.self) { index in
+                    items[index]
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+
+            VStack(spacing: 12) {
+                ForEach(items.indices, id: \.self) { index in
+                    items[index].row
+                }
+            }
+        }
     }
 
     private static func sum(_ values: [String?]) -> Decimal? {
@@ -298,19 +320,39 @@ private struct PositionsSummaryMetric: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
+            label
+            amount
+        }
+        .accessibilityElement(children: .combine)
+    }
 
-            Text(value)
-                .font(.callout.monospacedDigit().weight(.semibold))
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
+    var row: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                label
+                Spacer(minLength: 0)
+                amount
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                label
+                amount
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var label: some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+    }
+
+    private var amount: some View {
+        Text(value)
+            .font(.callout.monospacedDigit().weight(.semibold))
+            .foregroundStyle(tint)
     }
 }
 

@@ -7,9 +7,11 @@ struct OptionTradeView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
+    @Environment(\.adaptiveProfile) private var profile
+    @Environment(\.usesPhoneNavigationBar) private var usesPhoneNavigationBar
     @State private var store: OptionTradeStore
-    @State private var confirmation: OptionTradeConfirmationSnapshot?
     @FocusState private var focusedField: OptionTradeFocusedField?
+    @State private var fieldToReveal: OptionTradeFocusedField?
     private let showsCloseButton: Bool
 
     init(
@@ -26,24 +28,137 @@ struct OptionTradeView: View {
         self.showsCloseButton = showsCloseButton
     }
 
+    init(presentedStore: OptionTradeStore) {
+        _store = State(initialValue: presentedStore)
+        showsCloseButton = false
+    }
+
     var body: some View {
+        let contractTitle = "\(store.descriptor.underlyingSymbol) \(store.descriptor.strikeText) \(store.descriptor.typeText(locale: locale))"
+        let expiration = store.descriptor.expirationText(locale: locale)
+        GeometryReader { proxy in
+            let intentInForm = !usesPhoneNavigationBar && profile.formSplit(for: .detailed, in: proxy) == nil
+            ScrollViewReader { reader in
+                orderForm(inlineActions: profile.placesOrderActionsInForm(proxy), intentInForm: intentInForm)
+                    .onChange(of: proxy.adaptiveWindow) { _, _ in
+                        guard let field = focusedField else { return }
+                        fieldToReveal = field
+                        focusedField = nil
+                    }
+                    .task(id: fieldToReveal == nil ? nil : proxy.size) {
+                        guard let field = fieldToReveal else { return }
+                        try? await Task.sleep(for: .milliseconds(180))
+                        guard !Task.isCancelled else { return }
+                        fieldToReveal = nil
+                        guard focusedField == nil else { return }
+                        reader.scrollTo(field, anchor: .center)
+                    }
+            }
+            .toolbar {
+                if profile.placesInputCompletionInNavigationBar && focusedField != nil {
+                    ToolbarItem(placement: .topBarTrailing) { finishInput }
+                } else if !intentInForm {
+                    ToolbarItem(placement: .topBarTrailing) { OptionTradeIntentMenu(store: store) }
+                }
+            }
+        }
+        .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
+        .adaptiveNavigationHeading(contractTitle, subtitle: expiration) {
+            VStack(spacing: 1) {
+                Text(contractTitle)
+                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+
+                Text(expiration)
+                    .font(.caption.weight(.medium).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .hidesTabBarWhenCompact()
+        .toolbar {
+            if showsCloseButton {
+                ToolbarItem(placement: .topBarLeading) {
+                    AppSheetCloseButton {
+                        focusedField = nil
+                        dismiss()
+                    }
+                }
+            }
+
+            if !profile.placesInputCompletionInNavigationBar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    finishInput
+                }
+            }
+        }
+        .globalNotice()
+        .environment(\.noticeSourceDismiss, showsCloseButton ? dismiss : nil)
+        .task {
+            store.updateLocale(app.appLanguage.locale)
+            await store.load(app: app, force: true)
+        }
+        .onChange(of: app.appLanguage) { _, language in
+            store.updateLocale(language.locale)
+        }
+        .onChange(of: app.activeAccountContext?.cacheScopeID) { oldScope, newScope in
+            guard oldScope != newScope else { return }
+            focusedField = nil
+            store.review.snapshot = nil
+            dismiss()
+        }
+        .onChange(of: store.errorMessage) { _, message in
+            showErrorMessage(message)
+        }
+        .modifier(TradeConfirmation(
+            state: store.review,
+            submit: { snapshot in
+                await store.submit(app: app, snapshot: snapshot)
+            },
+            onSubmitted: { _ in dismiss() },
+            review: OptionTradeConfirmationSheet.init
+        ))
+    }
+
+    private var finishInput: some View {
+        Button(L10n.Trade.optionDone(locale: locale)) {
+            focusedField = nil
+        }
+        .font(.subheadline.weight(.semibold))
+    }
+
+    private func orderForm(inlineActions: Bool, intentInForm: Bool) -> some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: 14) {
-                OptionTradeContractBanner(store: store)
-                    .padding(.top, 6)
+            AdaptiveColumns(spacing: 14) {
+                OptionTradeContractBanner(store: store, showsIntent: intentInForm)
+                    .adaptiveColumn(.leading)
 
                 OptionTradePriceCard(store: store, focusedField: $focusedField)
+                    .id(OptionTradeFocusedField.limitPrice)
+                    .adaptiveColumn(.trailing)
 
                 OptionTradeContractsCard(store: store, canUseAPI: app.canUseAlpacaAPI, focusedField: $focusedField)
+                    .id(OptionTradeFocusedField.contracts)
+                    .adaptiveColumn(.trailing)
+
+                if inlineActions {
+                    tradeActions
+                        .adaptiveColumn(.trailing)
+                }
 
                 if let payoffSpec = store.payoffSpec {
                     OptionPayoffChartCard(
                         spec: payoffSpec,
                         underlyingSymbol: store.descriptor.underlyingSymbol
                     )
+                    .adaptiveColumn(.leading)
                 }
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .padding(.top, 6)
+            .pagePadding()
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
@@ -56,82 +171,32 @@ struct OptionTradeView: View {
         .scrollDismissesKeyboard(.interactively)
         .scrollBounceBehavior(focusedField == nil ? .basedOnSize : .always)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            if showsCloseButton {
-                ToolbarItem(placement: .topBarLeading) {
-                    AppSheetCloseButton {
-                        focusedField = nil
-                        dismiss()
-                    }
-                }
-            }
-
-            ToolbarItem(placement: .principal) {
-                VStack(spacing: 1) {
-                    Text("\(store.descriptor.underlyingSymbol) \(store.descriptor.strikeText) \(store.descriptor.typeText(locale: locale))")
-                        .font(.subheadline.weight(.bold).monospacedDigit())
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-
-                    Text(store.descriptor.expirationText(locale: locale))
-                        .font(.caption.weight(.medium).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-
-            ToolbarItem(placement: .topBarTrailing) {
-                OptionTradeIntentMenu(store: store)
-            }
-        }
-        .globalNotice()
-        .environment(\.noticeSourceDismiss, showsCloseButton ? dismiss : nil)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 8) {
-                OptionTradeErrorSection(store: store, canUseAPI: app.canUseAlpacaAPI)
-
-                OptionTradeActionSection(
-                    store: store,
-                    canUseAPI: app.canUseAlpacaAPI,
-                    review: reviewOrder
+            if !inlineActions {
+                TrailingColumn {
+                    tradeActions
+                }
+                .pagePadding()
+                .padding(.top, 8)
+                .padding(.bottom, 8)
+                .background(
+                    AppTheme.ColorToken.pageBackground
+                        .ignoresSafeArea(edges: .bottom)
                 )
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-            .padding(.top, 8)
-            .padding(.bottom, 8)
-            .background(
-                AppTheme.ColorToken.pageBackground
-                    .ignoresSafeArea(edges: .bottom)
+        }
+    }
+
+    private var tradeActions: some View {
+        VStack(spacing: 8) {
+            OptionTradeErrorSection(store: store, canUseAPI: app.canUseAlpacaAPI)
+
+            OptionTradeActionSection(
+                store: store,
+                canUseAPI: app.canUseAlpacaAPI,
+                review: reviewOrder
             )
         }
-        .task {
-            store.updateLocale(app.appLanguage.locale)
-            await store.load(app: app, force: true)
-        }
-        .onChange(of: app.appLanguage) { _, language in
-            store.updateLocale(language.locale)
-        }
-        .onChange(of: app.activeAccountContext?.cacheScopeID) { oldScope, newScope in
-            guard oldScope != newScope else { return }
-            focusedField = nil
-            confirmation = nil
-            dismiss()
-        }
-        .onChange(of: store.errorMessage) { _, message in
-            showErrorMessage(message)
-        }
-        .modifier(TradeConfirmation(
-            confirmation: $confirmation,
-            submit: { snapshot in
-                await store.submit(app: app, snapshot: snapshot)
-            },
-            onSubmitted: { _ in dismiss() },
-            review: OptionTradeConfirmationSheet.init
-        ))
     }
 
     private func reviewOrder() {
@@ -152,7 +217,7 @@ struct OptionTradeView: View {
 
         store.message = nil
         AppFeedback.play(.review)
-        confirmation = OptionTradeConfirmationSnapshot(store: store, environment: app.environment)
+        store.review.snapshot = OptionTradeConfirmationSnapshot(store: store, environment: app.environment)
     }
 
     private func showErrorMessage(_ message: String?) {
@@ -167,6 +232,7 @@ struct OptionTradeView: View {
 @MainActor
 @Observable
 final class OptionTradeStore {
+    let review = TradeReviewState<OptionTradeConfirmationSnapshot>()
     static let supportedIntents: [OrderPositionIntent] = [.buyToOpen, .sellToOpen, .buyToClose, .sellToClose]
     static let contractMultiplier = Decimal(100)
 
@@ -207,6 +273,7 @@ final class OptionTradeStore {
     var message: String?
     private(set) var errorMessage: String?
     private var initialSnapshotModel: OptionDetailSnapshotModel?
+    private var hasEditedLimitPrice = false
     private var locale = AppLocale.current
     private var estimatedNotionalSnapshot: Decimal?
     private var validationSnapshot: TradeValidationResult = .empty
@@ -517,7 +584,9 @@ final class OptionTradeStore {
             if let loadedSnapshot = try await app.fetchOptionSnapshot(symbol: contractSymbol, forceReload: force) {
                 snapshot = loadedSnapshot
                 initialSnapshotModel = nil
-                fillDefaultLimitPriceIfNeeded()
+                if !hasEditedLimitPrice {
+                    fillDefaultLimitPriceIfNeeded()
+                }
             }
         } catch {
             firstError = firstError ?? error
@@ -568,6 +637,7 @@ final class OptionTradeStore {
     }
 
     func setLimitPriceText(_ rawText: String) {
+        hasEditedLimitPrice = true
         let sanitized = Self.sanitizeLimitPriceText(rawText)
         message = nil
         if intent.side == .buy {
@@ -1048,57 +1118,91 @@ private struct OptionTradeIntentMenu: View {
                     .foregroundStyle(.secondary)
             }
             .foregroundStyle(.primary)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
     }
 }
 
 private struct OptionTradeContractBanner: View {
     let store: OptionTradeStore
+    let showsIntent: Bool
 
     @Environment(\.locale) private var locale
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(
-                    L10n.Trade.limitMarketPrice(
-                        OptionTradeFormat.optionPrice(store.marketReferencePrice),
-                        locale: locale
-                    )
-                )
-                .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .contentTransition(.numericText())
+        VStack(alignment: .leading, spacing: 8) {
+            if showsIntent {
+                VStack(alignment: .leading, spacing: 0) {
+                    AdaptiveLabelValue { marketPrice } value: { OptionTradeIntentMenu(store: store) }
+                    terms
+                }
+                AdaptiveLabelValue { capacityTitle } value: { capacityAmount }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            marketPrice
+                            terms
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
 
-                Text("\(store.draft.timeInForce.title) · \(L10n.Trade.optionMultiplierValue(locale: locale))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
+                        Spacer(minLength: 8)
 
-            Spacer(minLength: 8)
+                        VStack(alignment: .trailing, spacing: 2) {
+                            capacityAmount
+                            capacityTitle
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
 
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(capacityPrimaryValue)
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .contentTransition(.numericText())
-
-                Text(capacityLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    VStack(spacing: 8) {
+                        AdaptiveLabelValue { terms } value: { marketPrice }
+                        AdaptiveLabelValue { capacityTitle } value: { capacityAmount }
+                    }
+                }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(
             AppTheme.ColorToken.groupedSurface,
             in: RoundedRectangle(cornerRadius: 16, style: .continuous)
         )
+    }
+
+    private var marketPrice: some View {
+        Text(L10n.Trade.limitMarketPrice(
+            OptionTradeFormat.optionPrice(store.marketReferencePrice),
+            locale: locale
+        ))
+        .font(.subheadline.weight(.semibold).monospacedDigit())
+        .foregroundStyle(.primary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .contentTransition(.numericText())
+    }
+
+    private var terms: some View {
+        Text("\(store.draft.timeInForce.title) · \(L10n.Trade.optionMultiplierValue(locale: locale))")
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+    }
+
+    private var capacityAmount: some View {
+        Text(capacityPrimaryValue)
+            .font(.subheadline.weight(.semibold).monospacedDigit())
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .contentTransition(.numericText())
+    }
+
+    private var capacityTitle: some View {
+        Text(capacityLabel)
+            .font(.caption)
+            .foregroundStyle(.secondary)
     }
 
     private var capacityLabel: String {
@@ -1486,14 +1590,15 @@ private struct OptionTradeConfirmationSheet: View {
             isSubmitting: isSubmitting,
             minHeight: 440,
             maxHeight: 720,
-            fallbackHeight: 310 + CGFloat(detailItems.count) * 46
+            fallbackHeight: 310 + CGFloat(detailItems.count) * 46,
+            allowsLargeDetent: true
         ) {
             VStack(spacing: 0) {
                 OptionTradeConfirmationHeroHeader(snapshot: snapshot)
                     .padding(.top, 6)
-                    .padding(.bottom, 22)
+                    .padding(.bottom, 14)
 
-                AppSheetInfoCard(items: detailItems)
+                AppSheetInfoCard(items: detailItems, rowVerticalPadding: 8)
 
                 AppSheetActionButton(
                     title: actionButtonTitle,
@@ -1504,8 +1609,8 @@ private struct OptionTradeConfirmationSheet: View {
                 ) {
                     await submit()
                 }
-                .padding(.top, 20)
-                .padding(.bottom, 4)
+                .padding(.top, 14)
+                .padding(.bottom, 14)
             }
         }
     }
@@ -1516,6 +1621,7 @@ private struct OptionTradeConfirmationSheet: View {
 
     private var detailItems: [AppSheetInfoItem] {
         [
+            .accountType(snapshot.environment, locale: locale),
             AppSheetInfoItem(
                 title: L10n.Trade.optionContractSymbol(locale: locale),
                 value: snapshot.descriptor.symbol,

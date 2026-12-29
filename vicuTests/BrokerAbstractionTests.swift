@@ -5356,7 +5356,7 @@ final class SignInLayoutTests: XCTestCase {
             )
             app.vicuSession = session
             let content = NavigationStack {
-                if guest { MoreView() } else { AccountProfileView() }
+                if guest { MoreView(path: .constant([])) } else { AccountProfileView() }
             }
             .modifier(AccountSignOutConfirmation())
             .environment(app)

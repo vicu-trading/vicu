@@ -94,6 +94,7 @@ struct ThemeSharePayload: Identifiable {
     static let minimumWeightShare = 0.25
 
     let id = UUID()
+    let posterSession = SharePosterSession()
     let capturedAt: Date
     private let theme: InvestmentTheme
     private let members: [ThemeMember]
@@ -387,6 +388,7 @@ struct ThemeShareSheet: View {
 
     var body: some View {
         SharePosterSheet(
+            session: payload.posterSession,
             title: L10n.ThemeShare.title,
             previewAccessibility: L10n.ThemeShare.previewAccessibility,
             sharePreviewTitle: L10n.ThemeShare.sharePreviewTitle(name: payload.themeName(locale: locale), locale: locale),

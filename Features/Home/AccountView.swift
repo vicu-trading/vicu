@@ -45,7 +45,7 @@ struct AccountView: View {
         }
         .globalNotice()
         .navigationTitle(L10n.AccountDetail.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .adaptiveDetailTitle()
         .task(id: app.activeAccountContext?.identityID) {
             async let core: Void = reload()
             async let slot: Void = brokerRuntime.loadIfNeeded(.accountDetail)
@@ -60,8 +60,13 @@ struct AccountView: View {
     }
 
     private func accountList(_ account: BrokerageAccount, isPlaceholder: Bool = false) -> some View {
-        List {
-            accountSections(account)
+        AdaptiveFormColumns(content: .detailed) {
+            accountOverview(account)
+                .redacted(reason: isPlaceholder ? .placeholder : [])
+                .disabled(isPlaceholder)
+                .accessibilityHidden(isPlaceholder)
+        } secondary: {
+            accountFunds(account)
                 .redacted(reason: isPlaceholder ? .placeholder : [])
                 .disabled(isPlaceholder)
                 .accessibilityHidden(isPlaceholder)
@@ -73,11 +78,10 @@ struct AccountView: View {
             if let connection = app.currentBrokerConnection {
                 Section {
                     connectionLink(connection)
+                        .formEndMarker()
                 }
             }
-        }
-        .listStyle(.insetGrouped)
-        .vicuRefreshable {
+        } refresh: {
             let core = Task { await loadCore() }
             var slotError: Error?
             do {
@@ -93,7 +97,7 @@ struct AccountView: View {
     }
 
     @ViewBuilder
-    private func accountSections(_ account: BrokerageAccount) -> some View {
+    private func accountOverview(_ account: BrokerageAccount) -> some View {
         Section {
             AccountHeader(account: account)
                 .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
@@ -117,7 +121,10 @@ struct AccountView: View {
                 .accessibilityHint(L10n.AccountActivity.entryHint)
             }
         }
+    }
 
+    @ViewBuilder
+    private func accountFunds(_ account: BrokerageAccount) -> some View {
         Section(L10n.AccountDetail.funds) {
             BrokerValueRow(
                 L10n.Account.cash, value: money(account.cash, account),
@@ -127,6 +134,7 @@ struct AccountView: View {
                 L10n.Account.buyingPower, value: money(account.buyingPower, account),
                 systemImage: AccountRowIcon.buyingPower
             )
+            .formPositionMarker("buyingPower")
             BrokerValueRow(
                 L10n.Account.longMarketValue, value: money(account.longMarketValue, account),
                 systemImage: AccountRowIcon.longMarketValue
@@ -135,6 +143,7 @@ struct AccountView: View {
                 L10n.Account.shortMarketValue, value: money(account.shortMarketValue, account),
                 systemImage: AccountRowIcon.shortMarketValue
             )
+            .formPositionMarker("shortMarketValue")
         }
 
         if account.hasMargin {
@@ -147,6 +156,7 @@ struct AccountView: View {
                     L10n.AccountDetail.maintenanceMargin, value: money(account.maintenanceMargin, account),
                     systemImage: AccountRowIcon.maintenanceMargin
                 )
+                .formPositionMarker("maintenanceMargin")
             }
         }
     }
@@ -195,8 +205,7 @@ private struct AccountHeader: View {
                     displayValue: account.accountNumber,
                     accessibilityLabel: L10n.AccountDetail.accountNumber,
                     font: .title3.weight(.semibold).monospacedDigit(),
-                    foregroundColor: .primary,
-                    minHeight: 44
+                    foregroundColor: .primary
                 )
             }
 

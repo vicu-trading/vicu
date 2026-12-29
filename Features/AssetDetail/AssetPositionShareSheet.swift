@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AssetPositionSharePayload: Identifiable {
     let id = UUID()
+    let posterSession = SharePosterSession()
     let symbol: String
     let displayName: String
     let exchange: String
@@ -74,6 +75,7 @@ struct AssetPositionShareSheet: View {
 
     var body: some View {
         SharePosterSheet(
+            session: payload.posterSession,
             title: L10n.AssetPositionShare.title,
             previewAccessibility: L10n.AssetPositionShare.previewAccessibility,
             sharePreviewTitle: L10n.AssetPositionShare.sharePreviewTitle(symbol: payload.symbol, locale: locale),
@@ -108,13 +110,8 @@ struct AssetPositionShareCard: View {
         let subtitle: String? = payload.displayName.isEmpty || payload.displayName == AppFormatter.placeholder
             ? nil
             : payload.displayName
-        let pills: [ShareCardPill] = performance.percent.map { percent in
-            [
-                .change(
-                    AppFormatter.signedPercent(percent, fractionLength: 2),
-                    direction: .percentRatio(percent, fractionLength: 2)
-                )
-            ]
+        let pills: [ShareCardPill] = performance.percent.map {
+            [.percentChange($0, fractionLength: 2)]
         } ?? []
 
         ShareCardStatement(

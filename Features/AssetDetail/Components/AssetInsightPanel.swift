@@ -60,7 +60,7 @@ private struct AssetInsightCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(snapshot.headline)
+                StockInsightHeadline(text: snapshot.headline)
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
@@ -127,7 +127,18 @@ private struct AssetInsightLevelLadder: View {
     let levels: [StockInsightLevel]
 
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+        ViewThatFits(in: .horizontal) {
+            ladder(font: .subheadline, spacing: 12)
+            ladder(font: .footnote, spacing: 8)
+            ladder(font: .caption, spacing: 6)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func ladder(font: Font, spacing: CGFloat) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: spacing, verticalSpacing: 8) {
             ForEach(levels) { level in
                 let isPrice = level.kind == .price
                 GridRow {
@@ -138,24 +149,23 @@ private struct AssetInsightLevelLadder: View {
                             .accessibilityHidden(true)
 
                         Text(title(level.kind))
-                            .font(.subheadline.weight(isPrice ? .semibold : .regular))
+                            .font(font.weight(isPrice ? .semibold : .regular))
                             .foregroundStyle(isPrice ? .primary : .secondary)
                     }
 
                     Text(AppFormatter.price(level.value, category: .stock))
-                        .font(.subheadline.monospacedDigit().weight(isPrice ? .semibold : .regular))
+                        .font(font.monospacedDigit().weight(isPrice ? .semibold : .regular))
                         .foregroundStyle(.primary)
                         .gridColumnAlignment(.trailing)
 
                     Text(level.distancePercent.map { AppFormatter.signedPercent($0 / 100) } ?? "")
-                        .font(.subheadline.monospacedDigit())
+                        .font(font.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .gridColumnAlignment(.trailing)
                 }
                 .accessibilityElement(children: .combine)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func title(_ kind: StockInsightLevel.Kind) -> LocalizedStringKey {
@@ -180,38 +190,111 @@ private struct AssetInsightFigure: Identifiable {
 private struct AssetInsightFigureGrid: View {
     let figures: [AssetInsightFigure]
 
-    private var rows: [[AssetInsightFigure]] {
-        stride(from: 0, to: figures.count, by: 3).map { Array(figures[$0..<min($0 + 3, figures.count)]) }
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            grid(columns: 3)
+            grid(columns: 2)
+            VStack(spacing: 10) {
+                ForEach(figures) { figure in
+                    AdaptiveLabelValue {
+                        label(figure)
+                    } value: {
+                        amount(figure)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
     }
 
-    var body: some View {
+    private func label(_ figure: AssetInsightFigure) -> some View {
+        Text(figure.title)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
+    }
+
+    private func amount(_ figure: AssetInsightFigure) -> some View {
+        Text(verbatim: figure.value)
+            .font(.callout.monospacedDigit().weight(.semibold))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.76)
+    }
+
+    private func grid(columns: Int) -> some View {
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 14) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+            ForEach(Array(stride(from: 0, to: figures.count, by: columns)), id: \.self) { start in
+                let row = figures[start..<min(start + columns, figures.count)]
                 GridRow {
                     ForEach(row) { figure in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(figure.title)
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.secondary)
+                            label(figure)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.78)
-
-                            Text(figure.value)
-                                .font(.callout.monospacedDigit().weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.76)
+                            amount(figure)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityElement(children: .combine)
                     }
-                    ForEach(row.count..<3, id: \.self) { _ in
+                    ForEach(row.count..<columns, id: \.self) { _ in
                         Color.clear
                             .frame(maxWidth: .infinity)
-                            .gridCellUnsizedAxes(.vertical)
+                            .gridCellUnsizedAxes([.horizontal, .vertical])
                     }
                 }
             }
+        }
+    }
+}
+
+struct StockInsightHeadline: View {
+    let text: String
+
+    var body: some View {
+        if text.contains("$"), text.allSatisfy({ $0.isASCII && !$0.isNewline }) {
+            HeadlineWords {
+                Text(verbatim: "\u{00A0}").hidden()
+                ForEach(Array(text.split(separator: " ").enumerated()), id: \.offset) { _, word in
+                    Text(verbatim: String(word))
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: text))
+        } else {
+            Text(verbatim: text)
+        }
+    }
+
+    private struct HeadlineWords: Layout {
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            arrange(in: proposal.width ?? .infinity, subviews: subviews)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            _ = arrange(in: bounds.width, subviews: subviews, origin: bounds.origin)
+        }
+
+        private func arrange(in width: CGFloat, subviews: Subviews, origin: CGPoint? = nil) -> CGSize {
+            let space = subviews.first?.sizeThatFits(.unspecified).width ?? 0
+            var line = CGSize.zero
+            var result = CGSize.zero
+            for word in subviews.dropFirst() {
+                let size = word.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
+                if line.width > 0, line.width + space + size.width > width {
+                    result.height += line.height
+                    line = .zero
+                }
+                if line.width > 0 { line.width += space }
+                if let origin {
+                    word.place(at: CGPoint(x: origin.x + line.width, y: origin.y + result.height), proposal: ProposedViewSize(size))
+                }
+                line.width += size.width
+                line.height = max(line.height, size.height)
+                result.width = max(result.width, line.width)
+            }
+            result.height += line.height
+            return result
         }
     }
 }

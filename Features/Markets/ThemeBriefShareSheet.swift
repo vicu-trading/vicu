@@ -14,12 +14,14 @@ struct ThemeBriefShareSheet: View {
 
     @Environment(\.locale) private var locale
 
+    let session: SharePosterSession
     let slug: String
     let themeName: String
     let brief: ThemeBriefSnapshot
 
     var body: some View {
         SharePosterSheet(
+            session: session,
             title: L10n.Markets.themeBriefTitle,
             previewAccessibility: L10n.ThemeShare.previewAccessibility,
             sharePreviewTitle: L10n.ThemeShare.sharePreviewTitle(name: themeName, locale: locale),
@@ -84,7 +86,7 @@ struct ThemeBriefShareCard: View {
     }
 
     private var visiblePoints: [String] {
-        brief.points.compactMap(nonEmptyText).prefix(3).map { $0 }
+        brief.points.compactMap(nonEmptyText)
     }
 
     private var accentTint: Color {
@@ -170,10 +172,12 @@ struct ThemeBriefShareCard: View {
     }
 
     private func detail(_ density: Density) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if !visiblePoints.isEmpty {
+        let points = visiblePoints
+        let limit = density.pointLines == nil ? points.count : 3
+        return VStack(alignment: .leading, spacing: 14) {
+            if !points.isEmpty {
                 VStack(alignment: .leading, spacing: 12 * density.scale) {
-                    ForEach(Array(visiblePoints.enumerated()), id: \.offset) { _, point in
+                    ForEach(Array(points.prefix(limit).enumerated()), id: \.offset) { _, point in
                         HStack(alignment: .top, spacing: 10) {
                             Circle()
                                 .fill(accentTint)
@@ -207,6 +211,6 @@ struct ThemeBriefShareCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .frame(maxHeight: .infinity, alignment: .bottom)
+        .frame(maxHeight: .infinity, alignment: format == .portrait ? .center : .top)
     }
 }

@@ -61,6 +61,7 @@ private struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var windowSizeClass
     @State private var displayedSelectedTab: AppTab?
     @State private var ordersNavigationPath: [OrdersRoute] = []
     @State private var marketsNavigationPath: [MarketsRoute] = []
@@ -83,7 +84,7 @@ private struct RootView: View {
                 AccountAccess(route: .activation, mandatory: true)
             case .disabled:
                 ContentUnavailableView {
-                    Label("acct.disabled", systemImage: "person.crop.circle.badge.exclamationmark")
+                    Label(L10n.string("acct.disabled", locale: app.appLanguage.locale), systemImage: "person.crop.circle.badge.exclamationmark")
                 } actions: {
                     Button(L10n.VicuOAuth.logoutAction) { app.isConfirmingSignOut = true }
                 }
@@ -104,16 +105,13 @@ private struct RootView: View {
         .sheet(isPresented: $app.showsBrokerManager, onDismiss: {
             app.flushPendingPaperAccountPrompt()
         }) {
-            NavigationStack {
-                BrokerManager()
-                    .toolbar { ToolbarItem(placement: .topBarLeading) { AppSheetCloseButton(isDisabled: app.isOAuthAuthorizing) } }
-            }
-            .interactiveDismissDisabled(app.isOAuthAuthorizing)
-            .inAppWebSheet()
+            BrokerManager(usesRegularWidth: windowSizeClass == .regular)
+                .interactiveDismissDisabled(app.isOAuthAuthorizing)
+                .inAppWebSheet()
         }
-        .alert("acct.membership", isPresented: Binding(get: { app.accountNotice != nil }, set: { if !$0 { app.accountNotice = nil } })) {
-            Button("acct.refresh") { Task { await app.refreshVicuUserSessionSilently() } }
-            Button("acct.cancel", role: .cancel) {}
+        .alert(L10n.string("acct.membership", locale: app.appLanguage.locale), isPresented: Binding(get: { app.accountNotice != nil }, set: { if !$0 { app.accountNotice = nil } })) {
+            Button(L10n.string("acct.refresh", locale: app.appLanguage.locale)) { Task { await app.refreshVicuUserSessionSilently() } }
+            Button(L10n.string("acct.cancel", locale: app.appLanguage.locale), role: .cancel) {}
         } message: { Text(verbatim: app.accountNotice ?? "") }
     }
 
@@ -197,17 +195,17 @@ private struct RootView: View {
             switch current {
             case .asset, .theme, .signals:
                 marketsNavigationPath = [current]
-            case .buySignals:
+            case .buySignals, .themesDirectory, .dynamics:
                 marketsNavigationPath = []
             }
         }
-        .alert("acct.linkUnavailable", isPresented: Binding(
+        .alert(L10n.string("acct.linkUnavailable", locale: app.appLanguage.locale), isPresented: Binding(
             get: { app.accessSheet == nil && app.showInvalidEmailLink },
             set: { app.showInvalidEmailLink = $0 }
         )) {
-            Button("acct.done", role: .cancel) {}
+            Button(L10n.string("acct.done", locale: app.appLanguage.locale), role: .cancel) {}
         } message: {
-            Text("acct.useLatestMail")
+            Text(L10n.string("acct.useLatestMail", locale: app.appLanguage.locale))
         }
         .onOpenURL { url in
             app.handleDeepLink(url)
@@ -249,11 +247,11 @@ private struct RootView: View {
         .task(id: app.vicuSession?.ready == true && app.activeAccountContext != nil ? app.vicuSession?.userID : nil) {
             await app.followOrderUpdates()
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            app.noticeStore.showsKeyboard = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            app.noticeStore.showsKeyboard = false
+        .background {
+            KeyboardOverlapReader { covered in
+                app.noticeStore.showsKeyboard = covered
+            }
+            .ignoresSafeArea()
         }
         .task(id: scenePhase == .background ? nil : app.noticeStore.scopeRevision) {
             guard scenePhase != .background else { return }
@@ -351,6 +349,7 @@ private struct RootView: View {
                 NavigationStack {
                     HomeView()
                 }
+                .environment(\.isSelectedTab, app.selectedTab == .home)
             }
 
             Tab(
@@ -358,10 +357,9 @@ private struct RootView: View {
                 image: AppIcon.Tab.assetName(for: .markets, isSelected: iconTab == .markets),
                 value: AppTab.markets
             ) {
-                NavigationStack(path: $marketsNavigationPath) {
-                    MarketsView(navigationPath: $marketsNavigationPath)
-                }
-                .id(marketsStackID)
+                MarketsTabView(navigationPath: $marketsNavigationPath)
+                    .id(marketsStackID)
+                    .environment(\.isSelectedTab, app.selectedTab == .markets)
             }
 
             Tab(
@@ -369,15 +367,8 @@ private struct RootView: View {
                 image: AppIcon.Tab.assetName(for: .orders, isSelected: iconTab == .orders),
                 value: AppTab.orders
             ) {
-                NavigationStack(path: $ordersNavigationPath) {
-                    OrdersView()
-                        .navigationDestination(for: OrdersRoute.self) { route in
-                            switch route {
-                            case .orderDetail(let request):
-                                OrderDetailView(orderID: request.orderID, symbol: request.symbol)
-                            }
-                        }
-                }
+                OrdersTabView(navigationPath: $ordersNavigationPath)
+                    .environment(\.isSelectedTab, app.selectedTab == .orders)
             }
 
             Tab(
@@ -385,9 +376,8 @@ private struct RootView: View {
                 image: AppIcon.Tab.assetName(for: .more, isSelected: iconTab == .more),
                 value: AppTab.more
             ) {
-                NavigationStack {
-                    MoreView()
-                }
+                MoreTabView()
+                    .environment(\.isSelectedTab, app.selectedTab == .more)
             }
 
             Tab(
@@ -397,6 +387,7 @@ private struct RootView: View {
                 role: Self.searchTabRole
             ) {
                 MarketSearchView(navigationPath: $searchNavigationPath)
+                    .environment(\.isSelectedTab, app.selectedTab == .search)
             }
         }
         .task(id: app.selectedTab) {
@@ -419,6 +410,11 @@ private struct RootView: View {
         }
         .onChange(of: app.pendingOrderDetailRequest) { _, request in
             openPendingOrderDetail(request)
+        }
+        .onChange(of: app.pendingCancellationOrderID) { _, id in
+            if id != nil, !ordersNavigationPath.isEmpty {
+                ordersNavigationPath = []
+            }
         }
         .task {
             openPendingTheme(app.pendingThemeSlug)
@@ -463,7 +459,7 @@ private struct RootView: View {
         if app.selectedTab != .orders {
             app.selectedTab = .orders
         }
-        ordersNavigationPath = [.orderDetail(request)]
+        ordersNavigationPath = [.request(request, app.portfolio.orders.first { $0.id == request.orderID })]
         app.consumeOrderDetailRequest(request)
     }
 
@@ -485,10 +481,6 @@ private struct RootView: View {
 private struct NavigationResetKey: Equatable {
     let owner: String?
     let scope: String?
-}
-
-private enum OrdersRoute: Hashable {
-    case orderDetail(OrderDetailNavigationRequest)
 }
 
 private struct CredentialBootstrapView: View {

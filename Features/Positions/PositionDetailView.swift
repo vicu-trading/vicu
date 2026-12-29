@@ -6,6 +6,7 @@ struct PositionDetailView: View {
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.dismiss) private var dismiss
     @State private var isLoading = false
+    @State private var loadFailed = false
     @State private var positionSharePayload: AssetPositionSharePayload?
     @State private var optionSharePayload: OptionStrategySharePayload?
     @State private var underlyingPrice: Double?
@@ -29,13 +30,32 @@ struct PositionDetailView: View {
             ?? (app.portfolio.hasLoadedPositions ? nil : initialPosition)
     }
 
+    private enum ScrollTarget {
+        case closePosition
+    }
+
     var body: some View {
-        BasicLayout(L10n.PositionDetail.title, titleDisplayMode: .inline, style: .scroll(spacing: 20)) {
+        ScrollViewReader { proxy in
+            positionPage
+                .sheet(item: $closeConfirmation, onDismiss: {
+                    proxy.scrollTo(ScrollTarget.closePosition)
+                }) { snapshot in
+                    PositionCloseConfirmationSheet(snapshot: snapshot) {
+                        try await app.closePosition(snapshot.position)
+                    } onClosed: { _ in
+                        dismiss()
+                    }
+                }
+        }
+    }
+
+    private var positionPage: some View {
+        BasicLayout(verbatim: displaySymbol, titleDisplayMode: .inline, style: .scroll(spacing: 20)) {
             content
                 .opacity(isLoading && position != nil ? 0.6 : 1)
                 .animation(.easeOut(duration: 0.2), value: isLoading)
         }
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBarWhenCompact()
         .toolbar {
             if !displaySymbol.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -49,7 +69,7 @@ struct PositionDetailView: View {
                             positionSharePayload = sharePayload(for: position)
                         }
                     } label: {
-                        Image(systemName: "square.and.arrow.up")
+                        Label(L10n.PositionDetail.share, systemImage: "square.and.arrow.up")
                     }
                     .disabled(position == nil)
                     .accessibilityLabel(L10n.PositionDetail.share)
@@ -59,7 +79,7 @@ struct PositionDetailView: View {
                     NavigationLink {
                         AssetDetailView(symbol: displaySymbol)
                     } label: {
-                        Image(systemName: "chart.line.uptrend.xyaxis")
+                        Label(L10n.PositionDetail.viewAsset, systemImage: "chart.line.uptrend.xyaxis")
                     }
                     .accessibilityLabel(L10n.PositionDetail.viewAsset)
                 }
@@ -87,13 +107,6 @@ struct PositionDetailView: View {
         .sheet(item: $optionSharePayload) { payload in
             OptionStrategyShareSheet(payload: payload)
         }
-        .sheet(item: $closeConfirmation) { snapshot in
-            PositionCloseConfirmationSheet(snapshot: snapshot) {
-                try await app.closePosition(snapshot.position)
-            } onClosed: { _ in
-                dismiss()
-            }
-        }
     }
 
     @ViewBuilder
@@ -102,21 +115,45 @@ struct PositionDetailView: View {
             VicuLoadingView(L10n.PositionDetail.loading)
                 .frame(maxWidth: .infinity, minHeight: 280)
         } else if let position {
-            PositionOverviewPanel(position: position, title: L10n.PositionDetail.overview)
+            AdaptiveColumns(spacing: 20) {
+                PositionOverviewPanel(position: position, title: L10n.PositionDetail.overview)
+                    .adaptiveColumn(.leading)
 
-            ForEach(PositionDetailSectionModel.sections(
-                market: market,
-                for: position,
-                locale: app.appLanguage.locale,
-                precision: app.activeBrokerPrecision
-            )) { section in
-                PositionDetailSection(section: section)
-            }
-
-            if position.isUSMarketTradable {
-                PositionCloseActionButton {
-                    presentCloseConfirmation(for: position)
+                ForEach(PositionDetailSectionModel.sections(
+                    market: market,
+                    for: position,
+                    locale: app.appLanguage.locale,
+                    precision: app.activeBrokerPrecision
+                )) { section in
+                    PositionDetailSection(section: section)
+                        .adaptiveColumn(.trailing)
                 }
+
+                if position.isUSMarketTradable {
+                    PositionCloseActionButton {
+                        presentCloseConfirmation(for: position)
+                    }
+                    .adaptiveColumn(.leading)
+                    .id(ScrollTarget.closePosition)
+                }
+            }
+        } else if loadFailed {
+            AppEmptyStateView(
+                title: L10n.Positions.loadFailedTitle,
+                systemImage: "exclamationmark.triangle",
+                style: .page
+            ) {
+                Button {
+                    Task {
+                        await loadPosition()
+                        await loadUnderlyingPrice()
+                    }
+                } label: {
+                    AppEmptyStateActionButton(L10n.Common.retry, systemImage: "arrow.clockwise")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .disabled(isLoading)
             }
         } else {
             ContentUnavailableView(
@@ -182,7 +219,8 @@ struct PositionDetailView: View {
         }
 
         closeConfirmation = PositionCloseConfirmationSnapshot(
-            position: position
+            position: position,
+            environment: app.environment
         )
     }
 
@@ -201,9 +239,11 @@ struct PositionDetailView: View {
 
         do {
             try await app.refreshPositions()
+            loadFailed = false
         } catch where error.isRequestCancellation {
             return
         } catch {
+            loadFailed = true
             toastCenter.showError(error, locale: app.appLanguage.locale)
         }
     }
@@ -212,6 +252,7 @@ struct PositionDetailView: View {
 private struct PositionCloseConfirmationSnapshot: Identifiable {
     let id = UUID()
     let position: Holding
+    let environment: TradeEnvironment
 
     var symbol: String {
         PositionDisplay.normalizedSymbol(position.symbol)
@@ -224,25 +265,8 @@ private struct PositionCloseActionButton: View {
     let action: () -> Void
 
     var body: some View {
-        barContent
-            .padding(.top, 2)
-    }
-
-    @ViewBuilder
-    private var barContent: some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 0) {
-                closeButton(usesGlass: true)
-            }
-        } else {
-            closeButton(usesGlass: false)
-        }
-    }
-
-    @ViewBuilder
-    private func closeButton(usesGlass: Bool) -> some View {
         let tint = AppTheme.ColorToken.negative
-        let button = Button(action: action) {
+        Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: "xmark.circle.fill")
                     .font(.headline.weight(.semibold))
@@ -254,14 +278,14 @@ private struct PositionCloseActionButton: View {
             }
             .foregroundStyle(tint)
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            .frame(minHeight: 52)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.PositionDetail.closeAction(locale: locale))
 
-        button
-            .background(tint.opacity(0.13), in: Capsule())
+        .background(tint.opacity(0.13), in: Capsule())
+        .padding(.top, 2)
     }
 }
 
@@ -283,7 +307,8 @@ private struct PositionCloseConfirmationSheet: View {
             isSubmitting: isSubmitting,
             minHeight: 400,
             maxHeight: 680,
-            fallbackHeight: 460
+            fallbackHeight: 506,
+            allowsLargeDetent: true
         ) {
             VStack(spacing: 0) {
                 PositionCloseHeroHeader(snapshot: snapshot)
@@ -313,6 +338,7 @@ private struct PositionCloseConfirmationSheet: View {
 
     private var detailItems: [AppSheetInfoItem] {
         var items: [AppSheetInfoItem] = [
+            .accountType(snapshot.environment, locale: locale),
             AppSheetInfoItem(
                 title: L10n.PositionDetail.quantity,
                 value: PositionDisplay.quantityText(
@@ -481,42 +507,7 @@ struct PositionOverviewPanel: View {
             }
 
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(PositionDisplay.sideText(of: position, locale: locale))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-
-                        Text(PositionDisplay.quantityText(
-                            position.quantity,
-                            assetClass: position.assetClass,
-                            symbol: position.symbol,
-                            locale: locale,
-                            precision: precision
-                        ))
-                            .font(.title3.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.76)
-                    }
-
-                    Spacer(minLength: 12)
-
-                    VStack(alignment: .trailing, spacing: 5) {
-                        Text(L10n.PositionDetail.marketValue)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-
-                        AppPriceText(
-                            position.marketValue,
-                            currencyCode: position.currencyCode,
-                            font: .title3.monospacedDigit().weight(.semibold),
-                            minimumScaleFactor: 0.76,
-                            notation: .compact
-                        )
-                        .foregroundStyle(.primary)
-                    }
-                }
+                holdingSummary(precision: precision)
 
                 HStack(spacing: 10) {
                     PositionChangeTile(
@@ -541,40 +532,140 @@ struct PositionOverviewPanel: View {
                 Divider()
                     .opacity(0.45)
 
-                HStack(spacing: 10) {
-                    PositionMiniMetric(
-                        title: L10n.PositionDetail.averageEntryPriceShort,
-                        value: AppFormatter.compactPrice(
-                            position.averageEntryPrice,
-                            category: position.assetCategory,
-                            currencyCode: position.currencyCode,
-                            precision: precision
-                        )
-                    )
-                    PositionMiniMetric(
-                        title: L10n.PositionDetail.costBasisShort,
-                        value: AppFormatter.compactMoney(
-                            position.costBasis,
-                            currencyCode: position.currencyCode,
-                            precision: precision
-                        )
-                    )
-                    PositionMiniMetric(
-                        title: L10n.PositionDetail.availableShort,
-                        value: PositionDisplay.quantityText(
-                            position.quantityAvailable,
-                            assetClass: position.assetClass,
-                            symbol: position.symbol,
-                            locale: locale,
-                            precision: precision
-                        )
-                    )
-                }
+                positionMetrics(precision: precision)
             }
             .padding(14)
             .background(surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func holdingSummary(precision: BrokerPrecision) -> some View {
+        let side = Text(PositionDisplay.sideText(of: position, locale: locale))
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+        let quantity = Text(PositionDisplay.quantityText(
+            position.quantity,
+            assetClass: position.assetClass,
+            symbol: position.symbol,
+            locale: locale,
+            precision: precision
+        ))
+        .font(.title3.monospacedDigit().weight(.semibold))
+        .foregroundStyle(.primary)
+        let marketTitle = Text(L10n.PositionDetail.marketValue)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+        let marketValue = AppPriceText(
+            position.marketValue,
+            currencyCode: position.currencyCode,
+            font: .title3.monospacedDigit().weight(.semibold),
+            minimumScaleFactor: 0.76,
+            notation: .compact
+        )
+        .foregroundStyle(.primary)
+
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    side
+                    quantity
+                }
+                .fixedSize(horizontal: true, vertical: false)
+
+                Spacer(minLength: 0)
+
+                VStack(alignment: .trailing, spacing: 5) {
+                    marketTitle
+                    marketValue
+                }
+                .fixedSize(horizontal: true, vertical: false)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                summaryRow(side, quantity)
+                summaryRow(marketTitle, marketValue)
+            }
+        }
+    }
+
+    private func positionMetrics(precision: BrokerPrecision) -> some View {
+        let average = PositionMiniMetric(
+            title: L10n.PositionDetail.averageEntryPriceShort,
+            value: AppFormatter.compactPrice(
+                position.averageEntryPrice,
+                category: position.assetCategory,
+                currencyCode: position.currencyCode,
+                precision: precision
+            )
+        )
+        let cost = PositionMiniMetric(
+            title: L10n.PositionDetail.costBasisShort,
+            value: AppFormatter.compactMoney(
+                position.costBasis,
+                currencyCode: position.currencyCode,
+                precision: precision
+            )
+        )
+        let available = PositionMiniMetric(
+            title: L10n.PositionDetail.availableShort,
+            value: PositionDisplay.quantityText(
+                position.quantityAvailable,
+                assetClass: position.assetClass,
+                symbol: position.symbol,
+                locale: locale,
+                precision: precision
+            )
+        )
+
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 10) {
+                average
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                cost
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                available
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                metricRow(average)
+                metricRow(cost)
+                metricRow(available)
+            }
+        }
+    }
+
+    private func metricRow(_ metric: PositionMiniMetric) -> some View {
+        summaryRow(
+            Text(metric.title)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary),
+            Text(metric.value)
+                .font(.subheadline.monospacedDigit().weight(.semibold))
+                .foregroundStyle(.primary)
+        )
+    }
+
+    private func summaryRow(_ label: some View, _ value: some View) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                label
+                Spacer(minLength: 0)
+                value
+            }
+
+            VStack(alignment: .leading, spacing: 5) {
+                label
+                value
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -643,7 +734,7 @@ private struct PositionDetailRow: View {
 
             valueContent
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, row.copyValue == nil ? 12 : 3)
         .accessibilityElement(children: .combine)
     }
 

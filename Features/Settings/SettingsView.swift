@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @FocusState private var isLogoDevKeyFocused: Bool
+    @State private var confirmsLogoKeyRemoval = false
 
     private var supportURL: URL {
         let isChinese = app.appLanguage.locale.language.languageCode?.identifier == "zh"
@@ -44,6 +45,7 @@ struct SettingsView: View {
                         )
                     }
                     .tint(.green)
+                    .formPositionMarker("fractional")
                 } header: {
                     Text(L10n.Settings.trading)
                 } footer: {
@@ -61,6 +63,7 @@ struct SettingsView: View {
                         )
                     }
                     .tint(.green)
+                    .formPositionMarker("trades")
                 }
 
                 Toggle(isOn: $app.showsChartSignalMarkers) {
@@ -71,6 +74,7 @@ struct SettingsView: View {
                     )
                 }
                 .tint(.green)
+                .formPositionMarker("signals")
             } header: {
                 Text(L10n.Chart.sectionTitle)
             } footer: {
@@ -86,6 +90,7 @@ struct SettingsView: View {
                     )
                 }
                 .tint(.green)
+                .formPositionMarker("logo")
 
                 if app.isLogoDevEnabled {
                     HStack(spacing: 12) {
@@ -94,7 +99,7 @@ struct SettingsView: View {
                             color: .indigo
                         )
 
-                        TextField(
+                        SecureField(
                             L10n.Settings.logoDevAPIKeyPlaceholder,
                             text: $app.logoDevAPIKey
                         )
@@ -106,7 +111,8 @@ struct SettingsView: View {
 
                         if !app.logoDevAPIKey.isEmpty {
                             Button {
-                                app.logoDevAPIKey = ""
+                                isLogoDevKeyFocused = false
+                                confirmsLogoKeyRemoval = true
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(.body)
@@ -135,6 +141,7 @@ struct SettingsView: View {
                     badgeColor: .indigo
                 )
                 .accessibilityIdentifier("settings.termsOfUse")
+                .formPositionMarker("terms")
 
                 AppSettingsLinkRow(
                     title: L10n.Settings.privacyPolicy,
@@ -172,17 +179,26 @@ struct SettingsView: View {
                     badgeColor: .teal
                 )
                 .accessibilityIdentifier("settings.endpoint")
+                .formEndMarker()
             } header: {
                 Text(L10n.Settings.about)
             }
         }
         .formStyle(.grouped)
+        .preservesFormPosition()
         .globalNotice()
-        .navigationTitle(L10n.Settings.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(Text(verbatim: L10n.string("settings.title", locale: app.appLanguage.locale)))
+        .detailListMargins()
+        .adaptiveDetailTitle()
         .scrollDismissesKeyboard(.interactively)
         .appFeedback(.selection, trigger: app.appLanguage)
         .inAppWebSheet()
+        .alert(L10n.Settings.clearLogoDevAPIKey, isPresented: $confirmsLogoKeyRemoval) {
+            Button(L10n.Settings.clearLogoDevAPIKey, role: .destructive) {
+                app.logoDevAPIKey = ""
+            }
+            Button("acct.cancel", role: .cancel) {}
+        }
         .onChange(of: app.isLogoDevEnabled) { _, isEnabled in
             if !isEnabled {
                 isLogoDevKeyFocused = false

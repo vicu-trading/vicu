@@ -3,6 +3,7 @@ import SwiftUI
 
 struct PositionsSharePayload: Identifiable {
     let id = UUID()
+    let posterSession = SharePosterSession()
     let positions: [Holding]
     let account: AlpacaAccount?
     let capturedAt: Date
@@ -210,6 +211,7 @@ struct PositionsShareSheet: View {
 
     var body: some View {
         SharePosterSheet(
+            session: payload.posterSession,
             title: L10n.PositionsShare.title,
             previewAccessibility: L10n.PositionsShare.previewAccessibility,
             sharePreviewTitle: L10n.PositionsShare.sharePreviewTitle(count: payload.holdings.count, locale: locale),
@@ -239,7 +241,7 @@ struct PositionsShareCard: View {
 
     private var pills: [ShareCardPill] {
         payload.totalUnrealizedPLPercent.map {
-            [.change(AppFormatter.signedPercent($0), direction: .percentRatio($0))]
+            [.percentChange($0)]
         } ?? []
     }
 

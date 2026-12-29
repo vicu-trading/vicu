@@ -39,15 +39,17 @@ struct HomeHeroSkeleton: View {
 }
 
 struct HomeOverviewMetricsSkeleton: View {
+    @Environment(\.prefersStackedMetrics) private var prefersStackedMetrics
+
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.group) {
             HomeSkeletonSectionHeader(titleWidth: 86)
 
-            HStack(spacing: 0) {
+            HomeOverviewLayout {
                 overviewCellSkeleton(titleWidth: 46, valueWidth: 68)
-                Divider().padding(.vertical, 12)
+                HomeOverviewDivider()
                 overviewCellSkeleton(titleWidth: 54, valueWidth: 72)
-                Divider().padding(.vertical, 12)
+                HomeOverviewDivider()
                 overviewCellSkeleton(titleWidth: 62, valueWidth: 64)
             }
             .background(
@@ -60,13 +62,17 @@ struct HomeOverviewMetricsSkeleton: View {
     }
 
     private func overviewCellSkeleton(titleWidth: CGFloat, valueWidth: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let layout = prefersStackedMetrics
+            ? AnyLayout(HStackLayout(spacing: 8))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+        return layout {
             HomeSkeletonBlock(width: titleWidth, height: 12, fill: Color(.tertiarySystemFill), cornerRadius: 4)
+            if prefersStackedMetrics { Spacer(minLength: 0) }
             HomeSkeletonBlock(width: valueWidth, height: 18, fill: Color(.secondarySystemFill), cornerRadius: 5)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
-        .padding(.vertical, 14)
+        .padding(.vertical, prefersStackedMetrics ? 13 : 14)
     }
 }
 
@@ -358,7 +364,7 @@ private extension View {
             HomeHoldingsRingSkeleton()
             HomeRecentOrdersSummarySkeleton()
         }
-        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+        .pagePadding()
         .padding(.vertical, AppTheme.Spacing.pageTop)
     }
     .background(AppTheme.ColorToken.pageBackground)

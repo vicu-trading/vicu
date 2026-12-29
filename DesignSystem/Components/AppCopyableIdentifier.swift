@@ -13,7 +13,6 @@ struct AppCopyableIdentifier: View {
     var trailingCount: Int = 6
     var font: Font = AppTypography.rowMeta.monospaced()
     var foregroundColor: Color = .secondary
-    var minHeight: CGFloat? = nil
 
     @State private var isRecentlyCopied = false
     @State private var copyFeedbackTrigger = 0
@@ -37,7 +36,7 @@ struct AppCopyableIdentifier: View {
                     .accessibilityHidden(true)
             }
             .padding(.vertical, 2)
-            .frame(minHeight: minHeight)
+            .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

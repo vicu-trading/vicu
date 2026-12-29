@@ -6,13 +6,16 @@ struct OrdersFilterSheet: View {
 
     @Binding private var criteria: OrdersFilterCriteria
     @State private var draft: OrdersFilterCriteria
+    @State private var detent: PresentationDetent = .height(580)
 
     let orders: [AlpacaOrder]
     let availableSymbols: [String]
 
-    private let compactColumns = [
-        GridItem(.adaptive(minimum: 92), spacing: 8)
-    ]
+    @ScaledMetric(relativeTo: .caption) private var chipWidth = 92.0
+
+    private var compactColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: chipWidth), spacing: 8)]
+    }
 
     private var draftResultCount: Int {
         draft.filteredOrders(from: orders).count
@@ -34,7 +37,7 @@ struct OrdersFilterSheet: View {
                     timeSection
                     symbolSection
                 }
-                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                .pagePadding()
                 .padding(.top, 10)
                 .padding(.bottom, 20)
             }
@@ -46,6 +49,7 @@ struct OrdersFilterSheet: View {
             }
             .navigationTitle(L10n.Orders.filterTitle(locale: locale))
             .navigationBarTitleDisplayMode(.inline)
+            .verticalBarsDisabled()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(L10n.Orders.filterReset(locale: locale)) {
@@ -63,7 +67,10 @@ struct OrdersFilterSheet: View {
                 }
             }
         }
-        .presentationDetents([.height(580), .large])
+        .presentationDetents([.height(580), .large], selection: $detent)
+        .onChange(of: draft.timeRange, initial: true) { _, range in
+            if range == .custom { detent = .large }
+        }
         .presentationDragIndicator(.visible)
     }
 
@@ -75,7 +82,7 @@ struct OrdersFilterSheet: View {
             criteria = draft.normalized()
             dismiss()
         }
-        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+        .pagePadding()
         .padding(.top, 8)
         .padding(.bottom, 4)
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea(edges: .bottom))
@@ -178,7 +185,7 @@ struct OrdersFilterSheet: View {
             .tint(Color(.systemGray))
             .font(AppTypography.rowMeta)
             .padding(.horizontal, 10)
-            .frame(height: 40)
+            .frame(minHeight: 44)
             .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
@@ -335,6 +342,7 @@ private struct OrdersSymbolPickerView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
+        .verticalBarsDisabled()
         .navigationTitle(L10n.Orders.filterSymbols(locale: locale))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(
@@ -391,14 +399,14 @@ private struct CompactFilterChip: View {
 
                 Text(title)
                     .font(AppTypography.caption.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Spacer(minLength: 0)
             }
             .foregroundStyle(isSelected ? AppTheme.ColorToken.actionPrimaryForeground : .primary)
             .padding(.horizontal, 10)
-            .frame(height: 36)
+            .frame(minHeight: 44)
             .frame(maxWidth: .infinity)
             .background(chipBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay {

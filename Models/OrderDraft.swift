@@ -15,6 +15,7 @@ struct OrderDraft: Equatable, Sendable {
     var takeProfitPriceText = ""
     var stopLossPriceText = ""
     var allowsLedgerDustSweep = false
+    var usesCryptoQuantity = false
 
     var normalizedSymbol: String {
         symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -45,10 +46,16 @@ struct OrderDraft: Equatable, Sendable {
             throw OrderDraftError.missingSymbol
         }
 
-        let isOptionContract = PositionAssetCategory(symbol: cleanSymbol) == .option
-        let maxQuantityScale = isOptionContract
-            ? 0
-            : (allowsLedgerDustSweep ? BrokerPrecision.maxShareQuantityDecimals : max(0, precision.shareQuantityDecimals))
+        let category = PositionAssetCategory(symbol: cleanSymbol)
+        let isOptionContract = category == .option
+        let maxQuantityScale: Int
+        if isOptionContract {
+            maxQuantityScale = 0
+        } else if usesCryptoQuantity || category == .crypto {
+            maxQuantityScale = BrokerPrecision.cryptoQuantityDecimals
+        } else {
+            maxQuantityScale = allowsLedgerDustSweep ? BrokerPrecision.maxShareQuantityDecimals : max(0, precision.shareQuantityDecimals)
+        }
         let quantity = Self.normalizedSizeText(quantityText)
         let notional = Self.normalizedSizeText(notionalText)
         let limitPrice = orderType.requiresLimitPrice ? NumberText.trimTrailingZeros(limitPriceText) : ""

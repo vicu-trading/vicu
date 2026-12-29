@@ -123,6 +123,7 @@ struct MarketIndexProxyPanel: View {
     let overview: MarketOverview
     var session: MarketSession? = nil
     let showsLiveQuotes: Bool
+    let onSelect: (String) -> Void
 
     var body: some View {
         LiveWhileVisible(isVisible && showsLiveQuotes) {
@@ -131,7 +132,7 @@ struct MarketIndexProxyPanel: View {
             let matches = quotes.elementsEqual(overview.indexQuotes) {
                 $0.id == $1.id && $0.symbol == $1.symbol && $0.title == $1.title
             }
-            IndexProxyGrid(quotes: matches ? quotes : overview.indexQuotes)
+            IndexProxyGrid(quotes: matches ? quotes : overview.indexQuotes, onSelect: onSelect)
         }
         .onAppear {
             isVisible = true
@@ -187,11 +188,12 @@ struct MarketIndexProxyPanel: View {
 private struct IndexProxyGrid: View {
     @Environment(\.marketColors) private var market
     let quotes: [MarketIndexQuote]
+    let onSelect: (String) -> Void
 
     var body: some View {
         HStack(spacing: 8) {
             ForEach(quotes) { quote in
-                IndexProxyTile(market: market, quote: quote)
+                IndexProxyTile(market: market, quote: quote) { onSelect(quote.symbol) }
                     .equatable()
             }
         }
@@ -199,27 +201,33 @@ private struct IndexProxyGrid: View {
 }
 
 private struct IndexProxyTile: Equatable, View {
+    @Environment(\.usesSidebarControls) private var usesSidebarControls
     let market: MarketColorMode
     let quote: MarketIndexQuote
+    let onSelect: () -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.market == rhs.market && lhs.quote == rhs.quote
+    }
 
     var body: some View {
-        NavigationLink {
-            AssetDetailView(symbol: quote.symbol)
-        } label: {
+        Button(action: onSelect) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(verbatim: quote.symbol)
                         .font(.caption2.monospaced().weight(.bold))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .layoutPriority(1)
 
-                    Spacer(minLength: 2)
-
-                    Text(shortTitle)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                    if !usesSidebarControls {
+                        Spacer(minLength: 2)
+                        Text(shortTitle)
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
                 }
 
                 AppPriceText(
@@ -236,7 +244,7 @@ private struct IndexProxyTile: Equatable, View {
                     .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, usesSidebarControls ? 6 : 10)
             .padding(.vertical, 10)
             .background(
                 Color(.tertiarySystemGroupedBackground),
@@ -246,6 +254,7 @@ private struct IndexProxyTile: Equatable, View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(verbatim: usesSidebarControls ? shortTitle : ""))
     }
 
     private var shortTitle: String {

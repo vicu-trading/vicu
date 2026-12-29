@@ -12,7 +12,7 @@ struct NotificationPreviewView: View {
     private var samples: [(section: String, payload: NotificationPayload)] {
         [
             (
-                "Order · filled",
+                isChinese ? "订单 · 已成交" : "Order · filled",
                 NotificationPresentation.tradeEvent(
                     makeTradeEvent(
                         id: "preview-fill",
@@ -28,7 +28,7 @@ struct NotificationPreviewView: View {
                 )
             ),
             (
-                "Order · partial fill",
+                isChinese ? "订单 · 部分成交" : "Order · partial fill",
                 NotificationPresentation.tradeEvent(
                     makeTradeEvent(
                         id: "preview-partial",
@@ -44,7 +44,7 @@ struct NotificationPreviewView: View {
                 )
             ),
             (
-                "Order · rejected",
+                isChinese ? "订单 · 已拒绝" : "Order · rejected",
                 NotificationPresentation.tradeEvent(
                     makeTradeEvent(
                         id: "preview-rejected",
@@ -61,7 +61,7 @@ struct NotificationPreviewView: View {
                 )
             ),
             (
-                "Order · submitted",
+                isChinese ? "订单 · 已提交" : "Order · submitted",
                 NotificationPresentation.orderSubmitted(
                     order: makeOrder(
                         id: "preview-submitted",
@@ -77,7 +77,7 @@ struct NotificationPreviewView: View {
                 )
             ),
             (
-                "Account · dividend",
+                isChinese ? "账户 · 股息" : "Account · dividend",
                 NotificationPresentation.accountActivity(
                     AlpacaActivityEvent(
                         accountID: "acct-1",
@@ -102,7 +102,7 @@ struct NotificationPreviewView: View {
                 )
             ),
             (
-                "Account · transfer",
+                isChinese ? "账户 · 转账" : "Account · transfer",
                 NotificationPresentation.accountActivity(
                     AlpacaActivityEvent(
                         accountID: "acct-1",
@@ -158,6 +158,8 @@ struct NotificationPreviewView: View {
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 4)
                                 .background(Color.primary.opacity(0.08), in: Capsule())
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
@@ -178,14 +180,14 @@ struct NotificationPreviewView: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 4)
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .pagePadding()
             .padding(.top, 16)
             .padding(.bottom, 32)
         }
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .globalNotice()
         .navigationTitle(isChinese ? "通知样式预览" : "Notification Preview")
-        .navigationBarTitleDisplayMode(.inline)
+        .adaptiveDetailTitle()
     }
 
     private func makeOrder(

@@ -125,19 +125,24 @@ struct ThemeDetailView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            AdaptiveColumns(spacing: 16) {
                 heroSummaryCard
+                    .adaptiveColumn(.leading)
 
                 if let history = activeHistory, history.points.count >= 2 {
                     ThemePerformanceChartCard(history: history)
                         .equatable()
+                        .adaptiveColumn(.leading)
                 }
 
                 if let detail {
                     aiThemeBriefCard(detail: detail)
+                        .adaptiveColumn(.leading)
                     membersSection(members: visibleMembers, totalCount: detail.members.count)
+                        .adaptiveColumn(.trailing)
                 } else if isLoading {
                     membersSkeletonCard
+                        .adaptiveColumn(.trailing)
                 } else if let errorMessage {
                     ContentUnavailableView {
                         Label(L10n.Markets.themesLoadFailed, systemImage: "exclamationmark.triangle")
@@ -150,9 +155,10 @@ struct ThemeDetailView: View {
                         .buttonStyle(.bordered)
                     }
                     .frame(maxWidth: .infinity, minHeight: 220)
+                    .adaptiveColumn(.trailing)
                 }
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .pagePadding()
             .padding(.top, 12)
             .padding(.bottom, AppTheme.Spacing.pageBottom)
         }
@@ -160,43 +166,49 @@ struct ThemeDetailView: View {
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .globalNotice()
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBarWhenCompact()
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(navigationTitle)
+                    .font(.headline)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.75)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
                     app.toggleFollowTheme(initialTheme.slug)
                 } label: {
-                    Image(systemName: isFollowing ? "star.fill" : "star")
+                    Label(L10n.string(isFollowing ? "markets.theme.unfollow" : "markets.theme.follow", locale: locale), systemImage: isFollowing ? "star.fill" : "star")
                         .foregroundStyle(.primary)
                 }
                 .disabled(detail == nil && errorMessage != nil && !isFollowing)
                 .accessibilityLabel(L10n.string(isFollowing ? "markets.theme.unfollow" : "markets.theme.follow", locale: locale))
+            }
 
-                Menu {
-                    Button {
-                        sharePayload = makeSharePayload()
-                    } label: {
-                        Label(L10n.Common.share, systemImage: "square.and.arrow.up")
-                    }
-                    .disabled(detail == nil || activeQuote == nil)
-
-                    Button {
-                        Task { await saveThemeAsWatchlist() }
-                    } label: {
-                        Label(L10n.string("markets.theme.save_watchlist", locale: locale), systemImage: "plus.square.on.square")
-                    }
-                    .disabled(detail == nil || isSavingWatchlist)
-
-                    Button {
-                        askAssistant(.theme(slug: initialTheme.slug, name: activeTheme.localizedName(locale: locale)))
-                    } label: {
-                        Label(L10n.Assistant.title, systemImage: AppIcon.Intelligence.copilot)
-                    }
+            PageOverflowMenu(title: L10n.AssetDetailMore.actions(locale: locale)) {
+                Button {
+                    sharePayload = makeSharePayload()
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .foregroundStyle(.primary)
+                    Label(L10n.Common.share, systemImage: "square.and.arrow.up")
                 }
-                .accessibilityLabel(L10n.AssetDetailMore.actions(locale: locale))
+                .disabled(detail == nil || activeQuote == nil)
+
+                Button {
+                    Task { await saveThemeAsWatchlist() }
+                } label: {
+                    Label(L10n.string("markets.theme.save_watchlist", locale: locale), systemImage: "plus.square.on.square")
+                }
+                .disabled(detail == nil || isSavingWatchlist)
+
+                Button {
+                    askAssistant(.theme(slug: initialTheme.slug, name: activeTheme.localizedName(locale: locale)))
+                } label: {
+                    Label(L10n.Assistant.title, systemImage: AppIcon.Intelligence.copilot)
+                }
             }
         }
         .navigationDestination(item: $selectedSymbolDestination) { symbol in
@@ -208,17 +220,7 @@ struct ThemeDetailView: View {
         .sheet(item: $sharePayload) { payload in
             ThemeShareSheet(payload: payload)
         }
-        .sheet(item: $assistantLaunch) { launch in
-            VicuAssistantSheet(launch: launch) { destination in
-                assistantLaunch = nil
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(220))
-                    if case .asset(let symbol) = destination {
-                        selectedSymbolDestination = symbol
-                    }
-                }
-            }
-        }
+        .assistantSheet($assistantLaunch)
         .task(id: initialTheme.slug) {
             if detail == nil {
                 _ = await app.hydrateCachedThemeDetailFromDisk(slug: initialTheme.slug)
@@ -282,9 +284,18 @@ struct ThemeDetailView: View {
             }
 
             if !extraStats.isEmpty && !dynamicTypeSize.isAccessibilitySize {
-                HStack(alignment: .bottom, spacing: 12) {
-                    ForEach(extraStats) { stat in
-                        heatStat(title: LocalizedStringKey(stat.key), value: stat.value, tint: stat.tint)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .bottom, spacing: 12) {
+                        ForEach(extraStats) { stat in
+                            heatStat(title: LocalizedStringKey(stat.key), value: stat.value, tint: stat.tint)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 8) {
+                        ForEach(extraStats) { stat in
+                            heatStat(title: LocalizedStringKey(stat.key), value: stat.value, tint: stat.tint)
+                        }
                     }
                 }
             }
@@ -861,6 +872,7 @@ private enum ThemeMemberLayout: String {
 
 private struct ThemeMemberRow: Equatable, View {
     @Environment(\.marketColors) private var market
+    @Environment(\.prefersMultilineAssetName) private var prefersMultilineAssetName
     let member: ThemeMember
     let isHeld: Bool
     let hasBuySignal: Bool
@@ -890,59 +902,16 @@ private struct ThemeMemberRow: Equatable, View {
                     usesGlass: false
                 )
 
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(verbatim: member.symbol)
-                            .font(AppTypography.rowTitle.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-
-                        if isHeld {
-                            Text(L10n.Markets.themeHeldBadge)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1.5)
-                                .background(Color(.tertiarySystemFill), in: Capsule())
-                        }
-
-                        if hasBuySignal {
-                            Text(L10n.string("markets.theme.buy_signal_badge", locale: locale))
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(AppTheme.ColorToken.positive)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1.5)
-                                .background(AppTheme.ColorToken.positive.opacity(0.12), in: Capsule())
-                        }
-                    }
-
-                    Text(member.name)
-                        .font(AppTypography.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-
-                    if let note = member.trimmedNote {
-                        Text(note)
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                if prefersMultilineAssetName {
+                    adaptiveContent
+                } else {
+                    VStack(alignment: .leading, spacing: 3) {
+                        memberTitle
+                        memberDetails
                             .lineLimit(1)
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text(AppFormatter.price(member.quote?.price, category: .stock))
-                        .font(AppTypography.rowValue)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-
-                    Text(member.quote.map { AppFormatter.signedPercent($0.changeFraction) } ?? AppFormatter.placeholder)
-                        .font(AppTypography.caption.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(changeTint)
-                        .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    quote
                 }
             }
             .padding(.horizontal, 14)
@@ -959,6 +928,99 @@ private struct ThemeMemberRow: Equatable, View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var adaptiveContent: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    memberTitle
+                    memberDetails
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                quote
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 8) {
+                        memberTitle
+                            .fixedSize()
+                        Spacer(minLength: 0)
+                        quote
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        memberTitle
+                        quote
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
+                memberDetails
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var memberTitle: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(verbatim: member.symbol)
+                .font(AppTypography.rowTitle.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+
+            if isHeld {
+                Text(L10n.Markets.themeHeldBadge)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(Color(.tertiarySystemFill), in: Capsule())
+            }
+
+            if hasBuySignal {
+                Text(L10n.string("markets.theme.buy_signal_badge", locale: locale))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(AppTheme.ColorToken.positive)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(AppTheme.ColorToken.positive.opacity(0.12), in: Capsule())
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var memberDetails: some View {
+        Text(member.name)
+            .font(AppTypography.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+        if let note = member.trimmedNote {
+            Text(note)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var quote: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            Text(AppFormatter.price(member.quote?.price, category: .stock))
+                .font(AppTypography.rowValue)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+
+            Text(member.quote.map { AppFormatter.signedPercent($0.changeFraction) } ?? AppFormatter.placeholder)
+                .font(AppTypography.caption.monospacedDigit().weight(.semibold))
+                .foregroundStyle(changeTint)
+                .lineLimit(1)
+        }
+        .monospacedDigit()
+        .fixedSize()
     }
 
     private var changeTint: Color {

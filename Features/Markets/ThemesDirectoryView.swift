@@ -11,6 +11,8 @@ private enum ThemeDirectoryFilter: String, CaseIterable, Identifiable {
 struct ThemesDirectoryView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
+    @Environment(\.isListDetailExpanded) private var isListDetailExpanded
+    @Environment(\.placesControlsBelowTabs) private var placesControlsBelowTabs
     @State private var searchText = ""
     @State private var sort: ThemeDirectorySort = .hot
     @State private var filter: ThemeDirectoryFilter = .all
@@ -93,7 +95,7 @@ struct ThemesDirectoryView: View {
                     directoryContent(listing(using: quotes))
                 }
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .pagePadding()
             .padding(.top, 12)
             .padding(.bottom, AppTheme.Spacing.pageBottom)
         }
@@ -101,41 +103,27 @@ struct ThemesDirectoryView: View {
         .scrollDismissesKeyboard(.interactively)
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .globalNotice()
+        .verticalBarsDisabled(isListDetailExpanded)
         .navigationTitle(L10n.Markets.themesTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let arrangementText {
+            if !placesControlsBelowTabs, arrangementText != nil {
                 ToolbarItem(placement: .principal) {
-                    VStack(spacing: 0) {
-                        Text(L10n.Markets.themesTitle)
-                            .font(.headline)
-                            .minimumScaleFactor(0.75)
-                            .truncationMode(.tail)
-                        Text(arrangementText)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .minimumScaleFactor(0.75)
-                            .truncationMode(.tail)
-                    }
-                    .lineLimit(1)
-                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
+                    directoryTitle
                 }
             }
 
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
                 sortMenu
-                actionsMenu
+            }
+
+            PageOverflowMenu(title: L10n.AssetDetailMore.actions(locale: locale)) {
+                actions
             }
         }
         .appFeedback(.selection, trigger: filter)
         .appFeedback(.selection, trigger: sort)
-        .searchable(
-            text: $searchText,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: Text(L10n.Markets.themesSearchPrompt)
-        )
+        .modifier(ThemeDirectorySearch(text: $searchText, title: placesControlsBelowTabs ? directoryTitle : nil))
         .navigationDestination(item: $selectedTheme) { theme in
             ThemeDetailView(theme: theme)
         }
@@ -225,6 +213,23 @@ struct ThemesDirectoryView: View {
         }
     }
 
+    private var directoryTitle: some View {
+        VStack(alignment: placesControlsBelowTabs ? .leading : .center, spacing: 0) {
+            Text(L10n.Markets.themesTitle)
+                .font(.headline)
+            if let arrangementText {
+                Text(arrangementText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
     private var arrangementText: String? {
         let parts = [
             filter == .all ? nil : filterTitle(filter),
@@ -245,34 +250,28 @@ struct ThemesDirectoryView: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            Image(systemName: "arrow.up.arrow.down")
+            Label(L10n.Watchlists.sortTitle, systemImage: "arrow.up.arrow.down")
                 .foregroundStyle(.primary)
         }
         .accessibilityLabel(L10n.Watchlists.sortTitle)
         .accessibilityValue(sortTitle(sort))
     }
 
-    private var actionsMenu: some View {
-        Menu {
-            Picker(selection: $filter) {
-                ForEach(ThemeDirectoryFilter.allCases) { option in
-                    Text(filterTitle(option)).tag(option)
-                }
-            } label: {
-                Text(L10n.Markets.themesTitle)
+    @ViewBuilder
+    private var actions: some View {
+        Picker(selection: $filter) {
+            ForEach(ThemeDirectoryFilter.allCases) { option in
+                Text(filterTitle(option)).tag(option)
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
-
-            Divider()
-
-            ThemeRotationShareButton { rotationSharePayload = $0 }
         } label: {
-            Image(systemName: AppIcon.Market.more)
-                .foregroundStyle(.primary)
+            Text(L10n.Markets.themesTitle)
         }
-        .accessibilityLabel(L10n.AssetDetailMore.actions(locale: locale))
-        .accessibilityValue(filterTitle(filter))
+        .pickerStyle(.inline)
+        .labelsHidden()
+
+        Divider()
+
+        ThemeRotationShareButton { rotationSharePayload = $0 }
     }
 
     private func filterTitle(_ option: ThemeDirectoryFilter) -> String {
@@ -334,68 +333,37 @@ private struct ThemeDirectoryRow: Equatable, View {
     var body: some View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            if let rank = theme.heat?.rank, rank > 0 {
-                                Text(verbatim: "#\(rank)")
-                                    .font(.caption2.weight(.bold).monospacedDigit())
-                                    .foregroundStyle(.tertiary)
-                            }
-
-                            Text(theme.localizedName(locale: locale))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-
-                            if isFollowing {
-                                Image(systemName: "star.fill")
-                                    .font(.caption2)
-                                    .foregroundStyle(.primary)
-                            }
-
-                            Text(L10n.format("markets.themes_member_count_format", locale: locale, theme.memberCount))
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.tertiary)
-
-                            if heldCount > 0 {
-                                Text(L10n.format("markets.themes_held_badge_format", locale: locale, heldCount))
-                                    .font(.caption2.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(.primary)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Color(.tertiarySystemFill), in: Capsule())
-                            }
+                if stacksMetrics {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        themeTitle
+                        Spacer(minLength: 4)
+                        priceChange.fixedSize()
+                    }
+                    themeDescription
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            membership
+                            Spacer(minLength: 2)
+                            statistics
                         }
-
-                        let description = theme.localizedDescription(locale: locale)
-                        if !description.isEmpty {
-                            Text(description)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) { membership }
+                            statistics
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    VStack(alignment: .trailing, spacing: 3) {
-                        if let quote = theme.quote {
-                            Text(AppFormatter.signedPercent(quote.changeFraction))
-                                .font(.subheadline.weight(.bold).monospacedDigit())
-                                .foregroundStyle(market.percentRatio(quote.changeFraction))
-                            HStack(spacing: 6) {
-                                if let heat = theme.heat {
-                                    Text("\(L10n.string(showsMonthlyChange ? "markets.themes.heat.change_20d" : "markets.themes.heat.change_5d", locale: locale)) \(ThemeSharePayload.formattedPercent(showsMonthlyChange ? heat.change20DPercent : heat.change5DPercent))")
-                                        .foregroundStyle(.secondary)
-                                }
-                                Text(L10n.format("markets.themes_breadth_format", locale: locale, quote.advancers, quote.decliners))
-                                    .foregroundStyle(.tertiary)
+                } else {
+                    HStack(alignment: .top, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                themeTitle
+                                membership
                             }
-                            .font(.caption2.monospacedDigit())
-                        } else {
-                            Text(AppFormatter.placeholder)
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                            themeDescription
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .trailing, spacing: 3) {
+                            priceChange
+                            statistics
                         }
                     }
                 }
@@ -408,5 +376,112 @@ private struct ThemeDirectoryRow: Equatable, View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+    }
+
+    @Environment(\.prefersStackedMetrics) private var stacksMetrics
+
+    private var themeTitle: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if let rank = theme.heat?.rank, rank > 0 {
+                Text(verbatim: "#\(rank)")
+                    .font(.caption2.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.tertiary)
+            }
+
+            Text(theme.localizedName(locale: locale))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(stacksMetrics ? 2 : 1)
+
+            if isFollowing {
+                Image(systemName: "star.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.primary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var membership: some View {
+        Text(L10n.format("markets.themes_member_count_format", locale: locale, theme.memberCount))
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.tertiary)
+
+        if heldCount > 0 {
+            Text(L10n.format("markets.themes_held_badge_format", locale: locale, heldCount))
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Color(.tertiarySystemFill), in: Capsule())
+        }
+    }
+
+    @ViewBuilder
+    private var themeDescription: some View {
+        let description = theme.localizedDescription(locale: locale)
+        if !description.isEmpty {
+            Text(description)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+    }
+
+    @ViewBuilder
+    private var priceChange: some View {
+        if let quote = theme.quote {
+            Text(AppFormatter.signedPercent(quote.changeFraction))
+                .font(.subheadline.weight(.bold).monospacedDigit())
+                .foregroundStyle(market.percentRatio(quote.changeFraction))
+        } else {
+            Text(AppFormatter.placeholder)
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var statistics: some View {
+        if let quote = theme.quote {
+            HStack(spacing: 6) {
+                if let heat = theme.heat {
+                    Text("\(L10n.string(showsMonthlyChange ? "markets.themes.heat.change_20d" : "markets.themes.heat.change_5d", locale: locale)) \(ThemeSharePayload.formattedPercent(showsMonthlyChange ? heat.change20DPercent : heat.change5DPercent))")
+                        .foregroundStyle(.secondary)
+                }
+                Text(L10n.format("markets.themes_breadth_format", locale: locale, quote.advancers, quote.decliners))
+                    .foregroundStyle(.tertiary)
+            }
+            .font(.caption2.monospacedDigit())
+        }
+    }
+}
+
+private struct ThemeDirectorySearch<Title: View>: ViewModifier {
+    @Environment(\.usesPhoneNavigationBar) private var usesPhoneNavigationBar
+    @FocusState private var isFocused: Bool
+    @Binding var text: String
+    let title: Title?
+
+    func body(content: Content) -> some View {
+        if usesPhoneNavigationBar {
+            content.searchable(
+                text: $text,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: Text(L10n.Markets.themesSearchPrompt)
+            )
+        } else {
+            content.safeAreaInset(edge: .top, spacing: 0) {
+                HStack(spacing: 12) {
+                    title
+                    MarketSearchField(text: $text, isFocused: $isFocused, prompt: L10n.Markets.themesSearchPrompt) {
+                        isFocused = false
+                    }
+                }
+                .pagePadding()
+                .padding(.vertical, 4)
+                .background(AppTheme.ColorToken.pageBackground)
+            }
+        }
     }
 }

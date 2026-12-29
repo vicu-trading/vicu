@@ -6,15 +6,12 @@ struct OrderSummaryListCard: View {
     var allowsNavigation = true
     @Environment(\.closingCombinationIDs) private var closingCombinationIDs
     @Environment(\.positionIntents) private var positionIntents
-    @State private var selectedOrder: SelectedOrder?
+    let openOrder: (AlpacaOrder) -> Void
 
     var body: some View {
         stack
             .padding(.horizontal, 16)
             .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous))
-            .navigationDestination(item: $selectedOrder) { selectedOrder in
-                OrderDetailView(order: selectedOrder.order)
-            }
     }
 
     @ViewBuilder
@@ -38,7 +35,7 @@ struct OrderSummaryListCard: View {
             let isClosingCombination = closingCombinationIDs.contains(order.id)
             if allowsNavigation {
                 Button {
-                    selectedOrder = SelectedOrder(order: order)
+                    openOrder(order)
                 } label: {
                     OrderSummaryRow(
                         order: order,
@@ -64,20 +61,6 @@ struct OrderSummaryListCard: View {
                 Divider()
             }
         }
-    }
-}
-
-private struct SelectedOrder: Identifiable, Hashable {
-    let order: AlpacaOrder
-
-    var id: String { order.id }
-
-    static func == (lhs: SelectedOrder, rhs: SelectedOrder) -> Bool {
-        lhs.id == rhs.id
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
     }
 }
 
@@ -123,27 +106,56 @@ struct OrderSummaryRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
+            if strategy == nil, PositionAssetCategory(symbol: order.symbol, assetClass: order.assetClass) == .option {
+                ViewThatFits(in: .horizontal) {
+                    orderSummary(includesSymbol: true)
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(verbatim: order.symbol)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                        orderSummary(includesSymbol: false)
+                    }
+                }
+            } else {
+                orderSummary(includesSymbol: true)
+            }
+
+            if showsDisclosure {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, AppTheme.Spacing.rowVertical)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func orderSummary(includesSymbol: Bool) -> some View {
+        HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 6) {
-                    Text(strategy?.underlying ?? order.symbol)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .layoutPriority(1)
+                    if includesSymbol {
+                        Text(strategy?.underlying ?? order.symbol)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                    }
 
                     if let strategy {
                         Text(OrderStrategyDisplay.name(strategy, locale: locale))
                             .font(AppTypography.badge)
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                            .truncationMode(.tail)
+                            .fixedSize(horizontal: false, vertical: true)
                     } else {
                         Text(OrderDisplay.sideText(of: order, intent: positionIntent, locale: locale))
                             .font(AppTypography.badge)
                             .foregroundStyle(sideColor)
-                            .lineLimit(1)
+                            .lineLimit(2)
                     }
 
                     if let bracketRole {
@@ -151,18 +163,16 @@ struct OrderSummaryRow: View {
                     }
                 }
 
-                HStack(spacing: 7) {
-                    Text(orderDetailText)
-                        .font(AppTypography.rowMeta.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-
-                    if let session = OrderSessionKind.resolve(for: order) {
-                        OrderSessionBadgeView(session: session, locale: locale)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        detailAndSession
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        detailAndSession
                     }
                 }
             }
+            .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
 
             VStack(alignment: .trailing, spacing: 7) {
@@ -177,16 +187,18 @@ struct OrderSummaryRow: View {
                     .lineLimit(1)
             }
             .fixedSize(horizontal: true, vertical: false)
-
-            if showsDisclosure {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-            }
         }
-        .padding(.vertical, AppTheme.Spacing.rowVertical)
-        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var detailAndSession: some View {
+        Text(orderDetailText)
+            .font(AppTypography.rowMeta.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        if let session = OrderSessionKind.resolve(for: order) {
+            OrderSessionBadgeView(session: session, locale: locale)
+        }
     }
 
     private var orderDetailText: String {

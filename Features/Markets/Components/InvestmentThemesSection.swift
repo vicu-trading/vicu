@@ -82,10 +82,11 @@ struct InvestmentThemesSection: View {
 
     @Environment(\.locale) private var locale
 
-    private let columns = [
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10)
-    ]
+    @Environment(\.prefersStackedMetrics) private var usesRows
+
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: usesRows ? 1 : 2)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -101,6 +102,7 @@ struct InvestmentThemesSection: View {
                 LazyVGrid(columns: columns, spacing: 10) {
                     ForEach(displayedThemes) { theme in
                         InvestmentThemeCard(
+                            usesRows: usesRows,
                             theme: theme,
                             heldCount: heldCountBySlug[theme.slug] ?? 0,
                             locale: locale,
@@ -200,14 +202,17 @@ struct InvestmentThemesSection: View {
                             isSelected ? Color.primary : Color.clear,
                             in: Capsule()
                         )
-                        .contentShape(Capsule())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(2)
-        .background(Color(.tertiarySystemFill), in: Capsule())
+        .padding(.horizontal, 2)
+        .background {
+            Capsule().fill(Color(.tertiarySystemFill)).padding(.vertical, 8)
+        }
         .appFeedback(.selection, trigger: sort)
     }
 
@@ -222,7 +227,7 @@ struct InvestmentThemesSection: View {
                     .font(.caption.weight(.semibold))
             }
             .foregroundStyle(.primary)
-            .frame(minHeight: 32)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -245,6 +250,7 @@ struct InvestmentThemesSection: View {
         LazyVGrid(columns: columns, spacing: 10) {
             ForEach(0..<4, id: \.self) { idx in
                 InvestmentThemeCard(
+                    usesRows: usesRows,
                     theme: InvestmentTheme(
                         id: "placeholder-\(idx)",
                         slug: "placeholder-\(idx)",
@@ -326,6 +332,7 @@ struct InvestmentThemesSection: View {
 }
 
 struct InvestmentThemeCard: View {
+    let usesRows: Bool
     @Environment(\.marketColors) private var market
     let theme: InvestmentTheme
     let heldCount: Int
@@ -340,26 +347,21 @@ struct InvestmentThemeCard: View {
                     Text(theme.localizedName(locale: locale))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .lineLimit(usesRows ? 2 : 1)
                         .minimumScaleFactor(0.88)
 
                     Spacer(minLength: 4)
 
-                    if heldCount > 0 {
-                        Text(L10n.format("markets.themes_held_badge_format", locale: locale, heldCount))
-                            .font(.caption2.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color(.tertiarySystemFill), in: Capsule())
+                    if usesRows {
+                        changeLabel.fixedSize()
+                    } else {
+                        holdingBadge
                     }
                 }
 
-                Text(changeText)
-                    .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(changeTint)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                if !usesRows {
+                    changeLabel
+                }
 
                 VStack(alignment: .leading, spacing: 4) {
                     ThemeBreadthBar(quote: isPlaceholder ? nil : theme.quote, height: 3.5)
@@ -371,6 +373,10 @@ struct InvestmentThemeCard: View {
                             .lineLimit(1)
 
                         Spacer(minLength: 4)
+
+                        if usesRows {
+                            holdingBadge
+                        }
 
                         Text(countLabel)
                             .font(.caption2.monospacedDigit())
@@ -389,6 +395,26 @@ struct InvestmentThemeCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+    }
+
+    private var changeLabel: some View {
+        Text(changeText)
+            .font(usesRows ? .subheadline.bold().monospacedDigit() : .system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+            .foregroundStyle(changeTint)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+
+    @ViewBuilder
+    private var holdingBadge: some View {
+        if heldCount > 0 {
+            Text(L10n.format("markets.themes_held_badge_format", locale: locale, heldCount))
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Color(.tertiarySystemFill), in: Capsule())
+        }
     }
 
     private var changeText: String {

@@ -5,7 +5,7 @@ struct NoticesView: View {
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.locale) private var locale
     @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 24
-    @State private var presented: AppNotice?
+    @Binding var presented: AppNotice?
 
     var body: some View {
         let notices = app.notices
@@ -33,7 +33,8 @@ struct NoticesView: View {
         }
         .globalNotice()
         .navigationTitle(L10n.Notices.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .detailListMargins()
+        .adaptiveDetailTitle()
         .vicuRefreshable {
             do {
                 try await app.loadNotices()
@@ -43,7 +44,6 @@ struct NoticesView: View {
                 }
             } catch {}
         }
-        .noticeDetail($presented)
     }
 
     @ViewBuilder

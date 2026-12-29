@@ -5,6 +5,8 @@ struct TradeOrderConfirmationSnapshot: Identifiable {
     let clientOrderID: String
     let order: OrderDraft
     let submissionOrder: OrderDraft
+    let submissionQuantity: Decimal?
+    let showsEquitySession: Bool
     let protectiveLimitPrice: Decimal?
     let assetName: String
     let estimatedNotional: Decimal?
@@ -24,18 +26,20 @@ struct TradeOrderConfirmationSnapshot: Identifiable {
         clientOrderID = "vicu-\(UUID().uuidString.lowercased())"
         order = store.draft
         submissionOrder = store.resolvedSubmissionDraft(for: store.draft)
+        showsEquitySession = !store.isCryptoAsset
+        submissionQuantity = NumberParser.decimal(from: OrderDraft.normalizedSizeText(submissionOrder.quantityText))
         protectiveLimitPrice = store.marketExtendedHoursLimitPrice
         assetName = store.assetDisplayName
-        if store.usesWholeShareNotionalConversion,
-           let wireQty = NumberParser.decimal(from: OrderDraft.normalizedSizeText(submissionOrder.quantityText)),
-           let execPrice = store.estimatedExecutionPrice,
+        estimatedExecutionPrice = store.estimatedExecutionPrice
+        if submissionOrder.allowsLedgerDustSweep || store.usesWholeShareNotionalConversion,
+           let wireQty = submissionQuantity,
+           let execPrice = estimatedExecutionPrice,
            wireQty > 0, execPrice > 0 {
             estimatedNotional = wireQty * execPrice
         } else {
             estimatedNotional = store.estimatedNotional
         }
         estimatedQuantity = store.estimatedQuantity
-        estimatedExecutionPrice = store.estimatedExecutionPrice
         currencyCode = store.currencyCode
         self.environment = environment
         positionQuantity = store.availableSellQuantity
@@ -55,7 +59,7 @@ struct TradeOrderConfirmationSnapshot: Identifiable {
 
         let requiredNotional: Decimal? = {
             if let protectiveLimitPrice,
-               let wireQty = NumberParser.decimal(from: OrderDraft.normalizedSizeText(submissionOrder.quantityText)) {
+               let wireQty = submissionQuantity {
                 return wireQty * protectiveLimitPrice
             }
             return estimatedNotional
@@ -105,6 +109,12 @@ struct TradeOrderConfirmationSnapshot: Identifiable {
         }
 
         return notional / estimatedExecutionPrice
+    }
+}
+
+extension AppSheetInfoItem {
+    static func accountType(_ environment: TradeEnvironment, locale: Locale) -> Self {
+        Self(title: L10n.BrokerSettings.accountTypeRow, value: environment.titleText(locale: locale))
     }
 }
 
@@ -175,7 +185,7 @@ struct TradeOrderConfirmationSheet: View {
     }
 
     private var detailItems: [AppSheetInfoItem] {
-        var items: [AppSheetInfoItem] = []
+        var items: [AppSheetInfoItem] = [.accountType(snapshot.environment, locale: locale)]
 
         if let limitPrice = TradeOrderConfirmationFormat.priceText(
             snapshot.order.limitPriceText,
@@ -233,18 +243,18 @@ struct TradeOrderConfirmationSheet: View {
             }
         }
 
-        items.append(contentsOf: [
-            AppSheetInfoItem(
-                title: L10n.Trade.confirmTimeInForce(locale: locale),
-                value: snapshot.order.timeInForce.title
-            ),
-            AppSheetInfoItem(
+        items.append(AppSheetInfoItem(
+            title: L10n.Trade.confirmTimeInForce(locale: locale),
+            value: snapshot.order.timeInForce.title
+        ))
+        if snapshot.showsEquitySession {
+            items.append(AppSheetInfoItem(
                 title: L10n.Trade.confirmSession(locale: locale),
                 value: snapshot.order.extendedHours
                     ? L10n.Orders.Detail.extendedSession(locale: locale)
                     : L10n.Orders.Detail.regularSession(locale: locale)
-            )
-        ])
+            ))
+        }
 
         return items
     }
@@ -355,26 +365,26 @@ private struct TradeOrderConfirmationHeroHeader: View {
         if let notional = snapshot.estimatedNotional {
             return TradeOrderConfirmationFormat.money(notional, currency: snapshot.currencyCode)
         }
-        if let quantityText = TradeOrderConfirmationFormat.quantity(snapshot.order.quantityText) {
-            return "\(quantityText) \(snapshot.order.normalizedSymbol)"
-        }
-        if let submissionQuantityText = TradeOrderConfirmationFormat.quantity(snapshot.submissionOrder.quantityText) {
-            return "\(submissionQuantityText) \(snapshot.order.normalizedSymbol)"
-        }
-        return AppFormatter.placeholder
+        return submissionQuantityText ?? AppFormatter.placeholder
+    }
+
+    private var submissionQuantityText: String? {
+        guard let quantity = snapshot.submissionQuantity, quantity > 0 else { return nil }
+        let text = AppPrecision.plainDecimalString(quantity, scale: BrokerPrecision.maxShareQuantityDecimals)
+        return "\(text) \(snapshot.order.normalizedSymbol)"
     }
 
     private var shareSummaryText: String? {
         guard snapshot.estimatedNotional != nil else {
             return nil
         }
-        if let quantityText = TradeOrderConfirmationFormat.quantity(snapshot.order.quantityText) {
-            return "\(quantityText) \(snapshot.order.normalizedSymbol)"
+        if let submissionQuantityText {
+            return submissionQuantityText
         }
-        if let submissionQuantityText = TradeOrderConfirmationFormat.quantity(snapshot.submissionOrder.quantityText) {
-            return "\(submissionQuantityText) \(snapshot.order.normalizedSymbol)"
-        }
-        if let estimatedShares = TradeOrderConfirmationFormat.quantityDecimal(snapshot.estimatedQuantity) {
+        if let estimatedShares = TradeOrderConfirmationFormat.quantityDecimal(
+            snapshot.estimatedQuantity,
+            scale: snapshot.submissionOrder.usesCryptoQuantity ? BrokerPrecision.cryptoQuantityDecimals : AppPrecision.current.shareQuantityDecimals
+        ) {
             return "≈ \(estimatedShares) \(snapshot.order.normalizedSymbol)"
         }
         return snapshot.order.normalizedSymbol
@@ -407,21 +417,14 @@ private enum TradeOrderConfirmationFormat {
         return price(value, currency: currency)
     }
 
-    static func quantity(_ text: String) -> String? {
-        guard let value = NumberParser.decimal(from: OrderDraft.normalizedSizeText(text)), value > 0 else {
-            return nil
-        }
-        return quantityDecimal(value)
-    }
-
-    static func quantityDecimal(_ value: Decimal?) -> String? {
+    static func quantityDecimal(_ value: Decimal?, scale: Int) -> String? {
         guard let value, value > 0 else {
             return nil
         }
 
         let normalized = AppPrecision.plainDecimalString(
             value,
-            scale: AppPrecision.current.shareQuantityDecimals
+            scale: scale
         )
         return normalized.isEmpty ? nil : normalized
     }

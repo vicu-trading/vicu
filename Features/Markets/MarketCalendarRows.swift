@@ -6,6 +6,7 @@ struct MarketCalendarRows: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.usesSidebarControls) private var usesSidebarControls
     @State private var presentedEvent: MarketCalendarEvent?
 
     var body: some View {
@@ -27,6 +28,19 @@ struct MarketCalendarRows: View {
         .sheet(item: $presentedEvent) { MarketCalendarSheet(event: $0) }
     }
 
+    private func eventTitle(_ title: String) -> some View {
+        Text(verbatim: title)
+            .font(AppTypography.control)
+            .foregroundStyle(.primary)
+    }
+
+    private func eventTime(_ time: String) -> some View {
+        Text(verbatim: time)
+            .font(AppTypography.rowMeta)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+    }
+
     private func row(title: String, time: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "calendar")
@@ -35,24 +49,23 @@ struct MarketCalendarRows: View {
                 .frame(minWidth: 24)
                 .accessibilityHidden(true)
 
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
-                : AnyLayout(HStackLayout(spacing: 8))
-            layout {
-                Text(verbatim: title)
-                    .font(AppTypography.control)
-                    .foregroundStyle(.primary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Text(verbatim: time)
-                    .font(AppTypography.rowMeta)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                    .layoutPriority(1)
+            ViewThatFits(in: .horizontal) {
+                if !usesSidebarControls && !dynamicTypeSize.isAccessibilitySize {
+                    HStack(spacing: 8) {
+                        eventTitle(title)
+                        Spacer(minLength: 0)
+                        eventTime(time)
+                    }
+                    .lineLimit(1)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    eventTitle(title)
+                    eventTime(time)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .multilineTextAlignment(.leading)
 
             Image(systemName: "chevron.forward")
                 .font(.footnote.weight(.semibold))

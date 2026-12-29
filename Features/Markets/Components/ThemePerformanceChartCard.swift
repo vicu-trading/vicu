@@ -68,6 +68,7 @@ struct ThemePerformanceChartCard: View, Equatable {
     @Environment(\.marketColors) private var market
     let history: ThemeHistory
     @Environment(\.locale) private var locale
+    @Environment(\.prefersMultilineAssetName) private var prefersMultilineAssetName
 
     @State private var selectedRange: ThemeHistoryRange = .oneMonth
     @State private var selectedMetric: ThemeHistoryMetric = .returnVsBenchmark
@@ -183,46 +184,90 @@ struct ThemePerformanceChartCard: View, Equatable {
     @ViewBuilder
     private var readoutRow: some View {
         if let point = activePoint {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                switch selectedMetric {
-                case .returnVsBenchmark:
-                    Text(ThemeSharePayload.formattedPercent(point.themeReturnPercent))
-                        .font(.title3.weight(.bold).monospacedDigit())
-                        .foregroundStyle(market.percentPoints(point.themeReturnPercent))
-
-                    if let bench = point.benchmarkReturnPercent {
-                        HStack(spacing: 4) {
-                            Text(verbatim: history.benchmarkSymbol)
-                                .foregroundStyle(.secondary)
-                            Text(ThemeSharePayload.formattedPercent(bench))
-                                .foregroundStyle(.secondary)
-                        }
-                        .font(.caption.weight(.semibold).monospacedDigit())
-
-                        let spread = point.themeReturnPercent - bench
-                        Text(ThemeSharePayload.formattedPercent(spread))
-                            .font(.caption.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(market.percentPoints(spread))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color(.tertiarySystemFill), in: Capsule())
+            ViewThatFits(in: .horizontal) {
+                ZStack {
+                    if prefersMultilineAssetName {
+                        singleLineReadout(widestPoint(like: point))
+                            .hidden()
                     }
-                case .heatRank:
-                    Text(L10n.format("markets.themes.heat.rank_format", locale: locale, point.rank))
-                        .font(.title3.weight(.bold).monospacedDigit())
-                        .foregroundStyle(.primary)
-
-                    Text(L10n.format("markets.theme.chart.score_format", locale: locale, Int(point.score.rounded())))
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                    singleLineReadout(point)
                 }
-
-                Spacer(minLength: 4)
-
-                Text(point.sessionDateISO)
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.tertiary)
+                .frame(idealWidth: prefersMultilineAssetName ? nil : 0, maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline) {
+                        mainValue(point)
+                        Spacer(minLength: 4)
+                        sessionDate(point)
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        comparison(point)
+                    }
+                }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+        }
+    }
+
+    private func singleLineReadout(_ point: RebasedPoint) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            mainValue(point)
+            comparison(point)
+            Spacer(minLength: 4)
+            sessionDate(point)
+        }
+    }
+
+    private func widestPoint(like point: RebasedPoint) -> RebasedPoint {
+        RebasedPoint(
+            index: point.index,
+            sessionDateISO: point.sessionDateISO,
+            themeReturnPercent: -188.88,
+            benchmarkReturnPercent: point.benchmarkReturnPercent == nil ? nil : 88.88,
+            rank: 88,
+            score: 88
+        )
+    }
+
+    private func mainValue(_ point: RebasedPoint) -> some View {
+        let isReturn = selectedMetric == .returnVsBenchmark
+        return Text(isReturn
+            ? ThemeSharePayload.formattedPercent(point.themeReturnPercent)
+            : L10n.format("markets.themes.heat.rank_format", locale: locale, point.rank))
+            .font(.title3.weight(.bold).monospacedDigit())
+            .foregroundStyle(isReturn ? market.percentPoints(point.themeReturnPercent) : Color.primary)
+    }
+
+    private func sessionDate(_ point: RebasedPoint) -> some View {
+        Text(point.sessionDateISO)
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private func comparison(_ point: RebasedPoint) -> some View {
+        switch selectedMetric {
+        case .returnVsBenchmark:
+            if let bench = point.benchmarkReturnPercent {
+                HStack(spacing: 4) {
+                    Text(verbatim: history.benchmarkSymbol)
+                    Text(ThemeSharePayload.formattedPercent(bench))
+                }
+                .foregroundStyle(.secondary)
+                .font(.caption.weight(.semibold).monospacedDigit())
+
+                let spread = point.themeReturnPercent - bench
+                Text(ThemeSharePayload.formattedPercent(spread))
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(market.percentPoints(spread))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color(.tertiarySystemFill), in: Capsule())
+            }
+        case .heatRank:
+            Text(L10n.format("markets.theme.chart.score_format", locale: locale, Int(point.score.rounded())))
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.secondary)
         }
     }
 

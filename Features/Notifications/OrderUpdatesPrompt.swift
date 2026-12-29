@@ -1,78 +1,87 @@
 import SwiftUI
 
+@MainActor
+@Observable
+final class TradeReviewState<Snapshot> {
+    var snapshot: Snapshot?
+    let tradeID = UUID()
+    var result: TradeSubmitResult?
+    var submitting = false
+    var promptStatus: AppPermissionStatus?
+    var scope: String?
+    var session = 0
+}
+
 struct TradeConfirmation<Snapshot: Identifiable, Review: View>: ViewModifier where Snapshot.ID == UUID {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.locale) private var locale
-    @Binding var confirmation: Snapshot?
+    @Bindable var state: TradeReviewState<Snapshot>
     let submit: @MainActor (Snapshot) async -> TradeSubmitResult
     let onSubmitted: (AlpacaOrder) -> Void
     let review: (Snapshot, Bool, @escaping () async -> Void) -> Review
 
-    @State private var tradeID = UUID()
-    @State private var result: TradeSubmitResult?
-    @State private var submitting = false
-    @State private var promptStatus: AppPermissionStatus?
-    @State private var scope: String?
-    @State private var session = 0
-
     func body(content: Content) -> some View {
-        content
-            .disabled(result != nil)
-            .onAppear { app.pushAlerts.reviewingOrderID = tradeID }
-            .onDisappear {
-                if app.pushAlerts.reviewingOrderID == tradeID { app.pushAlerts.reviewingOrderID = nil }
-            }
-            .onChange(of: confirmation?.id) {
-                guard confirmation != nil else { return }
-                session = app.pushAlerts.sessionGeneration
-                scope = app.activeAccountContext?.cacheScopeID
-            }
-            .onChange(of: app.pushAlerts.sessionGeneration) { confirmation = nil }
-            .sheet(item: $confirmation, onDismiss: finish) { snapshot in
-                if let promptStatus {
-                    OrderUpdatesPrompt(status: promptStatus, session: session)
-                        .overlay { AppToastOverlay() }
-                } else {
-                    review(snapshot, submitting) { await placeOrder(snapshot) }
+        VerticalBarReader { edge in
+            content
+                .disabled(state.result != nil)
+                .onAppear { app.pushAlerts.reviewingOrderID = state.tradeID }
+                .onDisappear {
+                    if app.pushAlerts.reviewingOrderID == state.tradeID { app.pushAlerts.reviewingOrderID = nil }
                 }
-            }
+                .onChange(of: state.snapshot?.id) {
+                    guard state.snapshot != nil else { return }
+                    state.session = app.pushAlerts.sessionGeneration
+                    state.scope = app.activeAccountContext?.cacheScopeID
+                }
+                .onChange(of: app.pushAlerts.sessionGeneration) { state.snapshot = nil }
+                .sheet(item: $state.snapshot, onDismiss: finish) { snapshot in
+                    if let status = state.promptStatus {
+                        OrderUpdatesPrompt(status: status, session: state.session)
+                            .overlay { AppToastOverlay() }
+                    } else {
+                        review(snapshot, state.submitting) { await placeOrder(snapshot) }
+                            .environment(\.presentingToolbarEdge, edge)
+                    }
+                }
+        }
     }
 
     private var isCurrent: Bool {
-        session == app.pushAlerts.sessionGeneration && !app.isSigningOut
-            && scope != nil && scope == app.activeAccountContext?.cacheScopeID
+        state.session == app.pushAlerts.sessionGeneration && !app.isSigningOut
+            && state.scope != nil && state.scope == app.activeAccountContext?.cacheScopeID
     }
 
     private func placeOrder(_ snapshot: Snapshot) async {
-        guard !submitting, confirmation?.id == snapshot.id, isCurrent else { return }
+        guard !state.submitting, state.snapshot?.id == snapshot.id, isCurrent else { return }
         AppFeedback.play(.confirm)
-        submitting = true
+        state.submitting = true
         let response = await submit(snapshot)
-        guard confirmation?.id == snapshot.id, isCurrent else { return }
-        result = response
+        guard state.snapshot?.id == snapshot.id, isCurrent else { return }
+        state.result = response
         if case .success = response, UIApplication.shared.applicationState == .active,
            let status = await app.pushAlerts.orderUpdatesPromptStatus() {
-            guard confirmation?.id == snapshot.id, isCurrent else { return }
+            guard state.snapshot?.id == snapshot.id, isCurrent else { return }
             if UIApplication.shared.applicationState == .active {
-                promptStatus = status
+                state.promptStatus = status
                 toastCenter.show(L10n.Trade.orderSubmitted(locale: locale))
                 return
             }
         }
-        confirmation = nil
+        state.snapshot = nil
     }
 
     private func finish() {
+        guard state.snapshot == nil else { return }
         defer {
-            result = nil
-            submitting = false
-            promptStatus = nil
+            state.result = nil
+            state.submitting = false
+            state.promptStatus = nil
         }
-        guard isCurrent, let result else { return }
-        switch result {
+        guard isCurrent, let outcome = state.result else { return }
+        switch outcome {
         case .success(let order):
-            if promptStatus == nil { toastCenter.show(L10n.Trade.orderSubmitted(locale: locale)) }
+            if state.promptStatus == nil { toastCenter.show(L10n.Trade.orderSubmitted(locale: locale)) }
             onSubmitted(order)
         case .failure(let message):
             toastCenter.showErrorMessage(message)

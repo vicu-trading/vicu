@@ -148,6 +148,7 @@ private enum TradeContextLoadEvent {
 @MainActor
 @Observable
 final class TradeStore {
+    let review = TradeReviewState<TradeOrderConfirmationSnapshot>()
     static let minimumNotionalOrderAmount = Decimal(1)
     static let marketBuySharesCollar = Decimal(103) / Decimal(100)
     static let marketSellCollar = Decimal(97) / Decimal(100)
@@ -236,6 +237,29 @@ final class TradeStore {
     private var optimisticAccount: AlpacaAccount?
     private var optimisticAsset: AlpacaAsset?
     private var optimisticPosition: Holding?
+    private var resolvedPositionSymbol: String?
+
+    var hasResolvedPosition: Bool {
+        currentPosition != nil || resolvedPositionSymbol == normalizedSymbol
+    }
+
+    var isCryptoAsset: Bool {
+        currentPosition?.assetCategory == .crypto
+            || PositionAssetCategory(symbol: currentAsset?.symbol ?? normalizedSymbol, assetClass: currentAsset?.assetClass) == .crypto
+    }
+
+    var quantityScale: Int {
+        precision.quantityDecimals(for: isCryptoAsset ? .crypto : .stock)
+    }
+
+    private var allowsFractionalQuantity: Bool {
+        isCryptoAsset || allowsFractionalShares
+    }
+
+    private func supportsFractionalQuantity(for timeInForce: TimeInForce) -> Bool {
+        timeInForce == .day || (isCryptoAsset && timeInForce == .gtc)
+    }
+
     private var estimatedNotionalSnapshot: Decimal?
     private var estimatedQuantitySnapshot: Decimal?
     private var estimatedExecutionPriceSnapshot: Decimal?
@@ -531,7 +555,7 @@ final class TradeStore {
     }
 
     var positionQuantity: Decimal {
-        AppPrecision.truncate(ledgerPositionQuantity, scale: precision.shareQuantityDecimals)
+        AppPrecision.truncate(ledgerPositionQuantity, scale: quantityScale)
     }
 
     var isClosingShortPosition: Bool {
@@ -541,7 +565,7 @@ final class TradeStore {
     }
 
     var availableSellQuantity: Decimal {
-        AppPrecision.truncate(ledgerAvailableSellQuantity, scale: precision.shareQuantityDecimals)
+        AppPrecision.truncate(ledgerAvailableSellQuantity, scale: quantityScale)
     }
 
     var positionMarketValue: Decimal {
@@ -572,13 +596,13 @@ final class TradeStore {
     }
 
     var canLiquidateFractionalPositionOnSellMax: Bool {
-        guard precision.shareQuantityDecimals > 0,
+        guard quantityScale > 0,
               draft.side == .sell,
               availableSellQuantity > 0,
               ledgerAvailableSellQuantity.isFractional,
               assetSupportsFractionalShares,
               !draft.takeProfitStopLossEnabled,
-              draft.timeInForce == .day else {
+              supportsFractionalQuantity(for: draft.timeInForce) else {
             return false
         }
         if draft.extendedHours {
@@ -592,7 +616,7 @@ final class TradeStore {
             return
         }
         allowsFractionalShares = enabled
-        if !enabled {
+        if !allowsFractionalQuantity {
             activeQuickFillPercent = nil
             var nextDraft = draft
             if let qty = Self.positiveSizeDecimal(from: nextDraft.quantityText),
@@ -608,7 +632,7 @@ final class TradeStore {
     }
 
     var maxShareInputScale: Int {
-        allowsFractionalShares ? orderShareInputScale : 0
+        allowsFractionalQuantity ? orderShareInputScale : 0
     }
 
     var manualShareInputScale: Int {
@@ -616,21 +640,21 @@ final class TradeStore {
     }
 
     var canEnableFractionalSharesByInput: Bool {
-        !allowsFractionalShares && orderShareInputScale > 0
+        !allowsFractionalQuantity && orderShareInputScale > 0
     }
 
     private var orderShareInputScale: Int {
-        guard precision.shareQuantityDecimals > 0, assetSupportsFractionalShares else { return 0 }
+        guard quantityScale > 0, assetSupportsFractionalShares else { return 0 }
         if draft.takeProfitStopLossEnabled {
             return 0
         }
-        if draft.timeInForce != .day {
+        if !supportsFractionalQuantity(for: draft.timeInForce) {
             return 0
         }
         if draft.extendedHours && !assetSupportsExtendedHoursFractionalShares {
             return 0
         }
-        return max(0, precision.shareQuantityDecimals)
+        return quantityScale
     }
 
     func setSupportsBracketOrders(_ supported: Bool) {
@@ -747,7 +771,7 @@ final class TradeStore {
     }
 
     var usesWholeShareNotionalConversion: Bool {
-        (!allowsFractionalShares || precision.shareQuantityDecimals == 0)
+        (!allowsFractionalQuantity || quantityScale == 0)
             && draft.orderType == .market
             && Self.positiveSizeDecimal(from: draft.notionalText) != nil
     }
@@ -788,6 +812,7 @@ final class TradeStore {
 
     func resolvedSubmissionDraft(for orderDraft: OrderDraft) -> OrderDraft {
         var orderDraft = orderDraft
+        orderDraft.usesCryptoQuantity = isCryptoAsset
         if !supportsExtendedHoursTrading, orderDraft.extendedHours {
             orderDraft.extendedHours = false
         }
@@ -824,7 +849,7 @@ final class TradeStore {
             return applyingLedgerDustSweepIfNeeded(wire, sourceDraft: orderDraft)
         }
 
-        if (!allowsFractionalShares || precision.shareQuantityDecimals == 0),
+        if (!allowsFractionalQuantity || quantityScale == 0),
            orderDraft.orderType == .market,
            let notional = Self.positiveSizeDecimal(from: orderDraft.notionalText) {
             var wire = orderDraft
@@ -1113,7 +1138,7 @@ final class TradeStore {
                 guard let base = sellQuickFillQuantityBase else { return false }
                 let scale: Int
                 if availableSellQuantity > 0 {
-                    scale = canLiquidateFractionalPositionOnSellMax ? 6 : maxShareInputScale
+                    scale = canLiquidateFractionalPositionOnSellMax ? quantityScale : maxShareInputScale
                 } else {
                     scale = 0
                 }
@@ -1228,7 +1253,7 @@ final class TradeStore {
         guard let executionPrice, executionPrice > 0 else {
             return nil
         }
-        let scale = allowsFractionalShares ? max(0, precision.shareQuantityDecimals) : 0
+        let scale = allowsFractionalQuantity ? quantityScale : 0
         if (scale == 0 || usesMarketExtendedHoursExecution),
            draft.orderType == .market,
            let protectiveLimit = Self.protectiveMarketLimitPrice(referencePrice: executionPrice, side: .buy, precision: precision) {
@@ -1248,8 +1273,8 @@ final class TradeStore {
             return nil
         }
 
-        let scale = (allowsFractionalShares && (!usesMarketExtendedHoursExecution || assetSupportsExtendedHoursFractionalShares))
-            ? max(0, precision.shareQuantityDecimals)
+        let scale = (allowsFractionalQuantity && (!usesMarketExtendedHoursExecution || assetSupportsExtendedHoursFractionalShares))
+            ? quantityScale
             : 0
         let conversionPrice = draft.side == .buy
             ? (buyNotionalConversionPrice(executionPrice: executionPrice) ?? executionPrice)
@@ -1372,7 +1397,7 @@ final class TradeStore {
             ))
         }
 
-        if usesFractionalQuantity, draft.timeInForce != .day {
+        if usesFractionalQuantity, !supportsFractionalQuantity(for: draft.timeInForce) {
             issues.append(.generic(L10n.Trade.fractionalRequiresDay(locale: locale)))
         }
 
@@ -1481,6 +1506,7 @@ final class TradeStore {
         updateLocale(app.appLanguage.locale)
 
         guard !normalizedSymbol.isEmpty else {
+            resolvedPositionSymbol = nil
             context = nil
             stopQuotes()
             return
@@ -1503,6 +1529,7 @@ final class TradeStore {
             .uppercased()
         if currentAssetSymbol != symbol {
             sizingConversion = nil
+            resolvedPositionSymbol = nil
             context = nil
             optimisticAccount = nil
             optimisticAsset = nil
@@ -1572,6 +1599,7 @@ final class TradeStore {
             optimisticAccount = context.account
             optimisticAsset = context.asset
             optimisticPosition = context.position
+            resolvedPositionSymbol = symbol
             self.context = context
             if !canToggleMarginMode, isMarginEnabled {
                 isMarginEnabled = false
@@ -1803,7 +1831,7 @@ final class TradeStore {
             return nil
         }
         let effectiveScale = (mode == .shares && canLiquidateFractionalPositionOnSellMax && value == availableSellQuantity)
-            ? max(0, precision.shareQuantityDecimals)
+            ? quantityScale
             : scale
         guard Self.rounded(value, scale: effectiveScale, mode: .down) == value else {
             return nil
@@ -1960,7 +1988,7 @@ final class TradeStore {
         if !(timeInForce == .day || timeInForce == .gtc) {
             nextDraft.extendedHours = false
         }
-        if timeInForce != .day,
+        if !supportsFractionalQuantity(for: timeInForce),
            let qty = Self.positiveSizeDecimal(from: nextDraft.quantityText),
            qty.isFractional {
             let floored = Self.rounded(qty, scale: 0, mode: .down)
@@ -2279,7 +2307,7 @@ final class TradeStore {
         case .sell:
             if availableSellQuantity > 0 {
                 if clampedPercent >= 1, canLiquidateFractionalPositionOnSellMax {
-                    scale = max(0, precision.shareQuantityDecimals)
+                    scale = quantityScale
                     rawQuantity = availableSellQuantity
                 } else {
                     scale = maxShareInputScale

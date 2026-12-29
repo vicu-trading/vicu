@@ -32,32 +32,52 @@ struct StockInsightDetailView: View {
     var body: some View {
         ScrollView {
             if let insight {
-                VStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
-                    header(insight)
+                AdaptiveColumns {
+                    Group {
+                        header(insight)
+                            .formPositionMarker("header")
 
-                    textSection(L10n.Markets.insightSectionDrivers, insight.drivers)
-                    textSection(L10n.Markets.insightSectionValuation, insight.valuation)
-                    textSection(L10n.Markets.insightSectionLevels, insight.levels)
-
-                    figureSection(L10n.Markets.insightSectionTrendFigures, trendFigures(insight.metrics))
-                    figureSection(L10n.Markets.insightSectionValuationFigures, valuationFigures(insight.metrics))
-
-                    if !insight.sources.isEmpty {
-                        section(L10n.Markets.themeBriefSectionSources) {
-                            indexedRows(insight.sources) { source in
-                                ThemeBriefSourceRow(source: source)
-                            }
-                        }
+                        textSection(L10n.Markets.insightSectionDrivers, insight.drivers)
+                            .formPositionMarker("drivers")
+                        textSection(L10n.Markets.insightSectionValuation, insight.valuation)
+                            .formPositionMarker("valuation")
+                        textSection(L10n.Markets.insightSectionLevels, insight.levels)
+                            .formPositionMarker("levels")
                     }
+                    .adaptiveColumn(.leading)
 
-                    Text(L10n.Markets.themeBriefDisclaimer)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Group {
+                        figureSection(L10n.Markets.insightSectionTrendFigures, trendFigures(insight.metrics))
+                            .formPositionMarker("trend")
+                        figureSection(L10n.Markets.insightSectionValuationFigures, valuationFigures(insight.metrics))
+                            .formPositionMarker("funds")
+
+                        if !insight.sources.isEmpty {
+                            section(L10n.Markets.themeBriefSectionSources) {
+                                indexedRows(insight.sources) { source in
+                                    ThemeBriefSourceRow(source: source)
+                                }
+                            }
+                            .formPositionMarker("sources")
+                        }
+
+                        Text(L10n.Markets.themeBriefDisclaimer)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .adaptiveColumn(.trailing)
                 }
-                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                .pagePadding()
                 .padding(.top, AppTheme.Spacing.pageTop)
                 .padding(.bottom, AppTheme.Spacing.pageBottom)
+                .overlay(alignment: .bottom) {
+                    Color.clear
+                        .frame(height: 1)
+                        .formEndMarker()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             } else {
                 ContentUnavailableView {
                     Label(L10n.Markets.insightUnavailable, systemImage: AppIcon.Intelligence.copilot)
@@ -73,27 +93,24 @@ struct StockInsightDetailView: View {
                 .frame(maxWidth: .infinity, minHeight: 280)
             }
         }
+        .preservesFormPosition(anchorsEndOnResize: true)
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .navigationTitle(L10n.Markets.insightTitle)
         .navigationBarTitleDisplayMode(.inline)
         .globalNotice()
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBarWhenCompact()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     guard app.requireRegisteredAccount() else { return }
                     assistantLaunch = AssistantLaunch(scope: .stock(symbol: normalizedSymbol))
                 } label: {
-                    Image(systemName: AppIcon.Intelligence.copilot)
+                    Label(L10n.Assistant.title, systemImage: AppIcon.Intelligence.copilot)
                 }
                 .accessibilityLabel(L10n.Assistant.title)
             }
         }
-        .sheet(item: $assistantLaunch) { launch in
-            VicuAssistantSheet(launch: launch) { _ in
-                assistantLaunch = nil
-            }
-        }
+        .assistantSheet($assistantLaunch)
         .task(id: "\(normalizedSymbol)-\(insightRefreshToken)") {
             if app.stockInsight(for: symbol) == nil || app.isStockInsightRefreshing(for: symbol) {
                 let retry = retryRequested
@@ -113,9 +130,9 @@ struct StockInsightDetailView: View {
             Text(subtitleText)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
 
-            Text(insight.headline)
+            StockInsightHeadline(text: insight.headline)
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -198,17 +215,14 @@ struct StockInsightDetailView: View {
             section(title) {
                 VStack(spacing: 0) {
                     ForEach(figures) { figure in
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        AdaptiveLabelValue {
                             Text(figure.title)
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
-
-                            Spacer(minLength: 8)
-
-                            Text(figure.value)
+                        } value: {
+                            Text(verbatim: figure.value)
                                 .font(.callout.monospacedDigit().weight(.medium))
                                 .foregroundStyle(.primary)
-                                .multilineTextAlignment(.trailing)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)

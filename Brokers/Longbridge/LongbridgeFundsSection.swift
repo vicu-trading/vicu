@@ -22,6 +22,7 @@ struct LongbridgeFundsSection: View {
                 tint: riskTint,
                 systemImage: Icon.riskLevel
             )
+            .formPositionMarker("riskLevel")
             BrokerValueRow(
                 title: LongbridgeStrings.marginCall(locale),
                 value: money(funds.marginCall, funds.currency),
@@ -43,6 +44,7 @@ struct LongbridgeFundsSection: View {
                     title: LongbridgeStrings.frozen(locale), value: money(balance.frozen, balance.currency),
                     systemImage: Icon.frozen
                 )
+                .formPositionMarker("frozen-\(balance.currency)")
                 BrokerValueRow(
                     title: LongbridgeStrings.settling(locale), value: money(balance.settling, balance.currency),
                     systemImage: Icon.settling
@@ -51,6 +53,7 @@ struct LongbridgeFundsSection: View {
                     title: LongbridgeStrings.withdrawable(locale), value: money(balance.withdrawable, balance.currency),
                     systemImage: Icon.withdrawable
                 )
+                .formPositionMarker("withdrawable-\(balance.currency)")
             }
         }
     }

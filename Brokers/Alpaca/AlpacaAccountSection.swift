@@ -73,6 +73,7 @@ struct AlpacaAccountSection: View {
                 title: AlpacaStrings.daytradeCount(locale), value: Self.integer(details.daytradeCount),
                 systemImage: Icon.daytradeCount
             )
+            .formPositionMarker("daytradeCount")
             BrokerValueRow(
                 title: AlpacaStrings.patternDayTrader(locale),
                 value: Self.yesNo(details.patternDayTrader, locale: locale),
@@ -88,6 +89,7 @@ struct AlpacaAccountSection: View {
                 value: AppFormatter.money(details.regtBuyingPower, currencyCode: details.currency),
                 systemImage: Icon.regtBuyingPower
             )
+            .formPositionMarker("regtBuyingPower")
             BrokerValueRow(
                 title: AlpacaStrings.daytradingBuyingPower(locale),
                 value: AppFormatter.money(details.daytradingBuyingPower, currencyCode: details.currency),
@@ -98,6 +100,7 @@ struct AlpacaAccountSection: View {
                 value: Self.statusText(details.cryptoStatus, activeText: AlpacaStrings.cryptoActive(locale)),
                 systemImage: Icon.crypto
             )
+            .formPositionMarker("crypto")
             accountIDRow
             BrokerValueRow(
                 title: AlpacaStrings.createdAt(locale),

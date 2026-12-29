@@ -39,6 +39,7 @@ struct AppearanceSettingsView: View {
                     MarketColorPreview(mode: marketColors)
                 }
                 .padding(.vertical, 4)
+                .formPositionMarker("colors")
             } header: {
                 Text("settings.appearance.market_colors")
             } footer: {
@@ -53,6 +54,7 @@ struct AppearanceSettingsView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .padding(.vertical, 4)
+                .formPositionMarker("loading")
                 VStack(spacing: 12) {
                     stylePicker("settings.appearance.pull_refresh", selection: $refreshStyle)
                     VicuBrandMark(style: refreshStyle)
@@ -60,15 +62,19 @@ struct AppearanceSettingsView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .padding(.vertical, 4)
+                .formPositionMarker("refresh")
             }
 
             Section("settings.appearance.app_icon") {
                 AppIconPicker()
+                    .formEndMarker()
             }
         }
+        .preservesFormPosition()
         .globalNotice()
         .navigationTitle(L10n.Settings.appearance)
-        .navigationBarTitleDisplayMode(.inline)
+        .detailListMargins()
+        .adaptiveDetailTitle()
         .appFeedback(.selection, trigger: app.appearanceMode)
         .appFeedback(.selection, trigger: marketColors)
     }

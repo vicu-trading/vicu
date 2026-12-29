@@ -92,17 +92,17 @@ struct AppToastOverlay: View {
 
 private struct AppToastCapsule: View {
     let toast: AppToastMessage
+    private let shape = RoundedRectangle(cornerRadius: 21, style: .continuous)
 
     var body: some View {
         if #available(iOS 26.0, *) {
             content
-                .glassEffect(.regular.tint(Color.white.opacity(0.14)), in: .capsule)
+                .glassEffect(.regular.tint(Color.white.opacity(0.14)), in: shape)
         } else {
             content
-                .background(.ultraThinMaterial, in: Capsule())
+                .background(.ultraThinMaterial, in: shape)
                 .overlay {
-                    Capsule()
-                        .strokeBorder(Color(.separator).opacity(0.16))
+                    shape.strokeBorder(Color(.separator).opacity(0.16))
                 }
                 .shadow(color: .black.opacity(0.14), radius: 18, y: 8)
         }
@@ -113,14 +113,16 @@ private struct AppToastCapsule: View {
             Image(systemName: toast.systemImage)
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(iconTint)
+                .fixedSize()
 
             Text(toast.message)
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(.primary)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 14)
-        .frame(height: 42)
+        .padding(.vertical, 8)
+        .frame(minHeight: 42)
     }
 
     private var iconTint: Color {

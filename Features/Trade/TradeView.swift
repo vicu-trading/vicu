@@ -8,7 +8,6 @@ struct TradeView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var store: TradeStore
-    @State private var confirmation: TradeOrderConfirmationSnapshot?
 
     private let showsCloseButton: Bool
     private let submittedOrderHandler: ((AlpacaOrder) -> Void)?
@@ -31,9 +30,15 @@ struct TradeView: View {
         submittedOrderHandler = onSubmittedOrder
     }
 
+    init(presentedStore: TradeStore) {
+        _store = State(initialValue: presentedStore)
+        showsCloseButton = true
+        submittedOrderHandler = nil
+    }
+
     var body: some View {
         let limitsRequest = store.orderLimitsRequest
-        let supportsExtendedHours = app.isBrokerFeatureEnabled(.extendedHoursTrading)
+        let supportsExtendedHours = app.isBrokerFeatureEnabled(.extendedHoursTrading) && !store.isCryptoAsset
         TradeSimpleView(
             store: store,
             canUseAPI: app.canUseAlpacaAPI,
@@ -69,8 +74,10 @@ struct TradeView: View {
             store.setPrecision(app.activeBrokerPrecision)
             store.setAllowsFractionalShares(app.allowsFractionalShares)
             store.setSupportsBracketOrders(app.isBrokerFeatureEnabled(.bracketOrders))
-            store.setSupportsExtendedHoursTrading(app.isBrokerFeatureEnabled(.extendedHoursTrading))
             store.setActiveAccountID(app.activeAccountContext?.identityID)
+        }
+        .onChange(of: supportsExtendedHours, initial: true) { _, supported in
+            store.setSupportsExtendedHoursTrading(supported)
         }
         .onChange(of: app.appLanguage) { _, language in
             store.updateLocale(language.locale)
@@ -81,12 +88,11 @@ struct TradeView: View {
         .onChange(of: app.activeAccountContext) { _, nextContext in
             store.setPrecision(app.activeBrokerPrecision)
             store.setSupportsBracketOrders(app.isBrokerFeatureEnabled(.bracketOrders))
-            store.setSupportsExtendedHoursTrading(app.isBrokerFeatureEnabled(.extendedHoursTrading))
             store.setActiveAccountID(nextContext?.identityID)
         }
         .onChange(of: app.activeAccountContext?.cacheScopeID) { oldScope, newScope in
             guard oldScope != newScope else { return }
-            confirmation = nil
+            store.review.snapshot = nil
             store.stopQuotes()
             dismiss()
         }
@@ -94,14 +100,14 @@ struct TradeView: View {
             store.setPrecision(app.activeBrokerPrecision)
         }
         .onDisappear {
-            guard confirmation == nil else {
+            guard store.review.snapshot == nil else {
                 return
             }
 
             store.stopQuotes()
         }
         .modifier(TradeConfirmation(
-            confirmation: $confirmation,
+            state: store.review,
             submit: { snapshot in
                 await store.submit(
                     snapshot.order,
@@ -120,7 +126,7 @@ struct TradeView: View {
         let validation = store.validation
         if validation.canSubmit {
             AppFeedback.play(.review)
-            confirmation = TradeOrderConfirmationSnapshot(store: store, environment: app.environment)
+            store.review.snapshot = TradeOrderConfirmationSnapshot(store: store, environment: app.environment)
         } else {
             AppFeedback.play(.warning)
             store.message = validation.errors.first
@@ -156,7 +162,8 @@ private struct TradeSimpleView: View {
     let close: () -> Void
     let review: () -> Void
 
-    @Environment(\.locale) private var locale
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.prefersStackedMetrics) private var prefersStackedMetrics
 
     var body: some View {
         TradeOrderModeHost(
@@ -166,11 +173,11 @@ private struct TradeSimpleView: View {
             showsExtendedHours: showsExtendedHours,
             review: review
         )
-        .padding(.horizontal, 20)
+        .pagePadding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBarWhenCompact()
         .toolbar {
             if showsCloseButton {
                 ToolbarItem(placement: .topBarLeading) {
@@ -183,7 +190,7 @@ private struct TradeSimpleView: View {
             }
 
             ToolbarItem(placement: .topBarTrailing) {
-                TradeOrderTypeMenu(store: store)
+                TradeOrderTypeMenu(store: store, usesShortTitle: sizeClass == .compact || prefersStackedMetrics)
             }
         }
     }
@@ -230,16 +237,13 @@ private struct TradeSimpleNavTitle: View {
     var body: some View {
         if !store.normalizedSymbol.isEmpty {
             VStack(spacing: 1) {
-                HStack(spacing: 5) {
-                    Text(store.draft.side.titleText(locale: locale))
-                        .foregroundStyle(store.draft.side.tradeActionTint)
-
-                    Text(store.normalizedSymbol)
-                        .foregroundStyle(.primary)
-                }
-                .font(.subheadline.weight(.bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                let side = Text(store.draft.side.titleText(locale: locale))
+                    .foregroundStyle(store.draft.side.tradeActionTint)
+                Text("\(side) \(store.normalizedSymbol)")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
 
                 if let subtitle = headerPriceSubtitle {
                     Text(subtitle)
@@ -267,6 +271,7 @@ private struct TradeSimpleNavTitle: View {
 
 private struct TradeOrderTypeMenu: View {
     let store: TradeStore
+    let usesShortTitle: Bool
 
     @Environment(\.locale) private var locale
 
@@ -299,14 +304,16 @@ private struct TradeOrderTypeMenu: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Text(orderTypeTitle)
+                Text(usesShortTitle ? store.draft.orderType.titleText(locale: locale) : orderTypeTitle)
                     .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.secondary)
             }
             .foregroundStyle(.primary)
         }
+        .accessibilityLabel(orderTypeTitle)
     }
 
     private var orderTypeTitle: String {
@@ -321,7 +328,23 @@ private struct TradeOrderTypeMenu: View {
     }
 }
 
+private enum TradeDensity {
+    case regular
+    case compact
+
+    var heroHeight: CGFloat { self == .regular ? 84 : 58 }
+    var heroSpacing: CGFloat { self == .regular ? 10 : 2 }
+    var heroTopSpacing: CGFloat { self == .regular ? 12 : 0 }
+    var heroBottomSpacing: CGFloat { self == .regular ? 16 : 2 }
+    var fontScale: CGFloat { self == .regular ? 1 : 0.78 }
+    var rowInset: CGFloat { self == .regular ? 10 : 4 }
+    var sectionSpacing: CGFloat { self == .regular ? 12 : 4 }
+    var actionSpacing: CGFloat { self == .regular ? 8 : 4 }
+    var keyHeight: CGFloat { self == .regular ? 55 : 44 }
+}
+
 private struct TradeMarketContentLayout: View {
+    @Environment(\.tabBarPlacement) private var tabBarPlacement
     let store: TradeStore
     let canUseAPI: Bool
     let environment: TradeEnvironment
@@ -330,46 +353,109 @@ private struct TradeMarketContentLayout: View {
 
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
+    @Environment(\.adaptiveProfile) private var adaptiveProfile
     @Environment(\.locale) private var locale
 
     var body: some View {
+        GeometryReader { proxy in
+            let split = adaptiveProfile.columns.split(in: proxy.adaptiveWindow)
+            let height = tabBarPlacement == .topBar
+                ? adaptiveProfile.orderEntryHeight(in: proxy.size, split: split)
+                : proxy.size.height
+            let layout = split.map { AnyLayout(HStackLayout(alignment: .bottom, spacing: $0.spacing)) }
+                ?? AnyLayout(VStackLayout(spacing: 0))
+
+            ViewThatFits(in: .vertical) {
+                if !adaptiveProfile.usesCompactOrderEntry(height: height, split: split) {
+                    orderEntry(layout: layout, split: split, density: .regular)
+                }
+                if let split {
+                    orderEntry(layout: layout, split: split, density: .compact)
+                }
+                compactOrderEntry
+            }
+            .frame(width: proxy.size.width, height: height)
+            .frame(maxHeight: .infinity)
+        }
+    }
+
+    private func orderEntry(layout: AnyLayout, split: AdaptiveSplit?, density: TradeDensity) -> some View {
+        layout {
+            orderColumn(density: density)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(width: split?.leadingWidth)
+
+            keypadColumn(density: density)
+                .frame(maxWidth: .infinity)
+                .frame(width: split?.trailingWidth)
+        }
+    }
+
+    private var compactOrderEntry: some View {
+        VStack(spacing: TradeDensity.compact.sectionSpacing) {
+            TradeSimpleHeroInput(store: store, canUseAPI: canUseAPI, density: .compact)
+            GeometryReader { viewport in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        GlobalNoticeStrip()
+                        TradeSimpleOrderCard(store: store, showsExtendedHours: showsExtendedHours, density: .compact)
+                            .padding(.bottom, TradeDensity.compact.sectionSpacing)
+                        keypadColumn(density: .compact)
+                    }
+                    .frame(minHeight: viewport.size.height, alignment: .bottom)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .defaultScrollAnchor(.top, for: .sizeChanges)
+            }
+        }
+    }
+
+    private func orderColumn(density: TradeDensity) -> some View {
         VStack(spacing: 0) {
             ViewThatFits(in: .vertical) {
                 GlobalNoticeStrip()
-                    .padding(.horizontal, -20)
+                    .pageBleed()
                     .fixedSize(horizontal: false, vertical: true)
                 Color.clear.frame(height: 0)
             }
             .layoutPriority(-1)
 
-            Spacer(minLength: 12).layoutPriority(-2)
+            Spacer(minLength: density.heroTopSpacing).layoutPriority(-2)
 
-            TradeSimpleHeroInput(store: store, canUseAPI: canUseAPI)
+            TradeSimpleHeroInput(store: store, canUseAPI: canUseAPI, density: density)
 
-            Spacer(minLength: 16).layoutPriority(-2)
+            Spacer(minLength: density.heroBottomSpacing).layoutPriority(-2)
 
-            TradeSimpleOrderCard(store: store, showsExtendedHours: showsExtendedHours)
-                .padding(.bottom, 12)
+            TradeSimpleOrderCard(store: store, showsExtendedHours: showsExtendedHours, density: density)
+                .padding(.bottom, density.sectionSpacing)
+        }
+    }
 
+    private func keypadColumn(density: TradeDensity) -> some View {
+        VStack(spacing: 0) {
             TradeSimpleQuickFillSection(store: store)
-                .padding(.bottom, 10)
+                .padding(.bottom, density.sectionSpacing)
 
             TradeSimpleActionSection(
                 store: store,
                 canUseAPI: canUseAPI,
                 review: review
             )
-            .padding(.bottom, 8)
+            .padding(.bottom, density.actionSpacing)
 
-            TradeNumberPad(action: handleMarketKey(_:))
+            TradeNumberPad(rowHeight: density.keyHeight, action: handleMarketKey(_:))
                 .onAppear { AppFeedback.shared.prepareHaptics() }
-                .padding(.bottom, 6)
+                .padding(.bottom, density.actionSpacing)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func handleMarketKey(_ key: TradeNumberPadKey) {
         let current = store.activeInputText
+        if key == .backspace, TradeSellMaxPreview(store) != nil {
+            store.setSimpleInputText(current)
+            AppFeedback.play(.keypadDelete)
+            return
+        }
         let updated: String
         switch store.sizingMode {
         case .notional:
@@ -402,25 +488,68 @@ private struct TradeMarketContentLayout: View {
     }
 }
 
+private struct TradeSellMaxPreview {
+    let quantityText: String
+    let estimatedNotional: Decimal?
+
+    @MainActor
+    init?(_ store: TradeStore) {
+        guard let percent = store.activeQuickFillPercent, percent >= 1,
+              store.draft.side == .sell, store.sizingMode == .shares else { return nil }
+        let submission = store.resolvedSubmissionDraft(for: store.draft)
+        guard submission.allowsLedgerDustSweep,
+              let quantity = NumberParser.decimal(from: submission.quantityText), quantity > 0 else { return nil }
+        quantityText = submission.quantityText
+        estimatedNotional = store.estimatedExecutionPrice.flatMap { $0 > 0 ? quantity * $0 : nil }
+    }
+}
+
+private extension TradeStore {
+    var availableSellDisplayText: String {
+        guard hasResolvedPosition else { return AppFormatter.placeholder }
+        let quantity = canLiquidateFractionalPositionOnSellMax ? ledgerAvailableSellQuantity : availableSellQuantity
+        let text = AppPrecision.plainDecimalString(quantity, scale: BrokerPrecision.maxShareQuantityDecimals)
+        return normalizedSymbol.isEmpty ? text : "\(text) \(normalizedSymbol)"
+    }
+
+    var availableSellDisplayValue: Decimal {
+        guard canLiquidateFractionalPositionOnSellMax, ledgerAvailableSellQuantity > availableSellQuantity else {
+            return availableSellMarketValue
+        }
+        if let price = estimatedExecutionPrice, price > 0 {
+            return ledgerAvailableSellQuantity * price
+        }
+        guard ledgerPositionQuantity > 0, positionMarketValue > 0 else { return 0 }
+        return positionMarketValue * (ledgerAvailableSellQuantity / ledgerPositionQuantity)
+    }
+}
+
 private struct TradeSimpleHeroInput: View {
     let store: TradeStore
     let canUseAPI: Bool
+    let density: TradeDensity
 
     @Environment(\.locale) private var locale
 
     var body: some View {
-        VStack(alignment: .center, spacing: 14) {
+        let preview = TradeSellMaxPreview(store)
+        let formattedPrimaryText = TradeInputFormat.formattedDisplay(preview?.quantityText ?? store.activeInputText)
+        let sizes = fontSizes(for: formattedPrimaryText.count)
+        let primaryFontSize = density.fontScale * sizes.primary
+        let unitFontSize = density.fontScale * sizes.unit
+        let secondaryEstimateText = estimateText(notional: preview?.estimatedNotional ?? store.estimatedNotional)
+        VStack(alignment: .center, spacing: density.heroSpacing) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(formattedPrimaryText)
                     .font(.system(size: primaryFontSize, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(showsSizeError ? AppTheme.ColorToken.error : .primary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.68)
+                    .minimumScaleFactor(preview == nil ? 0.68 : 0.45)
                     .overlay(alignment: .trailing) {
                         TradeBlinkingCursor(
                             color: store.draft.side.tradeActionTint,
                             width: 2.5,
-                            height: cursorHeight
+                            height: round(primaryFontSize * 0.80)
                         )
                         .offset(x: 5)
                     }
@@ -433,7 +562,7 @@ private struct TradeSimpleHeroInput: View {
                     .fixedSize(horizontal: true, vertical: false)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 84, alignment: .center)
+            .frame(height: density.heroHeight, alignment: .center)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(formattedPrimaryText) \(primaryUnitLabel)")
 
@@ -455,7 +584,7 @@ private struct TradeSimpleHeroInput: View {
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .foregroundStyle(estimateColor)
                         .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
+                        .minimumScaleFactor(0.75)
                 }
                 .padding(.horizontal, 16)
                 .frame(minWidth: 160, minHeight: 36, maxHeight: 36)
@@ -463,7 +592,8 @@ private struct TradeSimpleHeroInput: View {
                     AppTheme.ColorToken.groupedSurface,
                     in: Capsule()
                 )
-                .contentShape(Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(TradeFlatPressButtonStyle())
             .disabled(!canToggleSizingMode)
@@ -491,38 +621,17 @@ private struct TradeSimpleHeroInput: View {
         store.showsSizeError(canUseAPI: canUseAPI)
     }
 
-    private var formattedPrimaryText: String {
-        TradeInputFormat.formattedDisplay(rawInputText)
-    }
-
-    private var primaryFontSize: CGFloat {
-        switch formattedPrimaryText.count {
+    private func fontSizes(for length: Int) -> (primary: CGFloat, unit: CGFloat) {
+        switch length {
         case 0...5:
-            return 68
+            return (68, 32)
         case 6...7:
-            return 56
+            return (56, 28)
         case 8...10:
-            return 44
+            return (44, 24)
         default:
-            return 34
+            return (34, 20)
         }
-    }
-
-    private var unitFontSize: CGFloat {
-        switch formattedPrimaryText.count {
-        case 0...5:
-            return 32
-        case 6...7:
-            return 28
-        case 8...10:
-            return 24
-        default:
-            return 20
-        }
-    }
-
-    private var cursorHeight: CGFloat {
-        round(primaryFontSize * 0.80)
     }
 
     private var primaryUnitLabel: String {
@@ -548,7 +657,7 @@ private struct TradeSimpleHeroInput: View {
         }
     }
 
-    private var secondaryEstimateText: String {
+    private func estimateText(notional: Decimal?) -> String {
         let symbol = store.normalizedSymbol.isEmpty
             ? L10n.Trade.simpleShares(locale: locale)
             : store.normalizedSymbol
@@ -561,12 +670,12 @@ private struct TradeSimpleHeroInput: View {
             guard let estimatedQty = store.estimatedQuantity else {
                 return "≈ \(AppFormatter.placeholder) \(symbol)"
             }
-            return "≈ \(TradeFormat.quantity(estimatedQty)) \(symbol)"
+            return "≈ \(TradeFormat.quantity(estimatedQty, scale: store.quantityScale)) \(symbol)"
         case .shares:
             guard TradeInputFormat.hasPositiveValue(rawInputText) else {
                 return "≈ \(AppFormatter.money(Decimal.zero, currencyCode: store.currencyCode))"
             }
-            guard let estimatedNotional = store.estimatedNotional, estimatedNotional > 0 else {
+            guard let estimatedNotional = notional, estimatedNotional > 0 else {
                 return "≈ \(AppFormatter.placeholder)"
             }
             return "≈ \(AppFormatter.money(estimatedNotional, currencyCode: store.currencyCode))"
@@ -619,14 +728,15 @@ private struct TradeSimpleHeroInput: View {
 private struct TradeSimpleOrderCard: View {
     let store: TradeStore
     let showsExtendedHours: Bool
+    let density: TradeDensity
 
     @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(spacing: 0) {
-            fundingRow
+            TradeFundingSummary(store: store, showsDetails: true)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 13)
+                .padding(.vertical, density.rowInset + 3)
 
             if showsExtendedHours && store.supportsExtendedHoursTrading {
                 AppSheetDivider()
@@ -634,7 +744,7 @@ private struct TradeSimpleOrderCard: View {
 
                 extendedHoursRow
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, density.rowInset)
             }
 
             if store.canToggleMarginMode {
@@ -643,7 +753,7 @@ private struct TradeSimpleOrderCard: View {
 
                 marginRow
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, density.rowInset)
             }
         }
         .background(
@@ -652,87 +762,27 @@ private struct TradeSimpleOrderCard: View {
         )
     }
 
-    private var fundingRow: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(fundingTitle)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-
-                if let fundingSubtitle {
-                    Text(fundingSubtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(fundingPrimaryValue)
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .contentTransition(.numericText())
-                    .animation(.snappy(duration: 0.16), value: fundingPrimaryValue)
-
-                if let fundingSecondaryValue {
-                    Text(fundingSecondaryValue)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-            }
-        }
-    }
-
     private var extendedHoursRow: some View {
-        HStack(spacing: 12) {
+        Toggle(isOn: extendedHoursBinding) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.Trade.limitExtendedHours(locale: locale))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
 
                 if store.draft.extendedHours {
                     Text(L10n.Trade.simpleExtendedHoursProtectiveHint(locale: locale))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-
-            Spacer(minLength: 8)
-
-            Toggle("", isOn: extendedHoursBinding)
-                .labelsHidden()
-                .controlSize(.small)
-                .tint(.green)
-                .accessibilityLabel(L10n.Trade.limitExtendedHours(locale: locale))
+            .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(minHeight: 44)
+        .tint(.green)
     }
 
     private var marginRow: some View {
-        HStack(spacing: 12) {
-            TradeMarginToggleLabel(store: store)
-
-            Spacer(minLength: 8)
-
-            Toggle("", isOn: marginBinding)
-                .labelsHidden()
-                .controlSize(.small)
-                .tint(AppTheme.ColorToken.warning)
-                .accessibilityLabel(
-                    store.draft.side == .buy
-                        ? L10n.Trade.marginToggleBuy(locale: locale)
-                        : L10n.Trade.marginToggleSell(locale: locale)
-                )
-        }
+        TradeMarginToggle(store: store, isOn: marginBinding)
     }
 
     private var extendedHoursBinding: Binding<Bool> {
@@ -756,47 +806,6 @@ private struct TradeSimpleOrderCard: View {
                 }
             }
         )
-    }
-
-    private var fundingTitle: String {
-        switch store.draft.side {
-        case .buy:
-            return store.isMarginEnabled
-                ? L10n.Trade.simpleMarginBuyingPower(locale: locale)
-                : L10n.Trade.simpleCashBuyingPower(locale: locale)
-        case .sell:
-            return store.isShortSellModeActive
-                ? L10n.Trade.simpleShortBuyingPower(locale: locale)
-                : L10n.Trade.simpleAvailablePosition(locale: locale)
-        }
-    }
-
-    private var fundingSubtitle: String? {
-        if !store.assetSupportsFractionalShares {
-            return L10n.Trade.simpleWholeSharesOnly(locale: locale)
-        }
-        return nil
-    }
-
-    private var fundingPrimaryValue: String {
-        switch store.draft.side {
-        case .buy:
-            return AppFormatter.money(store.effectiveBuyingPower, currencyCode: store.currencyCode)
-        case .sell:
-            if store.isShortSellModeActive {
-                return AppFormatter.money(store.accountBuyingPower, currencyCode: store.currencyCode)
-            }
-            let qty = TradeFormat.quantity(store.availableSellQuantity)
-            let symbol = store.normalizedSymbol
-            return symbol.isEmpty ? qty : "\(qty) \(symbol)"
-        }
-    }
-
-    private var fundingSecondaryValue: String? {
-        if store.draft.side == .sell, store.availableSellQuantity > 0 {
-            return "≈ \(AppFormatter.money(store.availableSellMarketValue, currencyCode: store.currencyCode))"
-        }
-        return nil
     }
 }
 
@@ -910,22 +919,27 @@ private struct TradeLimitContentLayout: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 14) {
+                AdaptiveColumns(spacing: 14) {
                     TradeLimitAssetHeader(store: store)
-                        .padding(.top, 10)
                         .padding(.bottom, 2)
+                        .adaptiveColumn(.leading)
 
                     TradeLimitPriceCard(store: store, focusedField: $focusedField)
                         .id("limitPriceCard")
+                        .adaptiveColumn(.leading)
 
                     TradeLimitQuantityCard(store: store, canUseAPI: canUseAPI, focusedField: $focusedField)
                         .id("limitQuantityCard")
+                        .adaptiveColumn(.trailing)
 
                     TradeLimitTakeProfitStopLossCard(store: store, focusedField: $focusedField)
                         .id("limitBracketCard")
+                        .adaptiveColumn(.trailing)
 
                     TradeLimitOptionsBar(store: store, showsExtendedHours: showsExtendedHours)
+                        .adaptiveColumn(.leading)
                 }
+                .padding(.top, 10)
                 .padding(.bottom, 16)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
@@ -965,20 +979,22 @@ private struct TradeLimitContentLayout: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            GlobalNoticeStrip().padding(.horizontal, -20)
+            GlobalNoticeStrip().pageBleed()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 6) {
-                TradeLimitStatusSection(store: store, canUseAPI: canUseAPI)
+            TrailingColumn {
+                VStack(spacing: 6) {
+                    TradeLimitStatusSection(store: store, canUseAPI: canUseAPI)
 
-                TradeLimitActionSection(
-                    store: store,
-                    canUseAPI: canUseAPI,
-                    review: {
-                        focusedField = nil
-                        review()
-                    }
-                )
+                    TradeLimitActionSection(
+                        store: store,
+                        canUseAPI: canUseAPI,
+                        review: {
+                            focusedField = nil
+                            review()
+                        }
+                    )
+                }
             }
             .padding(.top, 8)
             .padding(.bottom, 8)
@@ -990,37 +1006,66 @@ private struct TradeLimitContentLayout: View {
     }
 }
 
-private struct TradeLimitAssetHeader: View {
+private struct TradeValueRow<Title: View, Value: View>: View {
+    @ViewBuilder let title: Title
+    @ViewBuilder let value: Value
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                title
+                Spacer(minLength: 0)
+                value
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                title
+                value
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct TradeFundingSummary: View {
     let store: TradeStore
+    let showsDetails: Bool
 
     @Environment(\.locale) private var locale
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(availableLabel)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+        TradeValueRow {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(fundingTitle)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
 
-            Spacer(minLength: 8)
+                if showsDetails, let fundingSubtitle {
+                    Text(fundingSubtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } value: {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(fundingPrimaryValue)
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.primary)
+                    .contentTransition(.numericText())
+                    .animation(.snappy(duration: 0.16), value: fundingPrimaryValue)
 
-            Text(availablePrimaryValue)
-                .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .contentTransition(.numericText())
-                .animation(.snappy(duration: 0.16), value: availablePrimaryValue)
+                if showsDetails, let fundingSecondaryValue {
+                    Text(fundingSecondaryValue)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(
-            AppTheme.ColorToken.groupedSurface,
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-        )
     }
 
-    private var availableLabel: String {
+    private var fundingTitle: String {
         switch store.draft.side {
         case .buy:
             return store.isMarginEnabled
@@ -1033,7 +1078,14 @@ private struct TradeLimitAssetHeader: View {
         }
     }
 
-    private var availablePrimaryValue: String {
+    private var fundingSubtitle: String? {
+        if !store.assetSupportsFractionalShares {
+            return L10n.Trade.simpleWholeSharesOnly(locale: locale)
+        }
+        return nil
+    }
+
+    private var fundingPrimaryValue: String {
         switch store.draft.side {
         case .buy:
             return AppFormatter.money(store.effectiveBuyingPower, currencyCode: store.currencyCode)
@@ -1041,10 +1093,29 @@ private struct TradeLimitAssetHeader: View {
             if store.isShortSellModeActive {
                 return AppFormatter.money(store.accountBuyingPower, currencyCode: store.currencyCode)
             }
-            let qty = TradeFormat.quantity(store.availableSellQuantity)
-            let symbol = store.normalizedSymbol
-            return symbol.isEmpty ? qty : "\(qty) \(symbol)"
+            return store.availableSellDisplayText
         }
+    }
+
+    private var fundingSecondaryValue: String? {
+        if store.draft.side == .sell, store.availableSellQuantity > 0 {
+            return "≈ \(AppFormatter.money(store.availableSellDisplayValue, currencyCode: store.currencyCode))"
+        }
+        return nil
+    }
+}
+
+private struct TradeLimitAssetHeader: View {
+    let store: TradeStore
+
+    var body: some View {
+        TradeFundingSummary(store: store, showsDetails: false)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(
+                AppTheme.ColorToken.groupedSurface,
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
     }
 }
 
@@ -1117,28 +1188,37 @@ private struct TradeLimitQuantityCard: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
+        let preview = TradeSellMaxPreview(store)
+        let displayQuantity = isFocused || store.draft.quantityText.isEmpty
+            ? nil : preview?.quantityText ?? store.draft.quantityText
+        let quantityColor: Color = showsSizeError ? AppTheme.ColorToken.error : .primary
         VStack(spacing: 14) {
-            HStack(spacing: 8) {
-                Text(L10n.Trade.limitNumberOfShares(locale: locale))
+            TradeValueRow {
+                (store.isCryptoAsset
+                    ? Text(L10n.PositionDetail.quantity)
+                    : Text(L10n.Trade.limitNumberOfShares(locale: locale)))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(isFocused ? .primary : .secondary)
-
-                Spacer(minLength: 8)
-
-                HStack(spacing: 5) {
-                    Text(
-                        store.draft.side == .buy
-                            ? L10n.Trade.simpleEstimatedDebit(locale: locale)
-                            : L10n.Trade.simpleEstimatedCredit(locale: locale)
-                    )
-                    .foregroundStyle(.secondary)
-
-                    Text(AppFormatter.money(store.estimatedNotional, currencyCode: store.currencyCode))
-                        .foregroundStyle(estimatedNotionalColor)
+            } value: {
+                let label = Text(
+                    store.draft.side == .buy
+                        ? L10n.Trade.simpleEstimatedDebit(locale: locale)
+                        : L10n.Trade.simpleEstimatedCredit(locale: locale)
+                )
+                .foregroundStyle(.secondary)
+                let amount = Text(AppFormatter.money(preview?.estimatedNotional ?? store.estimatedNotional, currencyCode: store.currencyCode))
+                    .foregroundStyle(estimatedNotionalColor)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 5) {
+                        label
+                        amount
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        label
+                        amount
+                    }
                 }
                 .font(.subheadline.weight(.semibold).monospacedDigit())
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
             }
 
             ZStack {
@@ -1158,10 +1238,22 @@ private struct TradeLimitQuantityCard: View {
                         .keyboardType(store.manualShareInputScale > 0 ? .decimalPad : .numberPad)
                         .focused(focusedField, equals: .quantity)
                         .multilineTextAlignment(.center)
-                        .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(showsSizeError ? AppTheme.ColorToken.error : .primary)
+                        .font(.system(size: store.isCryptoAsset ? 22 : 34, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(displayQuantity == nil ? quantityColor : .clear)
                         .tint(store.draft.side.tradeActionTint)
-                        .frame(maxWidth: 180)
+                        .frame(maxWidth: store.isCryptoAsset ? 240 : 180)
+                        .overlay {
+                            if let displayQuantity {
+                                Text(displayQuantity)
+                                    .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
+                                    .foregroundStyle(quantityColor)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.4)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .accessibilityValue(displayQuantity ?? store.draft.quantityText)
 
                     Text(unitLabel)
                         .font(.system(size: 18, weight: .semibold, design: .rounded))
@@ -1169,7 +1261,8 @@ private struct TradeLimitQuantityCard: View {
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                 }
-                .padding(.horizontal, 34)
+                .padding(.leading, store.isCryptoAsset ? 0 : 44)
+                .padding(.trailing, 44)
                 .frame(maxWidth: .infinity)
                 .frame(height: 50, alignment: .center)
 
@@ -1183,8 +1276,8 @@ private struct TradeLimitQuantityCard: View {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 18, weight: .medium))
                                 .foregroundStyle(Color(.tertiaryLabel))
-                                .frame(width: 34, height: 34)
-                                .contentShape(Circle())
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(L10n.Trade.simpleDelete(locale: locale))
@@ -1678,31 +1771,23 @@ private struct TradeLimitOptionsBar: View {
                 AppSheetDivider()
                     .padding(.horizontal, 16)
 
-                HStack(spacing: 12) {
+                Toggle(isOn: extendedHoursBinding) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L10n.Trade.limitExtendedHours(locale: locale))
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(store.draft.takeProfitStopLossEnabled ? .secondary : .primary)
-                            .lineLimit(1)
+                            .foregroundStyle(.primary)
 
                         if store.draft.takeProfitStopLossEnabled {
                             Text(L10n.Trade.limitTakeProfitStopLossRegularHoursOnly(locale: locale))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-
-                    Spacer(minLength: 8)
-
-                    Toggle("", isOn: extendedHoursBinding)
-                        .labelsHidden()
-                        .controlSize(.small)
-                        .tint(.green)
-                        .disabled(store.draft.takeProfitStopLossEnabled)
-                        .accessibilityLabel(L10n.Trade.limitExtendedHours(locale: locale))
+                    .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(minHeight: 44)
+                .tint(.green)
+                .disabled(store.draft.takeProfitStopLossEnabled)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
             }
@@ -1711,21 +1796,7 @@ private struct TradeLimitOptionsBar: View {
                 AppSheetDivider()
                     .padding(.horizontal, 16)
 
-                HStack(spacing: 12) {
-                    TradeMarginToggleLabel(store: store)
-
-                    Spacer(minLength: 8)
-
-                    Toggle("", isOn: marginBinding)
-                        .labelsHidden()
-                        .controlSize(.small)
-                        .tint(AppTheme.ColorToken.warning)
-                        .accessibilityLabel(
-                            store.draft.side == .buy
-                                ? L10n.Trade.marginToggleBuy(locale: locale)
-                                : L10n.Trade.marginToggleSell(locale: locale)
-                        )
-                }
+                TradeMarginToggle(store: store, isOn: marginBinding)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
             }
@@ -1891,6 +1962,20 @@ private struct TradeOrderLimitsTaskID: Hashable {
     let refreshToken: UInt64
 }
 
+private struct TradeMarginToggle: View {
+    let store: TradeStore
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            TradeMarginToggleLabel(store: store)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(minHeight: 44)
+        .tint(AppTheme.ColorToken.warning)
+    }
+}
+
 private struct TradeMarginToggleLabel: View {
     @Environment(\.locale) private var locale
     let store: TradeStore
@@ -1904,15 +1989,19 @@ private struct TradeMarginToggleLabel: View {
             )
             .font(.subheadline.weight(.medium))
             .foregroundStyle(store.isMarginEnabled ? AppTheme.ColorToken.warning : .primary)
-            .lineLimit(1)
 
             if let marginBuyingPower {
-                Text("\(L10n.Trade.simpleMarginBuyingPower(locale: locale)) \(AppFormatter.money(marginBuyingPower, currencyCode: store.currencyCode))")
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                let label = L10n.Trade.simpleMarginBuyingPower(locale: locale)
+                let amount = AppFormatter.money(marginBuyingPower, currencyCode: store.currencyCode)
+                ViewThatFits(in: .horizontal) {
+                    Text("\(label) \(amount)")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(label)
+                        Text(amount)
+                    }
+                }
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
             }
         }
     }
@@ -2090,7 +2179,8 @@ struct TradeSimpleQuickFillRow: View {
                             fillColor(isSelected: isSelected),
                             in: RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
                         )
-                        .contentShape(RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(TradeFlatPressButtonStyle())
                 .disabled(isDisabled)
@@ -2160,6 +2250,7 @@ enum TradeNumberPadKey: Identifiable, Equatable {
 }
 
 struct TradeNumberPad: View {
+    var rowHeight: CGFloat = 55
     let action: (TradeNumberPadKey) -> Void
 
     @Environment(\.locale) private var locale
@@ -2190,7 +2281,7 @@ struct TradeNumberPad: View {
         } label: {
             TradeNumberPadKeyLabel(key: key)
                 .frame(maxWidth: .infinity)
-                .frame(height: 55)
+                .frame(height: rowHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(TradeNumberPadButtonStyle())
@@ -2257,10 +2348,10 @@ private enum TradeFormat {
         AppFormatter.price(value, category: .stock, currencyCode: currency)
     }
 
-    static func quantity(_ value: Decimal) -> String {
+    static func quantity(_ value: Decimal, scale: Int) -> String {
         let normalized = AppPrecision.plainDecimalString(
             value,
-            scale: AppPrecision.current.shareQuantityDecimals
+            scale: scale
         )
         return normalized.isEmpty ? "0" : normalized
     }

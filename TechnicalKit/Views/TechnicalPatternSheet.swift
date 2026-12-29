@@ -24,10 +24,9 @@ struct TechnicalPatternSheet: View {
     }
 
     var body: some View {
-        AppActionSheetContainer(
+        AppChartSheet(
             title: "\(symbol) \(title)" as String,
-            fallbackHeight: 600,
-            allowsLargeDetent: true
+            fallbackHeight: 600
         ) {
             VStack(spacing: AppTheme.Spacing.group) {
                 VStack(alignment: .leading, spacing: 10) {

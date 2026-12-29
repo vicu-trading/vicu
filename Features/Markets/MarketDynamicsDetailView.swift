@@ -6,6 +6,7 @@ struct MarketDynamicsDetailView: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    let onInteract: () -> Void
     let onAskCopilot: () -> Void
 
     private enum Segment: Hashable {
@@ -15,6 +16,7 @@ struct MarketDynamicsDetailView: View {
 
     @State private var selectedSegment: Segment = .insights
     @State private var segmentFeedbackTrigger = 0
+    @State private var hasLoaded = false
     @State private var rotationSharePayload: ThemeRotationSharePayload?
 
     private var pulse: CloudMarketPulse? { app.cloudMarketPulse }
@@ -33,6 +35,7 @@ struct MarketDynamicsDetailView: View {
             get: { segment },
             set: { newValue in
                 guard newValue != selectedSegment else { return }
+                onInteract()
                 selectedSegment = newValue
                 segmentFeedbackTrigger += 1
             }
@@ -84,9 +87,12 @@ struct MarketDynamicsDetailView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                .pagePadding()
                 .padding(.top, AppTheme.Spacing.pageTop)
                 .padding(.bottom, AppTheme.Spacing.pageBottom)
+            } else if !hasLoaded {
+                VicuLoadingView()
+                    .frame(maxWidth: .infinity, minHeight: 280)
             } else {
                 ContentUnavailableView {
                     Label(L10n.Markets.dynamicsUnavailable, systemImage: AppIcon.Intelligence.copilot)
@@ -103,20 +109,24 @@ struct MarketDynamicsDetailView: View {
                 .frame(maxWidth: .infinity, minHeight: 280)
             }
         }
+        .onScrollPhaseChange { _, phase in
+            if phase == .interacting { onInteract() }
+        }
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
-        .navigationTitle(L10n.Markets.dynamicsTitle)
+        .navigationTitle(Text(verbatim: L10n.string("markets.dynamics.title", locale: locale)))
         .navigationBarTitleDisplayMode(.inline)
         .globalNotice()
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBarWhenCompact()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
+                    onInteract()
                     rotationSharePayload = ThemeRotationSharePayload(
                         themes: app.investmentThemes,
                         temperatureScore: temperature?.score
                     )
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
+                    Label(L10n.Common.share, systemImage: "square.and.arrow.up")
                         .foregroundStyle(.primary)
                 }
                 .disabled(!app.investmentThemes.contains { $0.quote != nil })
@@ -149,6 +159,9 @@ struct MarketDynamicsDetailView: View {
         async let pulse: Void = app.fetchCloudMarketPulse(forceRefresh: forceRefresh)
         async let temperature: Void = app.fetchCloudMarketTemperature(forceRefresh: forceRefresh)
         _ = await (pulse, temperature)
+        if !Task.isCancelled {
+            hasLoaded = true
+        }
     }
 
     @ViewBuilder

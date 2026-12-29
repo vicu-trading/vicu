@@ -157,10 +157,12 @@ extension AppModel {
             guard requireBrokerAccount() else {
                 return true
             }
-            if armsCancellation {
+            let cachedOrder = portfolio.orders.first { $0.id == orderID }
+            if armsCancellation, cachedOrder?.supportsCancellation != false {
                 pendingCancellationOrderID = orderID
                 selectedTab = .orders
             } else {
+                pendingCancellationOrderID = nil
                 openOrderDetail(orderID: orderID, symbol: symbol)
             }
         case .theme(let slug):

@@ -20,6 +20,7 @@ struct SignalSharePayload: Identifiable {
     }
 
     let id = UUID()
+    let posterSession = SharePosterSession()
     let symbol: String
     let displayName: String
     let horizon: SignalHorizon
@@ -107,6 +108,7 @@ struct SignalShareSheet: View {
 
     var body: some View {
         SharePosterSheet(
+            session: payload.posterSession,
             title: L10n.Signals.shareTitle,
             previewAccessibility: L10n.Signals.sharePreviewAccessibility,
             sharePreviewTitle: L10n.Signals.format("share.preview_title", locale: locale, payload.symbol),

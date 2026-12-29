@@ -226,17 +226,31 @@ private struct ConsentCheckboxToggleStyle: ToggleStyle {
 
 private struct LongbridgeNetworkPathDiagram: View {
     var body: some View {
-        HStack(spacing: 8) {
-            Text(verbatim: "Vicu")
-            hop(isBlocked: false)
-            Text(L10n.Broker.longbridgeNetworkNoticeHopProvider)
-            hop(isBlocked: true)
-            Text(L10n.Broker.longbridgeNetworkNoticeHopLongbridge)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                Text(verbatim: "Vicu")
+                hop(isBlocked: false)
+                Text(L10n.Broker.longbridgeNetworkNoticeHopProvider)
+                hop(isBlocked: true)
+                Text(L10n.Broker.longbridgeNetworkNoticeHopLongbridge)
+            }
+            .fixedSize(horizontal: true, vertical: true)
+
+            VStack(spacing: 4) {
+                Text(verbatim: "Vicu")
+                Image(systemName: "arrow.down")
+                Text(L10n.Broker.longbridgeNetworkNoticeHopProvider)
+                Image(systemName: "xmark")
+                    .fontWeight(.bold)
+                    .foregroundStyle(AppTheme.ColorToken.warning)
+                Text(L10n.Broker.longbridgeNetworkNoticeHopLongbridge)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 8)
         }
         .font(AppTypography.caption)
         .foregroundStyle(.secondary)
-        .lineLimit(1)
-        .minimumScaleFactor(0.85)
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 32)
         .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -258,7 +272,7 @@ private struct LongbridgeNetworkPathDiagram: View {
                     .background(Color(.secondarySystemGroupedBackground), in: Circle())
             }
         }
-        .frame(maxWidth: .infinity)
+        .frame(width: 28)
     }
 }
 

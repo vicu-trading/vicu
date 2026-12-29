@@ -2,6 +2,7 @@ import Foundation
 import RxSwift
 
 struct OrdersFilterResult {
+    var criteria: OrdersFilterCriteria?
     var orders: [AlpacaOrder] = []
     var availableSymbols: [String] = []
 }
@@ -262,6 +263,7 @@ final class OrdersFilterPipeline {
             .combineLatest(ordersSubject, criteriaSubject)
             .map { orders, criteria in
                 OrdersFilterResult(
+                    criteria: criteria,
                     orders: criteria.filteredOrders(from: orders),
                     availableSymbols: Self.availableSymbols(from: orders)
                 )

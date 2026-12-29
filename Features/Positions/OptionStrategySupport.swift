@@ -629,38 +629,36 @@ struct OptionStrategyCard: View {
     }
 }
 
-struct OptionStrategyPositionList: View {
+struct OptionStrategyPositionRows: View {
     let positions: [Holding]
     var stocks: [Holding] = []
     var precomputedGroups: [OptionStrategyGroup]? = nil
     let locale: Locale
 
     var body: some View {
-        LazyVStack(spacing: 12) {
-            ForEach(OptionPositionListItem.items(for: positions, stocks: stocks, precomputedGroups: precomputedGroups)) { item in
-                switch item {
-                case .position(let position):
-                    NavigationLink {
-                        PositionDetailView(position: position)
-                    } label: {
-                        PositionListCard(position: position, locale: locale)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(position.listAccessibilityTitle(locale: locale))
-
-                case .strategy(let group, let positions):
-                    NavigationLink {
-                        if group.kind.isSingleLeg, let position = group.legs.first.flatMap({ positions[$0.input.symbol] }) {
-                            PositionDetailView(position: position)
-                        } else {
-                            OptionStrategyDetailView(group: group)
-                        }
-                    } label: {
-                        OptionStrategyCard(group: group, locale: locale)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .combine)
+        ForEach(OptionPositionListItem.items(for: positions, stocks: stocks, precomputedGroups: precomputedGroups)) { item in
+            switch item {
+            case .position(let position):
+                NavigationLink {
+                    PositionDetailView(position: position)
+                } label: {
+                    PositionListCard(position: position, locale: locale)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(position.listAccessibilityTitle(locale: locale))
+
+            case .strategy(let group, let positions):
+                NavigationLink {
+                    if group.kind.isSingleLeg, let position = group.legs.first.flatMap({ positions[$0.input.symbol] }) {
+                        PositionDetailView(position: position)
+                    } else {
+                        OptionStrategyDetailView(group: group)
+                    }
+                } label: {
+                    OptionStrategyCard(group: group, locale: locale)
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
             }
         }
     }

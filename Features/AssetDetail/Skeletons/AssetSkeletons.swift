@@ -101,7 +101,7 @@ struct AssetSkeletonCapsule: View {
 #Preview("Options Chain") {
     ScrollView {
         OptionsChainSkeleton(rowCount: 5)
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .pagePadding()
     }
     .background(Color(.systemBackground))
 }

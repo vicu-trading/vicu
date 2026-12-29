@@ -36,10 +36,9 @@ struct SignalIntervalSheet: View {
     }
 
     var body: some View {
-        AppActionSheetContainer(
+        AppChartSheet(
             title: "\(symbol) \(direction)" as String,
-            fallbackHeight: 620,
-            allowsLargeDetent: true
+            fallbackHeight: 620
         ) {
             VStack(spacing: AppTheme.Spacing.group) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -67,7 +66,7 @@ struct SignalIntervalSheet: View {
                             chart: chart
                         )
                     } label: {
-                        Image(systemName: "square.and.arrow.up")
+                        Label(L10n.Signals.text("share.title", locale: locale), systemImage: "square.and.arrow.up")
                     }
                     .tint(.primary)
                     .accessibilityLabel(L10n.Signals.text("share.title", locale: locale))

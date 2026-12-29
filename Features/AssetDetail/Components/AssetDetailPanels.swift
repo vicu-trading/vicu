@@ -1,12 +1,13 @@
 import SwiftUI
 
-struct AssetDetailMarketDataContent: View {
+struct AssetDetailMarketDataContent<Header: View>: View {
     let store: AssetDetailStore
     let insightRefreshToken: Int
     let showOptions: () -> Void
     let showInsightDetail: () -> Void
     var openTheme: ((InvestmentTheme) -> Void)? = nil
     let sharePosition: (Holding) -> Void
+    @ViewBuilder let header: Header
 
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
@@ -28,34 +29,53 @@ struct AssetDetailMarketDataContent: View {
 
     var body: some View {
         if store.errorMessage != nil, store.asset == nil {
-            ContentUnavailableView(
-                L10n.AssetDetailEmpty.assetUnavailableTitle,
-                systemImage: "exclamationmark.triangle",
-                description: Text(L10n.AssetDetailEmpty.assetUnavailableDescription)
-            )
-            .frame(maxWidth: .infinity, minHeight: 320)
-        } else {
             VStack(alignment: .leading, spacing: 20) {
-                AssetHeroChartInteractionSection(store: store)
-                AssetLevelOnePanel(store: store)
-                AssetPositionSection(
-                    store: store,
-                    sharePosition: sharePosition
-                )
-                AssetTechnicalsPanel(symbol: store.symbol) { presentation in
-                    selectedTechnicalPattern = presentation
+                header
+
+                ContentUnavailableView {
+                    Label(L10n.AssetDetailEmpty.assetUnavailableTitle, systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(L10n.AssetDetailEmpty.assetUnavailableDescription)
+                } actions: {
+                    Button(L10n.Common.retry) {
+                        Task { await store.refresh(service: app) }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(store.isLoading)
                 }
-                if showsInsight {
-                    AssetInsightPanel(
-                        symbol: store.symbol,
-                        isAwaiting: isAwaitingInsight,
-                        openDetail: showInsightDetail
+                .frame(maxWidth: .infinity, minHeight: 320)
+            }
+        } else {
+            AdaptiveColumns(spacing: 20) {
+                Group {
+                    header
+                    AssetHeroChartInteractionSection(store: store)
+                    AssetLevelOnePanel(store: store)
+                    AssetPositionSection(
+                        store: store,
+                        sharePosition: sharePosition
                     )
                 }
-                AssetThemesPanel(symbol: store.symbol, openTheme: openTheme)
+                .adaptiveColumn(.leading)
+
+                Group {
+                    AssetTechnicalsPanel(symbol: store.symbol) { presentation in
+                        selectedTechnicalPattern = presentation
+                    }
+                    if showsInsight {
+                        AssetInsightPanel(
+                            symbol: store.symbol,
+                            isAwaiting: isAwaitingInsight,
+                            openDetail: showInsightDetail
+                        )
+                    }
+                    AssetThemesPanel(symbol: store.symbol, openTheme: openTheme)
+                }
+                .adaptiveColumn(.trailing)
+
                 AssetAboutPanel(store: store, showOptions: showOptions)
+                    .adaptiveColumn(.trailing)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .task(id: InsightTaskID(symbol: store.symbol, isEligible: isInsightEligible, refreshToken: insightRefreshToken)) {
                 await runInsightLoop()
             }
@@ -156,8 +176,8 @@ private struct AssetThemesPanel: View {
                     }
                 }
             }
-            .contentMargins(.horizontal, AppTheme.Spacing.pageHorizontal, for: .scrollContent)
-            .padding(.horizontal, -AppTheme.Spacing.pageHorizontal)
+            .pageContentMargins()
+            .pageBleed()
             .padding(.vertical, -6)
         }
     }
@@ -189,7 +209,8 @@ private struct AssetLevelOnePanel: View {
             askSize: store.quote?.askSize,
             spread: store.spread,
             quoteTime: store.quote?.timestamp,
-            isLive: store.isOneDayLive
+            isLive: store.isOneDayLive,
+            showsEquitySessions: store.showsEquitySessions
         )
     }
 }
@@ -228,7 +249,11 @@ private struct AssetAboutPanel: View {
                 }
                 if showsTradingSupport {
                     AssetTradingSupportDisclosure(
-                        items: AssetCapabilityItem.items(for: store.asset, supportsOptionsFallback: store.supportsOptions),
+                        items: AssetCapabilityItem.items(
+                            for: store.asset,
+                            supportsOptionsFallback: store.supportsOptions,
+                            showsExtendedHours: store.showsEquitySessions
+                        ),
                         showOptions: showOptions
                     )
                 } else if showsStandaloneOptionsEntry {
@@ -269,17 +294,21 @@ struct AssetCapabilityItem: Identifiable, Equatable {
     let isEnabled: Bool
     var opensOptions = false
 
-    static func items(for asset: AlpacaAsset?, supportsOptionsFallback: Bool = false) -> [AssetCapabilityItem] {
+    static func items(
+        for asset: AlpacaAsset?,
+        supportsOptionsFallback: Bool = false,
+        showsExtendedHours: Bool = true
+    ) -> [AssetCapabilityItem] {
         let hasOptions = asset?.attributes.map { $0.contains("has_options") } ?? supportsOptionsFallback
         return [
             AssetCapabilityItem(id: "tradable", titleKey: "asset_detail.capabilities.tradable", isEnabled: asset?.tradable == true),
             AssetCapabilityItem(id: "fractional", titleKey: "asset_detail.capabilities.fractional", isEnabled: asset?.fractionable == true),
             AssetCapabilityItem(id: "options", titleKey: "asset_detail.capabilities.options", isEnabled: hasOptions, opensOptions: hasOptions),
-            AssetCapabilityItem(
+            showsExtendedHours ? AssetCapabilityItem(
                 id: "extended-hours",
                 titleKey: "asset_detail.capabilities.extended_hours",
                 isEnabled: asset?.hasAttribute("fractional_eh_enabled") == true
-            ),
+            ) : nil,
             AssetCapabilityItem(
                 id: "overnight",
                 titleKey: "asset_detail.capabilities.overnight",
@@ -288,7 +317,7 @@ struct AssetCapabilityItem: Identifiable, Equatable {
             AssetCapabilityItem(id: "margin", titleKey: "asset_detail.capabilities.margin", isEnabled: asset?.marginable == true),
             AssetCapabilityItem(id: "shortable", titleKey: "asset_detail.capabilities.shortable", isEnabled: asset?.shortable == true),
             AssetCapabilityItem(id: "borrow", titleKey: "asset_detail.capabilities.easy_to_borrow", isEnabled: asset?.easyToBorrow == true)
-        ]
+        ].compactMap { $0 }
     }
 
     static func summary(of items: [AssetCapabilityItem], locale: Locale) -> String {
@@ -340,22 +369,20 @@ private struct AssetTradingSupportDisclosure: View {
             }
             .padding(.bottom, 4)
         } label: {
-            HStack(spacing: 12) {
+            AdaptiveLabelValue {
                 Text(L10n.AssetDetail.capabilitiesTitle)
                     .font(AppTypography.detail)
-                    .foregroundStyle(.secondary)
-
-                Spacer(minLength: 12)
-
+                    .foregroundStyle(Color.secondary)
+            } value: {
                 Text(AssetCapabilityItem.summary(of: items, locale: locale))
                     .font(AppTypography.detail.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.trailing)
-                    .lineLimit(2)
+                    .foregroundStyle(Color.primary)
+                    .lineLimit(nil)
             }
             .frame(minHeight: 44)
+            .padding(.vertical, 4)
         }
-        .tint(Color(.tertiaryLabel))
+        .tint(.primary)
     }
 
     @ViewBuilder
@@ -381,8 +408,8 @@ private struct AssetTradingSupportDisclosure: View {
             Text(LocalizedStringKey(item.titleKey))
                 .font(AppTypography.detail.weight(item.isEnabled ? .medium : .regular))
                 .foregroundStyle(item.isEnabled ? .primary : .secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
 
             if showsChevron {
                 Image(systemName: "chevron.right")
@@ -424,8 +451,9 @@ private struct AssetInfoRow: View {
                 .font(AppTypography.detail.weight(.medium))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.trailing)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.vertical, 6)
         .frame(minHeight: 44)
         .overlay(alignment: .bottom) {
             if showsDivider {

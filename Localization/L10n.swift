@@ -209,7 +209,9 @@ enum L10n {
     }
 
     enum HomeAI {
-        static var cockpitTitle: LocalizedStringKey { "home_ai.cockpit_title" }
+        static func cockpitTitle(locale: Locale) -> String {
+            L10n.string("home_ai.cockpit_title", locale: locale)
+        }
 
         static var overviewSectionTitle: LocalizedStringKey { "home_ai.overview.section_title" }
         static var overviewMarketValue: LocalizedStringKey { "home_ai.overview.market_value" }
@@ -868,7 +870,6 @@ enum L10n {
         static func sharePreviewTitle(symbol: String, locale: Locale) -> String {
             L10n.format("asset_position_share.preview_title_format", locale: locale, symbol)
         }
-        static func prepareFailed(locale: Locale) -> String { L10n.string("asset_position_share.prepare_failed", locale: locale) }
         static func entryPrice(locale: Locale) -> String { L10n.string("asset_position_share.entry_price", locale: locale) }
         static func latestPrice(locale: Locale) -> String { L10n.string("asset_position_share.latest_price", locale: locale) }
         static func intradayPL(locale: Locale) -> String { L10n.string("asset_position_share.intraday_pl", locale: locale) }
@@ -1015,7 +1016,6 @@ enum L10n {
         static var brokerageSection: LocalizedStringKey { "more.section.brokerage" }
         static var preferencesSection: LocalizedStringKey { "more.section.preferences" }
         static var notificationsRowTitle: LocalizedStringKey { "more.notifications.title" }
-        static var settingsRowTitle: LocalizedStringKey { "more.settings.title" }
         static func notificationsOn(locale: Locale) -> String { L10n.string("more.notifications.on", locale: locale) }
         static func notificationsOff(locale: Locale) -> String { L10n.string("more.notifications.off", locale: locale) }
     }

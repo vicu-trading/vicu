@@ -1,5 +1,16 @@
 import SwiftUI
 
+struct OptionTradeRequest: Hashable {
+    private let id = UUID()
+    let store: OptionTradeStore
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+}
+
 struct OptionDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
@@ -7,9 +18,15 @@ struct OptionDetailView: View {
     @State private var store: OptionDetailStore
     @State private var chartSelection: AssetChartSelection?
     @State private var isChartScrubbing = false
-    @State private var tradeIntent: OrderPositionIntent?
+    @State private var tradeRequest: OptionTradeRequest?
+    private let presentTrade: ((OptionTradeRequest) -> Void)?
 
-    init(contractSymbol: String, initialSnapshot: AlpacaOptionSnapshot? = nil) {
+    init(
+        contractSymbol: String,
+        initialSnapshot: AlpacaOptionSnapshot? = nil,
+        presentTrade: ((OptionTradeRequest) -> Void)? = nil
+    ) {
+        self.presentTrade = presentTrade
         _store = State(initialValue: OptionDetailStore(contractSymbol: contractSymbol, initialSnapshot: initialSnapshot))
     }
 
@@ -49,18 +66,23 @@ struct OptionDetailView: View {
                         guard app.requireBrokerAccount() else {
                             return
                         }
-                        tradeIntent = intent
+                        let request = OptionTradeRequest(store: OptionTradeStore(
+                            contractSymbol: store.descriptor.symbol,
+                            initialIntent: intent,
+                            initialSnapshotModel: store.snapshotModel
+                        ))
+                        if let presentTrade {
+                            presentTrade(request)
+                        } else {
+                            tradeRequest = request
+                        }
                     }
                 )
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .navigationDestination(item: $tradeIntent) { intent in
-            OptionTradeView(
-                contractSymbol: store.descriptor.symbol,
-                initialIntent: intent,
-                initialSnapshotModel: store.snapshotModel
-            )
+        .navigationDestination(item: $tradeRequest) { request in
+            OptionTradeView(presentedStore: request.store)
         }
         .navigationTitle(store.descriptor.underlyingSymbol)
         .navigationBarTitleDisplayMode(.inline)
@@ -109,22 +131,28 @@ private struct OptionDetailContent: View {
     @Binding var isChartScrubbing: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            OptionDetailHeader(model: store.snapshotModel)
+        AdaptiveColumns(spacing: 20) {
+            Group {
+                OptionDetailHeader(model: store.snapshotModel)
 
-            OptionPriceHeroSection(store: store, chartSelection: $chartSelection)
-            if app.isBrokerFeatureEnabled(.optionCharts) {
-                OptionChartSection(
-                    store: store,
-                    chartSelection: $chartSelection,
-                    isChartScrubbing: $isChartScrubbing
-                )
+                OptionPriceHeroSection(store: store, chartSelection: $chartSelection)
+                if app.isBrokerFeatureEnabled(.optionCharts) {
+                    OptionChartSection(
+                        store: store,
+                        chartSelection: $chartSelection,
+                        isChartScrubbing: $isChartScrubbing
+                    )
+                }
             }
-            OptionQuoteSection(model: store.snapshotModel)
-            OptionMetricsSection(title: store.snapshotModel.metricsTitle, metrics: store.snapshotModel.metrics)
-            OptionMetricsSection(title: L10n.AssetDetail.optionContractTitle, metrics: store.snapshotModel.specs(locale: locale))
+            .adaptiveColumn(.leading)
+
+            Group {
+                OptionQuoteSection(model: store.snapshotModel)
+                OptionMetricsSection(title: store.snapshotModel.metricsTitle, metrics: store.snapshotModel.metrics)
+                OptionMetricsSection(title: L10n.AssetDetail.optionContractTitle, metrics: store.snapshotModel.specs(locale: locale))
+            }
+            .adaptiveColumn(.trailing)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

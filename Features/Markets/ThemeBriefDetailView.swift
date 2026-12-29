@@ -8,7 +8,7 @@ struct ThemeBriefDetailView: View {
     let slug: String
     let themeName: String
 
-    @State private var isSharePresented = false
+    @State private var shareSession: SharePosterSession?
 
     private var brief: ThemeBriefSnapshot? {
         app.cloudThemeBriefsBySlug[slug]?.toBriefSnapshot(locale: locale)
@@ -17,19 +17,25 @@ struct ThemeBriefDetailView: View {
     var body: some View {
         ScrollView {
             if let brief {
-                VStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
-                    header(brief)
+                let hasSupportingDetails = brief.watch != nil || !brief.sources.isEmpty
+                AdaptiveColumns {
+                    Group {
+                        header(brief)
+                            .formPositionMarker("header")
 
-                    if let analysis = brief.analysis {
-                        section(analysisTitle(for: brief)) {
-                            Text(analysis)
-                                .font(.body)
-                                .foregroundStyle(.primary)
-                                .lineSpacing(3)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(16)
+                        if let analysis = brief.analysis {
+                            section(analysisTitle(for: brief)) {
+                                Text(analysis)
+                                    .font(.body)
+                                    .foregroundStyle(.primary)
+                                    .lineSpacing(3)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(16)
+                            }
+                            .formPositionMarker("analysis")
                         }
                     }
+                    .adaptiveColumn(.leading)
 
                     if !brief.points.isEmpty {
                         section(L10n.Markets.themeBriefSectionPoints) {
@@ -44,31 +50,39 @@ struct ThemeBriefDetailView: View {
                                     .padding(.vertical, 12)
                             }
                         }
+                        .formPositionMarker("points")
+                        .adaptiveColumn(hasSupportingDetails ? .leading : .trailing)
                     }
 
-                    if let watch = brief.watch {
-                        section(L10n.Markets.themeBriefSectionWatch) {
-                            Text(watch)
-                                .font(.callout)
-                                .foregroundStyle(.primary)
-                                .lineSpacing(AppTypography.secondaryLineSpacing)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(16)
-                        }
-                    }
-
-                    if !brief.sources.isEmpty {
-                        section(L10n.Markets.themeBriefSectionSources) {
-                            rows(brief.sources) { source in
-                                ThemeBriefSourceRow(source: source)
+                    Group {
+                        if let watch = brief.watch {
+                            section(L10n.Markets.themeBriefSectionWatch) {
+                                Text(watch)
+                                    .font(.callout)
+                                    .foregroundStyle(.primary)
+                                    .lineSpacing(AppTypography.secondaryLineSpacing)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(16)
                             }
+                            .formPositionMarker("watch")
                         }
-                    }
 
-                    footer(brief)
+                        if !brief.sources.isEmpty {
+                            section(L10n.Markets.themeBriefSectionSources) {
+                                rows(brief.sources) { source in
+                                    ThemeBriefSourceRow(source: source)
+                                }
+                            }
+                            .formPositionMarker("sources")
+                        }
+
+                        footer(brief)
+                            .formEndMarker()
+                    }
+                    .adaptiveColumn(hasSupportingDetails || !brief.points.isEmpty ? .trailing : .leading)
                 }
-                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                .pagePadding()
                 .padding(.top, AppTheme.Spacing.pageTop)
                 .padding(.bottom, AppTheme.Spacing.pageBottom)
             } else {
@@ -79,26 +93,28 @@ struct ThemeBriefDetailView: View {
                 .frame(maxWidth: .infinity, minHeight: 280)
             }
         }
+        .preservesFormPosition()
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .navigationTitle(L10n.Markets.themeBriefTitle)
         .navigationBarTitleDisplayMode(.inline)
         .globalNotice()
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBarWhenCompact()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    isSharePresented = true
+                    shareSession = SharePosterSession()
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
+                    Label(L10n.Common.share, systemImage: "square.and.arrow.up")
                         .foregroundStyle(.primary)
                 }
                 .disabled(brief == nil)
                 .accessibilityLabel(L10n.Common.share)
             }
         }
-        .sheet(isPresented: $isSharePresented) {
+        .sheet(item: $shareSession) { session in
             if let brief {
                 ThemeBriefShareSheet(
+                    session: session,
                     slug: slug,
                     themeName: themeName,
                     brief: brief
@@ -302,14 +318,14 @@ struct ThemeBriefSourceRow: View {
                     .font(.callout)
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
-                    .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if !metaText.isEmpty {
                     Text(metaText)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

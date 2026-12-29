@@ -1,10 +1,26 @@
 import SwiftUI
 
+private struct SelectedOrder: Identifiable, Hashable {
+    let order: AlpacaOrder
+
+    var id: String { order.id }
+
+    static func == (lhs: SelectedOrder, rhs: SelectedOrder) -> Bool {
+        lhs.id == rhs.id
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+}
+
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @State private var intelligenceSnapshot: PortfolioIntelligenceSnapshot?
     @State private var assistantLaunch: AssistantLaunch?
-    @State private var activeNavigation: HomeNavigationRoute?
+    @State private var showsAnalysis = false
+    @State private var selectedOrder: SelectedOrder?
+    @State private var viewport = FormViewport()
 
     var body: some View {
         Group {
@@ -18,10 +34,10 @@ struct HomeView: View {
     }
 
     private var guestBody: some View {
-        BasicLayout(L10n.HomeAI.cockpitTitle, style: .list) {
+        BasicLayout(verbatim: L10n.HomeAI.cockpitTitle(locale: app.appLanguage.locale), style: .list) {
             VStack(spacing: 0) {
                 HomeNoticeSection(topSpacing: AppTheme.Spacing.pageTop)
-                    .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                    .pagePadding()
                 PortfolioLockedPreview()
             }
         }
@@ -39,38 +55,62 @@ struct HomeView: View {
             locale: app.appLanguage.locale
         )
 
-        BasicLayout(L10n.HomeAI.cockpitTitle, style: .scroll(spacing: AppTheme.Spacing.section)) {
-            HomeNoticeSection()
+        BasicLayout(verbatim: L10n.HomeAI.cockpitTitle(locale: app.appLanguage.locale), style: .scroll()) {
+            AdaptiveColumns {
+                HomeNoticeSection()
 
-            HomeHeroView(showsInitialSkeleton: loadingState.history)
+                HomeHeroView(showsInitialSkeleton: loadingState.history)
+                    .formPositionMarker("history")
+                    .adaptiveColumn(.leading)
 
-            HomeOverviewMetricsCard(
-                allocation: snapshot.allocation,
-                totalUnrealizedPL: snapshot.attribution.totalUnrealizedPL,
-                hasPositions: !app.portfolio.positions.isEmpty,
-                showsInitialSkeleton: loadingState.account
-            )
+                HomeOverviewMetricsCard(
+                    allocation: snapshot.allocation,
+                    totalUnrealizedPL: snapshot.attribution.totalUnrealizedPL,
+                    hasLoadedPositions: app.portfolio.hasLoadedPositions,
+                    hasPositions: !app.portfolio.positions.isEmpty,
+                    showsInitialSkeleton: loadingState.account
+                )
+                .formPositionMarker("overview")
+                .adaptiveColumn(.leading)
 
-            HomeHoldingsRingCard(
-                allocation: snapshot.allocation,
-                showsInitialSkeleton: loadingState.positions || loadingState.account
-            )
+                HomeHoldingsRingCard(
+                    allocation: snapshot.allocation,
+                    showsInitialSkeleton: loadingState.positions || loadingState.account
+                )
+                .formPositionMarker("holdings")
+                .adaptiveColumn(.trailing)
 
-            HomeAnalysisCard(
-                snapshot: snapshot,
-                showsInitialSkeleton: loadingState.account || loadingState.positions
-            ) {
-                activeNavigation = .analysis
+                HomeAnalysisCard(
+                    snapshot: snapshot,
+                    showsInitialSkeleton: loadingState.account || loadingState.positions
+                ) {
+                    showsAnalysis = true
+                }
+                .formPositionMarker("analysis")
+                .adaptiveColumn(.leading)
+
+                RecentOrdersSummaryView(showsInitialSkeleton: loadingState.orders) { order in
+                    viewport.rememberNavigationSource("recentOrders")
+                    selectedOrder = SelectedOrder(order: order)
+                }
+                .formPositionMarker("recentOrders")
+                .adaptiveColumn(.trailing)
             }
-
-            RecentOrdersSummaryView(showsInitialSkeleton: loadingState.orders)
+            .overlay(alignment: .bottom) {
+                Color.clear
+                    .frame(height: 1)
+                    .formEndMarker()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
+        .preservesFormPosition(in: viewport, isActive: selectedOrder == nil)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     assistantLaunch = AssistantLaunch(scope: .portfolio)
                 } label: {
-                    Image(systemName: AppIcon.Intelligence.copilot)
+                    Label(L10n.Assistant.title, systemImage: AppIcon.Intelligence.copilot)
                 }
                 .accessibilityLabel(L10n.Assistant.title)
             }
@@ -83,28 +123,13 @@ struct HomeView: View {
             await recomputeIntelligence()
         }
         .followsHoldingPrices(in: app)
-        .navigationDestination(item: $activeNavigation) { route in
-            switch route {
-            case .asset(let symbol):
-                AssetDetailView(symbol: symbol)
-            case .analysis:
-                PortfolioAnalysisView(snapshot: snapshot)
-            }
+        .navigationDestination(item: $selectedOrder) { selection in
+            OrderDetailView(order: selection.order)
         }
-        .sheet(item: $assistantLaunch) { launch in
-            VicuAssistantSheet(launch: launch) { destination in
-                assistantLaunch = nil
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(220))
-                    switch destination {
-                    case .asset(let symbol):
-                        activeNavigation = .asset(symbol: symbol)
-                    case .theme:
-                        break
-                    }
-                }
-            }
+        .navigationDestination(isPresented: $showsAnalysis) {
+            PortfolioAnalysisView(snapshot: snapshot)
         }
+        .assistantSheet($assistantLaunch)
     }
 
     private var intelligenceSignature: HomeIntelligenceKey {
@@ -164,7 +189,7 @@ struct BrokerLockedPreview<Preview: View>: View {
                 if !reduceTransparency && contrast != .increased {
                     preview
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                        .pagePadding()
                         .padding(.top, AppTheme.Spacing.pageTop)
                         .blur(radius: 4)
                         .allowsHitTesting(false)
@@ -254,10 +279,6 @@ private struct HomeIntelligenceKey: Equatable {
     let language: AppLanguage
 }
 
-private enum HomeNavigationRoute: Hashable {
-    case asset(symbol: String)
-    case analysis
-}
 
 private struct HomeInitialLoadingState: Equatable {
     let account: Bool

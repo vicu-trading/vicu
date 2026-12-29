@@ -33,7 +33,10 @@ struct OptionStrategyDetailView: View {
         let group = group
         let baseUnderlying = OCCOptionSymbol.baseUnderlying(from: group.underlying)
 
-        ScrollView(showsIndicators: false) {
+        let strategyName = L10n.OptionStrategy.kind(group.kind, locale: locale)
+        let quote = underlyingPrice.map { "\(group.underlying) \(AppFormatter.price($0, category: .stock))" } ?? group.underlying
+        let payoff = OptionStrategyDisplay.payoffSpec(group, underlyingPrice: underlyingPrice)
+        AdaptiveDetailScroll(layout: payoff == nil ? .brief : .detailed) {
             if isUnavailable {
                 ContentUnavailableView(
                     L10n.OptionStrategy.unavailableTitle(locale: locale),
@@ -41,21 +44,24 @@ struct OptionStrategyDetailView: View {
                     description: Text(L10n.OptionStrategy.unavailableMessage(locale: locale))
                 )
                 .frame(maxWidth: .infinity, minHeight: 280)
-                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                .pagePadding()
                 .padding(.top, AppTheme.Spacing.pageTop)
             } else {
-                VStack(alignment: .leading, spacing: 18) {
+                AdaptiveColumns(spacing: 18) {
                     OptionStrategyHero(group: group, locale: locale)
+                        .adaptiveColumn(.leading)
 
-                    if let spec = OptionStrategyDisplay.payoffSpec(group, underlyingPrice: underlyingPrice) {
+                    if let spec = payoff {
                         OptionPayoffChartCard(
                             spec: spec,
                             underlyingSymbol: baseUnderlying,
                             showsScrubHint: false
                         )
+                        .adaptiveColumn(.leading)
                     }
 
                     OptionStrategySummaryCard(group: group, locale: locale)
+                        .adaptiveColumn(payoff == nil ? .leading : .trailing)
 
                     OptionStrategyLegsSection(
                         group: group,
@@ -67,40 +73,39 @@ struct OptionStrategyDetailView: View {
                         },
                         locale: locale
                     )
+                    .adaptiveColumn(.trailing)
                 }
-                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                .pagePadding()
                 .padding(.top, AppTheme.Spacing.pageTop)
                 .padding(.bottom, AppTheme.Spacing.pageBottom)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
         .globalNotice()
-        .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                VStack(spacing: 1) {
-                    Text(OptionStrategyDisplay.title(group, locale: locale))
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
+        .hidesTabBarWhenCompact()
+        .adaptiveNavigationHeading(strategyName, subtitle: quote) {
+            VStack(spacing: 1) {
+                Text(strategyName)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
 
-                    Text(underlyingPrice.map { "\(baseUnderlying) \(AppFormatter.price($0, category: .stock))" } ?? " ")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .contentTransition(.numericText())
-                        .opacity(underlyingPrice == nil ? 0 : 1)
-                        .animation(.easeOut(duration: 0.16), value: underlyingPrice)
-                }
-                .accessibilityElement(children: .combine)
+                Text(quote)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+                    .animation(.easeOut(duration: 0.16), value: underlyingPrice)
             }
-
+            .accessibilityElement(children: .combine)
+        }
+        .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     sharePayload = OptionStrategySharePayload(group: group, underlyingPrice: underlyingPrice)
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
+                    Label(L10n.PositionDetail.share, systemImage: "square.and.arrow.up")
                 }
                 .disabled(isUnavailable)
                 .accessibilityLabel(L10n.PositionDetail.share)

@@ -32,12 +32,17 @@ struct NoticeRow: View {
 
 struct SurfaceNoticeRow: View {
     let notice: AppNotice
+    var open: (() -> Void)? = nil
 
     @State private var presented: AppNotice?
 
     var body: some View {
         Button {
-            presented = notice
+            if let open {
+                open()
+            } else {
+                presented = notice
+            }
         } label: {
             NoticeRow(notice: notice)
                 .padding(.vertical, 4)

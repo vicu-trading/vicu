@@ -9,6 +9,7 @@ struct LiveActivityPreviewView: View {
     @State private var measuredSessionCardHeight: CGFloat = 0
 
     private var locale: Locale { app.appLanguage.locale }
+    private var isChinese: Bool { locale.language.languageCode?.identifier == "zh" }
 
     private var workingOrderModel: OrderActivityCardModel {
         orderModel(
@@ -30,7 +31,7 @@ struct LiveActivityPreviewView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                section(title: "Order · working") {
+                section(title: isChinese ? "订单 · 处理中" : "Order · working") {
                     OrderActivityLockScreenCard(model: workingOrderModel)
                         .background(heightReader(for: LiveActivityOrderHeightKey.self))
                         .onPreferenceChange(LiveActivityOrderHeightKey.self) { height in
@@ -38,7 +39,7 @@ struct LiveActivityPreviewView: View {
                         }
                 }
 
-                section(title: "Order · filled") {
+                section(title: isChinese ? "订单 · 已成交" : "Order · filled") {
                     OrderActivityLockScreenCard(model: orderModel(
                         symbol: "NVDA",
                         side: .sell,
@@ -51,7 +52,7 @@ struct LiveActivityPreviewView: View {
                     ))
                 }
 
-                section(title: "Order · rejected") {
+                section(title: isChinese ? "订单 · 已拒绝" : "Order · rejected") {
                     OrderActivityLockScreenCard(model: orderModel(
                         symbol: "TSLA",
                         side: .buy,
@@ -64,7 +65,7 @@ struct LiveActivityPreviewView: View {
                     ))
                 }
 
-                section(title: "Session · regular") {
+                section(title: isChinese ? "交易时段 · 常规" : "Session · regular") {
                     SessionActivityLockScreenCard(model: regularSessionModel)
                         .background(heightReader(for: LiveActivitySessionHeightKey.self))
                         .onPreferenceChange(LiveActivitySessionHeightKey.self) { height in
@@ -72,11 +73,11 @@ struct LiveActivityPreviewView: View {
                         }
                 }
 
-                section(title: "Session · pre-market") {
+                section(title: isChinese ? "交易时段 · 盘前" : "Session · pre-market") {
                     SessionActivityLockScreenCard(model: sessionModel(phase: .preMarket))
                 }
 
-                islandSection(title: "Dynamic Island · Order") {
+                islandSection(title: isChinese ? "灵动岛 · 订单" : "Dynamic Island · Order") {
                     VStack(spacing: 12) {
                         compactPill {
                             OrderActivityCompactLeading(model: workingOrderModel)
@@ -94,7 +95,7 @@ struct LiveActivityPreviewView: View {
                     }
                 }
 
-                islandSection(title: "Dynamic Island · Session") {
+                islandSection(title: isChinese ? "灵动岛 · 交易时段" : "Dynamic Island · Session") {
                     VStack(spacing: 12) {
                         compactPill {
                             SessionActivityCompactLeading(model: regularSessionModel)
@@ -113,7 +114,11 @@ struct LiveActivityPreviewView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("订单卡高度 \(Int(measuredOrderCardHeight.rounded())) pt · 交易日卡高度 \(Int(measuredSessionCardHeight.rounded())) pt（目标 ≤ 150 pt）")
+                    let orderHeight = Int(measuredOrderCardHeight.rounded())
+                    let sessionHeight = Int(measuredSessionCardHeight.rounded())
+                    Text(verbatim: isChinese
+                        ? "订单卡高度 \(orderHeight) pt · 交易日卡高度 \(sessionHeight) pt（目标 ≤ 150 pt）"
+                        : "Order card \(orderHeight) pt · Session card \(sessionHeight) pt (target ≤ 150 pt)")
                         .font(AppTypography.caption)
                         .foregroundStyle(
                             measuredOrderCardHeight <= 150 && measuredSessionCardHeight <= 150
@@ -127,13 +132,13 @@ struct LiveActivityPreviewView: View {
                 }
                 .padding(.horizontal, 4)
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .pagePadding()
             .padding(.vertical, 16)
         }
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .globalNotice()
         .navigationTitle(L10n.LiveActivity.previewTitle)
-        .navigationBarTitleDisplayMode(.inline)
+        .adaptiveDetailTitle()
     }
 
     @ViewBuilder

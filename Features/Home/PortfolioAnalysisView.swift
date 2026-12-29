@@ -8,6 +8,7 @@ struct PortfolioAnalysisView: View {
     @State private var route: Route?
     @State private var trade: TradeRoute?
     @State private var assistantLaunch: AssistantLaunch?
+    @State private var viewport = FormViewport()
 
     private static let assistantTasks: [(task: String, titleKey: String)] = [
         ("ASSISTANT_TASK_PORTFOLIO_TODAY", "home_ai.analysis.task.today"),
@@ -17,44 +18,59 @@ struct PortfolioAnalysisView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
+            AdaptiveColumns {
                 briefing
+                    .formPositionMarker("briefing")
+                    .adaptiveColumn(.leading)
 
                 if !snapshot.actions.isEmpty {
                     section(L10n.HomeAI.analysisFindingsTitle) {
                         VStack(spacing: AppTheme.Spacing.group) {
                             ForEach(snapshot.actions) { finding in
                                 findingCard(finding)
+                                    .formPositionMarker(finding.id)
                             }
                         }
                     }
+                    .adaptiveColumn(.leading)
                 }
 
                 if snapshot.health.grade != .empty {
                     section(L10n.HomeAI.healthTitle) {
                         healthCard
+                            .formPositionMarker("health")
                     }
+                    .adaptiveColumn(.trailing)
                 }
 
                 section(L10n.Assistant.title) {
                     assistantTasks
                 }
+                .adaptiveColumn(.trailing)
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .pagePadding()
             .padding(.top, AppTheme.Spacing.pageTop)
             .padding(.bottom, AppTheme.Spacing.pageBottom)
+            .overlay(alignment: .bottom) {
+                Color.clear
+                    .frame(height: 1)
+                    .id(FormViewport.endMarker)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
+        .preservesFormPosition(in: viewport, isActive: route == nil && trade == nil && assistantLaunch == nil)
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .navigationTitle(L10n.HomeAI.analysisTitle)
         .navigationBarTitleDisplayMode(.inline)
         .globalNotice()
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBarWhenCompact()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     assistantLaunch = AssistantLaunch(scope: .portfolio)
                 } label: {
-                    Image(systemName: AppIcon.Intelligence.copilot)
+                    Label(L10n.Assistant.title, systemImage: AppIcon.Intelligence.copilot)
                 }
                 .accessibilityLabel(L10n.Assistant.title)
             }
@@ -87,17 +103,7 @@ struct PortfolioAnalysisView: View {
                 }
             }
         }
-        .sheet(item: $assistantLaunch) { launch in
-            VicuAssistantSheet(launch: launch) { destination in
-                assistantLaunch = nil
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(220))
-                    if case .asset(let symbol) = destination {
-                        route = .asset(symbol: symbol)
-                    }
-                }
-            }
-        }
+        .assistantSheet($assistantLaunch)
     }
 
     private var briefing: some View {
@@ -148,6 +154,7 @@ struct PortfolioAnalysisView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Button {
+                viewport.rememberNavigationSource(finding.id)
                 open(finding.destination)
             } label: {
                 HStack(spacing: 4) {
@@ -177,27 +184,42 @@ struct PortfolioAnalysisView: View {
     private var healthCard: some View {
         let health = snapshot.health
 
+        let score = Text("\(health.score)")
+            .font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
+            .foregroundStyle(.primary)
+            .fixedSize()
+        let grade = Text(L10n.HomeAI.healthGrade(health.grade, locale: locale))
+            .font(AppTypography.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        let meters = Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 10) {
+            meter(L10n.HomeAI.healthDiversification, score: health.diversificationScore)
+            meter(L10n.HomeAI.healthLiquidity, score: health.liquidityScore)
+            meter(L10n.HomeAI.healthMomentum, score: health.momentumScore)
+        }
+
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 20) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(health.score)")
-                        .font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        score
+                        grade
+                    }
+                    .frame(minWidth: 68, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .accessibilityElement(children: .combine)
 
-                    Text(L10n.HomeAI.healthGrade(health.grade, locale: locale))
-                        .font(AppTypography.caption)
-                        .foregroundStyle(.secondary)
+                    meters
                 }
-                .frame(minWidth: 68, alignment: .leading)
-                .fixedSize(horizontal: true, vertical: false)
-                .accessibilityElement(children: .combine)
 
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 10) {
-                    meter(L10n.HomeAI.healthDiversification, score: health.diversificationScore)
-                    meter(L10n.HomeAI.healthLiquidity, score: health.liquidityScore)
-                    meter(L10n.HomeAI.healthMomentum, score: health.momentumScore)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline) {
+                        score
+                        grade
+                    }
+                    .accessibilityElement(children: .combine)
+
+                    meters
                 }
             }
 
@@ -230,7 +252,8 @@ struct PortfolioAnalysisView: View {
             Text(title)
                 .font(AppTypography.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
 
             ProgressView(value: Double(min(max(score, 0), 100)), total: 100)
                 .tint(.primary)
@@ -240,6 +263,7 @@ struct PortfolioAnalysisView: View {
             Text("\(score)")
                 .font(AppTypography.caption.monospacedDigit())
                 .foregroundStyle(.primary)
+                .fixedSize()
                 .gridColumnAlignment(.trailing)
         }
         .accessibilityElement(children: .combine)
@@ -250,13 +274,12 @@ struct PortfolioAnalysisView: View {
             Text(title)
                 .font(AppTypography.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
 
             Text(value)
                 .font(.subheadline.weight(.semibold).monospacedDigit())
                 .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -266,6 +289,7 @@ struct PortfolioAnalysisView: View {
         VStack(spacing: 0) {
             ForEach(Array(Self.assistantTasks.enumerated()), id: \.element.task) { index, item in
                 Button {
+                    viewport.rememberNavigationSource(item.task)
                     assistantLaunch = AssistantLaunch(scope: .portfolio, task: item.task)
                 } label: {
                     HStack(spacing: 12) {
@@ -285,6 +309,7 @@ struct PortfolioAnalysisView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .formPositionMarker(item.task)
 
                 if index != Self.assistantTasks.count - 1 {
                     Divider()

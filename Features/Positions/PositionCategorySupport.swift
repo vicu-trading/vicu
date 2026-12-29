@@ -46,7 +46,7 @@ struct PositionCategoryFilter: View {
                 chipRow
             }
         }
-        .scrollClipDisabled()
+        .overflowsPageMargins()
     }
 
     private var chipRow: some View {

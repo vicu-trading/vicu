@@ -2,6 +2,7 @@ import SwiftUI
 
 struct OptionStrategySharePayload: Identifiable {
     let id = UUID()
+    let posterSession = SharePosterSession()
     let group: OptionStrategyGroup
     let underlyingPrice: Double?
     let capturedAt: Date
@@ -19,6 +20,7 @@ struct OptionStrategyShareSheet: View {
 
     var body: some View {
         SharePosterSheet(
+            session: payload.posterSession,
             title: L10n.AssetPositionShare.title,
             previewAccessibility: L10n.AssetPositionShare.previewAccessibility,
             sharePreviewTitle: L10n.AssetPositionShare.sharePreviewTitle(
@@ -120,8 +122,7 @@ struct OptionStrategyShareCard: View {
         guard let ratio = group.unrealizedProfitLossRatio else {
             return []
         }
-        let text = AppFormatter.signedPercent(ratio)
-        return [.change(text, direction: .percentRatio(ratio))]
+        return [.percentChange(ratio)]
     }
 
     private var summaryMetrics: [ShareCardMetric] {

@@ -9,6 +9,7 @@ struct AssetLevelOneBook: View {
     let spread: Double?
     let quoteTime: String?
     var isLive: Bool = true
+    var showsEquitySessions: Bool = true
 
     private var sanitizedBidPrice: Double? {
         Self.validPrice(bidPrice)
@@ -41,18 +42,20 @@ struct AssetLevelOneBook: View {
                 bidSize: sanitizedBidSize,
                 askSize: sanitizedAskSize,
                 spread: sanitizedSpread,
-                sizeUnit: L10n.MarketDataStatus.sharesUnit(locale: locale),
+                sizeUnit: showsEquitySessions ? L10n.MarketDataStatus.sharesUnit(locale: locale) : "",
                 isLive: isLive
             )
             .padding(14)
             .assetDetailCard()
         } trailing: {
-            AssetQuoteMetaLine(
-                label: isLive
-                    ? L10n.MarketDataStatus.indicativeQuote(locale: locale)
-                    : L10n.MarketDataStatus.lastIndicativeQuote(locale: locale),
-                time: AssetQuoteTimeFormatter.shortTime(quoteTime) ?? AppFormatter.placeholder
-            )
+            if showsEquitySessions || sanitizedBidPrice != nil || sanitizedAskPrice != nil {
+                AssetQuoteMetaLine(
+                    label: isLive || !showsEquitySessions
+                        ? L10n.MarketDataStatus.indicativeQuote(locale: locale)
+                        : L10n.MarketDataStatus.lastIndicativeQuote(locale: locale),
+                    time: AssetQuoteTimeFormatter.shortTime(quoteTime) ?? AppFormatter.placeholder
+                )
+            }
         }
     }
 
@@ -188,7 +191,8 @@ private struct AssetBookQuoteSide: View {
         guard let size else {
             return AppFormatter.placeholder
         }
-        return "\(AssetQuoteNumber.format(size)) \(sizeUnit)"
+        let amount = AssetQuoteNumber.format(size)
+        return sizeUnit.isEmpty ? amount : "\(amount) \(sizeUnit)"
     }
 
     private var horizontalAlignment: HorizontalAlignment {

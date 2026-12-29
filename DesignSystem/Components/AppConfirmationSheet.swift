@@ -98,6 +98,7 @@ struct AppSheetInfoItem {
 
 struct AppSheetInfoRow: View {
     let item: AppSheetInfoItem
+    let verticalPadding: CGFloat
 
     var body: some View {
         LabeledContent {
@@ -120,7 +121,7 @@ struct AppSheetInfoRow: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 13)
+        .padding(.vertical, verticalPadding)
     }
 
     private var valueFont: Font {
@@ -133,11 +134,12 @@ struct AppSheetInfoRow: View {
 
 struct AppSheetInfoCard: View {
     let items: [AppSheetInfoItem]
+    var rowVerticalPadding: CGFloat = 13
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(items.indices, id: \.self) { index in
-                AppSheetInfoRow(item: items[index])
+                AppSheetInfoRow(item: items[index], verticalPadding: rowVerticalPadding)
 
                 if index < items.count - 1 {
                     AppSheetDivider()
@@ -302,6 +304,17 @@ struct AppSheetPressButtonStyle: ButtonStyle {
     }
 }
 
+struct AppChartSheet<Content: View>: View {
+    let title: String
+    let fallbackHeight: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        AppActionSheetContainer(title: title, fallbackHeight: fallbackHeight, content: content)
+            .presentationContentInteraction(.scrolls)
+    }
+}
+
 struct AppActionSheetContainer<Content: View>: View {
     let title: Text
     var isSubmitting: Bool = false
@@ -312,6 +325,7 @@ struct AppActionSheetContainer<Content: View>: View {
     var navBarAllowance: CGFloat = 68
     let content: () -> Content
 
+    @Environment(\.presentingToolbarEdge) private var presentingToolbarEdge
     @State private var measuredContentHeight: CGFloat?
 
     init(
@@ -358,7 +372,7 @@ struct AppActionSheetContainer<Content: View>: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 content()
-                    .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                    .pagePadding()
                     .onGeometryChange(for: CGFloat.self) { proxy in
                         proxy.size.height
                     } action: { _, height in
@@ -373,8 +387,9 @@ struct AppActionSheetContainer<Content: View>: View {
             .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .verticalBarsDisabled()
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: presentingToolbarEdge == .trailing ? .topBarLeading : .topBarTrailing) {
                     AppSheetCloseButton(isDisabled: isSubmitting)
                 }
             }
@@ -390,6 +405,7 @@ struct AppActionSheetContainer<Content: View>: View {
     }
 
     private var detents: Set<PresentationDetent> {
+        if allowsLargeDetent, resolvedSheetHeight >= maxHeight { return [.large] }
         if allowsLargeDetent {
             return [.height(resolvedSheetHeight), .large]
         }

@@ -1,18 +1,60 @@
 import SwiftUI
 
+@MainActor
+@Observable
+final class AssetOptionsPresentation: Identifiable {
+    enum Destination: Hashable {
+        case contract(String)
+        case trade(OptionTradeRequest)
+    }
+
+    let store: AssetOptionsStore
+    var path: [Destination] = []
+
+    init(symbol: String, displayName: String) {
+        store = AssetOptionsStore(symbol: symbol, displayName: displayName)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var isPresentingAssetOptions = false
+}
+
+private struct AssetOptionsPresenter: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @Binding var options: AssetOptionsPresentation?
+
+    func body(content: Content) -> some View {
+        let hasOptions = options != nil
+        content
+            .transformEnvironment(\.isPresentingAssetOptions) { isPresented in
+                isPresented = isPresented || hasOptions
+            }
+            .sheet(item: $options) { presentation in
+                AssetOptionsSheet(presentation: presentation)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+            }
+            .onChange(of: app.activeAccountContext?.cacheScopeID) {
+                options = nil
+            }
+    }
+}
+
+extension View {
+    func assetOptionsSheet(_ options: Binding<AssetOptionsPresentation?>) -> some View {
+        modifier(AssetOptionsPresenter(options: options))
+    }
+}
+
 struct AssetOptionsSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var store: AssetOptionsStore
-
-    init(symbol: String, displayName: String) {
-        _store = State(initialValue: AssetOptionsStore(symbol: symbol, displayName: displayName))
-    }
+    @Bindable var presentation: AssetOptionsPresentation
+    private var store: AssetOptionsStore { presentation.store }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $presentation.path) {
             VStack(spacing: 0) {
                 AssetOptionsFilterBar(store: store)
                 Divider()
@@ -25,8 +67,21 @@ struct AssetOptionsSheet: View {
                 }
             }
             .background(Color(.systemBackground))
+            .navigationDestination(for: AssetOptionsPresentation.Destination.self) { destination in
+                switch destination {
+                case .contract(let symbol):
+                    OptionDetailView(
+                        contractSymbol: symbol,
+                        initialSnapshot: store.rows.first { $0.contractSymbol == symbol }?.snapshot,
+                        presentTrade: { presentation.path.append(.trade($0)) }
+                    )
+                case .trade(let request):
+                    OptionTradeView(presentedStore: request.store)
+                }
+            }
             .navigationTitle(L10n.AssetDetail.optionsTitle(symbol: store.symbol, locale: app.appLanguage.locale))
             .navigationBarTitleDisplayMode(.inline)
+            .verticalBarsDisabled()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     AppSheetCloseButton()
@@ -66,31 +121,27 @@ private struct AssetOptionsFilterBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(store.symbol)
+            VStack(alignment: .leading, spacing: 3) {
+                AdaptiveLabelValue {
+                    Text(verbatim: store.symbol)
                         .font(.headline.monospaced().weight(.bold))
                         .foregroundStyle(.primary)
-
-                    if !store.displayName.isEmpty, store.displayName != AppFormatter.placeholder {
-                        Text(store.displayName)
-                            .font(AppTypography.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+                } value: {
+                    Label(L10n.AssetDetail.optionsDelayedQuotes, systemImage: "clock.badge.exclamationmark")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 9)
+                        .frame(minHeight: 24)
+                        .background(Color(.tertiarySystemGroupedBackground), in: Capsule())
+                        .accessibilityLabel(L10n.AssetDetail.optionsDelayedQuotesAccessibility)
                 }
 
-                Spacer(minLength: 12)
-
-                Label(L10n.AssetDetail.optionsDelayedQuotes, systemImage: "clock.badge.exclamationmark")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-                    .padding(.horizontal, 9)
-                    .frame(height: 24)
-                    .background(Color(.tertiarySystemGroupedBackground), in: Capsule())
-                    .accessibilityLabel(L10n.AssetDetail.optionsDelayedQuotesAccessibility)
+                if !store.displayName.isEmpty, store.displayName != AppFormatter.placeholder {
+                    Text(verbatim: store.displayName)
+                        .font(AppTypography.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Picker(L10n.AssetDetail.optionsType, selection: Binding(
@@ -105,41 +156,43 @@ private struct AssetOptionsFilterBar: View {
 
             expirationFilterRow
         }
-        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+        .pagePadding()
         .padding(.top, 12)
         .padding(.bottom, 10)
     }
 
     private var expirationFilterRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(expirationPickerOptions) { expiration in
-                    AssetOptionExpirationMaterialChip(
-                        title: expiration.title,
-                        isSelected: store.selectedExpiration == expiration
-                    ) {
-                        store.selectExpiration(expiration)
+        let quick = [AssetOptionExpirationFilter.all] + store.quickExpirationOptions.map(AssetOptionExpirationFilter.exact)
+        let selected = store.selectedExpiration
+        return ViewThatFits(in: .horizontal) {
+            ForEach((1...quick.count).reversed(), id: \.self) { count in
+                let prefix = quick.prefix(count)
+                let visible = prefix.contains(selected) ? Array(prefix) : Array(prefix.dropLast()) + [selected]
+                HStack(spacing: 8) {
+                    ForEach(visible) { expiration in
+                        AssetOptionExpirationChip(
+                            title: quick.contains(expiration) ? expiration.title : Text(verbatim: expiration.id),
+                            isSelected: selected == expiration
+                        ) {
+                            store.selectExpiration(expiration)
+                        }
+                    }
+
+                    Spacer(minLength: 0)
+
+                    if store.isLoadingExpirations {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+
+                    if store.shouldShowMoreExpirations || count < quick.count || !visible.contains(.all) {
+                        moreExpirationMenu
+                            .fixedSize()
                     }
                 }
-
-                if store.isLoadingExpirations {
-                    ProgressView()
-                        .controlSize(.small)
-                        .frame(width: 32, height: 32)
-                }
-
-                if store.shouldShowMoreExpirations {
-                    moreExpirationMenu
-                }
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-            .padding(.vertical, 1)
         }
-        .padding(.horizontal, -AppTheme.Spacing.pageHorizontal)
-    }
-
-    private var expirationPickerOptions: [AssetOptionExpirationFilter] {
-        [.all] + store.quickExpirationOptions.map(AssetOptionExpirationFilter.exact)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var moreExpirationMenu: some View {
@@ -173,18 +226,16 @@ private struct AssetOptionsFilterBar: View {
             .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 12)
-            .frame(height: 32)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay {
-                Capsule()
-                    .strokeBorder(Color(.separator).opacity(0.08))
-            }
+            .frame(minHeight: 32)
+            .background(Color(.tertiarySystemFill), in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 }
 
-private struct AssetOptionExpirationMaterialChip: View {
+private struct AssetOptionExpirationChip: View {
     let title: Text
     let isSelected: Bool
     let action: () -> Void
@@ -195,21 +246,15 @@ private struct AssetOptionExpirationMaterialChip: View {
                 .font(.footnote.weight(.semibold))
                 .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.78)
-                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                .frame(width: 42, height: 30)
-                .contentShape(Capsule())
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundStyle(isSelected ? Color(.systemBackground) : Color.primary)
+                .padding(.horizontal, 9)
+                .frame(minWidth: 44, minHeight: 32)
+                .background(isSelected ? Color.primary : Color(.tertiarySystemFill), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay {
-            Capsule()
-                .fill(isSelected ? Color.primary.opacity(0.14) : Color.clear)
-        }
-        .overlay {
-            Capsule()
-                .strokeBorder(Color(.separator).opacity(isSelected ? 0.16 : 0.08), lineWidth: 0.75)
-        }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -273,12 +318,7 @@ private struct AssetOptionsContent: View {
                 let lastRowID = rows.last?.id
 
                 ForEach(rows) { row in
-                    NavigationLink {
-                        OptionDetailView(
-                            contractSymbol: row.contractSymbol,
-                            initialSnapshot: row.snapshot
-                        )
-                    } label: {
+                    NavigationLink(value: AssetOptionsPresentation.Destination.contract(row.contractSymbol)) {
                         AssetOptionRow(row: row)
                             .equatable()
                     }

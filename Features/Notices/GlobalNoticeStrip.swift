@@ -2,29 +2,34 @@ import SwiftUI
 
 struct GlobalNoticeStrip: View {
     var bottomSpacing: CGFloat = 8
+    var followsTradeBar = false
 
+    @Environment(\.isExpandedSidebar) private var isExpandedSidebar
     @Environment(AppModel.self) private var app: AppModel?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var presented: AppNotice?
 
     var body: some View {
-        let notice = app?.noticeStore.showsKeyboard == true ? nil : app?.notice(on: .global)
+        let notice = isExpandedSidebar || app?.noticeStore.showsKeyboard == true ? nil : app?.notice(on: .global)
         ZStack {
             if let notice {
-                Button {
-                    presented = notice
-                } label: {
-                    NoticeRow(notice: notice)
-                        .modifier(FloatingNoticeSurface())
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                TrailingColumn(requiresVerticalFold: !followsTradeBar) {
+                    Button {
+                        presented = notice
+                    } label: {
+                        NoticeRow(notice: notice)
+                            .modifier(FloatingNoticeSurface())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .pagePadding()
+                    .padding(.top, 4)
+                    .padding(.bottom, max(0, bottomSpacing - 4))
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("notice.global")
                 }
-                .buttonStyle(.plain)
-                .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
-                .padding(.top, 4)
-                .padding(.bottom, max(0, bottomSpacing - 4))
                 .transition(.opacity)
-                .accessibilityIdentifier("notice.global")
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: notice?.id)
@@ -41,7 +46,7 @@ struct NoticeTradeBar<Bar: View>: View {
     var body: some View {
         let visible = scrollChrome.isTradeBarVisible
         VStack(spacing: 0) {
-            GlobalNoticeStrip(bottomSpacing: barHeight > 0 ? 0 : 8)
+            GlobalNoticeStrip(bottomSpacing: barHeight > 0 ? 0 : 8, followsTradeBar: true)
                 .offset(y: visible ? 0 : max(0, barHeight - 8))
                 .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.82), value: visible)
 

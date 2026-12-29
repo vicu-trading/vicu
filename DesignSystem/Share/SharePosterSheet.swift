@@ -1,6 +1,14 @@
 import SwiftUI
 import UIKit
 
+@Observable
+final class SharePosterSession: Identifiable {
+    var options = SharePosterOptions()
+    var blockedPermission: AppPermission?
+    var isSavingImage = false
+    var savedKey: AnyHashable?
+}
+
 struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
     @Environment(\.marketColors) private var market
     private struct RenderKey: Hashable {
@@ -41,18 +49,21 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
     private let contentOptions: ContentOptions
     private let header: Header
 
-    @State private var options = SharePosterOptions()
+    @Bindable private var session: SharePosterSession
+
+    private var options: SharePosterOptions { session.options }
+    private var didSaveImage: Bool { session.savedKey == AnyHashable(renderKey) }
+
     @State private var renderedPoster: RenderedPoster?
     @State private var hasRenderFailed = false
     @State private var renderAttempt = 0
-    @State private var isSavingImage = false
-    @State private var didSaveImage = false
     @State private var copiedLinkCount = 0
     @State private var showsCopiedLink = false
-    @State private var blockedPermission: AppPermission?
     @State private var showsPhotosRestricted = false
+    @State private var headerHeight: CGFloat = 0
 
     init(
+        session: SharePosterSession,
         title: LocalizedStringKey,
         previewAccessibility: LocalizedStringKey,
         sharePreviewTitle: String,
@@ -63,6 +74,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
         @ViewBuilder contentOptions: () -> ContentOptions = { EmptyView() },
         @ViewBuilder header: () -> Header = { EmptyView() }
     ) {
+        self.session = session
         self.title = title
         self.previewAccessibility = previewAccessibility
         self.sharePreviewTitle = sharePreviewTitle
@@ -115,9 +127,14 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
                     if showsHeader {
                         header
                             .frame(maxWidth: contentMaxWidth)
-                            .disabled(isSavingImage)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+                            .disabled(session.isSavingImage)
                     }
                     preview
+                        .containerRelativeFrame(.vertical) { height, _ in
+                            let headerSpace = showsHeader ? headerHeight + 16 : 0
+                            return max(200, height - headerSpace - 28)
+                        }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
@@ -141,7 +158,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
 
                 await renderShareImage(for: activeKey)
             }
-            .permissionSheet($blockedPermission)
+            .permissionSheet($session.blockedPermission)
             .alert(
                 L10n.SharePoster.photoAccessRestrictedTitle(locale: locale),
                 isPresented: $showsPhotosRestricted
@@ -152,6 +169,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .verticalBarsDisabled()
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     if let url = link(locale) {
@@ -166,7 +184,6 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .presentationBackground(.thinMaterial)
             .appFeedback(.selection, trigger: SelectionFeedbackKey(contentID: contentID, options: options))
-            .appFeedback(.saved, trigger: didSaveImage) { _, saved in saved }
             .appFeedback(.copied, trigger: copiedLinkCount)
             .task(id: copiedLinkCount) {
                 guard showsCopiedLink else { return }
@@ -186,7 +203,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
             showsCopiedLink = true
             AccessibilityNotification.Announcement(L10n.SharePoster.linkCopied(locale: locale)).post()
         } label: {
-            Image(systemName: showsCopiedLink ? "checkmark" : "link")
+            Label(L10n.SharePoster.copyLink(locale: locale), systemImage: showsCopiedLink ? "checkmark" : "link")
                 .foregroundStyle(.primary)
                 .contentTransition(.symbolEffect(.replace))
         }
@@ -195,7 +212,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
 
     private var optionsMenu: some View {
         Menu {
-            Picker(selection: $options.appearance) {
+            Picker(selection: $session.options.appearance) {
                 ForEach(SharePosterAppearance.allCases) { appearance in
                     Text(L10n.SharePoster.appearance(appearance, locale: locale)).tag(appearance)
                 }
@@ -204,7 +221,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
             }
             .pickerStyle(.menu)
 
-            Picker(selection: $options.format) {
+            Picker(selection: $session.options.format) {
                 ForEach(SharePosterFormat.allCases) { format in
                     Text(verbatim: format.title).tag(format)
                 }
@@ -220,16 +237,15 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
                     SharePosterToggle(
                         title: L10n.SharePoster.qrCode(locale: locale),
                         systemImage: "qrcode",
-                        isOn: $options.showsQRCode
+                        isOn: $session.options.showsQRCode
                     )
                 }
             }
         } label: {
-            Image(systemName: "slider.horizontal.3")
+            Label(L10n.SharePoster.optionsMenu(locale: locale), systemImage: "slider.horizontal.3")
                 .foregroundStyle(.primary)
-                .accessibilityLabel(L10n.SharePoster.optionsMenu(locale: locale))
         }
-        .disabled(isSavingImage)
+        .disabled(session.isSavingImage)
     }
 
     @ViewBuilder
@@ -258,7 +274,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
                         .buttonStyle(.bordered)
                     }
                 }
-                .frame(maxWidth: contentMaxWidth)
+                .frame(maxWidth: options.format.renderSize.width)
         } else {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .fill(Color(.secondarySystemGroupedBackground))
@@ -266,7 +282,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
                 .overlay {
                     ProgressView()
                 }
-                .frame(maxWidth: contentMaxWidth)
+                .frame(maxWidth: options.format.renderSize.width)
                 .accessibilityLabel(L10n.SharePoster.preparingImage(locale: locale))
         }
     }
@@ -280,7 +296,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .strokeBorder(Color(.separator).opacity(0.16))
             }
-            .frame(maxWidth: contentMaxWidth)
+            .frame(maxWidth: options.format.renderSize.width)
     }
 
     @ViewBuilder
@@ -294,12 +310,12 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
                         SharePosterButtonLabel(
                             title: saveButtonTitle,
                             systemImage: didSaveImage ? "checkmark" : "square.and.arrow.down",
-                            isEnabled: !isSavingImage,
+                            isEnabled: !session.isSavingImage,
                             prominence: .secondary
                         )
                     }
                     .buttonStyle(AppSheetPressButtonStyle())
-                    .disabled(isSavingImage || didSaveImage)
+                    .disabled(session.isSavingImage || didSaveImage)
 
                     ShareLink(
                         item: ShareImageFile(pngData: renderedImage.pngData),
@@ -342,7 +358,6 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
 
     @MainActor
     private func renderShareImage(for key: RenderKey) async {
-        didSaveImage = false
         hasRenderFailed = false
         if renderedPoster?.key.options.format != key.options.format {
             renderedPoster = nil
@@ -381,13 +396,12 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
 
     @MainActor
     private func saveImage(_ renderedImage: RenderedShareImage) {
-        guard !isSavingImage, !didSaveImage else {
+        guard !session.isSavingImage, !didSaveImage else {
             return
         }
 
         let savingKey = renderKey
-        isSavingImage = true
-        didSaveImage = false
+        session.isSavingImage = true
 
         Task {
             await saveImageToPhotoLibrary(renderedImage, savingKey: savingKey)
@@ -396,7 +410,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
 
     @MainActor
     private func saveImageToPhotoLibrary(_ renderedImage: RenderedShareImage, savingKey: RenderKey) async {
-        defer { isSavingImage = false }
+        defer { session.isSavingImage = false }
 
         switch await permissions.request(.photos) {
         case .granted:
@@ -404,7 +418,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
         case .declined:
             return
         case .blocked:
-            blockedPermission = .photos
+            session.blockedPermission = .photos
             return
         case .restricted:
             showsPhotosRestricted = true
@@ -413,7 +427,8 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
 
         do {
             try await SharePhotoLibraryWriter.writePNGData(renderedImage.pngData)
-            didSaveImage = renderKey == savingKey
+            session.savedKey = AnyHashable(savingKey)
+            AppFeedback.play(.saved)
         } catch {
             AppFeedback.play(.error)
             toastCenter.showErrorMessage(L10n.SharePoster.saveFailed(locale: locale))
@@ -421,7 +436,7 @@ struct SharePosterSheet<Card: View, ContentOptions: View, Header: View>: View {
     }
 
     private var saveButtonTitle: String {
-        if isSavingImage {
+        if session.isSavingImage {
             return L10n.SharePoster.saving(locale: locale)
         }
 

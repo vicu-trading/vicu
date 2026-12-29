@@ -12,6 +12,8 @@ struct DevToolkitView: View {
 }
 
 struct DevToolkitPage: View {
+    private enum Row { case disable }
+
     @Environment(\.dismiss) private var dismiss
     @State private var store = DevToolkitStore.shared
     @State private var confirmsDisable = false
@@ -69,24 +71,26 @@ struct DevToolkitPage: View {
                 } label: {
                     Text(verbatim: "关闭开发者选项")
                 }
-                .alert(Text(verbatim: "关闭开发者选项"), isPresented: $confirmsDisable) {
-                    Button(role: .cancel) {
-                    } label: {
-                        Text(verbatim: "取消")
-                    }
-                    Button(role: .destructive) {
-                        disablesOnExit = true
-                        dismiss()
-                    } label: {
-                        Text(verbatim: "关闭")
-                    }
-                } message: {
-                    Text(verbatim: "在设置中连续点按版本号 5 次可重新开启。")
-                }
+                .id(Row.disable)
             }
         }
+        .preservesListEnd(lastID: Row.disable, keepsLastRowVisible: confirmsDisable)
         .navigationTitle(Text(verbatim: "开发者选项"))
         .navigationBarTitleDisplayMode(.inline)
+        .alert(Text(verbatim: "关闭开发者选项"), isPresented: $confirmsDisable) {
+            Button(role: .cancel) {
+            } label: {
+                Text(verbatim: "取消")
+            }
+            Button(role: .destructive) {
+                disablesOnExit = true
+                dismiss()
+            } label: {
+                Text(verbatim: "关闭")
+            }
+        } message: {
+            Text(verbatim: "在设置中连续点按版本号 5 次可重新开启。")
+        }
         .onDisappear {
             if disablesOnExit {
                 disablesOnExit = false

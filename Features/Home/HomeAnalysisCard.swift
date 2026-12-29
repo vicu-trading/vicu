@@ -83,7 +83,7 @@ struct HomeAnalysisCard: View {
                             Text(finding.title)
                                 .font(AppTypography.rowMeta.monospacedDigit())
                                 .foregroundStyle(.primary)
-                                .lineLimit(1)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }

@@ -95,6 +95,8 @@ struct DevEndpointSwitchSheet: View {
     }
 
     let endpoint: DevEndpoint
+    @Environment(\.adaptiveProfile) private var profile
+    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 48
     @State private var probe: Probe = .checking
     @State private var probeAttempt = 0
     @State private var isSwitching = false
@@ -145,7 +147,15 @@ struct DevEndpointSwitchSheet: View {
             .appFeedback(.selection, trigger: probeAttempt)
             .task(id: probeAttempt) { await check() }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([initialDetent, .large])
+    }
+
+    private var initialDetent: PresentationDetent {
+        let connectionRows = 2
+        let actionRows = 2
+        let warningRows = endpoint.isProduction ? 2 : 0
+        let rows = 2 + connectionRows + actionRows + warningRows
+        return .height(profile.listSheetHeight(rows: rows, rowHeight: rowHeight))
     }
 
     @ViewBuilder private var statusText: some View {
@@ -266,6 +276,17 @@ struct DevEndpointEditView: View {
             if endpoint != nil {
                 Section {
                     Button(role: .destructive) { confirmsDelete = true } label: { Text(verbatim: "删除接入点") }
+                        .confirmationDialog(Text(verbatim: "删除「\(trimmedName)」"), isPresented: $confirmsDelete, titleVisibility: .visible) {
+                            Button(role: .destructive) {
+                                deleteAndFinish()
+                            } label: {
+                                Text(verbatim: isEditingActive ? "删除并退出 App" : "删除")
+                            }
+                        } message: {
+                            if isEditingActive {
+                                Text(verbatim: "当前正在使用此接入点，删除后将切回默认接入点。")
+                            }
+                        }
                 }
             }
         }
@@ -276,31 +297,20 @@ struct DevEndpointEditView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: handleSaveTap) { Text(verbatim: "存储") }
                     .disabled(!canSave)
+                    .confirmationDialog(Text(verbatim: "更改 API 地址"), isPresented: $confirmsActiveURLChange, titleVisibility: .visible) {
+                        Button {
+                            saveAndRestart()
+                        } label: {
+                            Text(verbatim: "存储并退出 App")
+                        }
+                    } message: {
+                        Text(verbatim: "当前正在使用此接入点，更改 API 地址后需重启 App 生效。")
+                    }
             }
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button { focused = nil } label: { Text(verbatim: "完成") }
             }
-        }
-        .confirmationDialog(Text(verbatim: "删除「\(trimmedName)」"), isPresented: $confirmsDelete, titleVisibility: .visible) {
-            Button(role: .destructive) {
-                deleteAndFinish()
-            } label: {
-                Text(verbatim: isEditingActive ? "删除并退出 App" : "删除")
-            }
-        } message: {
-            if isEditingActive {
-                Text(verbatim: "当前正在使用此接入点，删除后将切回默认接入点。")
-            }
-        }
-        .confirmationDialog(Text(verbatim: "更改 API 地址"), isPresented: $confirmsActiveURLChange, titleVisibility: .visible) {
-            Button {
-                saveAndRestart()
-            } label: {
-                Text(verbatim: "存储并退出 App")
-            }
-        } message: {
-            Text(verbatim: "当前正在使用此接入点，更改 API 地址后需重启 App 生效。")
         }
     }
 

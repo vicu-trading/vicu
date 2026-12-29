@@ -23,6 +23,100 @@ private extension VicuLinkedIdentity {
     }
 }
 
+@Observable
+@MainActor
+private final class AccountDialogs {
+    struct Confirmation {
+        let title: Text
+        let button: Text
+        let message: String
+        let action: @MainActor () -> Void
+    }
+
+    struct Rename: Identifiable {
+        let id = UUID()
+        let name: String
+        let submit: @MainActor (String) -> Void
+    }
+
+    var confirmation: Confirmation?
+    var rename: Rename?
+
+    func clear() {
+        confirmation = nil
+        rename = nil
+    }
+}
+
+private struct PasskeyRenameSheet: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+    @State private var name: String
+    let request: AccountDialogs.Rename
+    let expandsForKeyboard: Bool
+
+    init(request: AccountDialogs.Rename, expandsForKeyboard: Bool) {
+        self.expandsForKeyboard = expandsForKeyboard
+        self.request = request
+        _name = State(initialValue: request.name)
+    }
+
+    var body: some View {
+        let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        AppActionSheetContainer(
+            title: L10n.string("acct.rename", locale: locale),
+            minHeight: 240,
+            fallbackHeight: 260,
+            allowsLargeDetent: expandsForKeyboard
+        ) {
+            VStack(spacing: 20) {
+                TextField(L10n.string("acct.name", locale: locale), text: $name)
+                    .focused($focused)
+                    .padding()
+                    .background(AppTheme.ColorToken.groupedSurface, in: RoundedRectangle(cornerRadius: 18))
+                AppSheetActionButton(
+                    title: L10n.string("acct.done", locale: locale),
+                    isEnabled: !value.isEmpty && value.unicodeScalars.count <= 128
+                ) {
+                    request.submit(value)
+                    dismiss()
+                }
+            }
+            .padding(.vertical)
+        }
+        .onAppear { focused = true }
+    }
+}
+
+private struct AccountDialogHost: ViewModifier {
+    @Environment(\.expandsShortInputSheet) private var expandsShortInputSheet
+    @Environment(\.locale) private var locale
+    @Environment(AppModel.self) private var app
+    @State private var dialogs = AccountDialogs()
+
+    func body(content: Content) -> some View {
+        content
+            .environment(dialogs)
+            .onChange(of: app.vicuSession?.userID) { dialogs.clear() }
+            .onChange(of: app.selectedTab) { dialogs.clear() }
+            .sheet(item: $dialogs.rename) { request in
+                PasskeyRenameSheet(request: request, expandsForKeyboard: expandsShortInputSheet)
+            }
+            .alert(dialogs.confirmation?.title ?? Text(""), isPresented: Binding(
+                get: { dialogs.confirmation != nil },
+                set: { if !$0 { dialogs.confirmation = nil } }
+            ), presenting: dialogs.confirmation) { confirmation in
+                Button(role: .destructive, action: confirmation.action) { confirmation.button }
+                Button(L10n.string("acct.cancel", locale: locale), role: .cancel) {}
+            } message: { confirmation in
+                if !confirmation.message.isEmpty {
+                    Text(verbatim: confirmation.message)
+                }
+            }
+    }
+}
+
 struct AccountSignOutConfirmation: ViewModifier {
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
@@ -30,6 +124,7 @@ struct AccountSignOutConfirmation: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var app = app
         return content
+            .modifier(AccountDialogHost())
             .disabled(app.isSigningOut)
             .alert(L10n.VicuOAuth.logoutConfirmTitle, isPresented: $app.isConfirmingSignOut, presenting: app.vicuSession) { session in
                 Button(L10n.VicuOAuth.logoutAction, role: .destructive) {
@@ -39,10 +134,10 @@ struct AccountSignOutConfirmation: ViewModifier {
                         await app.logoutVicuSession()
                     }
                 }
-                Button("acct.cancel", role: .cancel) {}
+                Button(L10n.string("acct.cancel", locale: locale), role: .cancel) {}
             } message: { session in
                 if session.isGuest {
-                    Text("acct.exitGuest")
+                    Text(L10n.string("acct.exitGuest", locale: locale))
                 } else {
                     let summary = session.accountSummary
                     let detail = L10n.string("vicu_oauth.settings.logout_confirm_message", locale: locale)
@@ -56,7 +151,7 @@ struct AccountProfileView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toast
     @Environment(\.locale) private var locale
-    @State private var confirmDeletion = false
+    @Environment(AccountDialogs.self) private var dialogs
     @State private var busy = false
 
     var body: some View {
@@ -68,9 +163,8 @@ struct AccountProfileView: View {
                     } details: {
                         AppCopyableIdentifier(
                             value: user.userID,
-                            accessibilityLabel: "acct.userID",
-                            font: AppTypography.rowMeta.monospacedDigit(),
-                            minHeight: 44
+                            accessibilityLabel: LocalizedStringKey(L10n.string("acct.userID", locale: locale)),
+                            font: AppTypography.rowMeta.monospacedDigit()
                         )
                         .padding(.vertical, -10)
                         if !user.profile.email.isEmpty {
@@ -79,40 +173,45 @@ struct AccountProfileView: View {
                     }
                 }
                 Section {
-                    NavigationLink { AccountSecurityView() } label: { Label("acct.security", systemImage: "person.badge.key") }
+                    NavigationLink { AccountSecurityView() } label: { Label(L10n.string("acct.security", locale: locale), systemImage: "person.badge.key") }
                     NavigationLink { MembershipView() } label: {
                         LabeledContent {
                             Text(verbatim: user.tier.displayTitle(locale: locale))
                         } label: {
-                            Label("acct.membership", systemImage: "star")
+                            Label(L10n.string("acct.membership", locale: locale), systemImage: "star")
                         }
                     }
                 }
                 Section {
                     Button(L10n.VicuOAuth.logoutAction) { app.isConfirmingSignOut = true }
-                    Button(L10n.VicuOAuth.deleteCloudAccountAction, role: .destructive) { confirmDeletion = true }
+                    Button(L10n.VicuOAuth.deleteCloudAccountAction, role: .destructive) { confirmDeletion(of: user) }
                 }
             }
         }
         .disabled(busy || app.isOAuthAuthorizing)
         .listStyle(.insetGrouped)
         .globalNotice()
-        .navigationTitle("acct.title")
-        .navigationBarTitleDisplayMode(.inline)
-        .alert(L10n.VicuOAuth.deleteCloudAccountConfirmTitle, isPresented: $confirmDeletion) {
-            Button(L10n.VicuOAuth.deleteCloudAccountConfirmButton, role: .destructive) {
-                busy = true
-                Task {
-                    defer { busy = false }
-                    do { try await app.deleteVicuAccount() }
-                    catch { toast.showError(error, locale: locale) }
-                }
+        .navigationTitle(L10n.string("acct.title", locale: locale))
+        .detailListMargins()
+        .adaptiveDetailTitle()
+        .verticalBarsDisabled()
+    }
+
+    private func confirmDeletion(of user: VicuSession) {
+        let summary = user.accountSummary
+        let detail = L10n.string("vicu_oauth.settings.delete_account_confirm_message", locale: locale)
+        dialogs.confirmation = .init(
+            title: Text(L10n.VicuOAuth.deleteCloudAccountConfirmTitle),
+            button: Text(L10n.VicuOAuth.deleteCloudAccountConfirmButton),
+            message: summary.isEmpty ? detail : "\(summary)\n\(detail)"
+        ) {
+            guard app.vicuSession?.userID == user.userID, !busy else { return }
+            busy = true
+            Task {
+                defer { busy = false }
+                do { try await app.deleteVicuAccount() }
+                catch { toast.showError(error, locale: locale) }
             }
-            Button("acct.cancel", role: .cancel) {}
-        } message: {
-            let summary = app.vicuSession?.accountSummary ?? ""
-            let detail = L10n.string("vicu_oauth.settings.delete_account_confirm_message", locale: locale)
-            Text(verbatim: summary.isEmpty ? detail : "\(summary)\n\(detail)")
         }
     }
 }
@@ -125,13 +224,13 @@ struct MembershipView: View {
         List {
             if let user = app.vicuSession {
                 Section {
-                    LabeledContent("acct.tier", value: user.tier.displayTitle(locale: locale))
+                    LabeledContent(L10n.string("acct.tier", locale: locale), value: user.tier.displayTitle(locale: locale))
                     if let end = user.profile.tierExpiresAt {
-                        LabeledContent("acct.until") { Text(end, style: .date).monospacedDigit() }
+                        LabeledContent(L10n.string("acct.until", locale: locale)) { Text(end, style: .date).monospacedDigit() }
                     }
                 }
-                Section("acct.benefits") {
-                    if user.profile.entitlements.isEmpty { Text("acct.none").foregroundStyle(.secondary) }
+                Section(L10n.string("acct.benefits", locale: locale)) {
+                    if user.profile.entitlements.isEmpty { Text(L10n.string("acct.none", locale: locale)).foregroundStyle(.secondary) }
                     ForEach(user.profile.entitlements, id: \.self) { name in
                         Label(name, systemImage: "checkmark")
                     }
@@ -139,7 +238,10 @@ struct MembershipView: View {
             }
         }
         .globalNotice()
-        .navigationTitle("acct.membership")
+        .navigationTitle(L10n.string("acct.membershipTitle", locale: locale))
+        .detailListMargins()
+        .adaptiveDetailTitle()
+        .verticalBarsDisabled()
         .vicuRefreshable { await app.refreshVicuUserSessionSilently() }
         .task { await app.refreshVicuUserSessionSilently() }
     }
@@ -176,15 +278,17 @@ struct AccountSecurityView: View {
         }
         .listStyle(.insetGrouped)
         .globalNotice()
-        .navigationTitle("acct.security")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(L10n.string("acct.security", locale: locale))
+        .detailListMargins()
+        .adaptiveDetailTitle()
+        .verticalBarsDisabled()
         .appFeedback(.completed, trigger: completed)
         .task { await reload() }
         .vicuRefreshable { await reload() }
     }
 
     private func passkeySection(_ user: VicuSession) -> some View {
-        Section("acct.keys") {
+        Section(L10n.string("acct.keys", locale: locale)) {
             if loaded {
                 ForEach(keys) { key in
                     NavigationLink {
@@ -211,7 +315,7 @@ struct AccountSecurityView: View {
             if failed {
                 Button { Task { await reload() } } label: {
                     HStack {
-                        Text("acct.stale")
+                        Text(L10n.string("acct.stale", locale: locale))
                         Spacer(minLength: 8)
                         if loading {
                             ProgressView().accessibilityLabel("common.loading")
@@ -224,7 +328,7 @@ struct AccountSecurityView: View {
                 actionButton(.passkey) {
                     try await app.services.account.registerPasskey(using: PlatformPasskeys(controller: controller))
                 } label: {
-                    Label { Text("acct.addKey") } icon: { SecurityRowIcon("plus") }
+                    Label { Text(L10n.string("acct.addKey", locale: locale)) } icon: { SecurityRowIcon("plus") }
                         .foregroundStyle(.primary)
                 }
             }
@@ -237,11 +341,11 @@ struct AccountSecurityView: View {
                 failures = [:]
                 app.showsBrokerManager = true
             } label: {
-                MethodRow(title: Text("acct.broker"), value: brokerNames(user)) {
+                MethodRow(title: Text(L10n.string("acct.broker", locale: locale)), value: brokerNames(user)) {
                     SecurityRowIcon("building.columns")
                 } accessory: {
                     if user.connections.isEmpty {
-                        Text("acct.connect").foregroundStyle(.primary)
+                        Text(L10n.string("acct.connect", locale: locale)).foregroundStyle(.primary)
                     } else {
                         Image(systemName: "chevron.forward")
                             .font(.footnote.weight(.semibold))
@@ -255,12 +359,12 @@ struct AccountSecurityView: View {
     }
 
     private func methodSection(_ user: VicuSession) -> some View {
-        Section("acct.methods") {
+        Section(L10n.string("acct.methods", locale: locale)) {
             if let identity = user.loginIdentities.first(where: { $0.provider == "email" }) {
                 identityLink(
                     identity,
-                    title: Text("acct.email"),
-                    navigationTitle: String(localized: "acct.email", locale: locale),
+                    title: Text(L10n.string("acct.email", locale: locale)),
+                    navigationTitle: L10n.string("acct.email", locale: locale),
                     summary: identity.maskedEmailSummary(fallback: user.accountSummary)
                 ) {
                     SecurityRowIcon("envelope")
@@ -270,10 +374,10 @@ struct AccountSecurityView: View {
                     failures = [:]
                     app.accessSheet = .linkEmail
                 } label: {
-                    MethodRow(title: Text("acct.email"), value: nil) {
+                    MethodRow(title: Text(L10n.string("acct.email", locale: locale)), value: nil) {
                         SecurityRowIcon("envelope")
                     } accessory: {
-                        Text("acct.link").foregroundStyle(.primary)
+                        Text(L10n.string("acct.link", locale: locale)).foregroundStyle(.primary)
                     }
                 }
                 .disabled(app.isOAuthAuthorizing)
@@ -383,15 +487,15 @@ struct AccountSecurityView: View {
         .allowsHitTesting(pending == nil)
     }
 
-    private func actionTrailingKey(for method: Method) -> LocalizedStringKey? {
+    private func actionTrailingKey(for method: Method) -> String? {
         if pending == method {
             return nil
         }
         if failures[method] != nil {
-            return "acct.shortRetry"
+            return L10n.string("acct.shortRetry", locale: locale)
         }
         if case .provider = method {
-            return "acct.link"
+            return L10n.string("acct.link", locale: locale)
         }
         return nil
     }
@@ -561,6 +665,7 @@ private struct SecurityRowIcon: View {
 }
 
 private struct PasskeyRow: View {
+    @Environment(\.locale) private var locale
     let key: AccountPasskey
 
     var body: some View {
@@ -568,9 +673,9 @@ private struct PasskeyRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: key.title).lineLimit(1)
                 if let date = VicuProtoJSON.parseTimestamp(key.lastUsedAt) {
-                    dateLine("acct.used", date)
+                    dateLine(L10n.string("acct.used", locale: locale), date)
                 } else if let date = VicuProtoJSON.parseTimestamp(key.createdAt) {
-                    dateLine("acct.created", date)
+                    dateLine(L10n.string("acct.created", locale: locale), date)
                 }
             }
         } icon: {
@@ -579,7 +684,7 @@ private struct PasskeyRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func dateLine(_ title: LocalizedStringKey, _ date: Date) -> some View {
+    private func dateLine(_ title: String, _ date: Date) -> some View {
         HStack(spacing: 4) {
             Text(title)
             Text(date, style: .date).monospacedDigit()
@@ -597,15 +702,23 @@ private struct MethodRow<Icon: View, Accessory: View>: View {
     @ViewBuilder let accessory: Accessory
 
     var body: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
+        Label {
+            ViewThatFits(in: .horizontal) {
+                if !dynamicTypeSize.isAccessibilitySize {
+                    HStack(spacing: 8) {
+                        title.fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 8)
+                        if let value {
+                            Text(verbatim: value)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        accessory
+                    }
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Label {
-                            title.foregroundStyle(.primary)
-                        } icon: {
-                            icon.foregroundStyle(.primary)
-                        }
+                        title
                         Spacer(minLength: 8)
                         accessory
                     }
@@ -613,26 +726,13 @@ private struct MethodRow<Icon: View, Accessory: View>: View {
                         Text(verbatim: value)
                             .font(AppTypography.detail)
                             .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                }
-            } else {
-                HStack(spacing: 8) {
-                    Label {
-                        title.foregroundStyle(.primary)
-                    } icon: {
-                        icon.foregroundStyle(.primary)
-                    }
-                    .layoutPriority(1)
-                    Spacer(minLength: 8)
-                    if let value {
-                        Text(verbatim: value)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    accessory
                 }
             }
+            .foregroundStyle(.primary)
+        } icon: {
+            icon.foregroundStyle(.primary)
         }
         .frame(minHeight: 28)
         .contentShape(Rectangle())
@@ -641,6 +741,7 @@ private struct MethodRow<Icon: View, Accessory: View>: View {
 }
 
 private struct PasskeyDetailView: View {
+    @Environment(\.locale) private var locale
     private enum Activity {
         case renaming, deleting
     }
@@ -651,9 +752,7 @@ private struct PasskeyDetailView: View {
     @State private var snapshot: AccountPasskey
     @Binding var keys: [AccountPasskey]
     let onChange: () -> Void
-    @State private var name = ""
-    @State private var showingRename = false
-    @State private var confirming = false
+    @Environment(AccountDialogs.self) private var dialogs
     @State private var activity: Activity?
     @State private var renameFailure: String?
     @State private var deleteFailure: String?
@@ -669,8 +768,6 @@ private struct PasskeyDetailView: View {
         keys.first(where: { $0.id == id }) ?? snapshot
     }
 
-    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-
     private var removable: Bool {
         keys.count > 1 || app.vicuSession?.canSignInWithoutPasskey(
             availableProviders: SignInProvider.available(for: app.authProviders),
@@ -682,21 +779,20 @@ private struct PasskeyDetailView: View {
         let key = currentKey
         List {
             Section {
-                LabeledContent("acct.name", value: key.title)
+                LabeledContent(L10n.string("acct.name", locale: locale), value: key.title)
                 if let date = VicuProtoJSON.parseTimestamp(key.createdAt) {
-                    LabeledContent("acct.created") { Text(date, style: .date).monospacedDigit() }
+                    LabeledContent(L10n.string("acct.created", locale: locale)) { Text(date, style: .date).monospacedDigit() }
                 }
                 if let date = VicuProtoJSON.parseTimestamp(key.lastUsedAt) {
-                    LabeledContent("acct.used") { Text(date, style: .date).monospacedDigit() }
+                    LabeledContent(L10n.string("acct.used", locale: locale)) { Text(date, style: .date).monospacedDigit() }
                 }
             }
             Section {
                 Button {
-                    name = key.title
-                    showingRename = true
+                    dialogs.rename = .init(name: key.title, submit: rename)
                 } label: {
                     HStack {
-                        Text("acct.rename")
+                        Text(L10n.string("acct.rename", locale: locale))
                         Spacer()
                         if activity == .renaming {
                             ProgressView().accessibilityLabel("common.loading")
@@ -709,48 +805,48 @@ private struct PasskeyDetailView: View {
                 }
             }
             RemovalSection(
-                title: "acct.deleteKey",
+                title: L10n.string("acct.deleteKey", locale: locale),
                 removable: removable,
                 busy: activity == .deleting,
                 failure: deleteFailure
             ) {
-                confirming = true
+                dialogs.confirmation = .init(
+                    title: Text(L10n.string("acct.removePasskeyConfirm", locale: locale)),
+                    button: Text(L10n.string("acct.deleteKey", locale: locale)),
+                    message: key.title,
+                    action: removeKey
+                )
             }
         }
         .listStyle(.insetGrouped)
         .globalNotice()
-        .navigationTitle("acct.key")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(L10n.string("acct.key", locale: locale))
+        .detailListMargins()
+        .adaptiveDetailTitle()
+        .verticalBarsDisabled()
         .navigationBarBackButtonHidden(activity != nil)
         .disabled(activity != nil)
-        .alert("acct.rename", isPresented: $showingRename) {
-            TextField("acct.name", text: $name)
-            Button("acct.done") {
-                let value = trimmedName
-                perform(.renaming) {
-                    try await app.services.account.renamePasskey(id, name: value)
-                    snapshot.name = value
-                    if let index = keys.firstIndex(where: { $0.id == id }) { keys[index].name = value }
-                    onChange()
-                }
-            }
-            .disabled(trimmedName.isEmpty || trimmedName.unicodeScalars.count > 128)
-            Button("acct.cancel", role: .cancel) {}
+    }
+
+    private func rename(_ value: String) {
+        guard !value.isEmpty, value.unicodeScalars.count <= 128 else { return }
+        perform(.renaming) {
+            try await app.services.account.renamePasskey(id, name: value)
+            snapshot.name = value
+            if let index = keys.firstIndex(where: { $0.id == id }) { keys[index].name = value }
+            onChange()
         }
-        .alert("acct.removePasskeyConfirm", isPresented: $confirming) {
-            Button("acct.deleteKey", role: .destructive) {
-                perform(.deleting) {
-                    try await app.services.account.deletePasskey(id)
-                    keys.removeAll { $0.id == id }
-                    await app.syncPasskeyCount(keys.count)
-                    onChange()
-                    dismiss()
-                    Task { await app.refreshVicuUserSessionSilently() }
-                }
-            }
-            Button("acct.cancel", role: .cancel) {}
-        } message: {
-            Text(verbatim: key.title)
+    }
+
+    private func removeKey() {
+        guard removable else { return }
+        perform(.deleting) {
+            try await app.services.account.deletePasskey(id)
+            keys.removeAll { $0.id == id }
+            await app.syncPasskeyCount(keys.count)
+            onChange()
+            dismiss()
+            Task { await app.refreshVicuUserSessionSilently() }
         }
     }
 
@@ -787,13 +883,14 @@ private struct PasskeyDetailView: View {
 }
 
 private struct SignInMethodDetailView: View {
+    @Environment(\.locale) private var locale
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     let identity: VicuLinkedIdentity
     let navigationTitle: String
     let summary: String
     let onUnlinked: () -> Void
-    @State private var confirming = false
+    @Environment(AccountDialogs.self) private var dialogs
     @State private var busy = false
     @State private var failure: String?
 
@@ -809,33 +906,32 @@ private struct SignInMethodDetailView: View {
         List {
             Section {
                 if !summary.isEmpty {
-                    LabeledContent("acct.account", value: summary)
+                    LabeledContent(L10n.string("acct.account", locale: locale), value: summary)
                 }
-                LabeledContent("acct.linkedOn") { Text(identity.createdAt, style: .date).monospacedDigit() }
-                LabeledContent("acct.lastSignIn") { Text(identity.lastLoginAt, style: .date).monospacedDigit() }
+                LabeledContent(L10n.string("acct.linkedOn", locale: locale)) { Text(identity.createdAt, style: .date).monospacedDigit() }
+                LabeledContent(L10n.string("acct.lastSignIn", locale: locale)) { Text(identity.lastLoginAt, style: .date).monospacedDigit() }
             }
-            RemovalSection(title: "acct.unlink", removable: removable, busy: busy, failure: failure) {
-                confirming = true
+            RemovalSection(title: L10n.string("acct.unlink", locale: locale), removable: removable, busy: busy, failure: failure) {
+                dialogs.confirmation = .init(
+                    title: Text(L10n.string("acct.unlinkConfirm", locale: locale)),
+                    button: Text(L10n.string("acct.unlink", locale: locale)),
+                    message: summary,
+                    action: unlink
+                )
             }
         }
         .listStyle(.insetGrouped)
         .globalNotice()
         .navigationTitle(navigationTitle)
-        .navigationBarTitleDisplayMode(.inline)
+        .detailListMargins()
+        .adaptiveDetailTitle()
+        .verticalBarsDisabled()
         .navigationBarBackButtonHidden(busy)
         .disabled(busy)
-        .alert("acct.unlinkConfirm", isPresented: $confirming) {
-            Button("acct.unlink", role: .destructive, action: unlink)
-            Button("acct.cancel", role: .cancel) {}
-        } message: {
-            if !summary.isEmpty {
-                Text(verbatim: summary)
-            }
-        }
     }
 
     private func unlink() {
-        guard !busy, !app.isOAuthAuthorizing else { return }
+        guard removable, !busy, !app.isOAuthAuthorizing else { return }
         busy = true
         failure = nil
         app.isOAuthAuthorizing = true
@@ -861,7 +957,8 @@ private struct SignInMethodDetailView: View {
 }
 
 private struct RemovalSection: View {
-    let title: LocalizedStringKey
+    @Environment(\.locale) private var locale
+    let title: String
     let removable: Bool
     let busy: Bool
     let failure: String?
@@ -881,7 +978,7 @@ private struct RemovalSection: View {
             if let failure {
                 Text(verbatim: failure).foregroundStyle(AppTheme.ColorToken.negative)
             } else if !removable {
-                Text("acct.lastLogin")
+                Text(L10n.string("acct.lastLogin", locale: locale))
             }
         }
     }

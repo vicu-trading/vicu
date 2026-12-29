@@ -243,7 +243,7 @@ struct BrokerConnectSheet: View {
             if embedded {
                 ScrollView {
                     authorizationContent
-                        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                        .pagePadding()
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .background(AppTheme.ColorToken.pageBackground)
@@ -277,12 +277,29 @@ struct BrokerConnectSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(spacing: 0) {
                 if let prompt {
-                    HStack {
+                    HStack(spacing: 12) {
                         BrokerMark(provider: prompt.provider, size: 36)
-                        Text(L10n.Broker.name(prompt.provider, locale: locale))
-                        Spacer()
-                        Text(prompt.environment.titleText(locale: locale))
-                        if let label = prompt.currentAccountLabel { Text(verbatim: label).monospacedDigit() }
+                        ViewThatFits(in: .horizontal) {
+                            HStack {
+                                Text(L10n.Broker.name(prompt.provider, locale: locale))
+                                    .fixedSize()
+                                Spacer(minLength: 8)
+                                Text(prompt.environment.titleText(locale: locale))
+                                    .fixedSize()
+                                if let label = prompt.currentAccountLabel {
+                                    Text(verbatim: label).monospacedDigit().fixedSize()
+                                }
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(L10n.Broker.name(prompt.provider, locale: locale))
+                                Text(prompt.environment.titleText(locale: locale))
+                                if let label = prompt.currentAccountLabel {
+                                    Text(verbatim: label).monospacedDigit().foregroundStyle(.secondary)
+                                }
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                     .font(AppTypography.control).padding(16)
                 } else {
@@ -451,32 +468,34 @@ private struct BrokerAccountSettingsView: View {
         let navigationTitle = app.activeBrokerDisplayName(locale: locale).map { LocalizedStringKey($0) }
             ?? L10n.Broker.brokerLabel
 
-        BasicLayout(navigationTitle, titleDisplayMode: .inline, style: .form) {
-            if let context = app.activeAccountContext {
-                Section {
-                    BrokerAccountHeader(
-                        provider: context.brokerProvider,
-                        environment: context.environment,
-                        accountLabel: app.activeLinkedIdentity?.accountIDLabel ?? context.displayLabel,
-                        locale: locale
-                    )
+        BasicLayout(navigationTitle, titleDisplayMode: .inline, style: .list) {
+            AdaptiveFormColumns {
+                if let context = app.activeAccountContext {
+                    Section {
+                        BrokerAccountHeader(
+                            provider: context.brokerProvider,
+                            environment: context.environment,
+                            accountLabel: app.activeLinkedIdentity?.accountIDLabel ?? context.displayLabel,
+                            locale: locale
+                        )
+                    }
                 }
-
-                accountSection(context)
+            } secondary: {
+                if let context = app.activeAccountContext {
+                    accountSection(context)
+                }
+            } refresh: {
+                guard app.vicuSession != nil else { return }
+                do {
+                    try await app.refreshVicuUserSession()
+                } catch where error.isRequestCancellation {
+                    return
+                } catch {
+                    toastCenter.showError(error, locale: locale)
+                }
             }
-
         }
         .tint(.primary)
-        .vicuRefreshable {
-            guard app.vicuSession != nil else { return }
-            do {
-                try await app.refreshVicuUserSession()
-            } catch where error.isRequestCancellation {
-                return
-            } catch {
-                toastCenter.showError(error, locale: locale)
-            }
-        }
         .task {
             await app.refreshVicuUserSessionSilently()
         }
@@ -640,60 +659,62 @@ private struct ConnectionDetailsView: View {
         let diagnostics = app.connectionDiagnostics
         let isTesting = app.credentialsStatus.isTesting
 
-        BasicLayout(L10n.BrokerSettings.connectionDetails, titleDisplayMode: .inline, style: .form) {
-            Section {
-                BrokerInfoRow(L10n.BrokerSettings.result, systemImage: "checkmark.circle") {
-                    resultText(diagnostics)
-                        .opacity(isTesting ? 0.4 : 1)
-                }
-                BrokerInfoRow(L10n.BrokerSettings.latency, systemImage: "timer") {
-                    Text(AppFormatter.latency(milliseconds: diagnostics?.latencyMilliseconds))
-                        .monospacedDigit()
-                        .opacity(isTesting ? 0.4 : 1)
-                }
-                BrokerInfoRow(L10n.BrokerSettings.httpStatus, systemImage: "number") {
-                    Text(AppFormatter.httpStatus(diagnostics?.httpStatusCode))
-                        .monospacedDigit()
-                        .opacity(isTesting ? 0.4 : 1)
-                }
-                BrokerInfoRow(L10n.BrokerSettings.checkedAt, systemImage: "clock") {
-                    Text(AppFormatter.time(diagnostics?.checkedAt))
-                        .monospacedDigit()
-                        .opacity(isTesting ? 0.4 : 1)
-                }
-            } footer: {
-                if let message = diagnostics?.failureMessage, !message.isEmpty {
-                    Text(message)
-                }
-            }
-            .animation(.easeOut(duration: 0.15), value: isTesting)
-
-            Section {
-                Text(diagnostics?.endpoint ?? AppModel.connectionCheckEndpoint)
-                    .font(.footnote.monospaced())
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 4)
-            } header: {
-                Text(L10n.BrokerSettings.endpoint)
-            }
-
-            Section {
-                Button {
-                    Task { await recheck() }
-                } label: {
-                    HStack {
-                        Text(L10n.BrokerSettings.recheckConnection)
-                            .foregroundStyle(.primary)
-                        Spacer(minLength: 8)
-                        ProgressView()
-                            .controlSize(.small)
-                            .opacity(isTesting ? 1 : 0)
+        BasicLayout(L10n.BrokerSettings.connectionDetails, titleDisplayMode: .inline, style: .list) {
+            AdaptiveFormColumns {
+                Section {
+                    BrokerInfoRow(L10n.BrokerSettings.result, systemImage: "checkmark.circle") {
+                        resultText(diagnostics)
+                            .opacity(isTesting ? 0.4 : 1)
                     }
-                    .contentShape(Rectangle())
+                    BrokerInfoRow(L10n.BrokerSettings.latency, systemImage: "timer") {
+                        Text(AppFormatter.latency(milliseconds: diagnostics?.latencyMilliseconds))
+                            .monospacedDigit()
+                            .opacity(isTesting ? 0.4 : 1)
+                    }
+                    BrokerInfoRow(L10n.BrokerSettings.httpStatus, systemImage: "number") {
+                        Text(AppFormatter.httpStatus(diagnostics?.httpStatusCode))
+                            .monospacedDigit()
+                            .opacity(isTesting ? 0.4 : 1)
+                    }
+                    BrokerInfoRow(L10n.BrokerSettings.checkedAt, systemImage: "clock") {
+                        Text(AppFormatter.time(diagnostics?.checkedAt))
+                            .monospacedDigit()
+                            .opacity(isTesting ? 0.4 : 1)
+                    }
+                } footer: {
+                    if let message = diagnostics?.failureMessage, !message.isEmpty {
+                        Text(message)
+                    }
                 }
-                .disabled(isTesting || app.activeAccountContext == nil)
+                .animation(.easeOut(duration: 0.15), value: isTesting)
+            } secondary: {
+                Section {
+                    Text(diagnostics?.endpoint ?? AppModel.connectionCheckEndpoint)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 4)
+                } header: {
+                    Text(L10n.BrokerSettings.endpoint)
+                }
+
+                Section {
+                    Button {
+                        Task { await recheck() }
+                    } label: {
+                        HStack {
+                            Text(L10n.BrokerSettings.recheckConnection)
+                                .foregroundStyle(.primary)
+                            Spacer(minLength: 8)
+                            ProgressView()
+                                .controlSize(.small)
+                                .opacity(isTesting ? 1 : 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .disabled(isTesting || app.activeAccountContext == nil)
+                }
             }
         }
         .tint(.primary)

@@ -5,16 +5,72 @@ enum AssistantDestination: Hashable, Sendable {
     case asset(symbol: String)
 }
 
-struct VicuAssistantSheet: View {
+extension View {
+    func assistantSheet(
+        _ launch: Binding<AssistantLaunch?>,
+        onSelect: ((AssistantDestination) -> Void)? = nil
+    ) -> some View {
+        modifier(AssistantPresentation(launch: launch, onSelect: onSelect))
+    }
+}
+
+private struct AssistantPresentation: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @Binding var launch: AssistantLaunch?
+    let onSelect: ((AssistantDestination) -> Void)?
+    @State private var pending: AssistantDestination?
+    @State private var destination: AssistantDestination?
+    @State private var store: AssistantStore?
+    @State private var draft = ""
+    @State private var viewport = FormViewport(startsAtBottom: true)
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $launch, onDismiss: finishPresentation) { request in
+                VicuAssistantSheet(launch: request, store: $store, draft: $draft, viewport: viewport) { selection in
+                    pending = selection
+                    launch = nil
+                }
+            }
+            .navigationDestination(item: $destination) { selection in
+                switch selection {
+                case .asset(let symbol):
+                    AssetDetailView(symbol: symbol)
+                case .theme(let slug):
+                    let theme = app.investmentThemes.first { $0.slug == slug }
+                        ?? InvestmentTheme(id: slug, slug: slug, name: slug)
+                    ThemeDetailView(theme: theme)
+                }
+            }
+    }
+
+    private func finishPresentation() {
+        guard launch == nil else { return }
+        store?.close()
+        store = nil
+        draft = ""
+        viewport = FormViewport(startsAtBottom: true)
+        guard let pending else { return }
+        self.pending = nil
+        if let onSelect {
+            onSelect(pending)
+        } else {
+            destination = pending
+        }
+    }
+}
+
+private struct VicuAssistantSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     let launch: AssistantLaunch
+    @Binding var store: AssistantStore?
+    @Binding var draft: String
+    let viewport: FormViewport
     let onSelectDestination: (AssistantDestination) -> Void
 
-    @State private var store: AssistantStore?
-    @State private var draft = ""
     @FocusState private var isInputFocused: Bool
 
     var body: some View {
@@ -38,6 +94,7 @@ struct VicuAssistantSheet: View {
             .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
             .navigationTitle(L10n.Assistant.title)
             .navigationBarTitleDisplayMode(.inline)
+            .verticalBarsDisabled()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     AppSheetCloseButton()
@@ -57,6 +114,9 @@ struct VicuAssistantSheet: View {
             store = created
             created.start(task: launch.task)
         }
+        .onChange(of: store?.turns.last?.id) { _, _ in
+            viewport.target = nil
+        }
         .onChange(of: app.showsBrokerManager) { _, showing in
             if showing { dismiss() }
         }
@@ -69,9 +129,6 @@ struct VicuAssistantSheet: View {
                 store.resetToTasks()
                 store.reloadConfig()
             }
-        }
-        .onDisappear {
-            store?.close()
         }
     }
 
@@ -87,7 +144,7 @@ struct VicuAssistantSheet: View {
         if store.scope == .portfolio && app.activeAccountContext == nil {
             VStack(spacing: 0) {
                 scopePicker(store)
-                    .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                    .pagePadding()
                     .padding(.top, 16)
                 PortfolioLockedPreview { dismiss() }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -99,7 +156,7 @@ struct VicuAssistantSheet: View {
                 if store.turns.isEmpty {
                     ScrollView {
                         launchView(store)
-                            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                            .pagePadding()
                             .padding(.vertical, 16)
                     }
                     .scrollDismissesKeyboard(.interactively)
@@ -107,10 +164,11 @@ struct VicuAssistantSheet: View {
                     scopeBar(store)
                     ScrollView {
                         transcript(store)
-                            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+                            .pagePadding()
                             .padding(.vertical, 16)
                     }
                     .defaultScrollAnchor(.bottom)
+                    .preservesFormPosition(in: viewport)
                     .scrollDismissesKeyboard(.interactively)
                 }
                 composer(store)
@@ -198,7 +256,7 @@ struct VicuAssistantSheet: View {
                 }
             }
         }
-        .scrollClipDisabled()
+        .overflowsPageMargins()
         .accessibilityLabel(L10n.Assistant.scopePickerLabel)
     }
 
@@ -295,7 +353,7 @@ struct VicuAssistantSheet: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+        .pagePadding()
         .padding(.vertical, store.isStreaming ? 10 : 4)
         .background(AppTheme.ColorToken.groupedSurface)
         .overlay(alignment: .bottom) {
@@ -422,14 +480,22 @@ struct VicuAssistantSheet: View {
                 if showsField || store.isStreaming {
                     HStack(spacing: 10) {
                         if showsField {
-                            TextField(
-                                composerPlaceholder(store),
-                                text: $draft,
-                                axis: .vertical
-                            )
+                            ZStack(alignment: .leading) {
+                                Text(composerPlaceholder(store))
+                                    .foregroundStyle(Color(uiColor: .placeholderText))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .opacity(draft.isEmpty ? 1 : 0)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+
+                                TextField("", text: $draft, axis: .vertical)
+                                    .accessibilityLabel(Text(composerPlaceholder(store)))
+                                    .lineLimit(1...4)
+                                    .focused($isInputFocused)
+                            }
                             .font(AppTypography.rowTitle)
-                            .lineLimit(1...4)
-                            .focused($isInputFocused)
+                            .contentShape(Rectangle())
+                            .onTapGesture { isInputFocused = true }
                             .disabled(store.isStreaming || store.isOutOfRequests)
                             .onSubmit {
                                 submit(store)
@@ -489,7 +555,7 @@ struct VicuAssistantSheet: View {
                     }
                 }
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .pagePadding()
             .padding(.vertical, 10)
             .background(AppTheme.ColorToken.pageBackground)
             .overlay(alignment: .top) {
@@ -547,6 +613,7 @@ private struct AssistantTurnView: View {
                         in: RoundedRectangle(cornerRadius: 18, style: .continuous)
                     )
             }
+            .formPositionMarker(turn.id.uuidString)
 
             if let sources = sourcesText {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -561,6 +628,7 @@ private struct AssistantTurnView: View {
             }
 
             ForEach(turn.answer.parts) { part in
+                let marker = "\(turn.id)-\(part.id)"
                 switch part {
                 case .heading(_, let text):
                     Text(text)
@@ -568,14 +636,16 @@ private struct AssistantTurnView: View {
                         .foregroundStyle(.primary)
                         .padding(.top, 2)
                         .accessibilityAddTraits(.isHeader)
+                        .formPositionMarker(marker)
                 case .paragraph(_, let text):
                     Text(text)
                         .font(.body)
                         .foregroundStyle(.primary)
                         .lineSpacing(5)
                         .textSelection(.enabled)
+                        .formPositionMarker(marker)
                 case .block(_, let block):
-                    AssistantBlockCard(block: block, onSelect: onSelect)
+                    AssistantBlockCard(block: block, marker: marker, onSelect: onSelect)
                 }
             }
 
@@ -711,6 +781,7 @@ private extension AssistantContextSource {
 private struct AssistantBlockCard: View {
     @Environment(\.marketColors) private var market
     let block: AssistantBlock
+    let marker: String
     let onSelect: (AssistantRow.Target) -> Void
 
     var body: some View {
@@ -741,29 +812,50 @@ private struct AssistantBlockCard: View {
 
     private func rowLabel(_ row: AssistantRow, target: AssistantRow.Target?) -> some View {
         HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.label)
-                    .font(row.value == nil ? AppTypography.description : AppTypography.rowTitle)
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(row.value == nil ? 3 : 1)
-
-                if !row.detail.isEmpty {
-                    Text(row.detail)
-                        .font(AppTypography.detail)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer(minLength: 8)
-
+            let title = Text(row.label)
+                .font(row.value == nil ? AppTypography.description : AppTypography.rowTitle)
+                .foregroundStyle(.primary)
+            let detail = Text(row.detail)
+                .font(AppTypography.detail)
+                .foregroundStyle(.secondary)
             if let value = row.value {
-                Text(Self.text(for: value))
+                let amount = Text(Self.text(for: value))
                     .font(AppTypography.rowTitle.monospacedDigit())
                     .foregroundStyle(tint(for: value))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            title
+                            if !row.detail.isEmpty { detail }
+                        }
+                        .fixedSize(horizontal: true, vertical: true)
+                        Spacer(minLength: 0)
+                        amount.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 8) {
+                                title.fixedSize()
+                                Spacer(minLength: 0)
+                                amount.fixedSize()
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                title
+                                amount
+                            }
+                        }
+                        if !row.detail.isEmpty { detail }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    title
+                    if !row.detail.isEmpty { detail }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             switch target {
@@ -781,11 +873,14 @@ private struct AssistantBlockCard: View {
                 EmptyView()
             }
         }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .formPositionMarker("\(marker)-\(row.id)")
     }
 
     static func text(for value: AssistantRow.Value) -> String {

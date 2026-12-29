@@ -6,6 +6,20 @@ enum MarketsRoute: Hashable {
     case signals(SignalNavigationRequest)
     case buySignals
     case theme(ThemeNavigationDestination)
+    case themesDirectory
+    case dynamics
+
+    init?(_ destination: AssistantDestination, themes: [InvestmentTheme]) {
+        switch destination {
+        case .theme(let slug):
+            let theme = themes.first { $0.slug == slug } ?? InvestmentTheme(id: slug, slug: slug, name: slug)
+            self = .theme(ThemeNavigationDestination(theme: theme))
+        case .asset(let symbol):
+            let normalizedSymbol = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard !normalizedSymbol.isEmpty else { return nil }
+            self = .asset(symbol: normalizedSymbol)
+        }
+    }
 }
 
 enum MarketsSegment: String, CaseIterable, Codable, Identifiable {
@@ -24,70 +38,39 @@ enum MarketsSegment: String, CaseIterable, Codable, Identifiable {
     }
 }
 
-struct MarketsView: View {
-    @Binding var navigationPath: [MarketsRoute]
+struct MarketsTabView: View {
+    @State private var watchlistSheet: WatchlistsSheet?
+    @State private var activeTrade: WatchlistTradeRequest?
+    @State private var watchlistPreview: String?
+    @State private var previewsDynamics = false
     @UserPreference(AppConfigurationKeys.Markets.segment) private var segment
-    @State private var isEditingWatchlist = false
+    @State private var activeOptions: AssetOptionsPresentation?
+    @Binding var navigationPath: [MarketsRoute]
     @Environment(AppModel.self) private var app
-    @Environment(AppToastCenter.self) private var toastCenter
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var isLoading = false
-    @State private var hasLoadError = false
-    @State private var themeShelfSort: ThemeShelfSort = .gainers
-    @State private var isThemesDirectoryPresented = false
-    @State private var assistantLaunch: AssistantLaunch?
-    @State private var isDynamicsDetailPresented = false
 
-    private var overview: MarketOverview? {
-        app.cachedMarketOverview
-    }
-
-    private var marketContextID: String {
-        "\(app.pageCacheScopeID ?? "none")-\(app.environment.rawValue)-\(app.canBrowseMarkets)"
-    }
-
-    private func buySignalsList(horizon: SignalHorizon) -> some View {
-        WatchlistBuySignalsView(
-            store: app.watchlistsStore,
-            initialHorizon: horizon,
-            openAsset: { symbol in navigationPath.append(.asset(symbol: symbol)) }
-        )
-    }
-
-    private var showsWatchlist: Bool {
-        segment == .watchlist
-    }
-
-    private var isDiscoverVisible: Bool {
-        navigationPath.isEmpty && !isThemesDirectoryPresented && !isDynamicsDetailPresented && assistantLaunch == nil && app.selectedTab == .markets
+    private var prefersMarketList: Bool {
+        if segment == .discover { return previewsDynamics && navigationPath.first == .dynamics }
+        guard segment == .watchlist, case .asset(let symbol) = navigationPath.first else { return false }
+        return watchlistPreview == symbol
     }
 
     var body: some View {
-        Group {
-            if showsWatchlist {
-                WatchlistsView(
-                    store: app.watchlistsStore,
-                    isEditingBinding: $isEditingWatchlist,
-                    isVisible: navigationPath.isEmpty && app.selectedTab == .markets,
-                    openAsset: { symbol in navigationPath.append(.asset(symbol: symbol)) },
-                    openBuySignals: { navigationPath.append(.buySignals) }
-                )
-                .globalNotice()
-            } else {
-                discoverLayout
-            }
-        }
-        .onChange(of: showsWatchlist) { _, visible in
-            if !visible, isEditingWatchlist {
-                isEditingWatchlist = false
-            }
-        }
-        .navigationTitle(L10n.Markets.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(for: MarketsRoute.self) { route in
+        ListDetailSplit(path: $navigationPath, prefersSidebarWhenCompact: prefersMarketList) {
+            MarketsView(
+                navigationPath: $navigationPath,
+                watchlistSheet: $watchlistSheet,
+                activeTrade: $activeTrade,
+                watchlistPreview: $watchlistPreview,
+                previewsDynamics: $previewsDynamics
+            )
+        } destination: { route in
             switch route {
             case .asset(let symbol):
-                AssetDetailView(symbol: symbol)
+                AssetDetailView(symbol: symbol) { presentation in
+                    watchlistPreview = nil
+                    activeOptions = presentation
+                }
+                    .simultaneousGesture(TapGesture().onEnded { watchlistPreview = nil })
             case .signals(let request):
                 Group {
                     if let symbol = request.symbol {
@@ -101,41 +84,195 @@ struct MarketsView: View {
                 buySignalsList(horizon: .medium)
             case .theme(let destination):
                 ThemeDetailView(theme: destination.theme)
+            case .themesDirectory:
+                ThemesDirectoryView()
+            case .dynamics:
+                MarketDynamicsTabDetail(navigationPath: $navigationPath) { previewsDynamics = false }
+            }
+        } placeholder: {
+            if segment == .watchlist, app.canBrowseMarkets, !app.watchlistsStore.needsInitialLoad,
+               let group = app.watchlistsStore.selectedWatchlist, group.symbols.isEmpty {
+                EmptyWatchlistPrompt { watchlistSheet = .addSymbol(group) }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .globalNotice()
+            } else {
+                AppTheme.ColorToken.pageBackground.ignoresSafeArea()
+                    .globalNotice()
             }
         }
-        .navigationDestination(isPresented: $isThemesDirectoryPresented) {
-            ThemesDirectoryView()
+        .assetOptionsSheet($activeOptions)
+        .sheet(item: $activeTrade) { request in
+            NavigationStack {
+                TradeView(presentedStore: request.store)
+            }
         }
-        .navigationDestination(isPresented: $isDynamicsDetailPresented) {
-            MarketDynamicsDetailView(
-                onAskCopilot: {
-                    guard app.requireRegisteredAccount() else { return }
-                    assistantLaunch = AssistantLaunch(scope: .market, task: AssistantLaunch.marketRotationTask)
-                }
-            )
+        .onChange(of: app.activeAccountContext?.cacheScopeID) {
+            activeTrade = nil
         }
-        .sheet(item: $assistantLaunch) { launch in
-            VicuAssistantSheet(launch: launch) { destination in
-                assistantLaunch = nil
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(220))
-                    handleAssistantDestination(destination)
+    }
+
+    private func buySignalsList(horizon: SignalHorizon) -> some View {
+        WatchlistBuySignalsView(
+            store: app.watchlistsStore,
+            initialHorizon: horizon,
+            openAsset: { symbol in navigationPath.append(.asset(symbol: symbol)) }
+        )
+    }
+}
+
+private struct MarketDynamicsTabDetail: View {
+    @Binding var navigationPath: [MarketsRoute]
+    let onInteract: () -> Void
+    @Environment(AppModel.self) private var app
+    @State private var assistantLaunch: AssistantLaunch?
+
+    var body: some View {
+        MarketDynamicsDetailView(onInteract: onInteract) {
+            onInteract()
+            guard app.requireRegisteredAccount() else { return }
+            assistantLaunch = AssistantLaunch(scope: .market, task: AssistantLaunch.marketRotationTask)
+        }
+        .assistantSheet($assistantLaunch) { destination in
+            if let route = MarketsRoute(destination, themes: app.investmentThemes) {
+                navigationPath.append(route)
+            }
+        }
+    }
+}
+
+struct MarketsView: View {
+    @Binding var navigationPath: [MarketsRoute]
+    @Binding var watchlistSheet: WatchlistsSheet?
+    @Binding var activeTrade: WatchlistTradeRequest?
+    @Binding var watchlistPreview: String?
+    @Binding var previewsDynamics: Bool
+    @UserPreference(AppConfigurationKeys.Markets.segment) private var segment
+    @Environment(\.placesControlsBelowTabs) private var placesControlsBelowTabs
+    @State private var lastDiscovery: MarketsRoute?
+    @State private var lastWatchlist: MarketsRoute?
+    @State private var isEditingWatchlist = false
+    @Environment(AppModel.self) private var app
+    @Environment(AppToastCenter.self) private var toastCenter
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var isLoading = false
+    @State private var hasLoadError = false
+    @State private var themeShelfSort: ThemeShelfSort = .gainers
+    @State private var assistantLaunch: AssistantLaunch?
+    @Environment(\.isListDetailExpanded) private var isListDetailExpanded
+    @Environment(\.canUpdateDetailSelection) private var canUpdateDetailSelection
+
+    private var overview: MarketOverview? {
+        app.cachedMarketOverview
+    }
+
+    private var marketContextID: String {
+        "\(app.pageCacheScopeID ?? "none")-\(app.environment.rawValue)-\(app.canBrowseMarkets)"
+    }
+
+    private var showsWatchlist: Bool {
+        segment == .watchlist
+    }
+
+    private func selectSegment(_ selection: MarketsSegment) {
+        guard selection != segment else { return }
+        if isListDetailExpanded {
+            if selection == .watchlist {
+                lastDiscovery = navigationPath.first
+                if case .asset(let symbol) = lastWatchlist,
+                   app.watchlistsStore.selectedWatchlist?.symbols.contains(symbol) != true {
+                    lastWatchlist = nil
                 }
+                navigationPath = lastWatchlist.map { [$0] } ?? []
+            } else {
+                lastWatchlist = navigationPath.first
+                navigationPath = lastDiscovery.map { [$0] } ?? []
+            }
+        }
+        segment = selection
+    }
+
+    private func previewWatchlistAsset(_ symbol: String?) {
+        watchlistPreview = symbol
+        navigationPath = symbol.map { [.asset(symbol: $0)] } ?? []
+    }
+
+    private var selectedSymbol: String? {
+        guard isListDetailExpanded, case .asset(let symbol) = navigationPath.first else { return nil }
+        return symbol
+    }
+
+    private var isListVisible: Bool {
+        app.selectedTab == .markets && (isListDetailExpanded || navigationPath.isEmpty)
+    }
+
+    private var isDiscoverVisible: Bool {
+        isListVisible && assistantLaunch == nil
+    }
+
+    var body: some View {
+        Group {
+            if showsWatchlist {
+                WatchlistsView(
+                    store: app.watchlistsStore,
+                    isEditingBinding: $isEditingWatchlist,
+                    isVisible: isListVisible,
+                    selectedSymbol: selectedSymbol,
+                    needsDefaultSelection: isListDetailExpanded && isListVisible && navigationPath.isEmpty,
+                    presentedSheet: $watchlistSheet,
+                    activeTrade: $activeTrade,
+                    changeGroup: { symbols in
+                        guard canUpdateDetailSelection, let selectedSymbol, !symbols.contains(selectedSymbol) else { return }
+                        previewWatchlistAsset(symbols.first)
+                    },
+                    previewAsset: { symbol in
+                        guard isListDetailExpanded, navigationPath.isEmpty else { return }
+                        previewWatchlistAsset(symbol)
+                    },
+                    manageList: { watchlistPreview = selectedSymbol },
+                    openAsset: { symbol in
+                        watchlistPreview = nil
+                        navigationPath = [.asset(symbol: symbol)]
+                    },
+                    openBuySignals: { navigationPath = [.buySignals] }
+                )
+                .globalNotice()
+            } else {
+                discoverLayout
+            }
+        }
+        .onChange(of: isListDetailExpanded && isListVisible && !showsWatchlist && navigationPath.isEmpty, initial: true) { _, needsDetail in
+            if needsDetail {
+                previewsDynamics = true
+                navigationPath = [.dynamics]
+            }
+        }
+        .onChange(of: marketContextID) {
+            lastDiscovery = nil
+            lastWatchlist = nil
+            watchlistPreview = nil
+        }
+        .onChange(of: showsWatchlist) { _, visible in
+            if !visible, isEditingWatchlist {
+                isEditingWatchlist = false
+            }
+        }
+        .navigationTitle(L10n.Markets.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .assistantSheet($assistantLaunch) { destination in
+            if let route = MarketsRoute(destination, themes: app.investmentThemes) {
+                navigationPath = [route]
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if showsInlinePicker {
+                segmentPicker
+                    .padding(.vertical, 4)
             }
         }
         .toolbar {
-            if !(showsWatchlist && isEditingWatchlist) {
+            if !showsInlinePicker && !(showsWatchlist && isEditingWatchlist) {
                 ToolbarItem(placement: .principal) {
-                    Picker(selection: $segment) {
-                        ForEach(MarketsSegment.allCases) { segment in
-                            Text(segment.title).tag(segment)
-                        }
-                    } label: {
-                        Text(L10n.Markets.segmentTitle)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(minWidth: 144, maxWidth: 220)
-                    .appFeedback(.selection, trigger: segment)
+                    segmentPicker
                 }
             }
 
@@ -145,7 +282,7 @@ struct MarketsView: View {
                         guard app.requireRegisteredAccount() else { return }
                         assistantLaunch = AssistantLaunch(scope: .market)
                     } label: {
-                        Image(systemName: AppIcon.Intelligence.copilot)
+                        Label(L10n.Assistant.title, systemImage: AppIcon.Intelligence.copilot)
                     }
                     .accessibilityLabel(L10n.Assistant.title)
                 }
@@ -167,6 +304,23 @@ struct MarketsView: View {
         }
     }
 
+    private var showsInlinePicker: Bool {
+        placesControlsBelowTabs && !(showsWatchlist && isEditingWatchlist)
+    }
+
+    private var segmentPicker: some View {
+        Picker(selection: Binding(get: { segment }, set: selectSegment)) {
+            ForEach(MarketsSegment.allCases) { segment in
+                Text(segment.title).tag(segment)
+            }
+        } label: {
+            Text(L10n.Markets.segmentTitle)
+        }
+        .pickerStyle(.segmented)
+        .frame(minWidth: 144, maxWidth: 220)
+        .appFeedback(.selection, trigger: segment)
+    }
+
     private var discoverLayout: some View {
         BasicLayout(L10n.Markets.title, titleDisplayMode: .inline, style: .scroll(spacing: 16, holdsLiveUpdates: true)) {
             if let notice = app.notice(on: .markets) {
@@ -181,7 +335,9 @@ struct MarketsView: View {
                     style: .page
                 )
             } else {
-                marketDiscoveryContent
+                AdaptiveColumns(spacing: 16) {
+                    marketDiscoveryContent
+                }
             }
         }
         .vicuRefreshable {
@@ -198,9 +354,14 @@ struct MarketsView: View {
                     referenceDate: context.date,
                     cachedAt: app.cachedMarketOverviewAt,
                     cacheIsStale: app.isMarketOverviewFromStaleCache,
-                    showsLiveQuotes: isDiscoverVisible
+                    showsLiveQuotes: isDiscoverVisible,
+                    onSelectIndex: { symbol in
+                        previewsDynamics = false
+                        navigationPath = [.asset(symbol: symbol)]
+                    }
                 )
             }
+            .adaptiveColumn(.leading)
 
             MarketDynamicsCard(
                 pulse: app.cloudMarketPulse,
@@ -208,7 +369,8 @@ struct MarketsView: View {
                 isPulsePending: app.cloudMarketPulseUpdatedAt == nil,
                 isTemperaturePending: app.cloudMarketTemperatureUpdatedAt == nil,
                 onOpenDetail: {
-                    isDynamicsDetailPresented = true
+                    previewsDynamics = false
+                    navigationPath = [.dynamics]
                 },
                 onRetry: {
                     async let pulseTask: Void = app.fetchCloudMarketPulse(forceRefresh: true)
@@ -216,15 +378,16 @@ struct MarketsView: View {
                     _ = await (pulseTask, temperatureTask)
                 }
             )
+            .adaptiveColumn(.leading)
 
             MarketThemesContent(
                 isVisible: isDiscoverVisible,
                 sort: $themeShelfSort,
                 onSelectTheme: { theme in
-                    navigationPath.append(.theme(ThemeNavigationDestination(theme: theme)))
+                    navigationPath = [.theme(ThemeNavigationDestination(theme: theme))]
                 },
                 onOpenDirectory: {
-                    isThemesDirectoryPresented = true
+                    navigationPath = [.themesDirectory]
                 },
                 onRetry: {
                     Task {
@@ -232,6 +395,7 @@ struct MarketsView: View {
                     }
                 }
             )
+            .adaptiveColumn(.trailing)
         } else if isLoading || !hasLoadError {
             MarketOverviewSkeleton()
         } else {
@@ -246,27 +410,6 @@ struct MarketsView: View {
                 .buttonStyle(.bordered)
             }
             .frame(maxWidth: .infinity, minHeight: 260)
-        }
-    }
-
-    private func openTheme(slug: String) {
-        if let theme = app.investmentThemes.first(where: { $0.slug == slug }) {
-            navigationPath.append(.theme(ThemeNavigationDestination(theme: theme)))
-        } else {
-            navigationPath.append(.theme(
-                ThemeNavigationDestination(theme: InvestmentTheme(id: slug, slug: slug, name: slug))
-            ))
-        }
-    }
-
-    private func handleAssistantDestination(_ destination: AssistantDestination) {
-        switch destination {
-        case .theme(let slug):
-            openTheme(slug: slug)
-        case .asset(let symbol):
-            let normalizedSymbol = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            guard !normalizedSymbol.isEmpty else { return }
-            navigationPath.append(.asset(symbol: normalizedSymbol))
         }
     }
 
@@ -421,6 +564,7 @@ struct MarketStatusCard: View {
     var cacheIsStale = false
     var usesSkeletonStyle = false
     var showsLiveQuotes = false
+    var onSelectIndex: (String) -> Void = { _ in }
 
     var body: some View {
         let intervals = MarketSessionSchedule.intervals(
@@ -435,7 +579,9 @@ struct MarketStatusCard: View {
         let session = snapshot.session
         let timeline = Self.makeSessionTimeline(intervals: intervals, referenceDate: referenceDate)
         let nextTimeLabel: LocalizedStringKey = session == .closed ? L10n.Markets.nextOpen : L10n.Markets.nextClose
-        let nextTime = MarketDateFormatter.shortDateTime(snapshot.nextBoundary) ?? AppFormatter.placeholder
+        let nextTime = snapshot.nextBoundary?.formatted(
+            Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)
+        ) ?? AppFormatter.placeholder
         let sessionAccent = usesSkeletonStyle ? Color(.tertiarySystemFill) : session.tint
         let age = cachedAt.map { referenceDate.timeIntervalSince($0) } ?? 0
         let canUseCalendar = !usesSkeletonStyle && !cacheIsStale && (-120..<PageCachePolicy.marketOverview.maximumAge).contains(age)
@@ -446,20 +592,19 @@ struct MarketStatusCard: View {
         ) : []
 
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 8) {
-                Circle()
-                    .fill(sessionAccent)
-                    .frame(width: 9, height: 9)
-
-                Text(session.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-
-                Spacer(minLength: 8)
-
-                if session != .unknown {
-                    NextMarketBoundaryBadge(label: nextTimeLabel, time: nextTime)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    sessionLabel(session, tint: sessionAccent)
+                    Spacer(minLength: 8)
+                    if session != .unknown {
+                        NextMarketBoundaryBadge(label: nextTimeLabel, time: nextTime)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    sessionLabel(session, tint: sessionAccent)
+                    if session != .unknown {
+                        NextMarketBoundaryBadge(label: nextTimeLabel, time: nextTime)
+                    }
                 }
             }
 
@@ -481,12 +626,22 @@ struct MarketStatusCard: View {
                     .foregroundStyle(.secondary)
             }
 
-            MarketIndexProxyPanel(overview: overview, session: session, showsLiveQuotes: showsLiveQuotes)
+            MarketIndexProxyPanel(overview: overview, session: session, showsLiveQuotes: showsLiveQuotes, onSelect: onSelectIndex)
         }
         .padding(16)
         .background {
             RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous)
                 .fill(AppTheme.ColorToken.groupedSurface)
+        }
+    }
+
+    private func sessionLabel(_ session: MarketSession, tint: Color) -> some View {
+        HStack(spacing: 8) {
+            Circle().fill(tint).frame(width: 9, height: 9)
+            Text(session.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
         }
     }
 
@@ -520,7 +675,7 @@ private struct NextMarketBoundaryBadge: View {
             Text(time)
                 .font(.caption2.monospacedDigit().weight(.semibold))
                 .foregroundStyle(.primary)
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(0.78)
         }
         .padding(.horizontal, 9)
@@ -697,24 +852,10 @@ struct MarketSessionSnapshot {
     }
 }
 
-private enum MarketDateFormatter {
-    static func date(_ text: String?) -> Date? {
-        AlpacaDateParser.date(text)
-    }
-
-    static func shortDateTime(_ date: Date?) -> String? {
-        guard let date else {
-            return nil
-        }
-
-        return date.formatted(date: .abbreviated, time: .shortened)
-    }
-}
-
 #Preview {
     @Previewable @State var path: [MarketsRoute] = []
     NavigationStack(path: $path) {
-        MarketsView(navigationPath: $path)
+        MarketsView(navigationPath: $path, watchlistSheet: .constant(nil), activeTrade: .constant(nil), watchlistPreview: .constant(nil), previewsDynamics: .constant(false))
             .environment(AppModel())
             .environment(AppToastCenter())
     }

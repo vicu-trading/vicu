@@ -242,8 +242,12 @@ struct OrderDetailView: View {
         return resolvedCompanyName != nil || !hasAttemptedCompanyNameLookup
     }
 
+    private var canReplacePrice: Bool {
+        order.supportsPriceReplacement && order.editablePriceField != nil
+    }
+
     var body: some View {
-        BasicLayout(L10n.Orders.Detail.navigationTitle, titleDisplayMode: .inline, style: .scroll(spacing: 16)) {
+        BasicLayout(L10n.Orders.Detail.navigationTitle, titleDisplayMode: .inline, style: .reading(spacing: 16)) {
             if isLoading {
                 OrderDetailFullPagePlaceholder(symbolHint: order.symbol, locale: locale)
                     .transition(.opacity)
@@ -260,7 +264,7 @@ struct OrderDetailView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 320)
             } else {
-                VStack(spacing: 16) {
+                AdaptiveColumns(spacing: 16) {
                     OrderDetailHeroHeader(
                         order: order,
                         companyName: resolvedCompanyName,
@@ -272,6 +276,8 @@ struct OrderDetailView: View {
                     )
                     .padding(.top, 8)
                     .padding(.bottom, 4)
+                    .formPositionMarker("hero")
+                    .adaptiveColumn(.leading)
 
                     if let strategyPayoffSpec {
                         OptionPayoffChartCard(
@@ -279,6 +285,8 @@ struct OrderDetailView: View {
                             underlyingSymbol: strategyPayoffSpec.underlying,
                             showsScrubHint: false
                         )
+                        .formPositionMarker("payoff")
+                        .adaptiveColumn(.leading)
                     }
 
                     if let performanceSnapshot {
@@ -288,6 +296,8 @@ struct OrderDetailView: View {
                             locale: locale
                         )
                         .transition(.opacity)
+                        .formPositionMarker("performance")
+                        .adaptiveColumn(.leading)
                     } else if expectsPerformanceCard && isFetchingPerformance {
                         OrderDetailPerformanceCard(
                             snapshot: performancePlaceholderSnapshot,
@@ -296,18 +306,26 @@ struct OrderDetailView: View {
                             isPlaceholder: true
                         )
                         .transition(.opacity)
+                        .formPositionMarker("performance")
+                        .adaptiveColumn(.leading)
                     }
 
                     OrderDetailCard(fields: primaryFields)
+                        .formPositionMarker("fields")
+                        .adaptiveColumn(.trailing)
 
                     if let strategy {
                         OrderStrategyLegsCard(strategy: strategy, locale: locale)
+                            .formPositionMarker("legs")
+                            .adaptiveColumn(.trailing)
                     } else if !order.isMultiLegOptionOrder, let legs = order.legs, !legs.isEmpty {
                         OrderDetailLinkedLegsCard(
                             parentOrder: order,
                             legs: legs,
                             locale: locale
                         )
+                        .formPositionMarker("linkedLegs")
+                        .adaptiveColumn(.trailing)
                     }
 
                     if !additionalFields.isEmpty {
@@ -316,6 +334,8 @@ struct OrderDetailView: View {
                             isExpanded: $isAdditionalExpanded,
                             fields: additionalFields
                         )
+                        .formPositionMarker("disclosure")
+                        .adaptiveColumn(.trailing)
                     }
                 }
                 .animation(.easeOut(duration: 0.2), value: performanceSnapshot)
@@ -327,44 +347,40 @@ struct OrderDetailView: View {
             performanceSnapshot = inputs?.resolve()
             historyPositionIntent = hasFilledExecution ? inputs?.resolvePositionIntent() : nil
         }
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBarWhenCompact()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if hasRealOrder, !assetNavigationSymbol.isEmpty {
                     NavigationLink {
                         AssetDetailView(symbol: assetNavigationSymbol)
                     } label: {
-                        Image(systemName: "chart.line.uptrend.xyaxis")
+                        Label(L10n.PositionDetail.viewAsset, systemImage: "chart.line.uptrend.xyaxis")
                     }
                     .accessibilityLabel(L10n.PositionDetail.viewAsset)
                 }
+            }
 
-                let canReplacePrice = order.supportsPriceReplacement && order.editablePriceField != nil
-                if hasRealOrder, (order.supportsCancellation || canReplacePrice) {
-                    Menu {
-                        if order.supportsPriceReplacement, let field = order.editablePriceField {
-                            Button {
-                                activeActionSheet = .replacePrice(OrderModificationDraft(order: order, field: field))
-                            } label: {
-                                Label(L10n.Orders.replacePrice(locale: locale), systemImage: "pencil")
-                            }
+            if hasRealOrder, order.supportsCancellation || canReplacePrice {
+                PageOverflowMenu(title: L10n.Orders.actionMenu(locale: locale)) {
+                    if order.supportsPriceReplacement, let field = order.editablePriceField {
+                        Button {
+                            activeActionSheet = .replacePrice(OrderModificationDraft(order: order, field: field))
+                        } label: {
+                            Label(L10n.Orders.replacePrice(locale: locale), systemImage: "pencil")
                         }
-
-                        if order.supportsCancellation {
-                            if canReplacePrice {
-                                Divider()
-                            }
-
-                            Button(role: .destructive) {
-                                activeActionSheet = .cancelOrder(OrderCancellationDraft(order: order))
-                            } label: {
-                                Label(L10n.Orders.cancelOrder(locale: locale), systemImage: "xmark.circle")
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
                     }
-                    .accessibilityLabel(L10n.Orders.actionMenu(locale: locale))
+
+                    if order.supportsCancellation {
+                        if canReplacePrice {
+                            Divider()
+                        }
+
+                        Button(role: .destructive) {
+                            activeActionSheet = .cancelOrder(OrderCancellationDraft(order: order))
+                        } label: {
+                            Label(L10n.Orders.cancelOrder(locale: locale), systemImage: "xmark.circle")
+                        }
+                    }
                 }
             }
         }
@@ -1674,35 +1690,62 @@ private struct OrderDetailHeroHeader: View {
         return order.symbol.isEmpty ? AppFormatter.placeholder : order.symbol
     }
 
+    private var heroSymbol: some View {
+        Text(verbatim: heroSymbolText)
+            .font(.title2.weight(.bold))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+    }
+
+    @ViewBuilder
+    private var tradeDirection: some View {
+        if let strategy {
+            Text(OrderStrategyDisplay.name(strategy, locale: locale))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+        } else {
+            Text(OrderDisplay.sideText(of: order, intent: positionIntent, locale: locale))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isPlaceholder ? Color.secondary : OrderDisplay.sideTint(order.side))
+        }
+    }
+
+    @ViewBuilder
+    private var badges: some View {
+        if let bracketRole, !isPlaceholder {
+            OrderBracketRoleBadgeView(role: bracketRole, locale: locale)
+        }
+
+        if let sessionKind, !isPlaceholder {
+            OrderSessionBadgeView(session: sessionKind, locale: locale)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .center, spacing: 0) {
-            HStack(spacing: 7) {
-                Text(heroSymbolText)
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                    .layoutPriority(1)
-
-                if let strategy {
-                    Text(OrderStrategyDisplay.name(strategy, locale: locale))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .truncationMode(.tail)
-                } else {
-                    Text(OrderDisplay.sideText(of: order, intent: positionIntent, locale: locale))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isPlaceholder ? Color.secondary : OrderDisplay.sideTint(order.side))
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 7) {
+                    heroSymbol
+                    tradeDirection
+                    badges
                 }
+                .fixedSize(horizontal: true, vertical: false)
 
-                if let bracketRole, !isPlaceholder {
-                    OrderBracketRoleBadgeView(role: bracketRole, locale: locale)
-                }
-
-                if let sessionKind, !isPlaceholder {
-                    OrderSessionBadgeView(session: sessionKind, locale: locale)
+                VStack(spacing: 4) {
+                    heroSymbol
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 7) {
+                            tradeDirection
+                            badges
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                        VStack(spacing: 4) {
+                            tradeDirection
+                            badges
+                        }
+                        .multilineTextAlignment(.center)
+                    }
                 }
             }
 
@@ -1710,8 +1753,10 @@ private struct OrderDetailHeroHeader: View {
                 Text(companyName ?? " ")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.9)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .opacity(companyName == nil && !isPlaceholder ? 0 : 1)
                     .animation(.easeOut(duration: 0.16), value: companyName != nil)
                     .padding(.top, 4)
@@ -1828,23 +1873,20 @@ private struct OrderDetailPerformanceCard: View {
 
                 AppSheetDivider()
 
-                HStack(spacing: 12) {
-                    metric(
+                metricGroup(
+                    Metric(
                         title: metrics.isShort ? L10n.Orders.Detail.avgEntryPrice : L10n.Orders.Detail.avgBuyPrice,
-                        value: AppFormatter.price(metrics.avgEntryPrice, category: category),
-                        alignment: .leading
-                    )
-                    metric(
+                        value: AppFormatter.price(metrics.avgEntryPrice, category: category)
+                    ),
+                    Metric(
                         title: metrics.isShort ? L10n.Orders.Detail.avgExitPrice : L10n.Orders.Detail.avgSellPrice,
-                        value: AppFormatter.price(metrics.avgExitPrice, category: category),
-                        alignment: .leading
-                    )
-                    metric(
+                        value: AppFormatter.price(metrics.avgExitPrice, category: category)
+                    ),
+                    Metric(
                         title: L10n.Orders.Detail.filledAmount,
-                        value: AppFormatter.money(metrics.filledNotional),
-                        alignment: .trailing
+                        value: AppFormatter.money(metrics.filledNotional)
                     )
-                }
+                )
             }
             .appSheetCard(horizontalPadding: 18, verticalPadding: 16, cornerRadius: 20)
 
@@ -1873,23 +1915,20 @@ private struct OrderDetailPerformanceCard: View {
 
                 AppSheetDivider()
 
-                HStack(spacing: 12) {
-                    metric(
+                metricGroup(
+                    Metric(
                         title: metrics.isShort ? L10n.Orders.Detail.avgEntryPrice : L10n.Orders.Detail.avgBuyPrice,
-                        value: AppFormatter.price(metrics.entryPrice, category: category),
-                        alignment: .leading
-                    )
-                    metric(
+                        value: AppFormatter.price(metrics.entryPrice, category: category)
+                    ),
+                    Metric(
                         title: L10n.Orders.Detail.livePrice,
-                        value: AppFormatter.price(metrics.currentPrice, category: category),
-                        alignment: .leading
-                    )
-                    metric(
+                        value: AppFormatter.price(metrics.currentPrice, category: category)
+                    ),
+                    Metric(
                         title: L10n.Orders.Detail.marketValue,
-                        value: AppFormatter.money(metrics.marketValue),
-                        alignment: .trailing
+                        value: AppFormatter.money(metrics.marketValue)
                     )
-                }
+                )
             }
             .appSheetCard(horizontalPadding: 18, verticalPadding: 16, cornerRadius: 20)
 
@@ -1959,31 +1998,25 @@ private struct OrderDetailPerformanceCard: View {
 
                 AppSheetDivider()
 
-                HStack(spacing: 12) {
-                    metric(
+                metricGroup(
+                    Metric(
                         title: realized.isShort ? L10n.Orders.Detail.avgEntryPrice : L10n.Orders.Detail.avgBuyPrice,
-                        value: AppFormatter.price(realized.avgEntryPrice, category: category),
-                        alignment: .leading
-                    )
-                    metric(
+                        value: AppFormatter.price(realized.avgEntryPrice, category: category)
+                    ),
+                    Metric(
                         title: realized.isShort ? L10n.Orders.Detail.avgExitPrice : L10n.Orders.Detail.avgSellPrice,
-                        value: AppFormatter.price(realized.avgExitPrice, category: category),
-                        alignment: .leading
-                    )
-                    if let unrealized {
-                        metric(
+                        value: AppFormatter.price(realized.avgExitPrice, category: category)
+                    ),
+                    unrealized.map {
+                        Metric(
                             title: L10n.Orders.Detail.livePrice,
-                            value: AppFormatter.price(unrealized.currentPrice, category: category),
-                            alignment: .trailing
+                            value: AppFormatter.price($0.currentPrice, category: category)
                         )
-                    } else {
-                        metric(
-                            title: L10n.Orders.Detail.filledAmount,
-                            value: AppFormatter.money(realized.filledNotional),
-                            alignment: .trailing
-                        )
-                    }
-                }
+                    } ?? Metric(
+                        title: L10n.Orders.Detail.filledAmount,
+                        value: AppFormatter.money(realized.filledNotional)
+                    )
+                )
             }
             .appSheetCard(horizontalPadding: 18, verticalPadding: 16, cornerRadius: 20)
 
@@ -1992,49 +2025,88 @@ private struct OrderDetailPerformanceCard: View {
                 ? .primary
                 : market.percentRatio(gapPercent)
 
-            HStack(spacing: 12) {
-                metric(
+            metricGroup(
+                Metric(
                     title: isLimit ? L10n.Orders.Detail.limitPrice : L10n.Orders.Detail.stopPrice,
-                    value: AppFormatter.price(targetPrice, category: category),
-                    alignment: .leading
-                )
-
-                metric(
+                    value: AppFormatter.price(targetPrice, category: category)
+                ),
+                Metric(
                     title: L10n.Orders.Detail.livePrice,
-                    value: AppFormatter.price(currentPrice, category: category),
-                    alignment: .leading
-                )
-
-                metric(
+                    value: AppFormatter.price(currentPrice, category: category)
+                ),
+                Metric(
                     title: L10n.Orders.Detail.priceGap,
                     value: AppFormatter.signedPercent(gapPercent),
-                    tint: gapTint,
-                    alignment: .trailing
+                    tint: gapTint
                 )
-            }
+            )
             .appSheetCard(horizontalPadding: 18, verticalPadding: 16, cornerRadius: 20)
         }
     }
 
-    private func metric(
-        title: LocalizedStringKey,
-        value: String,
-        tint: Color = .primary,
-        alignment: HorizontalAlignment
-    ) -> some View {
-        VStack(alignment: alignment, spacing: 4) {
+    private func metricGroup(_ first: Metric, _ second: Metric, _ third: Metric) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                first.column()
+                second.column()
+                third.column(alignment: .trailing)
+            }
+
+            VStack(spacing: 10) {
+                first.row
+                second.row
+                third.row
+            }
+        }
+    }
+
+    @MainActor
+    private struct Metric {
+        let title: LocalizedStringKey
+        let value: String
+        var tint: Color = .primary
+
+        private var label: some View {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+        }
 
-            Text(value)
+        private var amount: some View {
+            Text(verbatim: value)
                 .font(.subheadline.weight(.semibold).monospacedDigit())
                 .foregroundStyle(tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
-        .frame(maxWidth: .infinity, alignment: alignment == .trailing ? .trailing : .leading)
+
+        func column(alignment: HorizontalAlignment = .leading) -> some View {
+            VStack(alignment: alignment, spacing: 4) {
+                label
+                amount
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(maxWidth: .infinity, alignment: alignment == .trailing ? .trailing : .leading)
+            .accessibilityElement(children: .combine)
+        }
+
+        var row: some View {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    label
+                    Spacer(minLength: 0)
+                    amount
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    label
+                    amount
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 
@@ -2099,7 +2171,7 @@ private struct OrderDetailFullPagePlaceholder: View {
     var body: some View {
         let sampleOrder = placeholderOrder
 
-        VStack(spacing: 16) {
+        AdaptiveColumns(spacing: 16) {
             OrderDetailHeroHeader(
                 order: sampleOrder,
                 companyName: "Apple Inc. Common Stock",
@@ -2109,6 +2181,7 @@ private struct OrderDetailFullPagePlaceholder: View {
             )
             .padding(.top, 8)
             .padding(.bottom, 4)
+            .adaptiveColumn(.leading)
 
             OrderDetailPerformanceCard(
                 snapshot: .filledPlaceholder,
@@ -2116,9 +2189,11 @@ private struct OrderDetailFullPagePlaceholder: View {
                 locale: locale,
                 isPlaceholder: true
             )
+            .adaptiveColumn(.leading)
 
             OrderDetailCard(fields: placeholderFields)
                 .redacted(reason: .placeholder)
+                .adaptiveColumn(.trailing)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -2280,10 +2355,10 @@ private struct OrderDisclosureCard: View {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.primary)
-                .padding(.vertical, 6)
+                .frame(minHeight: 44)
         }
         .tint(.secondary)
-        .appSheetCard(horizontalPadding: 18, verticalPadding: 10, cornerRadius: 20)
+        .appSheetCard(horizontalPadding: 18, verticalPadding: 3, cornerRadius: 20)
     }
 }
 
@@ -2291,36 +2366,36 @@ private struct OrderDetailRow: View {
     let field: OrderDetailField
 
     var body: some View {
-        HStack(alignment: .center, spacing: 14) {
-            Text(field.title)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-
-            Spacer(minLength: 10)
-
-            valueContent
+        Group {
+            if let copyValue = field.copyValue, OrderDisplay.clean(copyValue) != nil {
+                HStack(spacing: 14) {
+                    label
+                        .lineLimit(1)
+                    Spacer(minLength: 10)
+                    AppCopyableIdentifier(
+                        value: copyValue,
+                        displayValue: field.value,
+                        accessibilityLabel: field.title
+                    )
+                }
+            } else {
+                AdaptiveLabelValue {
+                    label
+                } value: {
+                    Text(verbatim: field.value)
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(field.value == AppFormatter.placeholder ? Color.secondary : field.tint ?? Color.primary)
+                }
+            }
         }
-        .padding(.vertical, 13)
+        .padding(.vertical, field.copyValue == nil ? 13 : 3)
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder
-    private var valueContent: some View {
-        if let copyValue = field.copyValue, OrderDisplay.clean(copyValue) != nil {
-            AppCopyableIdentifier(
-                value: copyValue,
-                displayValue: field.value,
-                accessibilityLabel: field.title
-            )
-        } else {
-            Text(field.value)
-                .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(field.value == AppFormatter.placeholder ? Color.secondary : field.tint ?? Color.primary)
-                .multilineTextAlignment(.trailing)
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-        }
+    private var label: some View {
+        Text(field.title)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
     }
 }
 

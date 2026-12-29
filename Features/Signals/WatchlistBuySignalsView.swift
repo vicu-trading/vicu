@@ -77,7 +77,7 @@ struct WatchlistBuySignalsView: View {
         .navigationTitle(L10n.Signals.text("buys.title", locale: locale))
         .navigationBarTitleDisplayMode(.inline)
         .globalNotice()
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBarWhenCompact()
         .task(id: loadTaskID) {
             await load()
         }
@@ -149,12 +149,21 @@ struct WatchlistBuySignalsView: View {
                 .listRowInsets(AppTheme.Spacing.assetRowInsets)
             }
         } header: {
-            HStack(spacing: 12) {
-                Text(L10n.Signals.text(result?.isRankedByModel == true ? "buys.order.model" : "buys.order", locale: locale))
-                Spacer(minLength: 0)
+            let order = Text(L10n.Signals.text(result?.isRankedByModel == true ? "buys.order.model" : "buys.order", locale: locale))
+            ViewThatFits(in: .horizontal) {
                 if let date = signals.map(\.asOfDate).max() {
-                    Text(SignalStyle.date(date, locale: locale))
-                        .monospacedDigit()
+                    let timestamp = Text(SignalStyle.date(date, locale: locale)).monospacedDigit()
+                    HStack(spacing: 12) {
+                        order
+                        Spacer(minLength: 0)
+                        timestamp
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        order
+                        timestamp
+                    }
+                } else {
+                    order
                 }
             }
             .font(.footnote)

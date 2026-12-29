@@ -2,10 +2,12 @@ import SwiftUI
 
 struct MarketOverviewSkeleton: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        Group {
             MarketStatusCard(overview: .skeleton, usesSkeletonStyle: true)
+                .adaptiveColumn(.leading)
 
             MarketDynamicsCard.placeholder
+                .adaptiveColumn(.leading)
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(0..<4, id: \.self) { _ in
@@ -14,8 +16,8 @@ struct MarketOverviewSkeleton: View {
                         .frame(height: 104)
                 }
             }
+            .adaptiveColumn(.trailing)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .redacted(reason: .placeholder)
         .allowsHitTesting(false)
         .accessibilityHidden(true)

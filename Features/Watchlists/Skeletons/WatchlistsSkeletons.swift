@@ -1,9 +1,13 @@
 import SwiftUI
 
 struct WatchlistsLoadingView: View {
+    @Environment(\.usesSidebarControls) private var usesSidebarControls
+
     var body: some View {
         VStack(spacing: 0) {
-            WatchlistTabsSkeleton()
+            if !usesSidebarControls {
+                WatchlistTabsSkeleton()
+            }
 
             WatchlistListHeaderSkeleton()
                 .padding(.horizontal, AppTheme.Spacing.pageHorizontal + 4)
@@ -12,7 +16,7 @@ struct WatchlistsLoadingView: View {
                 Section {
                     ForEach(0..<6, id: \.self) { index in
                         WatchlistAssetRowSkeleton(index: index)
-                            .listRowInsets(AppTheme.Spacing.assetRowInsets)
+                            .listRowInsets(usesSidebarControls ? AppTheme.Spacing.sidebarAssetRowInsets : AppTheme.Spacing.assetRowInsets)
                     }
                 }
             }
@@ -35,9 +39,9 @@ private struct WatchlistTabsSkeleton: View {
                     WatchlistTabSkeleton(index: index)
                 }
             }
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .pagePadding()
         }
-        .scrollClipDisabled()
+        .overflowsPageMargins()
         .padding(.top, WatchlistChipMetrics.barTopPadding)
     }
 }

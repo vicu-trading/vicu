@@ -4,6 +4,7 @@ struct MarketSearchLandingView: View {
     let store: MarketSearchStore
     let favoriteSymbols: Set<String>
     let ownedSymbols: Set<String>
+    let selectedSymbol: String?
     let onSelectRecent: (String) -> Void
     let onRemoveRecent: (String) -> Void
     let onClearRecents: () -> Void
@@ -29,6 +30,7 @@ struct MarketSearchLandingView: View {
                     canExpand: store.canExpandPopularSymbols,
                     favoriteSymbols: favoriteSymbols,
                     ownedSymbols: ownedSymbols,
+                    selectedSymbol: selectedSymbol,
                     onExpand: onExpandPopular,
                     onSelect: onSelectPopular,
                     onToggleFavorite: onToggleFavorite
@@ -44,6 +46,7 @@ struct MarketSearchResultsView: View {
     let store: MarketSearchStore
     let matchingThemes: [InvestmentTheme]
     let favoriteSymbols: Set<String>
+    let selectedSymbol: String?
     let onSelectScope: (MarketSearchScope) -> Void
     let onOpenAsset: (String) -> Void
     let onOpenTheme: (InvestmentTheme) -> Void
@@ -143,6 +146,7 @@ struct MarketSearchResultsView: View {
                     onToggleFavorite: { onToggleFavorite(row.symbol) }
                 )
                 .equatable()
+                .background(row.symbol == selectedSymbol ? AppTheme.ColorToken.selectedRow : .clear)
 
                 if row.id != store.results.last?.id {
                     Divider()
@@ -150,10 +154,8 @@ struct MarketSearchResultsView: View {
                 }
             }
         }
-        .background(
-            AppTheme.ColorToken.groupedSurface,
-            in: RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous)
-        )
+        .background(AppTheme.ColorToken.groupedSurface)
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous))
     }
 
     @ViewBuilder
@@ -175,7 +177,7 @@ struct MarketSearchResultsView: View {
                                     Text(theme.localizedName(locale: locale))
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(.primary)
-                                        .lineLimit(1)
+                                        .fixedSize(horizontal: false, vertical: true)
 
                                     Text(theme.localizedDescription(locale: locale))
                                         .font(.caption)
@@ -188,6 +190,7 @@ struct MarketSearchResultsView: View {
                                     Text(AppFormatter.signedPercent(quote.changeFraction))
                                         .font(.subheadline.weight(.semibold).monospacedDigit())
                                         .foregroundStyle(market.percentRatio(quote.changeFraction))
+                                        .fixedSize()
                                 }
 
                                 Image(systemName: "chevron.right")

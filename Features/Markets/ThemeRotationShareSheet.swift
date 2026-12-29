@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ThemeRotationSharePayload: Identifiable {
     let id = UUID()
+    let posterSession = SharePosterSession()
     let themes: [InvestmentTheme]
     let temperatureScore: Int?
     let capturedAt: Date
@@ -58,6 +59,7 @@ struct ThemeRotationShareSheet: View {
 
     var body: some View {
         SharePosterSheet(
+            session: payload.posterSession,
             title: "theme_rotation_share.title",
             previewAccessibility: "theme_rotation_share.preview_accessibility",
             sharePreviewTitle: L10n.string("theme_rotation_share.title", locale: locale),

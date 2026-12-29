@@ -57,7 +57,7 @@ struct SearchRecentStrip: View {
                     }
                 }
             }
-            .scrollClipDisabled()
+            .overflowsPageMargins()
         }
     }
 }
@@ -68,6 +68,7 @@ struct SearchTrendingSection: View {
     let canExpand: Bool
     let favoriteSymbols: Set<String>
     let ownedSymbols: Set<String>
+    let selectedSymbol: String?
     let onExpand: () -> Void
     let onSelect: (String) -> Void
     let onToggleFavorite: (String) -> Void
@@ -93,6 +94,7 @@ struct SearchTrendingSection: View {
                                 onToggleFavorite: { onToggleFavorite(item.symbol) }
                             )
                             .equatable()
+                            .background(item.symbol == selectedSymbol ? AppTheme.ColorToken.selectedRow : .clear)
 
                             if item.id != symbols.last?.id {
                                 Divider()
@@ -119,10 +121,8 @@ struct SearchTrendingSection: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .background(
-                    AppTheme.ColorToken.groupedSurface,
-                    in: RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous)
-                )
+                .background(AppTheme.ColorToken.groupedSurface)
+                .clipShape(RoundedRectangle(cornerRadius: AppTheme.CornerRadius.groupedSurface, style: .continuous))
             }
         }
     }
@@ -162,9 +162,11 @@ private struct SearchTrendingRow: View, @MainActor Equatable {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.78)
+                                .layoutPriority(1)
 
                             if isHeld {
-                                SearchMicroTag(text: L10n.Search.badgeHeld, tint: .primary)
+                                HeldSymbolBadge()
                             }
                         }
 
@@ -247,7 +249,7 @@ struct SearchScopeFilterStrip: View {
                 }
             }
         }
-        .scrollClipDisabled()
+        .overflowsPageMargins()
     }
 }
 
@@ -298,21 +300,16 @@ struct SearchResultRow: View, @MainActor Equatable {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
+                                .layoutPriority(1)
 
-                            if let exchange = row.exchange {
-                                Text(verbatim: exchange)
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1.5)
-                                    .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                                    .lineLimit(1)
-                            }
-
-                            if row.isHeld {
-                                SearchMicroTag(text: L10n.Search.badgeHeld, tint: .primary)
-                            } else if row.isETF {
-                                SearchMicroTag(text: L10n.Markets.etf, tint: .secondary)
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 5) {
+                                    exchangeTag
+                                    statusTag
+                                }
+                                statusTag
+                                exchangeTag
+                                Color.clear.frame(width: 0, height: 0)
                             }
                         }
 
@@ -350,6 +347,41 @@ struct SearchResultRow: View, @MainActor Equatable {
         .padding(.horizontal, 12)
         .frame(minHeight: 54)
         .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private var exchangeTag: some View {
+        if let exchange = row.exchange {
+            Text(verbatim: exchange)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1.5)
+                .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .lineLimit(1)
+        }
+    }
+
+    @ViewBuilder
+    private var statusTag: some View {
+        if row.isHeld {
+            SearchMicroTag(text: L10n.Search.badgeHeld, tint: .primary)
+        } else if row.isETF {
+            SearchMicroTag(text: L10n.Markets.etf, tint: .secondary)
+        }
+    }
+}
+
+struct HeldSymbolBadge: View {
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            SearchMicroTag(text: L10n.Search.badgeHeld, tint: .primary)
+                .fixedSize()
+            Image(systemName: "briefcase.fill")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel(L10n.Search.badgeHeld)
+        }
     }
 }
 

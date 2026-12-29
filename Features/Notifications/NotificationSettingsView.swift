@@ -37,9 +37,7 @@ struct NotificationSettingsView: View {
                 }
 
                 #if DEBUG
-                NavigationLink {
-                    NotificationPreviewView()
-                } label: {
+                NavigationLink(value: MoreRoute.notificationPreview) {
                     Text(L10n.NotificationSettings.preview)
                 }
                 #endif
@@ -75,9 +73,7 @@ struct NotificationSettingsView: View {
                 .opacity(app.liveActivitySettings.isEnabled ? 1 : 0.55)
 
                 #if DEBUG
-                NavigationLink {
-                    LiveActivityPreviewView()
-                } label: {
+                NavigationLink(value: MoreRoute.liveActivityPreview) {
                     Text(L10n.LiveActivity.settingsPreview)
                 }
                 #endif
@@ -193,12 +189,21 @@ extension AppModel {
     }
 }
 
+#if DEBUG
 #Preview {
+    let app = AppModel()
     NavigationStack {
-        let app = AppModel()
         NotificationSettingsView()
-            .environment(app)
-            .environment(app.permissions)
-            .environment(AppToastCenter())
+            .navigationDestination(for: MoreRoute.self) { route in
+                switch route {
+                case .notificationPreview: NotificationPreviewView()
+                case .liveActivityPreview: LiveActivityPreviewView()
+                default: EmptyView()
+                }
+            }
     }
+    .environment(app)
+    .environment(app.permissions)
+    .environment(AppToastCenter())
 }
+#endif

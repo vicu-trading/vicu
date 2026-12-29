@@ -334,7 +334,6 @@ struct AssetChartModePicker: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 34, height: 32)
-                        .contentShape(Capsule())
 
                     if showsTradeMarkers?.wrappedValue == true || showsSignalMarkers?.wrappedValue == true {
                         Circle()
@@ -343,9 +342,11 @@ struct AssetChartModePicker: View {
                             .offset(x: -6, y: 6)
                     }
                 }
+                .background(Color(.secondarySystemFill).opacity(0.75), in: Capsule())
+                .frame(minWidth: 44, minHeight: AppRangePickerLayout.controlHeight)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .background(Color(.secondarySystemFill).opacity(0.75), in: Capsule())
             .accessibilityLabel(L10n.Chart.optionsAccessibility)
         }
     }

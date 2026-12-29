@@ -648,11 +648,12 @@ private struct PortfolioChartModePicker: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.primary)
                 .frame(width: 34, height: 30)
-                .contentShape(Capsule())
                 .contentTransition(.symbolEffect(.replace))
+                .modifier(PortfolioChartModeButtonStyle())
+                .frame(minWidth: 44, minHeight: AppRangePickerLayout.controlHeight)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .modifier(PortfolioChartModeButtonStyle())
         .appFeedback(.selection, trigger: selection)
         .accessibilityLabel(L10n.Portfolio.modePickerAccessibility)
     }

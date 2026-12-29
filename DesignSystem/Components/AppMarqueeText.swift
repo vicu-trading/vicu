@@ -33,17 +33,16 @@ struct AppMarqueeText: View {
 
     var body: some View {
         GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                marqueeContent
-
-                Text(text)
-                    .font(font)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .hidden()
-                    .background(AppMarqueeSizeReader<AppMarqueeContentSizeKey>())
-            }
-            .frame(width: proxy.size.width, height: height, alignment: .leading)
+            marqueeContent
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+                .background {
+                    Text(text)
+                        .font(font)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .hidden()
+                        .background(AppMarqueeSizeReader<AppMarqueeContentSizeKey>())
+                }
             .clipped()
             .onAppear {
                 containerSize = proxy.size
@@ -56,7 +55,7 @@ struct AppMarqueeText: View {
                 revealIfNeeded()
             }
         }
-        .frame(height: height)
+        .frame(height: max(height, contentSize.height))
         .onPreferenceChange(AppMarqueeContentSizeKey.self) { contentSize = $0 }
         .task(id: animationID) {
             await animateIfNeeded()

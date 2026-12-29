@@ -6,14 +6,54 @@ enum MarketSearchRoute: Hashable {
 }
 
 struct MarketSearchView: View {
+    @State private var activeOptions: AssetOptionsPresentation?
     @Binding var navigationPath: [MarketSearchRoute]
+
+    @State private var isBrowsingResults = false
+
+    var body: some View {
+        ListDetailSplit(path: $navigationPath, prefersSidebarWhenCompact: isBrowsingResults) {
+            MarketSearchListView(navigationPath: $navigationPath, isBrowsingResults: $isBrowsingResults)
+        } destination: { route in
+            Group {
+                switch route {
+                case .asset(let symbol):
+                    AssetDetailView(symbol: symbol) { presentation in
+                        isBrowsingResults = false
+                        activeOptions = presentation
+                    }
+                case .theme(let destination):
+                    ThemeDetailView(theme: destination.theme)
+                }
+            }
+            .simultaneousGesture(TapGesture().onEnded { isBrowsingResults = false })
+        } placeholder: {
+            AppTheme.ColorToken.pageBackground.ignoresSafeArea()
+                .globalNotice()
+        }
+        .assetOptionsSheet($activeOptions)
+    }
+}
+
+private struct MarketSearchListView: View {
+    @Binding var navigationPath: [MarketSearchRoute]
+    @Binding var isBrowsingResults: Bool
+    @FocusState private var isSearchFieldFocused: Bool
 
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
+    @Environment(\.isListDetailExpanded) private var isListDetailExpanded
+
+    @Environment(\.placesControlsBelowTabs) private var placesControlsBelowTabs
 
     @State private var store = MarketSearchStore()
     @State private var searchText = ""
-    @FocusState private var isSearchFieldFocused: Bool
+    @State private var listContentWidth: CGFloat?
+    @State private var lastPreview: MarketSearchRoute?
+
+    private var searchField: some View {
+        MarketSearchField(text: $searchText, isFocused: $isSearchFieldFocused, submit: handleSubmit)
+    }
 
     private var normalizedQuery: String {
         searchText
@@ -41,13 +81,25 @@ struct MarketSearchView: View {
         )
     }
 
-    var body: some View {
-        NavigationStack(path: $navigationPath) {
-            content
-        }
+    private var selectedSymbol: String? {
+        guard isListDetailExpanded, case .asset(let symbol) = navigationPath.first else { return nil }
+        return symbol
     }
 
-    private var content: some View {
+    private var defaultRoute: MarketSearchRoute? {
+        guard isListDetailExpanded,
+              app.selectedTab == .search,
+              app.canBrowseMarkets,
+              navigationPath.isEmpty else { return nil }
+        if isBrowsingResults, let lastPreview { return lastPreview }
+        if !normalizedQuery.isEmpty {
+            let ticker = MarketSearchIndex.normalizedTickerQuery(normalizedQuery)
+            return store.results.first(where: { $0.symbol == ticker }).map { .asset(symbol: $0.symbol) }
+        }
+        return store.displayedPopularSymbols.first.map { .asset(symbol: $0.symbol) }
+    }
+
+    var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 if app.canBrowseMarkets {
@@ -62,7 +114,12 @@ struct MarketSearchView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, AppTheme.Spacing.pageHorizontal)
+            .onGeometryChange(for: CGFloat.self) { geometry in
+                geometry.size.width.rounded(.down)
+            } action: { width in
+                if width > 0 { listContentWidth = width }
+            }
+            .pagePadding()
             .padding(.top, AppTheme.Spacing.pageTop)
             .padding(.bottom, AppTheme.Spacing.pageBottom)
         }
@@ -71,20 +128,34 @@ struct MarketSearchView: View {
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded(dismissKeyboard))
         .globalNotice()
-        .navigationTitle(L10n.Markets.searchTitle)
+        .navigationTitle(placesControlsBelowTabs ? Text("") : Text(L10n.Markets.searchTitle))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                MarketSearchField(text: $searchText, isFocused: $isSearchFieldFocused, submit: handleSubmit)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if placesControlsBelowTabs {
+                searchField
+                    .pagePadding()
+                    .padding(.vertical, 4)
             }
         }
-        .navigationDestination(for: MarketSearchRoute.self) { route in
-            switch route {
-            case .asset(let symbol):
-                AssetDetailView(symbol: symbol)
-            case .theme(let destination):
-                ThemeDetailView(theme: destination.theme)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                if !placesControlsBelowTabs {
+                    searchField
+                        .avoidsToolbarOcclusions(height: MarketSearchField.height, enabled: !isListDetailExpanded)
+                        .frame(idealWidth: listContentWidth, maxWidth: listContentWidth ?? .infinity)
+                }
             }
+        }
+        .onChange(of: navigationPath.first, initial: true) { _, route in
+            if let route { lastPreview = route }
+        }
+        .onChange(of: defaultRoute, initial: true) { _, route in
+            guard let route, navigationPath.isEmpty else { return }
+            isBrowsingResults = true
+            navigationPath = [route]
+        }
+        .onChange(of: marketContextID) { _, _ in
+            lastPreview = nil
         }
         .task(id: marketContextID) {
             store.updateContext(marketContextID)
@@ -99,7 +170,11 @@ struct MarketSearchView: View {
             dismissKeyboard()
             store.onDisappear()
         }
+        .onChange(of: isSearchFieldFocused) { _, focused in
+            if focused { isBrowsingResults = true }
+        }
         .onChange(of: normalizedQuery) { _, newValue in
+            isBrowsingResults = true
             if newValue.isEmpty {
                 store.clearActiveSearch()
             } else {
@@ -120,6 +195,7 @@ struct MarketSearchView: View {
                 store: store,
                 favoriteSymbols: favoriteSymbolSet,
                 ownedSymbols: ownedSymbolSet,
+                selectedSymbol: selectedSymbol,
                 onSelectRecent: { openAsset($0, recordRecent: true) },
                 onRemoveRecent: { store.removeRecentSymbol($0, app: app) },
                 onClearRecents: { store.clearRecentSymbols(app: app) },
@@ -137,9 +213,14 @@ struct MarketSearchView: View {
                 store: store,
                 matchingThemes: matchingThemes,
                 favoriteSymbols: favoriteSymbolSet,
+                selectedSymbol: selectedSymbol,
                 onSelectScope: { store.updateScope($0, app: app) },
                 onOpenAsset: { openAsset($0, recordRecent: true) },
-                onOpenTheme: { navigationPath.append(.theme(ThemeNavigationDestination(theme: $0))) },
+                onOpenTheme: {
+                    isBrowsingResults = false
+                    dismissKeyboard()
+                    navigationPath = [.theme(ThemeNavigationDestination(theme: $0))]
+                },
                 onToggleFavorite: toggleFavorite(_:),
                 onRetry: { store.updateQuery(normalizedQuery, app: app, immediate: true, retry: true) }
             )
@@ -177,11 +258,12 @@ struct MarketSearchView: View {
         let normalizedSymbol = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !normalizedSymbol.isEmpty else { return }
 
+        isBrowsingResults = false
         dismissKeyboard()
         if recordRecent {
             store.recordRecentSelection(normalizedSymbol, app: app)
         }
-        navigationPath.append(.asset(symbol: normalizedSymbol))
+        navigationPath = [.asset(symbol: normalizedSymbol)]
     }
 
     private func toggleFavorite(_ symbol: String) {
@@ -197,9 +279,13 @@ struct MarketSearchView: View {
     }
 }
 
-private struct MarketSearchField: View {
+struct MarketSearchField: View {
+    static let height: CGFloat = 44
+
     @Binding var text: String
     @FocusState.Binding var isFocused: Bool
+    @State private var needsShortPrompt = false
+    var prompt: LocalizedStringKey = L10n.Search.prompt
     let submit: () -> Void
 
     var body: some View {
@@ -209,8 +295,20 @@ private struct MarketSearchField: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
 
-            TextField(L10n.Search.prompt, text: $text)
+            TextField(prompt, text: $text, prompt: Text(needsShortPrompt ? L10n.Markets.searchTitle : prompt))
                 .font(.body)
+                .background {
+                    GeometryReader { field in
+                        let availableWidth = field.size.width
+                        Text(prompt)
+                            .font(.body)
+                            .fixedSize()
+                            .hidden()
+                            .onGeometryChange(for: Bool.self) { label in
+                                label.size.width > availableWidth
+                            } action: { needsShortPrompt = $0 }
+                    }
+                }
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
@@ -220,6 +318,9 @@ private struct MarketSearchField: View {
 
             if !text.isEmpty {
                 Button {
+                    if isFocused {
+                        UIApplication.shared.sendAction(#selector(UITextField.vicuClearSearchComposition), to: nil, from: nil, for: nil)
+                    }
                     text = ""
                     isFocused = true
                 } label: {
@@ -234,12 +335,20 @@ private struct MarketSearchField: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, text.isEmpty ? 14 : 0)
-        .frame(idealWidth: 1000, maxWidth: .infinity)
-        .frame(height: 44)
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.height)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .background(AppTheme.ColorToken.groupedSurface, in: Capsule())
         .contentShape(Capsule())
         .onTapGesture { isFocused = true }
+    }
+}
+
+private extension UITextField {
+    @objc func vicuClearSearchComposition() {
+        guard isFirstResponder, markedTextRange != nil else { return }
+        setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
+        unmarkText()
     }
 }
 

@@ -42,7 +42,7 @@ struct AccountActivityView: View {
         .vicuRefreshable(isLoading: loading.isLoading) {
             await loadActivities(reset: true)
         }
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBarWhenCompact()
     }
 
     @ViewBuilder

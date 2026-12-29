@@ -3,23 +3,129 @@ import UIKit
 
 struct OrdersView: View {
     @Environment(AppModel.self) private var app
+    @State private var filterState: OrdersFilterCriteria
+    @State private var filterResult = OrdersFilterResult()
+    @State private var showsFilters = false
+    @State private var interactedWithPreview = false
+
+    private let initialRequest: OrdersListRequest?
+    private let navigationPath: Binding<[OrdersRoute]>?
+
+    init(initialRequest: OrdersListRequest? = nil, navigationPath: Binding<[OrdersRoute]>? = nil) {
+        self.initialRequest = initialRequest
+        self.navigationPath = navigationPath
+        _filterState = State(initialValue: initialRequest?.criteria ?? OrdersFilterCriteria())
+    }
+
+    var body: some View {
+        Group {
+            if let navigationPath {
+                splitView(path: navigationPath)
+            } else {
+                orderList
+            }
+        }
+        .sheet(isPresented: $showsFilters) {
+            OrdersFilterSheet(
+                criteria: $filterState,
+                orders: app.portfolio.orders,
+                availableSymbols: filterResult.availableSymbols
+            )
+        }
+        .onChange(of: app.pendingCancellationOrderID) { _, orderID in
+            if orderID != nil { showsFilters = false }
+        }
+    }
+
+    private var orderList: some View {
+        OrdersList(
+            filterState: $filterState,
+            filterResult: $filterResult,
+            showFilters: { showsFilters = true },
+            initialRequest: initialRequest,
+            navigationPath: navigationPath
+        )
+    }
+
+    private func splitView(path: Binding<[OrdersRoute]>) -> some View {
+        let previewsOrder = path.wrappedValue.first?.isPreview == true && !interactedWithPreview
+        return ListDetailSplit(path: path, prefersSidebarWhenCompact: showsFilters || previewsOrder) {
+            orderList
+        } destination: { route in
+            switch route {
+            case .preview(let order):
+                OrderDetailView(order: order)
+                    .simultaneousGesture(TapGesture().onEnded { interactedWithPreview = true })
+                    .onScrollPhaseChange { _, phase in
+                        if phase == .interacting { interactedWithPreview = true }
+                    }
+            case .order(let order):
+                OrderDetailView(order: order)
+            case .request(let request, let order):
+                if let order {
+                    OrderDetailView(order: order)
+                } else {
+                    OrderDetailView(orderID: request.orderID, symbol: request.symbol)
+                }
+            }
+        } placeholder: {
+            ZStack {
+                AppTheme.ColorToken.pageBackground.ignoresSafeArea()
+                if !app.portfolio.orders.isEmpty, filterResult.criteria != nil, filterResult.orders.isEmpty {
+                    OrdersFilteredEmptyState(criteria: $filterState)
+                }
+            }
+            .globalNotice()
+        }
+        .onChange(of: path.wrappedValue.first) { interactedWithPreview = false }
+    }
+}
+
+private struct OrdersFilteredEmptyState: View {
+    @Environment(\.locale) private var locale
+    @Binding var criteria: OrdersFilterCriteria
+
+    var body: some View {
+        AppEmptyStateView(
+            title: criteria.isDefault ? L10n.Orders.emptyTitle : L10n.Orders.filteredEmptyTitle,
+            message: criteria.isDefault ? L10n.Orders.emptyDescription : L10n.Orders.filteredEmptyDescription,
+            systemImage: "line.3.horizontal.decrease.circle",
+            style: .page
+        ) {
+            if !criteria.isDefault {
+                Button {
+                    withAnimation(.snappy) {
+                        criteria = OrdersFilterCriteria()
+                    }
+                } label: {
+                    AppEmptyStateActionButton(
+                        LocalizedStringKey(L10n.Orders.filterReset(locale: locale)),
+                        systemImage: "arrow.counterclockwise"
+                    )
+                }
+            }
+        }
+    }
+}
+
+private struct OrdersList: View {
+    @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.locale) private var locale
-    @State private var filterState = OrdersFilterCriteria()
-    @State private var filterResult = OrdersFilterResult()
+    @Binding var filterState: OrdersFilterCriteria
+    @Binding var filterResult: OrdersFilterResult
+    let showFilters: () -> Void
     @State private var filterPipeline = OrdersFilterPipeline()
     @State private var presentedSheet: OrdersSheet?
-    @State private var pendingCancellationOrder: AlpacaOrder?
     @State private var actionOrderIDs = Set<String>()
     @State private var appliedRequestIDs = Set<UUID>()
     @State private var transientRequestCriteria: OrdersFilterCriteria?
 
-    private let initialRequest: OrdersListRequest?
+    @Environment(\.isListDetailExpanded) private var isListDetailExpanded
+    @Environment(\.canUpdateDetailSelection) private var canUpdateDetailSelection
 
-    init(initialRequest: OrdersListRequest? = nil) {
-        self.initialRequest = initialRequest
-        _filterState = State(initialValue: initialRequest?.criteria ?? OrdersFilterCriteria())
-    }
+    let initialRequest: OrdersListRequest?
+    let navigationPath: Binding<[OrdersRoute]>?
 
     private var displayedOrders: [AlpacaOrder] {
         filterResult.orders
@@ -35,7 +141,7 @@ struct OrdersView: View {
 
     var body: some View {
         if app.activeAccountContext == nil {
-            BasicLayout(L10n.Orders.title, style: .list) {
+            BasicLayout(verbatim: L10n.string("orders.title", locale: locale), titleDisplayMode: isListDetailExpanded ? .inline : .large, style: .list) {
                 BrokerLockedPreview(message: L10n.Guest.ordersMessage) {
                     OrdersLockedSkeleton()
                 }
@@ -46,7 +152,7 @@ struct OrdersView: View {
     }
 
     private var ordersBody: some View {
-        BasicLayout(L10n.Orders.title, style: .scroll(spacing: 14)) {
+        BasicLayout(verbatim: L10n.string("orders.title", locale: locale), titleDisplayMode: isListDetailExpanded ? .inline : .large, style: .scroll(spacing: 14)) {
             content
         }
         .environment(\.closingCombinationIDs, app.portfolio.closingCombinationIDs)
@@ -60,32 +166,26 @@ struct OrdersView: View {
                         }
                     }
                 } label: {
-                    Image(systemName: "arrow.up.arrow.down")
+                    Label(L10n.Orders.filterSide(locale: locale), systemImage: "arrow.up.arrow.down")
                         .foregroundStyle(sideToolbarTint)
                 }
                 .accessibilityLabel(L10n.Orders.filterSide(locale: locale))
 
                 OrdersFilterButton(criteria: filterState) {
-                    presentedSheet = .filters
+                    showFilters()
                 }
             }
         }
         .vicuRefreshable {
             await app.refresh()
         }
-        .sheet(item: $presentedSheet, onDismiss: handleSheetDismissed) { sheet in
+        .sheet(item: $presentedSheet) { sheet in
             switch sheet {
-            case .filters:
-                OrdersFilterSheet(
-                    criteria: $filterState,
-                    orders: app.portfolio.orders,
-                    availableSymbols: filterResult.availableSymbols
-                )
             case .replacePrice(let draft):
                 OrderModificationSheet(draft: draft)
             case .cancelOrder(let draft):
                 OrderCancellationConfirmationSheet(draft: draft) {
-                    await cancel(draft.order)
+                    await cancel(draft)
                 }
             }
         }
@@ -114,6 +214,25 @@ struct OrdersView: View {
 
             clearTransientFilterIfNeeded()
         }
+        .onChange(of: filterResult.criteria) { previous, current in
+            guard previous != nil, current == filterState.normalized(),
+                  canUpdateDetailSelection, app.selectedTab == .orders,
+                  let navigationPath, let selected = navigationPath.wrappedValue.first,
+                  !displayedOrders.contains(where: { $0.id == selected.orderID }) else { return }
+            navigationPath.wrappedValue = displayedOrders.first.map { [.preview($0)] } ?? []
+        }
+        .onChange(of: needsDefaultSelection, initial: true) { _, needsSelection in
+            if needsSelection, let order = displayedOrders.first {
+                navigationPath?.wrappedValue = [.preview(order)]
+            }
+        }
+    }
+
+    private var needsDefaultSelection: Bool {
+        isListDetailExpanded
+            && app.selectedTab == .orders
+            && navigationPath?.wrappedValue.isEmpty == true
+            && !displayedOrders.isEmpty
     }
 
     @ViewBuilder
@@ -139,35 +258,25 @@ struct OrdersView: View {
                 )
             }
 
-            if displayedOrders.isEmpty {
-                AppEmptyStateView(
-                    title: filterState.isDefault ? L10n.Orders.emptyTitle : L10n.Orders.filteredEmptyTitle,
-                    message: filterState.isDefault ? L10n.Orders.emptyDescription : L10n.Orders.filteredEmptyDescription,
-                    systemImage: "line.3.horizontal.decrease.circle",
-                    style: .page
-                ) {
-                    if !filterState.isDefault {
-                        Button {
-                            withAnimation(.snappy) {
-                                filterState = OrdersFilterCriteria()
-                            }
-                        } label: {
-                            AppEmptyStateActionButton(
-                                LocalizedStringKey(L10n.Orders.filterReset(locale: locale)),
-                                systemImage: "arrow.counterclockwise"
-                            )
-                        }
-                    }
+            if filterResult.criteria == nil {
+                OrdersLockedSkeleton()
+            } else if displayedOrders.isEmpty {
+                if !isListDetailExpanded || navigationPath == nil {
+                    OrdersFilteredEmptyState(criteria: $filterState)
+                        .padding(.top, 20)
                 }
-                .padding(.top, 20)
             } else {
                 OrderActionList(
                     orders: displayedOrders,
+                    selectedID: isListDetailExpanded ? navigationPath?.wrappedValue.first?.orderID : nil,
                     onCancelRequested: { order in
                         presentCancellationSheet(for: order)
                     },
                     onReplacePrice: { order, field in
                         presentedSheet = .replacePrice(OrderModificationDraft(order: order, field: field))
+                    },
+                    onSelect: navigationPath.map { path in
+                        { path.wrappedValue = [.order($0)] }
                     }
                 )
             }
@@ -193,39 +302,48 @@ struct OrdersView: View {
     }
 
     @discardableResult
-    private func cancel(_ order: AlpacaOrder) async -> Bool {
-        guard !actionOrderIDs.contains(order.id) else {
-            pendingCancellationOrder = nil
+    private func cancel(_ draft: OrderCancellationDraft) async -> Bool {
+        let order = draft.order
+        guard !actionOrderIDs.contains(order.id) else { return false }
+        guard let account = draft.account, app.isCurrentAccountContext(account) else {
+            presentedSheet = nil
+            return false
+        }
+        let current = app.portfolio.orders.first { $0.id == order.id } ?? order
+        guard current.supportsCancellation else {
+            presentedSheet = nil
+            AppFeedback.play(.error)
+            toastCenter.showErrorMessage(L10n.Orders.actionNotCancelable(locale: locale))
             return false
         }
 
-        pendingCancellationOrder = nil
         actionOrderIDs.insert(order.id)
         defer { actionOrderIDs.remove(order.id) }
 
         do {
-            try await app.cancelOrder(order)
+            try await app.cancelOrder(current)
+            guard app.isCurrentAccountContext(account) else { return false }
             let symbol = OrderOptionStrategy.underlyingSymbol(of: order)
                 ?? (order.symbol.isEmpty ? AppFormatter.placeholder : order.symbol)
             toastCenter.show(L10n.Orders.cancelRequestedToast(symbol: symbol, locale: locale))
             return true
         } catch {
+            guard app.isCurrentAccountContext(account) else { return false }
             toastCenter.showError(error, locale: locale)
             return false
         }
     }
 
     private func presentCancellationSheet(for order: AlpacaOrder) {
-        pendingCancellationOrder = order
-        presentedSheet = .cancelOrder(OrderCancellationDraft(order: order))
-    }
-
-    private func handleSheetDismissed() {
-        pendingCancellationOrder = nil
+        guard order.supportsCancellation else {
+            app.openOrderDetail(orderID: order.id, symbol: order.symbol)
+            return
+        }
+        presentedSheet = .cancelOrder(OrderCancellationDraft(order: order, account: app.activeAccountContext))
     }
 
     private func presentPendingCancellationIfNeeded() async {
-        guard let orderID = app.pendingCancellationOrderID else {
+        guard let orderID = app.pendingCancellationOrderID, let account = app.activeAccountContext else {
             return
         }
 
@@ -237,7 +355,7 @@ struct OrdersView: View {
 
         await app.refresh()
 
-        guard app.pendingCancellationOrderID == orderID else {
+        guard app.pendingCancellationOrderID == orderID, app.isCurrentAccountContext(account) else {
             return
         }
 
@@ -311,14 +429,11 @@ struct OrdersView: View {
 }
 
 private enum OrdersSheet: Identifiable {
-    case filters
     case replacePrice(OrderModificationDraft)
     case cancelOrder(OrderCancellationDraft)
 
     var id: String {
         switch self {
-        case .filters:
-            "filters"
         case .replacePrice(let draft):
             draft.id
         case .cancelOrder(let draft):
@@ -329,6 +444,7 @@ private enum OrdersSheet: Identifiable {
 
 struct OrderCancellationDraft: Identifiable {
     let order: AlpacaOrder
+    var account: ActiveAccountContext?
 
     var id: String { "cancel-\(order.id)" }
 }
@@ -632,7 +748,8 @@ private struct OrdersActiveFiltersStrip: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
-                        .frame(height: 28)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -652,17 +769,66 @@ private struct OrdersActiveFiltersStrip: View {
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 10)
-            .frame(height: 28)
+            .frame(minHeight: 28)
             .background(Color(.tertiarySystemFill), in: Capsule())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 }
 
+enum OrdersRoute: Hashable {
+    case preview(AlpacaOrder)
+    case order(AlpacaOrder)
+    case request(OrderDetailNavigationRequest, AlpacaOrder?)
+
+    var isPreview: Bool {
+        if case .preview = self { return true }
+        return false
+    }
+
+    var orderID: String {
+        switch self {
+        case .preview(let order), .order(let order): order.id
+        case .request(let request, _): request.orderID
+        }
+    }
+
+    static func == (lhs: OrdersRoute, rhs: OrdersRoute) -> Bool {
+        switch (lhs, rhs) {
+        case (.preview(let lhs), .preview(let rhs)), (.order(let lhs), .order(let rhs)): lhs.id == rhs.id
+        case (.request(let lhs, _), .request(let rhs, _)): lhs == rhs
+        default: false
+        }
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(orderID)
+    }
+}
+
+struct OrdersTabView: View {
+    @Binding var navigationPath: [OrdersRoute]
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if app.activeAccountContext == nil {
+            NavigationStack {
+                OrdersView()
+            }
+        } else {
+            OrdersView(navigationPath: $navigationPath)
+        }
+    }
+}
+
 private struct OrderActionList: View {
     let orders: [AlpacaOrder]
+    let selectedID: String?
     let onCancelRequested: (AlpacaOrder) -> Void
     let onReplacePrice: (AlpacaOrder, AlpacaOrderPriceField) -> Void
+    let onSelect: ((AlpacaOrder) -> Void)?
     @Environment(\.closingCombinationIDs) private var closingCombinationIDs
     @Environment(\.positionIntents) private var positionIntents
     @State private var selectedOrder: SelectedActionOrder?
@@ -684,7 +850,11 @@ private struct OrderActionList: View {
                     isClosingCombination: closingCombinationIDs.contains(order.id),
                     positionIntent: positionIntents[order.id],
                     onSelect: {
-                        selectedOrder = SelectedActionOrder(order: order)
+                        if let onSelect {
+                            onSelect(order)
+                        } else {
+                            selectedOrder = SelectedActionOrder(order: order)
+                        }
                     },
                     onCancelRequested: {
                         onCancelRequested(order)
@@ -693,6 +863,11 @@ private struct OrderActionList: View {
                         onReplacePrice(order, field)
                     }
                 )
+                .background {
+                    if selectedID == order.id {
+                        AppTheme.ColorToken.selectedRow
+                    }
+                }
 
                 if order.id != lastID {
                     AppSheetDivider()
@@ -704,6 +879,7 @@ private struct OrderActionList: View {
             AppTheme.ColorToken.groupedSurface,
             in: RoundedRectangle(cornerRadius: 20, style: .continuous)
         )
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .navigationDestination(item: $selectedOrder) { selectedOrder in
             OrderDetailView(order: selectedOrder.order)
         }
@@ -711,6 +887,7 @@ private struct OrderActionList: View {
 }
 
 private struct OrderListRow: View {
+    @Environment(\.usesSidebarControls) private var usesSidebarControls
     @Environment(\.locale) private var locale
 
     let order: AlpacaOrder
@@ -787,7 +964,7 @@ private struct OrderListRow: View {
                 HStack(alignment: .center, spacing: 10) {
                     rowSummary
 
-                    if !order.hasRowActions {
+                    if !order.hasRowActions && !usesSidebarControls {
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.tertiary)
@@ -795,6 +972,7 @@ private struct OrderListRow: View {
                             .accessibilityHidden(true)
                     }
                 }
+                .padding(.vertical, 13)
                 .contentShape(Rectangle())
             }
             .buttonStyle(AppSheetPressButtonStyle())
@@ -807,69 +985,130 @@ private struct OrderListRow: View {
                 )
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
+        .padding(.horizontal, usesSidebarControls ? 12 : 16)
     }
 
     private var rowSummary: some View {
         HStack(alignment: .center, spacing: 12) {
             SymbolLogoView(
                 symbol: optionUnderlying ?? order.symbol,
-                size: 38,
+                size: usesSidebarControls ? 32 : 38,
                 assetClass: optionUnderlying != nil ? nil : order.assetClass,
                 assetCategory: optionUnderlying != nil ? .stock : PositionAssetCategory(symbol: order.symbol, assetClass: order.assetClass)
             )
 
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(strategy?.underlying ?? order.symbol)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.76)
-                        .layoutPriority(1)
-
-                    if let strategy {
-                        Text(OrderStrategyDisplay.name(strategy, locale: locale))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.primary)
+                ViewThatFits(in: .horizontal) {
+                    heading(includeDirection: true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        heading(includeDirection: false)
+                        HStack(spacing: 6) { direction }
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        symbolLabel
                             .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .truncationMode(.tail)
-                    } else {
-                        Text(OrderDisplay.sideText(of: order, intent: positionIntent, locale: locale))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(sideTint)
-                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                        AdaptiveLabelValue {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 6) { direction }
+                                VStack(alignment: .leading, spacing: 3) { direction }
+                            }
+                        } value: {
+                            quantityLabel
+                        }
                     }
-
-                    if let bracketRole {
-                        OrderBracketRoleBadgeView(role: bracketRole, locale: locale)
-                    }
-
-                    if let sessionKind {
-                        OrderSessionBadgeView(session: sessionKind, locale: locale)
-                    }
-
-                    Spacer(minLength: 6)
-
-                    Text(primaryValueText)
-                        .font(.body.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(isInactiveOrder ? .secondary : .primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.78)
-                        .layoutPriority(1)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
 
                 ViewThatFits(in: .horizontal) {
-                    secondaryLine(statusAndTimeText, truncatesDetail: false)
-                    secondaryLine(statusAndDateText, truncatesDetail: false)
-                    secondaryLine(statusAndDateText, truncatesDetail: true)
+                    secondaryLine(statusAndTimeText)
+                    secondaryLine(statusAndDateText)
+                    stackedOrderDetails
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var symbolLabel: some View {
+        Text(verbatim: strategy?.underlying ?? order.symbol)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.primary)
+    }
+
+    private var quantityLabel: some View {
+        Text(verbatim: primaryValueText)
+            .font(.body.weight(.semibold).monospacedDigit())
+            .foregroundStyle(isInactiveOrder ? .secondary : .primary)
+    }
+
+    private func heading(includeDirection: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            symbolLabel
+                .lineLimit(1)
+                .minimumScaleFactor(0.76)
+                .layoutPriority(1)
+
+            if includeDirection {
+                direction
+            }
+
+            Spacer(minLength: 6)
+
+            quantityLabel
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+                .layoutPriority(1)
+        }
+    }
+
+    @ViewBuilder
+    private var direction: some View {
+        if let strategy {
+            Text(OrderStrategyDisplay.name(strategy, locale: locale))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text(OrderDisplay.sideText(of: order, intent: positionIntent, locale: locale))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(sideTint)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        if let bracketRole {
+            OrderBracketRoleBadgeView(role: bracketRole, locale: locale)
+        }
+
+        if let sessionKind {
+            OrderSessionBadgeView(session: sessionKind, locale: locale)
+        }
+    }
+
+    private var stackedOrderDetails: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let strategy {
+                Text(OrderStrategyDisplay.contractSummary(strategy))
+                if let price = OrderStrategyDisplay.netPriceWithDirectionText(strategy, locale: locale) {
+                    Text(price)
+                }
+            } else {
+                Text(secondaryDetailText)
+            }
+            HStack(spacing: 5) {
+                if isOpenOrder {
+                    Circle()
+                        .fill(AppTheme.ColorToken.warning)
+                        .frame(width: 6, height: 6)
+                }
+                Text(statusAndTimeText)
+            }
+        }
+        .font(.footnote.monospacedDigit())
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var primaryValueText: String {
@@ -931,7 +1170,7 @@ private struct OrderListRow: View {
         return typeText
     }
 
-    private func secondaryLine(_ statusText: String, truncatesDetail: Bool) -> some View {
+    private func secondaryLine(_ statusText: String) -> some View {
         HStack(alignment: .center, spacing: 8) {
             if let strategy {
                 let typeText = OrderDisplay.orderTypeText(order.type ?? order.orderType, locale: locale)
@@ -942,7 +1181,7 @@ private struct OrderListRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .fixedSize(horizontal: !truncatesDetail, vertical: false)
+                        .fixedSize(horizontal: true, vertical: false)
 
                     Text("· \(tail)")
                         .font(.footnote.monospacedDigit())
@@ -956,7 +1195,7 @@ private struct OrderListRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .fixedSize(horizontal: !truncatesDetail, vertical: false)
+                    .fixedSize(horizontal: true, vertical: false)
             }
 
             Spacer(minLength: 6)

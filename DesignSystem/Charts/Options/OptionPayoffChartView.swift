@@ -33,26 +33,29 @@ struct OptionPayoffChartCard: View {
         )
     }
 
+    @ViewBuilder
+    private var payoffTitle: some View {
+        Text(L10n.Trade.optionPayoffTitle(locale: locale))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.primary)
+            .fixedSize(horizontal: false, vertical: true)
+        if spec.isSimulatedPreview {
+            Text(L10n.Trade.optionPayoffPreviewBadge(locale: locale))
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Color(.tertiarySystemFill), in: Capsule())
+        }
+    }
+
     private func headerSection(metrics: OptionPayoffMetrics) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(L10n.Trade.optionPayoffTitle(locale: locale))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-
-                    if spec.isSimulatedPreview {
-                        Text(L10n.Trade.optionPayoffPreviewBadge(locale: locale))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color(.tertiarySystemFill), in: Capsule())
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { payoffTitle }
+                    VStack(alignment: .leading, spacing: 3) { payoffTitle }
                 }
 
                 if let sample = scrubSample {
@@ -479,15 +482,18 @@ private struct OptionPayoffBaseCanvas: View, Equatable {
         let centerAnchorPrice = metrics.breakeven ?? strike
         if centerAnchorPrice > metrics.priceMin && centerAnchorPrice < metrics.priceMax {
             let centerX = xPosition(for: centerAnchorPrice)
-            let minSafeX = plotRect.minX + 56
-            let maxSafeX = plotRect.maxX - 56
-            if centerX >= minSafeX && centerX <= maxSafeX {
-                let prefix = metrics.breakeven != nil ? "BE " : "K "
-                let centerText = context.resolve(
-                    Text("\(prefix)\(OptionPayoffFormat.compactPrice(centerAnchorPrice))")
-                        .font(.caption2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.primary.opacity(0.75))
-                )
+            let prefix = metrics.breakeven != nil ? "BE " : "K "
+            let centerText = context.resolve(
+                Text("\(prefix)\(OptionPayoffFormat.compactPrice(centerAnchorPrice))")
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.primary.opacity(0.75))
+            )
+            let limit = CGSize(width: CGFloat.greatestFiniteMagnitude, height: size.height)
+            let halfWidth = centerText.measure(in: limit).width / 2
+            let gap: CGFloat = 6
+            let minSafeX = plotRect.minX + minText.measure(in: limit).width + gap
+            let maxSafeX = plotRect.maxX - maxText.measure(in: limit).width - gap
+            if centerX - halfWidth >= minSafeX && centerX + halfWidth <= maxSafeX {
                 context.draw(centerText, at: CGPoint(x: centerX, y: labelY), anchor: .center)
             }
         }

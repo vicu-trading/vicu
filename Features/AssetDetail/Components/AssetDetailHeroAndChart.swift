@@ -1,6 +1,16 @@
 import SwiftUI
 
+extension AssetDetailStore {
+    var showsEquitySessions: Bool {
+        position?.assetCategory != .crypto
+            && PositionAssetCategory(symbol: asset?.symbol ?? symbol, assetClass: asset?.assetClass) != .crypto
+    }
+}
+
 struct AssetIdentityHeader: View {
+    @Environment(\.prefersMultilineAssetName) private var prefersMultilineAssetName
+    @Environment(\.adaptiveProfile) private var profile
+    @State private var hasRoomForWrappedName = false
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
     let store: AssetDetailStore
@@ -16,12 +26,28 @@ struct AssetIdentityHeader: View {
         app.signalHintCandidate(signals: signals, livePrice: store.currentPrice)
     }
 
+    private var wrappedCompanyName: String {
+        let name = store.displayName
+        guard let space = name.lastIndex(of: " "), name[space...].count <= 5 else { return name }
+        return String(name[..<space]) + "\u{00A0}" + name[name.index(after: space)...]
+    }
+
+    @ViewBuilder
     private var companyNameLabel: some View {
-        AppMarqueeText(
-            store.displayName,
-            font: .title2.weight(.semibold),
-            foregroundColor: .primary
-        )
+        if prefersMultilineAssetName || hasRoomForWrappedName {
+            Text(verbatim: wrappedCompanyName)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(3)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            AppMarqueeText(
+                store.displayName,
+                font: .title2.weight(.semibold),
+                foregroundColor: .primary
+            )
+        }
     }
 
     private func hintCapsule(_ hint: SignalHint) -> some View {
@@ -41,44 +67,65 @@ struct AssetIdentityHeader: View {
         return "\(hintCandidate?.signalID ?? "none")-\(app.pageCacheScopeID ?? "none")-\(connected)"
     }
 
+    private var symbolAndExchange: some View {
+        HStack(spacing: 7) {
+            Text(verbatim: store.symbol)
+                .font(.title.weight(.bold))
+                .monospaced()
+                .foregroundStyle(.primary)
+                .layoutPriority(1)
+
+            if let exchangeText {
+                Text(verbatim: "·")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Color(.tertiaryLabel))
+
+                Text(verbatim: exchangeText)
+                    .font(.subheadline.weight(.bold))
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private var marketStatus: some View {
+        if store.showsEquitySessions {
+            if let status = store.marketDataStatus {
+                Button {
+                    showsMarketStatusSheet = true
+                } label: {
+                    AssetMarketDataStatusPill(status: status, locale: locale)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, -6)
+            } else {
+                MarketSessionTimelineView(
+                    timeline: store.sessionTimeline,
+                    selectedDate: nil,
+                    style: .dot,
+                    dotSize: 9
+                )
+            }
+        }
+    }
+
     var body: some View {
         let hint = hint
         VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .center, spacing: 7) {
-                Text(verbatim: store.symbol)
-                    .font(.title.weight(.bold))
-                    .monospaced()
-                    .foregroundStyle(.primary)
-
-                if let exchangeText {
-                    Text(verbatim: "·")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color(.tertiaryLabel))
-
-                    Text(verbatim: exchangeText)
-                        .font(.subheadline.weight(.bold))
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 9) {
+                    symbolAndExchange
+                    marketStatus
                 }
-
-                if let status = store.marketDataStatus {
-                    Button {
-                        showsMarketStatusSheet = true
-                    } label: {
-                        AssetMarketDataStatusPill(status: status, locale: locale)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.leading, 2)
-                } else {
-                    MarketSessionTimelineView(
-                        timeline: store.sessionTimeline,
-                        selectedDate: nil,
-                        style: .dot,
-                        dotSize: 9
-                    )
-                    .padding(.leading, 2)
+                .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 3) {
+                    symbolAndExchange
+                    marketStatus
                 }
             }
             .foregroundStyle(.secondary)
-            .lineLimit(1)
 
             Group {
                 if let hint {
@@ -103,6 +150,11 @@ struct AssetIdentityHeader: View {
             .animation(.easeOut(duration: 0.15), value: hint)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: Bool.self) { [profile] geometry in
+            profile.wrapsAssetName(availableWidth: geometry.size.width)
+        } action: { wraps in
+            hasRoomForWrappedName = wraps
+        }
         .task(id: hintHoldingsTaskID) {
             guard hintCandidate != nil else { return }
             await app.loadOtherAccountHoldings()
@@ -136,7 +188,7 @@ private struct AssetMarketDataStatusPill: View {
             Text(status.pillTitle(locale: locale))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -307,24 +359,26 @@ private struct AssetPriceHeroSection: View {
                     label: primaryLine.label
                 )
 
-                if let secondaryExtendedLine {
-                    AssetPriceChangeLine(
-                        change: secondaryExtendedLine.change,
-                        percent: secondaryExtendedLine.percent,
-                        label: secondaryExtendedLine.label
-                    )
-                } else if !selectedTradeMarkers.isEmpty {
-                    AssetChartTradeSelectionLine(markers: selectedTradeMarkers)
-                } else {
+                ZStack(alignment: .topLeading) {
                     AssetPriceChangeLine(
                         change: nil,
                         percent: nil,
                         label: "Placeholder"
                     )
                     .hidden()
+
+                    if let secondaryExtendedLine {
+                        AssetPriceChangeLine(
+                            change: secondaryExtendedLine.change,
+                            percent: secondaryExtendedLine.percent,
+                            label: secondaryExtendedLine.label
+                        )
+                    } else if !selectedTradeMarkers.isEmpty {
+                        AssetChartTradeSelectionLine(markers: selectedTradeMarkers)
+                    }
                 }
             }
-            .frame(height: 38, alignment: .top)
+            .frame(minHeight: 38, alignment: .top)
             .transaction { transaction in
                 if isScrubbing {
                     transaction.animation = nil
@@ -362,14 +416,20 @@ private struct AssetPriceHeroSection: View {
         return ChangeLineData(
             change: store.todayPriceChange,
             percent: store.todayPercentChange,
-            label: store.isOneDayLive
-                ? L10n.Chart.rangeToday(locale: locale)
-                : L10n.Chart.rangeLastSession(locale: locale)
+            label: sessionLabel
         )
     }
 
+    private var sessionLabel: String? {
+        guard store.showsEquitySessions else { return nil }
+        return store.isOneDayLive
+            ? L10n.Chart.rangeToday(locale: locale)
+            : L10n.Chart.rangeLastSession(locale: locale)
+    }
+
     private var resolvedSecondaryExtendedLine: ChangeLineData? {
-        guard chartSelection == nil,
+        guard store.showsEquitySessions,
+              chartSelection == nil,
               store.selectedRange == .oneDay,
               let extendedSession = store.extendedSession,
               let extendedChange = store.extendedPriceChange else {
@@ -388,7 +448,15 @@ private struct AssetPriceHeroSection: View {
     }
 }
 
+enum AssetDetailSpace {
+    case content
+}
+
 private struct AssetChartSection: View {
+    @Environment(\.adaptiveProfile) private var profile
+    @Environment(AssetDetailScrollChromeState.self) private var chrome: AssetDetailScrollChromeState?
+    @State private var plotOrigin: CGFloat = 0
+    private static let controlSpacing: CGFloat = 4
     @Environment(AppModel.self) private var app
     let store: AssetDetailStore
     @Binding var chartSelection: AssetChartSelection?
@@ -403,7 +471,7 @@ private struct AssetChartSection: View {
     private static let timelineHeight: CGFloat = 24
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Self.controlSpacing) {
             ZStack(alignment: .bottom) {
                 AssetPriceChart(
                     model: store.chartRenderModels.model(for: store.effectiveChartMode),
@@ -418,7 +486,7 @@ private struct AssetChartSection: View {
                 .environment(\.usesParticleChartLoader, true)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                if store.selectedRange == .oneDay {
+                if store.showsEquitySessions, store.selectedRange == .oneDay {
                     MarketSessionTimelineView(
                         timeline: store.sessionTimeline,
                         selectedDate: chartSelection?.point.date
@@ -432,6 +500,9 @@ private struct AssetChartSection: View {
                 }
             }
             .frame(height: resolvedPlotHeight)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .named(AssetDetailSpace.content)).minY.rounded(.up)
+            } action: { plotOrigin = $0 }
             .animation(.snappy(duration: 0.22), value: store.effectiveChartMode)
 
             ZStack {
@@ -498,6 +569,11 @@ private struct AssetChartSection: View {
     }
 
     private var resolvedPlotHeight: CGFloat {
-        store.effectiveChartMode == .candles ? Self.candlePlotHeight : Self.linePlotHeight
+        profile.plotHeight(
+            ideal: store.effectiveChartMode == .candles ? Self.candlePlotHeight : Self.linePlotHeight,
+            origin: plotOrigin,
+            viewport: chrome?.viewportHeight ?? 0,
+            controls: Self.controlSpacing + AppRangePickerLayout.controlHeight
+        )
     }
 }
