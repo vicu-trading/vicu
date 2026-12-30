@@ -86,6 +86,7 @@ struct MarketsTabView: View {
                 ThemeDetailView(theme: destination.theme)
             case .themesDirectory:
                 ThemesDirectoryView()
+                    .hidesTabBarBesideVerticalToolbar()
             case .dynamics:
                 MarketDynamicsTabDetail(navigationPath: $navigationPath) { previewsDynamics = false }
             }

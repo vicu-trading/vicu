@@ -1,21 +1,8 @@
 import SwiftUI
 
 struct VerticalBarReader<Content: View>: View {
+    @Environment(\.verticalToolbarEdge) private var barEdge
     @ViewBuilder let content: (HorizontalEdge?) -> Content
-
-    var body: some View {
-        if #available(iOS 27.1, *) {
-            ToolbarEdgeReader(content: content)
-        } else {
-            content(nil)
-        }
-    }
-}
-
-@available(iOS 27.1, *)
-private struct ToolbarEdgeReader<Content: View>: View {
-    @Environment(\.toolbarVerticalEdge) private var barEdge
-    let content: (HorizontalEdge?) -> Content
 
     var body: some View {
         content(barEdge)
@@ -24,9 +11,10 @@ private struct ToolbarEdgeReader<Content: View>: View {
 
 extension View {
     @ViewBuilder
-    func verticalBarsDisabled(_ disabled: Bool = true) -> some View {
+    func verticalBarsDisabled() -> some View {
         if #available(iOS 27.1, *) {
-            toolbarVerticalBehavior(disabled ? .disabled : .automatic)
+            environment(\.areVerticalBarsDisabled, true)
+                .toolbarVerticalBehavior(.disabled)
         } else {
             self
         }
@@ -40,11 +28,17 @@ extension AdaptiveProfile {
     }
 }
 
+private extension EnvironmentValues {
+    @Entry var areVerticalBarsDisabled = false
+}
+
 extension EnvironmentValues {
     @Entry var presentingToolbarEdge: HorizontalEdge?
 
-    var hasVerticalToolbar: Bool {
-        if #available(iOS 27.1, *) { return toolbarVerticalEdge != nil }
-        return false
+    var verticalToolbarEdge: HorizontalEdge? {
+        guard #available(iOS 27.1, *), !areVerticalBarsDisabled else { return nil }
+        return toolbarVerticalEdge
     }
+
+    var hasVerticalToolbar: Bool { verticalToolbarEdge != nil }
 }

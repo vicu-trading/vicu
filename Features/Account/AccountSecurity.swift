@@ -194,7 +194,6 @@ struct AccountProfileView: View {
         .navigationTitle(L10n.string("acct.title", locale: locale))
         .detailListMargins()
         .adaptiveDetailTitle()
-        .verticalBarsDisabled()
     }
 
     private func confirmDeletion(of user: VicuSession) {
@@ -241,7 +240,6 @@ struct MembershipView: View {
         .navigationTitle(L10n.string("acct.membershipTitle", locale: locale))
         .detailListMargins()
         .adaptiveDetailTitle()
-        .verticalBarsDisabled()
         .vicuRefreshable { await app.refreshVicuUserSessionSilently() }
         .task { await app.refreshVicuUserSessionSilently() }
     }
@@ -281,7 +279,6 @@ struct AccountSecurityView: View {
         .navigationTitle(L10n.string("acct.security", locale: locale))
         .detailListMargins()
         .adaptiveDetailTitle()
-        .verticalBarsDisabled()
         .appFeedback(.completed, trigger: completed)
         .task { await reload() }
         .vicuRefreshable { await reload() }
@@ -823,7 +820,6 @@ private struct PasskeyDetailView: View {
         .navigationTitle(L10n.string("acct.key", locale: locale))
         .detailListMargins()
         .adaptiveDetailTitle()
-        .verticalBarsDisabled()
         .navigationBarBackButtonHidden(activity != nil)
         .disabled(activity != nil)
     }
@@ -925,7 +921,6 @@ private struct SignInMethodDetailView: View {
         .navigationTitle(navigationTitle)
         .detailListMargins()
         .adaptiveDetailTitle()
-        .verticalBarsDisabled()
         .navigationBarBackButtonHidden(busy)
         .disabled(busy)
     }

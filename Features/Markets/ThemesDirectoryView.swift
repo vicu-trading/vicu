@@ -11,7 +11,6 @@ private enum ThemeDirectoryFilter: String, CaseIterable, Identifiable {
 struct ThemesDirectoryView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
-    @Environment(\.isListDetailExpanded) private var isListDetailExpanded
     @Environment(\.placesControlsBelowTabs) private var placesControlsBelowTabs
     @State private var searchText = ""
     @State private var sort: ThemeDirectorySort = .hot
@@ -103,7 +102,6 @@ struct ThemesDirectoryView: View {
         .scrollDismissesKeyboard(.interactively)
         .background(AppTheme.ColorToken.pageBackground.ignoresSafeArea())
         .globalNotice()
-        .verticalBarsDisabled(isListDetailExpanded)
         .navigationTitle(L10n.Markets.themesTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

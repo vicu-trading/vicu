@@ -24,7 +24,7 @@ struct MoreTabView: View {
             MoreView(path: $path)
         } destination: { route in
             detail(for: route)
-                .verticalBarsDisabled()
+                .hidesTabBarBesideVerticalToolbar()
         } placeholder: {
             NoticesView(presented: $presentedNotice)
         }
