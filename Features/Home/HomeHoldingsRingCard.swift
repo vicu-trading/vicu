@@ -530,16 +530,14 @@ struct HomeHoldingsRingCard: View {
                     symbol: position.symbol,
                     size: 32,
                     assetClass: position.assetClass,
-                    assetCategory: position.assetCategory,
-                    exchange: position.exchange
+                    assetCategory: position.assetCategory
                 )
             } else if case .underlying(let holding) = segment.kind {
                 SymbolLogoView(
                     symbol: holding.symbol,
                     size: 32,
                     assetClass: holding.stock?.assetClass,
-                    assetCategory: holding.stock?.assetCategory ?? .stock,
-                    exchange: holding.stock?.exchange
+                    assetCategory: holding.stock?.assetCategory ?? .stock
                 )
             }
 
@@ -684,7 +682,8 @@ struct HomeHoldingsRingCard: View {
             case .underlying(let holding): symbol = OCCOptionSymbol.baseUnderlying(from: holding.symbol)
             case .category, .others, .cash: return nil
             }
-            return store.tone(for: symbol) ?? SymbolBrandPalette.fallbackTone(for: symbol)
+            let lookup = WatchlistSymbolParser.canonicalEquitySymbol(from: symbol) ?? symbol
+            return store.tone(for: lookup) ?? SymbolBrandPalette.fallbackTone(for: lookup)
         }
         let steps = SymbolBrandPalette.lightnessSteps(for: tones)
 

@@ -203,19 +203,6 @@ final class SymbolBrandColorTests: XCTestCase {
         }
     }
 
-    func testTickerFromLogoURL() {
-        XCTAssertEqual(
-            SymbolLogoView.ticker(from: URL(string: "https://img.logo.dev/ticker/aapl?token=abc&size=64")),
-            "AAPL"
-        )
-        XCTAssertEqual(
-            SymbolLogoView.ticker(from: URL(string: "https://img.logo.dev/ticker/BRK.B")),
-            "BRK.B"
-        )
-        XCTAssertNil(SymbolLogoView.ticker(from: URL(string: "https://img.logo.dev/name/apple")))
-        XCTAssertNil(SymbolLogoView.ticker(from: nil))
-    }
-
     @MainActor
     func testStoreEvictsOldestBeyondCapacityAndCachesNegativeAsync() async throws {
         let suiteName = "SymbolBrandColorTests.\(UUID().uuidString)"
@@ -249,5 +236,52 @@ final class SymbolBrandColorTests: XCTestCase {
 
         let reloaded = SymbolBrandColorStore(defaults: defaults, storageKey: "tones", maxCachedTones: 2)
         XCTAssertNotNil(reloaded.tone(for: "HOOD"))
+    }
+
+    @MainActor
+    func testStoreResamplesWhenSourceChangesAndClearsOnRemove() throws {
+        let suiteName = "SymbolBrandColorTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        func solidImage(_ color: UIColor) -> UIImage {
+            UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { context in
+                color.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+            }
+        }
+
+        let store = SymbolBrandColorStore(defaults: defaults, storageKey: "tones")
+        store.ingest(symbol: "NVDA", image: solidImage(.black))
+        XCTAssertEqual(store.tone(for: "NVDA"), .achromatic)
+
+        store.ingest(
+            symbol: "NVDA",
+            image: solidImage(UIColor(red: 0x76 / 255.0, green: 0xB9 / 255.0, blue: 0, alpha: 1)),
+            source: "https://cdn.example.com/logos/v1/us_equity/a.png"
+        )
+        let green = try XCTUnwrap(store.tone(for: "NVDA"))
+        XCTAssertNotEqual(green, .achromatic)
+
+        store.ingest(
+            symbol: "NVDA",
+            image: solidImage(.red),
+            source: "https://cdn.example.com/logos/v1/us_equity/a.png"
+        )
+        XCTAssertEqual(store.tone(for: "NVDA"), green)
+
+        store.ingest(
+            symbol: "NVDA",
+            image: solidImage(.red),
+            source: "https://cdn.example.com/logos/v1/us_equity/b.png"
+        )
+        let red = try XCTUnwrap(store.tone(for: "NVDA"))
+        XCTAssertNotEqual(red, green)
+
+        let reloaded = SymbolBrandColorStore(defaults: defaults, storageKey: "tones")
+        XCTAssertEqual(reloaded.tone(for: "NVDA"), red)
+
+        reloaded.remove(symbol: "nvda")
+        XCTAssertNil(reloaded.tone(for: "NVDA"))
     }
 }

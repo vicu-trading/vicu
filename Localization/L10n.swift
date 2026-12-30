@@ -1046,11 +1046,6 @@ enum L10n {
         static var trading: LocalizedStringKey { "settings.trading" }
         static var fractionalShares: LocalizedStringKey { "settings.fractional_shares" }
         static var fractionalSharesFooter: LocalizedStringKey { "settings.fractional_shares_footer" }
-        static var logoDev: LocalizedStringKey { "settings.logo_dev" }
-        static var logoDevEnabled: LocalizedStringKey { "settings.logo_dev_enabled" }
-        static var logoDevAPIKeyPlaceholder: LocalizedStringKey { "settings.logo_dev_api_key_placeholder" }
-        static var logoDevFooter: LocalizedStringKey { "settings.logo_dev_footer" }
-        static var clearLogoDevAPIKey: LocalizedStringKey { "settings.clear_logo_dev_api_key" }
         static var themeSystem: LocalizedStringKey { "settings.theme.system" }
         static var themeDark: LocalizedStringKey { "settings.theme.dark" }
         static var themeLight: LocalizedStringKey { "settings.theme.light" }

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 struct CompanySearchHit: Equatable, Sendable {
     let symbol: String
@@ -27,6 +28,16 @@ struct CompanyBrief: Equatable, Sendable {
     }
 }
 
+struct AssetLogo: Codable, Equatable, Sendable {
+    let symbol: String
+    let defaultURL: URL
+    let darkURL: URL?
+
+    func url(for colorScheme: ColorScheme) -> URL {
+        colorScheme == .dark ? darkURL ?? defaultURL : defaultURL
+    }
+}
+
 enum CompanySearchScope: String, Sendable {
     case all = "COMPANY_SEARCH_SCOPE_UNSPECIFIED"
     case etf = "COMPANY_SEARCH_SCOPE_ETF"
@@ -46,9 +57,21 @@ protocol VicuCompanyServicing: Sendable {
         symbols: [String],
         localeIdentifier: String
     ) async throws -> [CompanyBrief]
+
+    func batchGetAssetLogos(symbols: [String]) async throws -> [AssetLogo]
+
+    func getAssetLogo(symbol: String) async throws -> AssetLogo?
 }
 
 extension VicuCompanyServicing {
+    func batchGetAssetLogos(symbols: [String]) async throws -> [AssetLogo] {
+        []
+    }
+
+    func getAssetLogo(symbol: String) async throws -> AssetLogo? {
+        nil
+    }
+
     func batchGetCompanyBriefs(
         symbols: [String],
         localeIdentifier: String
@@ -61,6 +84,7 @@ struct VicuCompanyClient: VicuCompanyServicing {
     static let maxQueryLength = 64
     static let maxSymbolLength = 16
     static let maxRestrictedSymbols = 500
+    static let maxBatchSymbols = 100
 
     let connect: VicuConnectTransport
 
@@ -115,7 +139,7 @@ struct VicuCompanyClient: VicuCompanyServicing {
             return []
         }
 
-        let batchSize = 100
+        let batchSize = Self.maxBatchSymbols
         var briefs: [CompanyBrief] = []
         for start in stride(from: 0, to: sanitized.count, by: batchSize) {
             let batch = Array(sanitized[start..<min(start + batchSize, sanitized.count)])
@@ -131,6 +155,27 @@ struct VicuCompanyClient: VicuCompanyServicing {
             briefs.append(contentsOf: response.briefs.compactMap { $0.toDomain() })
         }
         return briefs
+    }
+
+    func batchGetAssetLogos(symbols: [String]) async throws -> [AssetLogo] {
+        guard !symbols.isEmpty else { return [] }
+        let response: BatchGetAssetLogosResponseDTO = try await connect.post(
+            path: APIPaths.VicuServer.Companies.batchGetAssetLogos,
+            body: ["symbols": symbols],
+            auth: .requiredAppSession,
+            retryPolicy: .onStaleConnection
+        )
+        return (response.logos ?? []).compactMap { $0.toDomain() }
+    }
+
+    func getAssetLogo(symbol: String) async throws -> AssetLogo? {
+        let response: GetAssetLogoResponseDTO = try await connect.post(
+            path: APIPaths.VicuServer.Companies.getAssetLogo,
+            body: ["symbol": symbol],
+            auth: .requiredAppSession,
+            retryPolicy: .onStaleConnection
+        )
+        return response.logo?.toDomain()
     }
 
     static func sanitizeRestrictedSymbols(_ rawSymbols: [String]) -> [String] {
@@ -288,5 +333,41 @@ private struct CompanyBriefDTO: Decodable, Sendable {
             tagline: VicuProtoJSON.nonEmptyString(tagline),
             marketCap: marketCap
         )
+    }
+}
+
+private struct BatchGetAssetLogosResponseDTO: Decodable, Sendable {
+    let logos: [AssetLogoDTO]?
+}
+
+private struct GetAssetLogoResponseDTO: Decodable, Sendable {
+    let logo: AssetLogoDTO?
+}
+
+private struct AssetLogoDTO: Decodable, Sendable {
+    let symbol: String?
+    let defaultUrl: String?
+    let darkUrl: String?
+
+    func toDomain() -> AssetLogo? {
+        guard let symbol = VicuProtoJSON.nonEmptyString(symbol)?.uppercased(),
+              let defaultURL = Self.httpsURL(from: defaultUrl) else {
+            return nil
+        }
+        return AssetLogo(
+            symbol: symbol,
+            defaultURL: defaultURL,
+            darkURL: Self.httpsURL(from: darkUrl)
+        )
+    }
+
+    private static func httpsURL(from raw: String?) -> URL? {
+        guard let url = VicuProtoJSON.nonEmptyString(raw).flatMap(URL.init(string:)),
+              url.scheme?.lowercased() == "https",
+              let host = url.host(),
+              !host.isEmpty else {
+            return nil
+        }
+        return url
     }
 }

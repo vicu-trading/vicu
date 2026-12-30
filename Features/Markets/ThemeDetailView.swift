@@ -897,9 +897,7 @@ private struct ThemeMemberRow: Equatable, View {
                 SymbolLogoView(
                     symbol: member.symbol,
                     size: 38,
-                    assetClass: "us_equity",
-                    assetName: member.name,
-                    usesGlass: false
+                    assetClass: "us_equity"
                 )
 
                 if prefersMultilineAssetName {

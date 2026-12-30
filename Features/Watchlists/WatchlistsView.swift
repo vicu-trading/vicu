@@ -1096,8 +1096,7 @@ private struct WatchlistQuoteRow: Equatable, View {
             SymbolLogoView(
                 symbol: symbol,
                 size: usesSidebarControls ? 32 : 36,
-                assetClass: "us_equity",
-                assetName: companyName
+                assetClass: "us_equity"
             )
             .accessibilityHidden(true)
 
@@ -1373,9 +1372,7 @@ private struct WatchlistAssetIdentity: View {
             SymbolLogoView(
                 symbol: asset.symbol,
                 size: 36,
-                assetClass: asset.assetClass,
-                assetName: asset.name,
-                exchange: asset.exchange
+                assetClass: asset.assetClass
             )
             .accessibilityHidden(true)
 

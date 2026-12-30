@@ -234,7 +234,7 @@ private struct BuySignalRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            SymbolLogoView(symbol: signal.symbol, size: 36, assetClass: "us_equity", assetName: companyName)
+            SymbolLogoView(symbol: signal.symbol, size: 36, assetClass: "us_equity")
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {

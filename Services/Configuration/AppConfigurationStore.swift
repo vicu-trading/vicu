@@ -102,17 +102,11 @@ enum AppConfigurationKeys {
         )
     }
 
-    enum Integrations {
-        static let logoDevAPIKey = AppConfigurationKey<String>(
-            namespace: "integrations.logo_dev",
-            name: "api_key",
-            defaultValue: ""
-        )
-
-        static let isLogoDevEnabled = AppConfigurationKey<Bool>(
-            namespace: "integrations.logo_dev",
-            name: "enabled",
-            defaultValue: false
+    enum Logos {
+        static let published = AppConfigurationKey<[AssetLogo]>(
+            namespace: "logos",
+            name: APIPaths.VicuServer.endpointScoped("published"),
+            defaultValue: []
         )
     }
 
@@ -348,6 +342,7 @@ final class SQLiteAppConfigurationStore: AppConfigurationStoring {
             );
             CREATE INDEX IF NOT EXISTS configuration_values_namespace_idx
                 ON configuration_values(scope, namespace);
+            DELETE FROM configuration_values WHERE namespace = 'integrations.logo_dev';
             """
         )
     }

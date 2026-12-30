@@ -168,6 +168,7 @@
 		0A0000000000000000000150 /* DesignSystem/AppIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0000000000000000000250 /* DesignSystem/AppIcon.swift */; };
 		0A0F60000000000000000101 /* DesignSystem/AppImagePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0F60000000000000000201 /* DesignSystem/AppImagePipeline.swift */; };
 		0A0F6000000000000000A101 /* DesignSystem/SymbolBrandColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0F6000000000000000A201 /* DesignSystem/SymbolBrandColor.swift */; };
+		0A0F6000000000000000A1C1 /* DesignSystem/SymbolLogoStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0F6000000000000000A2C1 /* DesignSystem/SymbolLogoStore.swift */; };
 		0A0F6000000000000000B103 /* Features/Home/PortfolioAnalysisView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0F6000000000000000B203 /* Features/Home/PortfolioAnalysisView.swift */; };
 		0A0F6000000000000000B102 /* Features/Home/HomeAnalysisCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0F6000000000000000B202 /* Features/Home/HomeAnalysisCard.swift */; };
 		0A0F6000000000000000B101 /* Features/Home/HomeHoldingsRingCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A0F6000000000000000B201 /* Features/Home/HomeHoldingsRingCard.swift */; };
@@ -626,6 +627,7 @@
 		0A0000000000000000000250 /* DesignSystem/AppIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/AppIcon.swift; sourceTree = "<group>"; };
 		0A0F60000000000000000201 /* DesignSystem/AppImagePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/AppImagePipeline.swift; sourceTree = "<group>"; };
 		0A0F6000000000000000A201 /* DesignSystem/SymbolBrandColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/SymbolBrandColor.swift; sourceTree = "<group>"; };
+		0A0F6000000000000000A2C1 /* DesignSystem/SymbolLogoStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem/SymbolLogoStore.swift; sourceTree = "<group>"; };
 		0A0F6000000000000000B203 /* Features/Home/PortfolioAnalysisView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Home/PortfolioAnalysisView.swift; sourceTree = "<group>"; };
 		0A0F6000000000000000B202 /* Features/Home/HomeAnalysisCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Home/HomeAnalysisCard.swift; sourceTree = "<group>"; };
 		0A0F6000000000000000B201 /* Features/Home/HomeHoldingsRingCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/Home/HomeHoldingsRingCard.swift; sourceTree = "<group>"; };
@@ -1131,6 +1133,7 @@
 				0A0000000000000000000250 /* DesignSystem/AppIcon.swift */,
 				0A0F60000000000000000201 /* DesignSystem/AppImagePipeline.swift */,
 				0A0F6000000000000000A201 /* DesignSystem/SymbolBrandColor.swift */,
+				0A0F6000000000000000A2C1 /* DesignSystem/SymbolLogoStore.swift */,
 				0A0F6000000000000000B203 /* Features/Home/PortfolioAnalysisView.swift */,
 				0A0F6000000000000000B202 /* Features/Home/HomeAnalysisCard.swift */,
 				0A0F6000000000000000B201 /* Features/Home/HomeHoldingsRingCard.swift */,
@@ -1725,6 +1728,7 @@
 				0A0000000000000000000150 /* DesignSystem/AppIcon.swift in Sources */,
 				0A0F60000000000000000101 /* DesignSystem/AppImagePipeline.swift in Sources */,
 				0A0F6000000000000000A101 /* DesignSystem/SymbolBrandColor.swift in Sources */,
+				0A0F6000000000000000A1C1 /* DesignSystem/SymbolLogoStore.swift in Sources */,
 				0A0F6000000000000000B103 /* Features/Home/PortfolioAnalysisView.swift in Sources */,
 				0A0F6000000000000000B102 /* Features/Home/HomeAnalysisCard.swift in Sources */,
 				0A0F6000000000000000B101 /* Features/Home/HomeHoldingsRingCard.swift in Sources */,

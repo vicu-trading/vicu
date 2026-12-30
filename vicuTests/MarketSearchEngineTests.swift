@@ -235,24 +235,19 @@ final class MarketSearchEngineTests: XCTestCase {
         }
     }
 
-    func testSymbolLogoDevIsRestrictedToStocks() {
-        XCTAssertTrue(SymbolLogoView.supportsLogoDev(symbol: "AAPL", assetClass: "us_equity", assetName: "Apple Inc.", exchange: "NASDAQ"))
-        XCTAssertTrue(SymbolLogoView.supportsLogoDev(symbol: "NVDA", assetCategory: .stock))
-        XCTAssertTrue(SymbolLogoView.supportsLogoDev(symbol: "BRK.B"))
+    func testLogoSymbolCoversStocksAndFundsOnly() {
+        XCTAssertEqual(SymbolLogoStore.logoSymbol(for: "aapl", assetClass: "us_equity"), "AAPL")
+        XCTAssertEqual(SymbolLogoStore.logoSymbol(for: "NVDA", assetCategory: .stock), "NVDA")
+        XCTAssertEqual(SymbolLogoStore.logoSymbol(for: "BRK-B"), "BRK.B")
+        XCTAssertEqual(SymbolLogoStore.logoSymbol(for: "SPY", assetClass: "us_equity"), "SPY")
+        XCTAssertEqual(SymbolLogoStore.logoSymbol(for: "QQQ", assetCategory: .etf), "QQQ")
 
-        XCTAssertFalse(SymbolLogoView.supportsLogoDev(symbol: "SPY", assetClass: "us_equity"))
-        XCTAssertFalse(SymbolLogoView.supportsLogoDev(symbol: "SGOV", assetClass: "us_equity", assetName: "iShares 0-3 Month Treasury Bond ETF", exchange: "ARCA"))
-        XCTAssertFalse(SymbolLogoView.supportsLogoDev(symbol: "JEPI", assetClass: "us_equity", isETF: true))
-        XCTAssertFalse(SymbolLogoView.supportsLogoDev(symbol: "QQQ", assetCategory: .etf))
-
-        XCTAssertFalse(SymbolLogoView.supportsLogoDev(symbol: "AAPL", assetClass: "us_option"))
-        XCTAssertFalse(SymbolLogoView.supportsLogoDev(symbol: "AAPL", assetCategory: .option))
-        XCTAssertFalse(SymbolLogoView.supportsLogoDev(symbol: "AAPL260116C00200000"))
-
-        XCTAssertFalse(SymbolLogoView.supportsLogoDev(symbol: "BTC/USD"))
-        XCTAssertFalse(SymbolLogoView.supportsLogoDev(symbol: "BTCUSD", assetClass: "crypto"))
-        XCTAssertFalse(SymbolLogoView.supportsLogoDev(symbol: "ETH/USD", assetCategory: .crypto))
-        XCTAssertFalse(SymbolLogoView.supportsLogoDev(symbol: "EURUSD", assetClass: "forex"))
-        XCTAssertFalse(SymbolLogoView.supportsLogoDev(symbol: "   "))
+        XCTAssertNil(SymbolLogoStore.logoSymbol(for: "AAPL", assetClass: "us_option"))
+        XCTAssertNil(SymbolLogoStore.logoSymbol(for: "AAPL", assetCategory: .option))
+        XCTAssertNil(SymbolLogoStore.logoSymbol(for: "AAPL260116C00200000"))
+        XCTAssertNil(SymbolLogoStore.logoSymbol(for: "BTC/USD"))
+        XCTAssertNil(SymbolLogoStore.logoSymbol(for: "BTCUSD", assetClass: "crypto"))
+        XCTAssertNil(SymbolLogoStore.logoSymbol(for: "EURUSD", assetClass: "forex"))
+        XCTAssertNil(SymbolLogoStore.logoSymbol(for: "   "))
     }
 }

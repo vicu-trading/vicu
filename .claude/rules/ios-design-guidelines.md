@@ -48,7 +48,7 @@
 | 悬浮底部交易操作栏（如标的详情底部买卖栏） | ✅ 允许（单层） | 多个并列悬浮控件放进同一个 `GlassEffectContainer`，绝不嵌套 |
 | 键盘上方悬浮辅助条 | ✅ 允许 | 使用原生 `ToolbarItemGroup(placement: .keyboard)` |
 | 滚动内容卡片、列表行、行内 `...` 操作钮 | ❌ 禁止 | 使用 `AppTheme.ColorToken.groupedSurface` 或 `Color(.tertiarySystemFill)` |
-| 列表中的股票字母标 `SymbolLogoView` | ❌ 禁止（默认 `usesGlass = false`） | 浅灰填充底 + 极轻分隔线，保证 120fps 列表滚动性能 |
+| 列表中的股票字母标 `SymbolLogoView` | ❌ 禁止 | 浅灰填充底 + 极轻分隔线，保证 120fps 列表滚动性能 |
 | 滚动页面中的头像装饰圈、标签、筛选胶囊 | ❌ 禁止 | 使用反色纯色胶囊或 `groupedSurface` 胶囊 |
 | 玻璃套玻璃（Glass-on-Glass） | ❌ 严禁 | 绝不可在外层 `.glassEffect` 容器内再给子按钮套 `.glassEffect` |
 

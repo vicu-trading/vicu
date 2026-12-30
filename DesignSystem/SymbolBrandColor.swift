@@ -208,14 +208,17 @@ final class SymbolBrandColorStore {
     static let defaultMaxCachedTones = 256
 
     private var storage: [String: SymbolBrandTone] = [:]
+    private var sources: [String: String] = [:]
     private var keyOrder: [String] = []
     private var failedKeys: Set<String> = []
+    private var failedSources: [String: String] = [:]
     private var inFlightKeys: Set<String> = []
     private var entries: [String: Entry] = [:]
     private var persistTask: Task<Void, Never>?
 
     private let defaults: UserDefaults
     private let storageKey: String
+    private let sourcesStorageKey: String
     private let maxCachedTones: Int
     private static let achromaticMarker = -1.0
 
@@ -226,6 +229,7 @@ final class SymbolBrandColorStore {
     ) {
         self.defaults = defaults
         self.storageKey = storageKey
+        self.sourcesStorageKey = "\(storageKey).sources"
         self.maxCachedTones = max(1, maxCachedTones)
         if let stored = defaults.dictionary(forKey: storageKey) as? [String: Double] {
             for (rawKey, value) in stored {
@@ -236,6 +240,13 @@ final class SymbolBrandColorStore {
                 keyOrder.append(key)
             }
             trimOverflowIfNeeded()
+        }
+        if let storedSources = defaults.dictionary(forKey: sourcesStorageKey) as? [String: String] {
+            for (rawKey, source) in storedSources {
+                let key = Self.normalized(rawKey)
+                guard storage[key] != nil, !source.isEmpty else { continue }
+                sources[key] = source
+            }
         }
     }
 
@@ -254,27 +265,25 @@ final class SymbolBrandColorStore {
         return entry.tone
     }
 
-    func ingest(symbol: String, image: UIImage) {
+    func ingest(symbol: String, image: UIImage, source: String? = nil) {
         let key = Self.normalized(symbol)
         guard !key.isEmpty,
-              storage[key] == nil,
-              !failedKeys.contains(key),
+              shouldIngest(key: key, source: source),
               let cgImage = image.cgImage else {
             return
         }
         guard let tone = SymbolBrandColorExtractor.tone(from: cgImage) else {
-            failedKeys.insert(key)
+            recordFailure(key: key, source: source)
             return
         }
-        storeTone(tone, forKey: key)
+        storeTone(tone, forKey: key, source: source)
         persistNow()
     }
 
-    func ingestAsync(symbol: String, image: UIImage) {
+    func ingestAsync(symbol: String, image: UIImage, source: String? = nil) {
         let key = Self.normalized(symbol)
         guard !key.isEmpty,
-              storage[key] == nil,
-              !failedKeys.contains(key),
+              shouldIngest(key: key, source: source),
               !inFlightKeys.contains(key),
               let cgImage = image.cgImage else {
             return
@@ -285,19 +294,60 @@ final class SymbolBrandColorStore {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.inFlightKeys.remove(key)
-                guard self.storage[key] == nil else { return }
+                guard self.shouldIngest(key: key, source: source) else { return }
                 guard let tone else {
-                    self.failedKeys.insert(key)
+                    self.recordFailure(key: key, source: source)
                     return
                 }
-                self.storeTone(tone, forKey: key)
+                self.storeTone(tone, forKey: key, source: source)
                 self.schedulePersist()
             }
         }
     }
 
-    private func storeTone(_ tone: SymbolBrandTone, forKey key: String) {
+    func remove(symbol: String) {
+        let key = Self.normalized(symbol)
+        guard !key.isEmpty else { return }
+        let hadValue = storage.removeValue(forKey: key) != nil
+        sources.removeValue(forKey: key)
+        failedKeys.remove(key)
+        failedSources.removeValue(forKey: key)
+        keyOrder.removeAll { $0 == key }
+        entries[key]?.tone = nil
+        if hadValue {
+            schedulePersist()
+        }
+    }
+
+    private func shouldIngest(key: String, source: String?) -> Bool {
+        if let source {
+            if storage[key] != nil, sources[key] == source {
+                return false
+            }
+            if failedKeys.contains(key), failedSources[key] == source {
+                return false
+            }
+            return true
+        }
+        return storage[key] == nil && !failedKeys.contains(key)
+    }
+
+    private func recordFailure(key: String, source: String?) {
+        failedKeys.insert(key)
+        if let source {
+            failedSources[key] = source
+        }
+    }
+
+    private func storeTone(_ tone: SymbolBrandTone, forKey key: String, source: String?) {
         storage[key] = tone
+        if let source {
+            sources[key] = source
+        } else {
+            sources.removeValue(forKey: key)
+        }
+        failedKeys.remove(key)
+        failedSources.removeValue(forKey: key)
         keyOrder.removeAll { $0 == key }
         keyOrder.append(key)
         entries[key]?.tone = tone
@@ -308,6 +358,8 @@ final class SymbolBrandColorStore {
         while keyOrder.count > maxCachedTones {
             let oldest = keyOrder.removeFirst()
             storage.removeValue(forKey: oldest)
+            sources.removeValue(forKey: oldest)
+            failedSources.removeValue(forKey: oldest)
             entries[oldest]?.tone = nil
         }
     }
@@ -331,6 +383,7 @@ final class SymbolBrandColorStore {
             },
             forKey: storageKey
         )
+        defaults.set(sources, forKey: sourcesStorageKey)
     }
 
     private static func normalized(_ symbol: String) -> String {

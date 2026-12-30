@@ -59,7 +59,7 @@ All UI work in Vicu must follow Apple Human Interface Guidelines (iOS 26) pragma
 - **Context in the nav bar**: Place primary screen context (e.g., `买入 GOOGL` + live quote, or option contract + expiration) in `.principal` rather than repeating headers inside content cards.
 
 ### Liquid Glass Discipline (iOS 26)
-- **Floating control layer only**: Apply `.glassEffect` exclusively to floating chrome (navigation/toolbar controls, floating bottom trade bars, keyboard accessory bars). Never apply Liquid Glass to scrolling content cards, list rows, inline list-row action buttons (`...`), decorative avatar rings, or scrolling `SymbolLogoView` badges (`usesGlass` defaults to `false`).
+- **Floating control layer only**: Apply `.glassEffect` exclusively to floating chrome (navigation/toolbar controls, floating bottom trade bars, keyboard accessory bars). Never apply Liquid Glass to scrolling content cards, list rows, inline list-row action buttons (`...`), decorative avatar rings, or scrolling `SymbolLogoView` badges.
 - **No glass-on-glass**: Never nest `.glassEffect` inside another `.glassEffect` surface; group sibling floating glass controls inside one `GlassEffectContainer`.
 
 ### Surfaces, Color Contrast & Typography

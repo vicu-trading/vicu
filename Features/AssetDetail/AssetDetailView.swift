@@ -232,6 +232,15 @@ struct AssetDetailView: View {
             symbolSignals = try? await app.fetchSymbolSignals(symbol: store.symbol)
             applySignalMarkers()
         }
+        .task(id: store.asset?.assetClass == "us_equity" && app.vicuSession?.ready == true) {
+            guard store.asset?.assetClass == "us_equity",
+                  app.vicuSession?.ready == true,
+                  let logoSymbol = SymbolLogoStore.logoSymbol(
+                      for: store.symbol,
+                      assetClass: store.asset?.assetClass
+                  ) else { return }
+            await app.symbolLogos.loadDetail(logoSymbol)
+        }
         .onChange(of: selectedHorizon) { _, _ in
             applySignalMarkers()
         }

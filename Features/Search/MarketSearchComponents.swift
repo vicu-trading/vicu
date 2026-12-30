@@ -32,7 +32,7 @@ struct SearchRecentStrip: View {
                             onSelect(symbol)
                         } label: {
                             HStack(spacing: 6) {
-                                SymbolLogoView(symbol: symbol, size: 18, usesGlass: false)
+                                SymbolLogoView(symbol: symbol, size: 18)
 
                                 Text(verbatim: symbol)
                                     .font(AppTypography.chip)
@@ -151,9 +151,7 @@ private struct SearchTrendingRow: View, @MainActor Equatable {
                 HStack(spacing: 11) {
                     SymbolLogoView(
                         symbol: item.symbol,
-                        size: 32,
-                        assetName: item.companyName,
-                        usesGlass: false
+                        size: 32
                     )
 
                     VStack(alignment: .leading, spacing: 2) {
@@ -287,11 +285,7 @@ struct SearchResultRow: View, @MainActor Equatable {
                     SymbolLogoView(
                         symbol: row.symbol,
                         size: 32,
-                        assetClass: row.assetClass,
-                        assetName: row.companyName,
-                        exchange: row.exchange,
-                        isETF: row.isETF,
-                        usesGlass: false
+                        assetClass: row.assetClass
                     )
 
                     VStack(alignment: .leading, spacing: 2) {

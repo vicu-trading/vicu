@@ -18424,22 +18424,6 @@
         }
       }
     },
-    "settings.clear_logo_dev_api_key": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear API Key"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清除 API Key"
-          }
-        }
-      }
-    },
     "settings.endpoint": {
       "extractionState": "manual",
       "localizations": {
@@ -18567,70 +18551,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "切换后应用界面会立即使用所选语言。"
-          }
-        }
-      }
-    },
-    "settings.logo_dev": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Logo.dev"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Logo.dev"
-          }
-        }
-      }
-    },
-    "settings.logo_dev_api_key_placeholder": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Publishable key"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Publishable key"
-          }
-        }
-      }
-    },
-    "settings.logo_dev_enabled": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use Logo.dev logos"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用 Logo.dev 图标"
-          }
-        }
-      }
-    },
-    "settings.logo_dev_footer": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Experimental. When enabled, stock logos are loaded from Logo.dev with the key above. Other asset types, or symbols when disabled or unavailable, use default local logos."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "实验功能。开启后仅对股票使用上方 key 从 Logo.dev 加载图标；其他类型，或关闭/不可用时，使用默认的本地图标。"
           }
         }
       }

@@ -2,8 +2,6 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
-    @FocusState private var isLogoDevKeyFocused: Bool
-    @State private var confirmsLogoKeyRemoval = false
 
     private var supportURL: URL {
         let isChinese = app.appLanguage.locale.language.languageCode?.identifier == "zh"
@@ -82,58 +80,6 @@ struct SettingsView: View {
             }
 
             Section {
-                Toggle(isOn: $app.isLogoDevEnabled.animation(.snappy)) {
-                    AppSettingsRow(
-                        title: L10n.Settings.logoDevEnabled,
-                        systemImage: AppIcon.Settings.logoDev,
-                        badgeColor: .purple
-                    )
-                }
-                .tint(.green)
-                .formPositionMarker("logo")
-
-                if app.isLogoDevEnabled {
-                    HStack(spacing: 12) {
-                        AppSettingsIconBadge(
-                            systemImage: AppIcon.Settings.apiKey,
-                            color: .indigo
-                        )
-
-                        SecureField(
-                            L10n.Settings.logoDevAPIKeyPlaceholder,
-                            text: $app.logoDevAPIKey
-                        )
-                        .font(.callout.monospaced())
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.done)
-                        .focused($isLogoDevKeyFocused)
-
-                        if !app.logoDevAPIKey.isEmpty {
-                            Button {
-                                isLogoDevKeyFocused = false
-                                confirmsLogoKeyRemoval = true
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.body)
-                                    .foregroundStyle(.tertiary)
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(L10n.Settings.clearLogoDevAPIKey)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-            } header: {
-                Text(L10n.Settings.logoDev)
-            } footer: {
-                Text(L10n.Settings.logoDevFooter)
-            }
-
-            Section {
                 AppSettingsLinkRow(
                     title: L10n.Settings.termsOfUse,
                     destination: URL(string: "https://vicu.trading/terms/")!,
@@ -190,20 +136,8 @@ struct SettingsView: View {
         .navigationTitle(Text(verbatim: L10n.string("settings.title", locale: app.appLanguage.locale)))
         .detailListMargins()
         .adaptiveDetailTitle()
-        .scrollDismissesKeyboard(.interactively)
         .appFeedback(.selection, trigger: app.appLanguage)
         .inAppWebSheet()
-        .alert(L10n.Settings.clearLogoDevAPIKey, isPresented: $confirmsLogoKeyRemoval) {
-            Button(L10n.Settings.clearLogoDevAPIKey, role: .destructive) {
-                app.logoDevAPIKey = ""
-            }
-            Button("acct.cancel", role: .cancel) {}
-        }
-        .onChange(of: app.isLogoDevEnabled) { _, isEnabled in
-            if !isEnabled {
-                isLogoDevKeyFocused = false
-            }
-        }
     }
 }
 

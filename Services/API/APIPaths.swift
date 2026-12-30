@@ -145,6 +145,8 @@ enum APIPaths {
         enum Companies {
             static let searchCompanies = "vicu.app.v1.CompanyService/SearchCompanies"
             static let batchGetCompanyBriefs = "vicu.app.v1.CompanyService/BatchGetCompanyBriefs"
+            static let batchGetAssetLogos = "vicu.app.v1.CompanyService/BatchGetAssetLogos"
+            static let getAssetLogo = "vicu.app.v1.CompanyService/GetAssetLogo"
         }
 
         enum MarketIntelligence {

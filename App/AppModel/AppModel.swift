@@ -103,19 +103,6 @@ final class AppModel: AssetDetailServicing {
         }
     }
     var pendingCancellationOrderID: String?
-    var logoDevAPIKey: String = "" {
-        didSet {
-            services.configurationStore.setValue(logoDevAPIKey, for: AppConfigurationKeys.Integrations.logoDevAPIKey)
-        }
-    }
-    var isLogoDevEnabled = false {
-        didSet {
-            services.configurationStore.setValue(
-                isLogoDevEnabled,
-                for: AppConfigurationKeys.Integrations.isLogoDevEnabled
-            )
-        }
-    }
     var showsChartTradeMarkers = true {
         didSet {
             services.configurationStore.setValue(
@@ -176,6 +163,7 @@ final class AppModel: AssetDetailServicing {
     let watchlistsStore = WatchlistsStore()
     let accountStore = AccountStore()
     let noticeStore: NoticeStore
+    let symbolLogos: SymbolLogoStore
     var lastError: String?
     var credentialMessage: String?
 
@@ -229,11 +217,14 @@ final class AppModel: AssetDetailServicing {
             configurationStore: configurationStore,
             now: { clock.serverNow() }
         )
+        self.symbolLogos = SymbolLogoStore(
+            service: services.vicuCompany,
+            configurationStore: configurationStore,
+            onLogoRemoved: { SymbolBrandColorStore.shared.remove(symbol: $0) }
+        )
         self.environment = configurationStore.value(for: AppConfigurationKeys.App.tradeEnvironment)
         self.appearanceMode = configurationStore.value(for: AppConfigurationKeys.App.appearanceMode)
         self.appLanguage = configurationStore.value(for: AppConfigurationKeys.App.appLanguage)
-        self.logoDevAPIKey = configurationStore.value(for: AppConfigurationKeys.Integrations.logoDevAPIKey)
-        self.isLogoDevEnabled = configurationStore.value(for: AppConfigurationKeys.Integrations.isLogoDevEnabled)
         self.showsChartTradeMarkers = configurationStore.value(for: AppConfigurationKeys.Chart.showsTradeMarkers)
         self.showsChartSignalMarkers = configurationStore.value(for: AppConfigurationKeys.Chart.showsSignalMarkers)
         self.dismissedSignalHintIDs = configurationStore.value(for: AppConfigurationKeys.Signals.dismissedHintIDs)
@@ -343,10 +334,6 @@ final class AppModel: AssetDetailServicing {
         if session.profile.status == .disabled { return .disabled }
         if session.requiresActivation { return .requiresActivation }
         return .unlocked
-    }
-
-    var trimmedLogoDevAPIKey: String {
-        logoDevAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func reloadPersistedSessionPreservingInMemory() {
