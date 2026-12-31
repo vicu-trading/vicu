@@ -52,6 +52,7 @@ private struct MarketSearchListView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
     @Environment(\.isListDetailExpanded) private var isListDetailExpanded
+    @Environment(\.listColumnWidth) private var listColumnWidth
 
     @Environment(\.placesControlsBelowTabs) private var placesControlsBelowTabs
 
@@ -72,7 +73,9 @@ private struct MarketSearchListView: View {
     }
 
     private var toolbarFieldWidth: CGFloat {
-        isListDetailExpanded ? listContentWidth ?? 1000 : 1000
+        if let listContentWidth { return listContentWidth }
+        let available = listColumnWidth - 2 * AppTheme.Spacing.pageHorizontal
+        return available > 0 ? available : 1000
     }
 
     private var isSearchFieldVisible: Bool {
@@ -167,7 +170,7 @@ private struct MarketSearchListView: View {
                     searchField
                         .avoidsToolbarOcclusions(enabled: !isListDetailExpanded)
                         .frame(maxWidth: listContentWidth ?? .infinity)
-                        .frame(idealWidth: toolbarFieldWidth, maxWidth: .infinity)
+                        .frame(idealWidth: toolbarFieldWidth, maxWidth: .infinity, alignment: .leading)
                 }
             }
         }

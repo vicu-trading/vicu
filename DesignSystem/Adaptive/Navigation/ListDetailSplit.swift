@@ -3,6 +3,8 @@ import SwiftUI
 extension EnvironmentValues {
     @Entry var isListDetailExpanded = false
     @Entry var isExpandedSidebar = false
+    @Entry var isDetailBehindList = false
+    @Entry var listColumnWidth: CGFloat = 0
     @Entry var placesControlsBelowTabs = false
     @Entry var usesSidebarControls = false
     @Entry var canUpdateDetailSelection = false
@@ -19,7 +21,8 @@ struct ListDetailSplit<Route: Hashable, Sidebar: View, Destination: View, Placeh
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.tabBarPlacement) private var tabBarPlacement
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var compactColumn: NavigationSplitViewColumn = .sidebar
+    @State private var isReturningToList = false
+    @State private var expandedRoot: Route?
     @State private var sidebarIsVisible = false
     @State private var visibleRoot: Route?
     @State private var hidesRootBackButton = false
@@ -41,13 +44,14 @@ struct ListDetailSplit<Route: Hashable, Sidebar: View, Destination: View, Placeh
             ? navigation.sidebarWidth.fitting(width, largeText: typeSize > .large)
             : navigation.sidebarWidth
 
-        let showsSidebar = path.isEmpty || (prefersSidebarWhenCompact && path.count == 1 && visibleRoot == path.first)
+        let showsSidebar = path.isEmpty || (prefersSidebarWhenCompact && path.count == 1 && expandedRoot == path.first)
         let targetColumn: NavigationSplitViewColumn = showsSidebar ? .sidebar : .detail
+        let compactColumn: NavigationSplitViewColumn = isReturningToList ? .sidebar : targetColumn
         let preferredColumn = Binding {
             isExpanded || hidesRootBackButton ? targetColumn : compactColumn
         } set: { column in
             guard !isExpanded, !hidesRootBackButton else { return }
-            compactColumn = column
+            isReturningToList = column == .sidebar && targetColumn != .sidebar
         }
         return NavigationSplitView(columnVisibility: .constant(.all), preferredCompactColumn: preferredColumn) {
             sidebar()
@@ -75,9 +79,11 @@ struct ListDetailSplit<Route: Hashable, Sidebar: View, Destination: View, Placeh
                     .navigationBarBackButtonHidden(hidesRootBackButton)
                     .navigationDestination(for: Route.self, destination: destination)
             }
+            .environment(\.isDetailBehindList, !isExpanded && showsSidebar)
         }
         .navigationSplitViewStyle(.balanced)
         .onChange(of: path.first) { previous, current in
+            if isExpanded || current == nil { expandedRoot = current }
             guard isExpanded, let previous, current != nil, path.count == 1 else { return }
             detailNavigation.returnToRoot(for: previous)
         }
@@ -85,23 +91,25 @@ struct ListDetailSplit<Route: Hashable, Sidebar: View, Destination: View, Placeh
             if !isExpanded { value = .compact }
         }
         .environment(\.isListDetailExpanded, isExpanded)
+        .environment(\.listColumnWidth, isExpanded ? sidebarWidth.ideal : width)
         .environment(\.placesControlsBelowTabs, !isExpanded && tabBarPlacement == .topBar)
         .task(id: isExpanded) {
             if isExpanded {
-                compactColumn = targetColumn
+                isReturningToList = false
+                expandedRoot = path.first
             } else if hidesRootBackButton {
                 try? await Task.sleep(for: .milliseconds(350))
                 guard !Task.isCancelled else { return }
             }
             hidesRootBackButton = isExpanded
         }
-        .onChange(of: targetColumn, initial: true) { _, column in
-            if compactColumn != column { compactColumn = column }
+        .onChange(of: targetColumn) {
+            isReturningToList = false
         }
         .onChange(of: sidebarIsVisible && !isExpanded && !hidesRootBackButton && compactColumn == .sidebar) { _, returned in
             guard returned, !path.isEmpty else { return }
             if path.count > 1 {
-                compactColumn = .detail
+                isReturningToList = false
             } else {
                 path.removeAll()
             }
