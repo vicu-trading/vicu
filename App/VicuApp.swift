@@ -67,6 +67,7 @@ private struct RootView: View {
     @State private var marketsNavigationPath: [MarketsRoute] = []
     @State private var marketsStackID = UUID()
     @State private var searchNavigationPath: [MarketSearchRoute] = []
+    @State private var isSearchFocusRequested = false
     @State private var showsNotificationPrimer = false
     @State private var shouldRequestNotificationsAfterPrimer = false
     @State private var isRequestingNotificationsAfterPrimer = false
@@ -340,7 +341,7 @@ private struct RootView: View {
     private func appTabs(selection: Binding<AppTab>) -> some View {
         let iconTab = displayedSelectedTab ?? selection.wrappedValue
 
-        return TabView(selection: selection.withFeedback(.selection)) {
+        return TabView(selection: tappedTab(selection.withFeedback(.selection))) {
             Tab(
                 L10n.Tab.home,
                 image: AppIcon.Tab.assetName(for: .home, isSelected: iconTab == .home),
@@ -386,7 +387,7 @@ private struct RootView: View {
                 value: AppTab.search,
                 role: Self.searchTabRole
             ) {
-                MarketSearchView(navigationPath: $searchNavigationPath)
+                MarketSearchView(navigationPath: $searchNavigationPath, isFocusRequested: $isSearchFocusRequested)
                     .environment(\.isSelectedTab, app.selectedTab == .search)
             }
         }
@@ -427,6 +428,15 @@ private struct RootView: View {
         }
         .onChange(of: app.pendingSignalRequest) { _, request in
             openPendingSignals(request)
+        }
+    }
+
+    private func tappedTab(_ selection: Binding<AppTab>) -> Binding<AppTab> {
+        Binding {
+            selection.wrappedValue
+        } set: { tab in
+            selection.wrappedValue = tab
+            isSearchFocusRequested = tab == .search
         }
     }
 

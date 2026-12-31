@@ -8,12 +8,17 @@ enum MarketSearchRoute: Hashable {
 struct MarketSearchView: View {
     @State private var activeOptions: AssetOptionsPresentation?
     @Binding var navigationPath: [MarketSearchRoute]
+    @Binding var isFocusRequested: Bool
 
     @State private var isBrowsingResults = false
 
     var body: some View {
         ListDetailSplit(path: $navigationPath, prefersSidebarWhenCompact: isBrowsingResults) {
-            MarketSearchListView(navigationPath: $navigationPath, isBrowsingResults: $isBrowsingResults)
+            MarketSearchListView(
+                navigationPath: $navigationPath,
+                isBrowsingResults: $isBrowsingResults,
+                isFocusRequested: $isFocusRequested
+            )
         } destination: { route in
             Group {
                 switch route {
@@ -32,12 +37,16 @@ struct MarketSearchView: View {
                 .globalNotice()
         }
         .assetOptionsSheet($activeOptions)
+        .onChange(of: navigationPath.isEmpty) { _, isEmpty in
+            if isEmpty { isFocusRequested = false }
+        }
     }
 }
 
 private struct MarketSearchListView: View {
     @Binding var navigationPath: [MarketSearchRoute]
     @Binding var isBrowsingResults: Bool
+    @Binding var isFocusRequested: Bool
     @FocusState private var isSearchFieldFocused: Bool
 
     @Environment(AppModel.self) private var app
@@ -47,12 +56,27 @@ private struct MarketSearchListView: View {
     @Environment(\.placesControlsBelowTabs) private var placesControlsBelowTabs
 
     @State private var store = MarketSearchStore()
+    @State private var fieldAnchor = SearchFieldAnchor()
     @State private var searchText = ""
     @State private var listContentWidth: CGFloat?
     @State private var lastPreview: MarketSearchRoute?
 
     private var searchField: some View {
-        MarketSearchField(text: $searchText, isFocused: $isSearchFieldFocused, submit: handleSubmit)
+        MarketSearchField(
+            text: $searchText,
+            isFocused: $isSearchFieldFocused,
+            onTap: { _ = fieldAnchor.focus() },
+            submit: handleSubmit
+        )
+        .background { SearchFieldAnchorView(anchor: fieldAnchor).accessibilityHidden(true) }
+    }
+
+    private var toolbarFieldWidth: CGFloat {
+        isListDetailExpanded ? listContentWidth ?? 1000 : 1000
+    }
+
+    private var isSearchFieldVisible: Bool {
+        isListDetailExpanded || navigationPath.isEmpty || isBrowsingResults
     }
 
     private var normalizedQuery: String {
@@ -141,8 +165,9 @@ private struct MarketSearchListView: View {
             ToolbarItem(placement: .principal) {
                 if !placesControlsBelowTabs {
                     searchField
-                        .avoidsToolbarOcclusions(height: MarketSearchField.height, enabled: !isListDetailExpanded)
-                        .frame(idealWidth: listContentWidth, maxWidth: listContentWidth ?? .infinity)
+                        .avoidsToolbarOcclusions(enabled: !isListDetailExpanded)
+                        .frame(maxWidth: listContentWidth ?? .infinity)
+                        .frame(idealWidth: toolbarFieldWidth, maxWidth: .infinity)
                 }
             }
         }
@@ -165,6 +190,9 @@ private struct MarketSearchListView: View {
             async let storeTask: Void = store.onAppear(app: app)
             async let themesTask: Void = loadThemes()
             _ = await (storeTask, themesTask)
+        }
+        .task(id: isFocusRequested) {
+            await focusSearchFieldIfRequested()
         }
         .onDisappear {
             dismissKeyboard()
@@ -237,12 +265,25 @@ private struct MarketSearchListView: View {
         _ = try? await app.fetchInvestmentThemes(forceRefresh: false)
     }
 
+    private func focusSearchFieldIfRequested() async {
+        guard isFocusRequested else { return }
+        if isSearchFieldVisible, app.canBrowseMarkets {
+            for _ in 0..<20 {
+                if fieldAnchor.focus() { break }
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled else { return }
+            }
+        }
+        isFocusRequested = false
+    }
+
     private func dismissKeyboard() {
         isSearchFieldFocused = false
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     private func handleSubmit() {
+        dismissKeyboard()
         let query = normalizedQuery
         guard !query.isEmpty else { return }
 
@@ -279,6 +320,45 @@ private struct MarketSearchListView: View {
     }
 }
 
+@MainActor
+private final class SearchFieldAnchor {
+    weak var view: UIView?
+
+    func focus() -> Bool {
+        var ancestor = view?.superview
+        while let current = ancestor {
+            if let field = textField(in: current) {
+                return field.isFirstResponder || field.becomeFirstResponder()
+            }
+            ancestor = current.superview
+        }
+        return false
+    }
+
+    private func textField(in view: UIView) -> UITextField? {
+        if let field = view as? UITextField { return field }
+        for child in view.subviews {
+            if let field = textField(in: child) { return field }
+        }
+        return nil
+    }
+}
+
+private struct SearchFieldAnchorView: UIViewRepresentable {
+    let anchor: SearchFieldAnchor
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        anchor.view = view
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        anchor.view = view
+    }
+}
+
 struct MarketSearchField: View {
     static let height: CGFloat = 44
 
@@ -286,6 +366,7 @@ struct MarketSearchField: View {
     @FocusState.Binding var isFocused: Bool
     @State private var needsShortPrompt = false
     var prompt: LocalizedStringKey = L10n.Search.prompt
+    var onTap: () -> Void = {}
     let submit: () -> Void
 
     var body: some View {
@@ -318,11 +399,8 @@ struct MarketSearchField: View {
 
             if !text.isEmpty {
                 Button {
-                    if isFocused {
-                        UIApplication.shared.sendAction(#selector(UITextField.vicuClearSearchComposition), to: nil, from: nil, for: nil)
-                    }
+                    UIApplication.shared.sendAction(#selector(UITextField.vicuClearSearchComposition), to: nil, from: nil, for: nil)
                     text = ""
-                    isFocused = true
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
@@ -340,7 +418,10 @@ struct MarketSearchField: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .background(AppTheme.ColorToken.groupedSurface, in: Capsule())
         .contentShape(Capsule())
-        .onTapGesture { isFocused = true }
+        .onTapGesture {
+            isFocused = true
+            onTap()
+        }
     }
 }
 

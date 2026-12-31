@@ -38,16 +38,25 @@ private extension GeometryProxy {
                 padding.leading = max(padding.leading, ceil(region.frame.maxX))
             }
         }
+        guard padding.leading + padding.trailing <= size.width / 2 else { return EdgeInsets() }
         return padding
     }
 }
 
+private struct ToolbarOcclusionPadding: ViewModifier {
+    @State private var clearance = EdgeInsets()
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .padding(enabled ? clearance : EdgeInsets())
+            .onGeometryChange(for: EdgeInsets.self) { $0.toolbarClearance } action: { clearance = $0 }
+    }
+}
+
 extension View {
-    func avoidsToolbarOcclusions(height: CGFloat, enabled: Bool) -> some View {
-        GeometryReader { proxy in
-            self.padding(enabled ? proxy.toolbarClearance : EdgeInsets())
-        }
-        .frame(height: height)
+    func avoidsToolbarOcclusions(enabled: Bool) -> some View {
+        modifier(ToolbarOcclusionPadding(enabled: enabled))
     }
 }
 
