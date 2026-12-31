@@ -150,6 +150,7 @@ private enum TradeContextLoadEvent {
 final class TradeStore {
     let review = TradeReviewState<TradeOrderConfirmationSnapshot>()
     static let minimumNotionalOrderAmount = Decimal(1)
+    static let minimumFractionalBuyAmount = Decimal(5)
     static let marketBuySharesCollar = Decimal(103) / Decimal(100)
     static let marketSellCollar = Decimal(97) / Decimal(100)
 
@@ -196,6 +197,29 @@ final class TradeStore {
     private(set) var supportsBracketOrders = true {
         didSet {
             if supportsBracketOrders != oldValue {
+                refreshDerivedState()
+            }
+        }
+    }
+    private(set) var supportsDollarSizing = true {
+        didSet {
+            if supportsDollarSizing != oldValue {
+                refreshDerivedState()
+            }
+        }
+    }
+    private(set) var supportsExtendedHoursFractionalShares = true {
+        didSet {
+            if supportsExtendedHoursFractionalShares != oldValue {
+                refreshDerivedState()
+            }
+        }
+    }
+    private(set) var sendsStockSellIntent = false
+    private(set) var requiresCashBuyingPower = false
+    private(set) var limitsFractionalOrders = false {
+        didSet {
+            if limitsFractionalOrders != oldValue {
                 refreshDerivedState()
             }
         }
@@ -256,8 +280,13 @@ final class TradeStore {
         isCryptoAsset || allowsFractionalShares
     }
 
+    private var requiresWholeShareLimitOrders: Bool {
+        limitsFractionalOrders && !isCryptoAsset && draft.orderType == .limit
+    }
+
     private func supportsFractionalQuantity(for timeInForce: TimeInForce) -> Bool {
-        timeInForce == .day || (isCryptoAsset && timeInForce == .gtc)
+        guard !requiresWholeShareLimitOrders else { return false }
+        return timeInForce == .day || (isCryptoAsset && timeInForce == .gtc)
     }
 
     private var estimatedNotionalSnapshot: Decimal?
@@ -443,6 +472,7 @@ final class TradeStore {
         let accountCash = NumberParser.decimal(from: account.cash)
         let totalBP = NumberParser.decimal(from: account.buyingPower)
 
+        guard !requiresCashBuyingPower || nonMarginable != nil else { return nil }
         let cashBounds = [nonMarginable, accountCash].compactMap { $0 }
         if let minCashBound = cashBounds.min() {
             if let totalBP {
@@ -466,6 +496,9 @@ final class TradeStore {
     }
 
     var accountSupportsMargin: Bool {
+        if requiresCashBuyingPower, cashBuyingPower == nil {
+            return currentAsset?.marginable == true && (accountBuyingPower ?? 0) > 0
+        }
         if let multiplier = NumberParser.decimal(from: currentAccount?.multiplier), multiplier > 1 {
             return true
         }
@@ -478,7 +511,8 @@ final class TradeStore {
     var canToggleMarginMode: Bool {
         switch draft.side {
         case .buy:
-            guard accountSupportsMargin, currentAsset?.marginable != false else {
+            guard accountSupportsMargin, currentAsset?.marginable != false,
+                  !requiresCashBuyingPower || currentAsset?.marginable == true else {
                 return false
             }
             guard let accountBP = accountBuyingPower else {
@@ -536,7 +570,8 @@ final class TradeStore {
     }
 
     var ledgerPositionQuantity: Decimal {
-        guard let raw = NumberParser.decimal(from: currentPosition?.quantity) else {
+        guard currentPosition?.isTradableBySymbol == true,
+              let raw = currentPosition?.signedQuantity else {
             return 0
         }
         return AppPrecision.truncate(raw, scale: BrokerPrecision.maxShareQuantityDecimals)
@@ -590,7 +625,7 @@ final class TradeStore {
     }
 
     var assetSupportsExtendedHoursFractionalShares: Bool {
-        guard assetSupportsFractionalShares else { return false }
+        guard supportsExtendedHoursFractionalShares, assetSupportsFractionalShares else { return false }
         guard let attributes = currentAsset?.attributes else { return true }
         return attributes.contains("fractional_eh_enabled")
     }
@@ -667,6 +702,45 @@ final class TradeStore {
                 draft = nextDraft
             }
         }
+    }
+
+    func setSupportsDollarSizing(_ supported: Bool) {
+        guard supportsDollarSizing != supported else { return }
+        supportsDollarSizing = supported
+        if !supported, sizingMode == .notional {
+            setSizingMode(.shares, preserveValue: true)
+        }
+    }
+
+    func setSupportsExtendedHoursFractionalShares(_ supported: Bool) {
+        guard supportsExtendedHoursFractionalShares != supported else { return }
+        supportsExtendedHoursFractionalShares = supported
+    }
+
+    func setSendsStockSellIntent(_ enabled: Bool) {
+        guard sendsStockSellIntent != enabled else { return }
+        sendsStockSellIntent = enabled
+        refreshDerivedState()
+    }
+
+    func setRequiresCashBuyingPower(_ required: Bool) {
+        guard requiresCashBuyingPower != required else { return }
+        requiresCashBuyingPower = required
+        refreshDerivedState()
+    }
+
+    func setLimitsFractionalOrders(_ limited: Bool) {
+        guard limitsFractionalOrders != limited else { return }
+        limitsFractionalOrders = limited
+        floorLimitOrderShares()
+    }
+
+    private func floorLimitOrderShares() {
+        guard requiresWholeShareLimitOrders,
+              let quantity = Self.positiveSizeDecimal(from: draft.quantityText), quantity.isFractional else { return }
+        activeQuickFillPercent = nil
+        let floored = Self.rounded(quantity, scale: 0, mode: .down)
+        draft.quantityText = floored > 0 ? Self.apiNumber(floored, scale: 0, mode: .down) : ""
     }
 
     func setSupportsExtendedHoursTrading(_ supported: Bool) {
@@ -777,7 +851,8 @@ final class TradeStore {
     }
 
     private func shouldSweepLedgerDust(for orderDraft: OrderDraft) -> Bool {
-        guard precision.shareQuantityDecimals > 0,
+        guard !limitsFractionalOrders,
+              precision.shareQuantityDecimals > 0,
               orderDraft.side == .sell,
               activeQuickFillPercent.map({ $0 >= 1 }) == true,
               availableSellQuantity > 0,
@@ -813,6 +888,14 @@ final class TradeStore {
     func resolvedSubmissionDraft(for orderDraft: OrderDraft) -> OrderDraft {
         var orderDraft = orderDraft
         orderDraft.usesCryptoQuantity = isCryptoAsset
+        if sendsStockSellIntent, !isCryptoAsset {
+            let intent: OrderPositionIntent = switch orderDraft.side {
+            case .sell: isShortSellModeActive ? .sellToOpen : .sellToClose
+            case .buy: isClosingShortPosition ? .buyToClose : .buyToOpen
+            }
+            orderDraft.positionIntent = intent
+            orderDraft.positionKey = intent.isClosing ? currentPosition?.positionKey : nil
+        }
         if !supportsExtendedHoursTrading, orderDraft.extendedHours {
             orderDraft.extendedHours = false
         }
@@ -887,7 +970,7 @@ final class TradeStore {
     }
 
     var canUseNotionalSizing: Bool {
-        guard supportsNotionalOrder else { return false }
+        guard supportsDollarSizing, supportsNotionalOrder else { return false }
         if draft.extendedHours {
             return assetSupportsExtendedHoursFractionalShares
         }
@@ -895,7 +978,9 @@ final class TradeStore {
     }
 
     var canOpenShortPosition: Bool {
-        currentAccount?.shortingEnabled == true && currentAsset?.shortable == true
+        currentAccount?.shortingEnabled == true
+            && currentAsset?.shortable == true
+            && currentPosition?.isSideUnknown != true
     }
 
     var buyQuickFillSharePrice: Decimal? {
@@ -1203,7 +1288,8 @@ final class TradeStore {
     }
 
     private var currentPosition: Holding? {
-        context?.position ?? optimisticPosition
+        if let context { return context.position }
+        return optimisticPosition
     }
 
     private func refreshDerivedState() {
@@ -1363,7 +1449,7 @@ final class TradeStore {
         }
 
         guard let context else {
-            if !isLoadingContext {
+            if !isLoadingContext || requiresCashBuyingPower {
                 issues.append(.generic(L10n.Trade.contextNotLoaded(locale: locale)))
             }
             return TradeValidationResult(issues: Self.unique(issues), warnings: Self.unique(warnings))
@@ -1398,11 +1484,41 @@ final class TradeStore {
         }
 
         if usesFractionalQuantity, !supportsFractionalQuantity(for: draft.timeInForce) {
-            issues.append(.generic(L10n.Trade.fractionalRequiresDay(locale: locale)))
+            issues.append(.generic(requiresWholeShareLimitOrders
+                ? L10n.Trade.fractionalRequiresMarket(locale: locale)
+                : L10n.Trade.fractionalRequiresDay(locale: locale)))
         }
 
         if usesNotional, draft.timeInForce != .day {
             issues.append(.generic(L10n.Trade.notionalRequiresDay(locale: locale)))
+        }
+
+        if context.asset.closeOnly == true && !isClosingShortPosition &&
+            !(draft.side == .sell && positionQuantity > 0 && (requestedQuantity ?? 0) <= availableSellQuantity) {
+            issues.append(.generic(L10n.string("trade.asset.close_only", locale: locale)))
+        }
+
+        if requiresCashBuyingPower, draft.side == .buy, !isMarginEnabled, !isClosingShortPosition,
+           cashBuyingPower == nil || estimatedNotional == nil {
+            issues.append(.generic(L10n.string("trade.cash.unavailable", locale: locale)))
+        }
+
+        if sendsStockSellIntent, draft.side == .buy, positionQuantity < 0 {
+            let free = NumberParser.decimal(from: currentPosition?.quantityAvailable).map(abs) ?? abs(positionQuantity)
+            if !isClosingShortPosition || (wireQuantity ?? 0) > free {
+                issues.append(.generic(L10n.string("trade.cover.exceeds_short", locale: locale)))
+            }
+        }
+        if draft.side == .sell || sendsStockSellIntent, currentPosition?.isTradableBySymbol == false {
+            issues.append(.generic(L10n.PositionDetail.managedByBroker(locale: locale)))
+        }
+
+        if limitsFractionalOrders, !isCryptoAsset, let shares = wireQuantity, shares.isFractional {
+            if shares > 1 {
+                issues.append(.generic(L10n.Trade.fractionalAboveOneShare(locale: locale)))
+            } else if draft.side == .buy, let estimatedNotional, estimatedNotional < Self.minimumFractionalBuyAmount {
+                issues.append(.generic(L10n.Trade.fractionalBuyBelowMinimum(locale: locale)))
+            }
         }
 
         if draft.side == .buy {
@@ -1924,6 +2040,7 @@ final class TradeStore {
         if draft != nextDraft {
             draft = nextDraft
         }
+        floorLimitOrderShares()
         fillDefaultLimitPriceIfNeeded()
     }
 
@@ -2415,6 +2532,7 @@ final class TradeStore {
         guard !isSubmitting else {
             return .failure(L10n.Trade.simpleSubmitting(locale: locale))
         }
+        if requiresCashBuyingPower, context == nil { return .failure(L10n.Trade.contextNotLoaded(locale: locale)) }
 
         var sanitizedOrder = orderDraft
         if !supportsExtendedHoursTrading, sanitizedOrder.extendedHours {
@@ -2453,8 +2571,8 @@ final class TradeStore {
             invalidateOrderLimits(refresh: true)
             loadContext(app: app, force: true)
             return .success(order)
-        case .failure(let errorMessage):
-            return .failure(errorMessage)
+        case .failure, .rejected, .uncertain:
+            return result
         }
     }
 

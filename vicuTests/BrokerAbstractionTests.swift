@@ -6,6 +6,13 @@ import UserNotifications
 import XCTest
 @testable import vicu
 
+private func webullIdentity(_ id: String, connected: Bool, linkedAt: Date = .now) -> VicuLinkedIdentity {
+    VicuLinkedIdentity(
+        id: id, provider: "webull", subject: "acct-\(id)", env: "live", label: "Webull Margin ••\(id)",
+        createdAt: linkedAt, lastLoginAt: linkedAt, oauthConnected: connected
+    )
+}
+
 final class BrokerAbstractionTests: XCTestCase {
     func testLongbridgeIdentityBecomesTheActiveLiveAccount() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
@@ -113,6 +120,79 @@ final class BrokerAbstractionTests: XCTestCase {
         let target = VicuAccountTargetDTO(provider: .longbridge, environment: .live, identityID: "id-lb")
         XCTAssertEqual(target.provider, "BROKER_PROVIDER_LONGBRIDGE")
         XCTAssertEqual(target.env, "ACCOUNT_ENV_LIVE")
+    }
+
+    func testWebullMappingsLabelsAndFeatures() throws {
+        XCTAssertEqual(BrokerOAuthTarget(provider: .webull, environment: .paper), .webull)
+        XCTAssertEqual(BrokerOAuthTarget.webull.provider, .webull)
+        XCTAssertEqual(
+            VicuAccountTargetDTO(provider: .webull, environment: .live, identityID: "id-wb").provider,
+            "BROKER_PROVIDER_WEBULL"
+        )
+        XCTAssertEqual(BrokerPrecision.defaultPrecision(for: .webull).shareQuantityDecimals, 5)
+
+        let identity = webullIdentity("1234", connected: true)
+        let enUS = Locale(identifier: "en_US")
+        XCTAssertEqual(identity.brokerProvider, .webull)
+        XCTAssertEqual(identity.accountIDLabel, "Margin ••1234")
+        XCTAssertEqual(identity.localizedDisplayLabel(locale: enUS), "Webull Live Margin ••1234")
+        XCTAssertEqual(identity.brokerAccountDetail(enUS), "Live Margin ••1234")
+
+        let brokers = BrokerCatalog.app
+        XCTAssertTrue(brokers.isEnabled(.extendedHoursTrading, for: .webull))
+        for feature in [BrokerFeature.watchlistImport, .orderLimits, .intradayPortfolioHistory, .dollarSizing] {
+            XCTAssertFalse(brokers.isEnabled(feature, for: .webull), feature.id)
+        }
+        for feature in [BrokerFeature.optionTradingLevels, .completeOrderHistory] {
+            XCTAssertEqual(BrokerProvider.allCases.filter { brokers.isEnabled(feature, for: $0) }, [.alpaca, .longbridge], feature.id)
+        }
+        for feature in [BrokerFeature.stockSellIntent, .optionLimitClose, .fractionalOrderLimits, .replacementReadback] {
+            XCTAssertEqual(BrokerProvider.allCases.filter { brokers.isEnabled(feature, for: $0) }, [.webull], feature.id)
+        }
+        XCTAssertTrue(brokers.isEnabled(.reauthorizationWhileConnected, for: .longbridge))
+        XCTAssertFalse(brokers.isEnabled(.reauthorizationWhileConnected, for: .alpaca))
+    }
+
+    func testBrokerListOnlyOffersEnabledChoices() throws {
+        func choices(_ json: String) throws -> [BrokerProvider] {
+            let response = try JSONDecoder().decode(ListBrokersResponseDTO.self, from: Data(json.utf8))
+            return BrokerProvider.connectable(from: response.connectableBrokers)
+        }
+        XCTAssertEqual(try choices(#"{}"#), [])
+        XCTAssertEqual(try choices(#"{"brokers":[{"provider":"BROKER_PROVIDER_ALPACA","connectable":false}]}"#), [])
+        XCTAssertEqual(
+            try choices(#"{"brokers":[{"provider":"BROKER_PROVIDER_WEBULL","connectable":true},{"provider":"BROKER_PROVIDER_ALPACA","connectable":true},{"provider":"BROKER_PROVIDER_LONGBRIDGE","connectable":true},{"provider":"BROKER_PROVIDER_FUTURE","connectable":true}]}"#),
+            [.alpaca, .longbridge, .webull]
+        )
+        XCTAssertEqual(
+            try choices(#"{"brokers":[{"provider":"BROKER_PROVIDER_ALPACA","connectable":true},{"provider":"BROKER_PROVIDER_LONGBRIDGE","connectable":true},{"provider":"BROKER_PROVIDER_WEBULL"}]}"#),
+            [.alpaca, .longbridge]
+        )
+    }
+
+    func testReadOnlyOrdersOfferNoActions() throws {
+        func order(_ extra: String) throws -> AlpacaOrder {
+            let json = #"{"id":"o1","symbol":"AAPL","side":"ORDER_SIDE_BUY","orderType":"ORDER_TYPE_LIMIT","timeInForce":"TIME_IN_FORCE_DAY","status":"new","qty":"1","limitPrice":"100"\#(extra)}"#
+            return try JSONDecoder().decode(VicuOrderDTO.self, from: Data(json.utf8)).toAlpacaOrder()
+        }
+        let own = try order("")
+        XCTAssertTrue(own.supportsCancellation)
+        XCTAssertTrue(own.supportsPriceReplacement)
+        XCTAssertFalse(own.isWorkingReadOnly)
+
+        let external = try order(#","readOnly":true,"legs":[{"id":"leg","symbol":"AAPL","status":"new"}]"#)
+        XCTAssertFalse(external.supportsCancellation)
+        XCTAssertFalse(external.supportsPriceReplacement)
+        XCTAssertTrue(external.isWorkingReadOnly)
+        XCTAssertEqual(external.legs?.first?.supportsCancellation, false)
+        XCTAssertFalse(LiveActivityPresentation.orderContent(
+            for: external, additionalWorkingCount: 0, locale: Locale(identifier: "en_US")
+        ).allowsCancellation)
+
+        let cached = try JSONDecoder().decode(AlpacaOrder.self, from: JSONEncoder().encode(external))
+        XCTAssertTrue(cached.isReadOnly)
+        let olderCache = try JSONDecoder().decode(AlpacaOrder.self, from: Data(#"{"id":"o2","symbol":"AAPL","status":"new"}"#.utf8))
+        XCTAssertTrue(olderCache.supportsCancellation)
     }
 
     func testAccountContextResolverRequiresExplicitChoiceAndSurfacesExpiredGrant() {
@@ -1167,6 +1247,13 @@ final class BrokerAbstractionTests: XCTestCase {
 
         optionStore.configureForTesting(account: makeOptionAccount(level: 2))
         XCTAssertTrue(optionStore.validation.issues.isEmpty, "optionsTradingLevel == 2 must allow buyToOpen")
+
+        optionStore.configureForTesting(account: makeOptionAccount(level: nil), reportsTradingLevels: false)
+        XCTAssertTrue(optionStore.validation.issues.isEmpty, "a broker without option levels must not block the order")
+        optionStore.configureForTesting(account: makeOptionAccount(level: 0), reportsTradingLevels: false)
+        XCTAssertFalse(optionStore.validation.issues.isEmpty, "a reported level of 0 still blocks")
+        optionStore.configureForTesting(account: nil, reportsTradingLevels: false)
+        XCTAssertFalse(optionStore.validation.issues.isEmpty, "an account that is not loaded still blocks")
     }
 
     func testVicuAuthClientBrokerLinkRequestsAndLongbridgeSession() async throws {
@@ -1312,6 +1399,34 @@ final class BrokerAbstractionTests: XCTestCase {
         XCTAssertEqual(try sessionStore.load()?.refreshToken, "rt-g")
         let requests = await transport.requestCount(forPathSuffix: APIPaths.VicuServer.Auth.startGuestSession)
         XCTAssertEqual(requests, 1)
+    }
+
+    func testClosePositionRequestCarriesTheClientOrderID() async throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let (_, transport, connect) = try makeVicuMarketTestTransportAndClient(now: now)
+        let keyStore = InMemoryDeviceKeyStore()
+        try keyStore.generatePendingKey().commit()
+        let coordinator = VicuSessionCoordinator(
+            sessionStore: InMemoryVicuSessionStore(),
+            signer: VicuRequestSigner(keyStore: keyStore, clock: VicuSigningClock(nowProvider: { now })),
+            transport: transport,
+            baseURL: URL(string: "https://api.vicu.trading")!
+        )
+        let client = VicuTradingClient(connect: connect, sessionCoordinator: coordinator)
+        let path = APIPaths.VicuServer.Trading.closePosition
+        await transport.setResponse(forPathSuffix: path, statusCode: 200, json: #"{"order":{"id":"o1","symbol":"MSFT"}}"#)
+        let order = try await client.closePosition(
+            target: VicuAccountTargetDTO(provider: .webull, environment: .live, identityID: "id-wb"),
+            symbolOrAssetID: "MSFT", clientOrderID: "vicu-1",
+            limits: PositionCloseLimits(expectedSide: "long", maxQty: "50", positionKey: "equity-MSFT")
+        )
+        XCTAssertEqual(order.id, "o1")
+        let requests = await transport.requests(forPathSuffix: path)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(requests.first?.httpBody)) as? [String: Any])
+        XCTAssertEqual(body["clientOrderId"] as? String, "vicu-1")
+        XCTAssertEqual(body["expectedSide"] as? String, "long")
+        XCTAssertEqual(body["maxQty"] as? String, "50")
+        XCTAssertEqual(body["positionKey"] as? String, "equity-MSFT")
     }
 
     func testMarketsServiceServesGuestsFromBrokerFreeEndpoints() async throws {
@@ -1947,7 +2062,7 @@ private actor PortfolioHistoryTradingSpy: VicuTradingServicing {
             PortfolioHistoryPoint(date: now, equity: 10_500, profitLoss: 500, profitLossPercent: 0.05)
         ]
     }
-    func closePosition(target: VicuAccountTargetDTO, symbolOrAssetID: String) async throws -> AlpacaOrder { throw APIClientError.emptyResponse }
+    func closePosition(target: VicuAccountTargetDTO, symbolOrAssetID: String, clientOrderID: String, limits: PositionCloseLimits?) async throws -> AlpacaOrder { throw APIClientError.emptyResponse }
     func listOrders(target: VicuAccountTargetDTO, status: String, limit: Int, symbols: [String]?, after: Date?, nested: Bool) async throws -> [AlpacaOrder] { [] }
     func getOrder(target: VicuAccountTargetDTO, orderID: String, nested: Bool) async throws -> AlpacaOrder { throw APIClientError.emptyResponse }
     func placeOrder(target: VicuAccountTargetDTO, draft: OrderDraft, clientOrderID: String?) async throws -> AlpacaOrder { throw APIClientError.emptyResponse }
@@ -1962,7 +2077,7 @@ private actor RecordingWatchlistTradingSpy: VicuTradingServicing {
 
     func getAccount(target: VicuAccountTargetDTO) async throws -> AlpacaAccount { callCount += 1; throw APIClientError.emptyResponse }
     func getPortfolioHistory(target: VicuAccountTargetDTO, range: PortfolioHistoryRange, accountCreatedAt: String?) async throws -> [PortfolioHistoryPoint] { callCount += 1; return [] }
-    func closePosition(target: VicuAccountTargetDTO, symbolOrAssetID: String) async throws -> AlpacaOrder { callCount += 1; throw APIClientError.emptyResponse }
+    func closePosition(target: VicuAccountTargetDTO, symbolOrAssetID: String, clientOrderID: String, limits: PositionCloseLimits?) async throws -> AlpacaOrder { callCount += 1; throw APIClientError.emptyResponse }
     func listOrders(target: VicuAccountTargetDTO, status: String, limit: Int, symbols: [String]?, after: Date?, nested: Bool) async throws -> [AlpacaOrder] { callCount += 1; return [] }
     func getOrder(target: VicuAccountTargetDTO, orderID: String, nested: Bool) async throws -> AlpacaOrder { callCount += 1; throw APIClientError.emptyResponse }
     func placeOrder(target: VicuAccountTargetDTO, draft: OrderDraft, clientOrderID: String?) async throws -> AlpacaOrder { callCount += 1; throw APIClientError.emptyResponse }
@@ -2476,6 +2591,154 @@ final class OAuthSessionRefactorTests: XCTestCase {
             json: #"{"user":{"id":"user-link","accountType":"registered","tier":"free","status":"active","hasPasskey":true,"passkeyCount":1,"identities":[{"id":"id-lb","provider":"longbridge","subject":"LB1","env":"\#(env)","oauthConnected":true}]}}"#)
         await transport.setResponse(forPathSuffix: APIPaths.VicuServer.Brokerage.listBrokerConnections, statusCode: 200,
             json: #"{"connections":[{"id":"id-lb","publicId":"brk_lb","provider":"BROKER_PROVIDER_LONGBRIDGE","env":"ACCOUNT_ENV_\#(env.uppercased())","accountId":"LB1","oauthConnected":true}]}"#)
+    }
+
+    private func stubWebullLink(
+        _ transport: PathRoutedConnectTransport, connected ids: [String], expired: [String] = [], linkedAt: [String: Date] = [:]
+    ) async {
+        let auth = APIPaths.VicuServer.Auth.self
+        let accounts = ids.map { ($0, true) } + expired.map { ($0, false) }
+        let identities = accounts.map { id, connected in
+            #"{"id":"\#(id)","provider":"webull","subject":"acct-\#(id)","env":"live","label":"Webull Margin ••\#(id)","oauthConnected":\#(connected)}"#
+        }.joined(separator: ",")
+        let connections = accounts.map { id, connected in
+            #"{"id":"\#(id)","publicId":"brk_\#(id)","provider":"BROKER_PROVIDER_WEBULL","env":"ACCOUNT_ENV_LIVE","accountId":"acct-\#(id)","label":"Webull Margin ••\#(id)","oauthConnected":\#(connected),"lastUsedAt":"\#((linkedAt[id] ?? .now).ISO8601Format())"}"#
+        }.joined(separator: ",")
+        await transport.setResponse(forPathSuffix: auth.startLinkBrokerOAuth, statusCode: 200,
+            json: #"{"authorizeUrl":"https://passport.webull.com/oauth2/authenticate/login?state=wb-state","state":"wb-state"}"#)
+        await transport.setResponse(forPathSuffix: auth.linkBrokerOAuth, statusCode: 200,
+            json: #"{"user":{"id":"user-link","accountType":"registered","tier":"free","status":"active","hasPasskey":true,"passkeyCount":1,"identities":[\#(identities)]}}"#)
+        await transport.setResponse(forPathSuffix: APIPaths.VicuServer.Brokerage.listBrokerConnections, statusCode: 200,
+            json: #"{"connections":[\#(connections)]}"#)
+    }
+
+    @MainActor
+    func testWebullLinkWithSeveralAccountsLetsTheUserChooseTheCurrentOne() async throws {
+        let oauth = CapturingOAuthCoordinator(outcomes: [.success(.authorized(code: "wb-1", state: "wb-state"))])
+        let (app, transport, session) = try linkingApp(oauth: oauth)
+        await stubWebullLink(transport, connected: ["1001", "1002"])
+        app.environment = .live
+        app.vicuSession = session
+
+        let connected = await app.connectBroker(.webull)
+        XCTAssertEqual(connected, .success(.live))
+        XCTAssertEqual(app.vicuSession?.connections.map(\.id), ["1001", "1002"])
+        XCTAssertNil(app.activeAccountContext)
+        XCTAssertTrue(app.pendingBrokerAccountChoice)
+
+        app.presentPendingBrokerAccountChoice()
+        XCTAssertTrue(app.showsBrokerManager)
+        XCTAssertFalse(app.pendingBrokerAccountChoice)
+
+        let requests = await transport.requests(forPathSuffix: APIPaths.VicuServer.Auth.linkBrokerOAuth)
+        let request = try XCTUnwrap(requests.first)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+        XCTAssertEqual(body["broker"] as? String, "BROKER_KIND_WEBULL")
+    }
+
+    @MainActor
+    func testWebullLinkWithOneAccountSelectsItWithoutAsking() async throws {
+        let oauth = CapturingOAuthCoordinator(outcomes: [.success(.authorized(code: "wb-1", state: "wb-state"))])
+        let (app, transport, session) = try linkingApp(oauth: oauth)
+        await stubWebullLink(transport, connected: ["1001"])
+        app.environment = .live
+        app.vicuSession = session
+
+        let connected = await app.connectBroker(.webull)
+        XCTAssertEqual(connected, .success(.live))
+        XCTAssertEqual(app.activeAccountContext?.identityID, "1001")
+        XCTAssertFalse(app.pendingBrokerAccountChoice)
+    }
+
+    @MainActor
+    func testWebullReconnectAcceptsSiblingAccountsButStillReportsAnotherLogin() async throws {
+        let oauth = CapturingOAuthCoordinator(outcomes: [
+            .success(.authorized(code: "wb-1", state: "wb-state")),
+            .success(.authorized(code: "wb-2", state: "wb-state"))
+        ])
+        let (app, transport, session) = try linkingApp(oauth: oauth)
+        let expired = webullIdentity("1001", connected: false)
+        var linked = session
+        linked.identities = [expired]
+        app.environment = .live
+        app.vicuSession = linked
+        app.recomputeActiveAccountContext()
+
+        await stubWebullLink(transport, connected: ["2001"], expired: ["1001"])
+        app.presentOAuthReconnectSheet(connection: expired)
+        XCTAssertEqual(app.oauthReconnectPrompt?.currentAccountLabel, "Margin ••1001")
+        let wrongLogin = await app.reconnectOAuth(try XCTUnwrap(app.oauthReconnectPrompt))
+        XCTAssertEqual(wrongLogin, .failure(L10n.string("acct.mismatch", locale: app.appLanguage.locale)))
+
+        app.vicuSession = linked
+        app.recomputeActiveAccountContext()
+        await stubWebullLink(transport, connected: ["1001", "1002"])
+        app.presentOAuthReconnectSheet(connection: expired)
+        let reconnected = await app.reconnectOAuth(try XCTUnwrap(app.oauthReconnectPrompt))
+        XCTAssertEqual(reconnected, .success(.live))
+        XCTAssertEqual(app.activeAccountContext?.identityID, "1001")
+        XCTAssertFalse(app.pendingBrokerAccountChoice)
+    }
+
+    @MainActor
+    func testReconnectingAConnectedAccountRequiresThatAccountToBeAuthorizedAgain() async throws {
+        let oauth = CapturingOAuthCoordinator(outcomes: [
+            .success(.authorized(code: "wb-1", state: "wb-state")),
+            .success(.authorized(code: "wb-2", state: "wb-state"))
+        ])
+        let (app, transport, session) = try linkingApp(oauth: oauth)
+        let earlier = Date(timeIntervalSince1970: 1_700_000_000)
+        let connected = webullIdentity("1001", connected: true, linkedAt: earlier)
+        var linked = session
+        linked.identities = [connected]
+        app.environment = .live
+        app.vicuSession = linked
+        app.recomputeActiveAccountContext()
+
+        await stubWebullLink(transport, connected: ["1001", "2001"], linkedAt: ["1001": earlier])
+        app.presentOAuthReconnectSheet(connection: connected)
+        let otherLogin = await app.reconnectOAuth(try XCTUnwrap(app.oauthReconnectPrompt))
+        XCTAssertEqual(otherLogin, .failure(L10n.string("acct.mismatch", locale: app.appLanguage.locale)))
+
+        app.vicuSession = linked
+        app.recomputeActiveAccountContext()
+        await stubWebullLink(transport, connected: ["1001"], linkedAt: ["1001": earlier.addingTimeInterval(60)])
+        app.presentOAuthReconnectSheet(connection: connected)
+        let sameLogin = await app.reconnectOAuth(try XCTUnwrap(app.oauthReconnectPrompt))
+        XCTAssertEqual(sameLogin, .success(.live))
+    }
+
+    @MainActor
+    func testConnectionRequestsNameKnownProvidersAndSkipUnknownOnes() async throws {
+        let (app, transport, session) = try linkingApp(oauth: CapturingOAuthCoordinator(outcomes: []))
+        app.vicuSession = session
+        let paths = APIPaths.VicuServer.Brokerage.self
+        let known = #"{"id":"c1","publicId":"brk_1","provider":"BROKER_PROVIDER_ALPACA","env":"ACCOUNT_ENV_PAPER","accountId":"PA1","oauthConnected":true}"#
+        let future = #"{"id":"c2","provider":"BROKER_PROVIDER_FUTURE"}"#
+        for path in [paths.listBrokerConnections, paths.unlinkBrokerConnection] {
+            await transport.setResponse(forPathSuffix: path, statusCode: 200, json: #"{"connections":[\#(known),\#(future)]}"#)
+        }
+
+        let listed = try await app.services.account.connections()
+        XCTAssertEqual(listed.connections.map(\.id), ["c1"])
+        _ = try await app.services.account.connections(removing: "c3")
+
+        let providers = ["BROKER_PROVIDER_ALPACA", "BROKER_PROVIDER_LONGBRIDGE", "BROKER_PROVIDER_WEBULL"]
+        for (path, id) in [(paths.listBrokerConnections, nil), (paths.unlinkBrokerConnection, "c3")] {
+            let requests = await transport.requests(forPathSuffix: path)
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(requests.first?.httpBody)) as? [String: Any])
+            XCTAssertEqual(body["knownProviders"] as? [String], providers)
+            XCTAssertEqual(body["connectionId"] as? String, id)
+        }
+
+        await transport.setResponse(
+            forPathSuffix: paths.listBrokerConnections, statusCode: 200,
+            json: #"{"connections":[{"id":"c1","provider":"BROKER_PROVIDER_ALPACA","publicId":"","env":"ACCOUNT_ENV_PAPER","accountId":"PA1"}]}"#
+        )
+        do {
+            _ = try await app.services.account.connections()
+            XCTFail("an incomplete known connection must fail")
+        } catch { XCTAssertEqual(error as? APIClientError, .invalidResponse) }
     }
 
     @MainActor
@@ -3006,7 +3269,7 @@ struct FixedBrokerageService: BrokerageServicing {
 final class HoldingTests: XCTestCase {
     private func decodeHoldings(_ json: String) throws -> [Holding] {
         let response = try JSONDecoder().decode(GetPortfolioResponseDTO.self, from: Data(json.utf8))
-        return (response.holdings ?? []).compactMap { $0.toModel() }
+        return response.positions
     }
 
     func testMapsCoreHoldingToTheAppModel() throws {
@@ -3060,6 +3323,117 @@ final class HoldingTests: XCTestCase {
         XCTAssertNil(blank.quantityAvailable)
         XCTAssertNil(blank.averageEntryPrice)
         XCTAssertNil(blank.marketValue)
+    }
+
+    func testUnknownSidesAndNonstandardContractsAreNeverTradedOrPriced() throws {
+        let holdings = try decodeHoldings(#"""
+        {"holdings":[
+          {"symbol":"AAPL","assetClass":"ASSET_CLASS_EQUITY","quantity":"-5","availableQuantity":"5"},
+          {"symbol":"AAPL261218C00200000","assetClass":"ASSET_CLASS_OPTION","side":"HOLDING_SIDE_LONG","quantity":"2",
+           "marketValue":"900","lastPrice":"4.5","nonstandard":true},
+          {"symbol":"MSFT","side":"HOLDING_SIDE_LONG","quantity":"1"}
+        ]}
+        """#)
+        let unknown = holdings[0]
+        XCTAssertTrue(unknown.isSideUnknown)
+        XCTAssertFalse(unknown.isShort)
+        XCTAssertNil(unknown.signedQuantity)
+        XCTAssertNil(unknown.marketValue)
+        XCTAssertEqual(holdings.map(\.isTradableBySymbol), [false, false, true])
+        XCTAssertNil(OptionStrategyLegInput(position: holdings[1]))
+        XCTAssertEqual(OrderPositionEffect.heldQuantities(in: holdings), ["MSFT": 1])
+        XCTAssertEqual(OrderPositionEffect.unresolvableSymbols(in: holdings), ["AAPL", "AAPL261218C00200000"])
+
+        let cached = try JSONDecoder().decode([Holding].self, from: JSONEncoder().encode(holdings))
+        XCTAssertEqual(cached.map(\.isTradableBySymbol), [false, false, true])
+    }
+
+    func testRestrictedHoldingCannotReplaceTheConfirmedLot() throws {
+        let holdings = try decodeHoldings(#"""
+        {"holdings":[
+          {"positionKey":"regular","symbol":"AAPL","assetClass":"ASSET_CLASS_EQUITY","side":"HOLDING_SIDE_LONG","quantity":"50"},
+          {"positionKey":"group","closeRestricted":true,"symbol":"AAPL","assetClass":"ASSET_CLASS_EQUITY","side":"HOLDING_SIDE_LONG","quantity":"100"}
+        ]}
+        """#)
+        XCTAssertTrue(holdings[0].isClosable)
+        XCTAssertFalse(holdings[1].isTradableBySymbol)
+        XCTAssertNil([holdings[1]].current(holdings[0]))
+        XCTAssertEqual([holdings[1], holdings[0]].tradingPosition?.positionKey, "regular")
+        var other = holdings[0]
+        other.positionKey = "another"
+        XCTAssertEqual([holdings[0], other].tradingPosition?.isTradableBySymbol, false)
+    }
+
+    func testHoldingsOfOneSymbolStaySeparateAndOnlyTheFirstCanBeClosed() throws {
+        let holdings = try decodeHoldings(#"""
+        {"holdings":[
+          {"symbol":"AAPL","assetClass":"ASSET_CLASS_EQUITY","side":"HOLDING_SIDE_LONG","quantity":"50","lastPrice":"10","marketValue":"500"},
+          {"symbol":"AAPL","assetClass":"ASSET_CLASS_EQUITY","side":"HOLDING_SIDE_LONG","quantity":"100","lastPrice":"10","marketValue":"1000"},
+          {"symbol":"AAPL","assetClass":"ASSET_CLASS_EQUITY","quantity":"7"},
+          {"symbol":"AAPL261218C00200000","assetClass":"ASSET_CLASS_OPTION","side":"HOLDING_SIDE_LONG","quantity":"1"},
+          {"symbol":"AAPL261218C00200000","assetClass":"ASSET_CLASS_OPTION","side":"HOLDING_SIDE_LONG","quantity":"2","nonstandard":true}
+        ]}
+        """#)
+        XCTAssertEqual(holdings.map(\.id), [
+            "AAPL", "AAPL|2", "AAPL|unknown-side", "AAPL261218C00200000", "AAPL261218C00200000|nonstandard"
+        ])
+        XCTAssertEqual(holdings.map(\.isClosable), [true, false, false, true, false])
+        XCTAssertEqual(holdings.map { holdings.current($0)?.quantity }, ["50", "100", "7", "1", "2"])
+        let cached = try JSONDecoder().decode([Holding].self, from: JSONEncoder().encode(holdings))
+        XCTAssertEqual(cached.map(\.id), holdings.map(\.id))
+
+        XCTAssertEqual([holdings[0]].current(holdings[1])?.quantity, "50", "the only holding left of the symbol stands in")
+        XCTAssertNil(Array(holdings.prefix(2)).current(holdings[2]), "several others must not stand in")
+
+        var state = PortfolioState()
+        XCTAssertNil(state.heldQuantity(of: "AAPL"))
+        state.applyPositions(Array(holdings.prefix(2)))
+        XCTAssertEqual(state.heldQuantity(of: "aapl"), 150)
+        XCTAssertEqual(state.heldQuantity(of: "MSFT"), 0)
+        state.applyPositions(holdings)
+        XCTAssertNil(state.heldQuantity(of: "AAPL"))
+    }
+
+    @MainActor
+    func testOptionCloseScreenStartsWithTheClosingSideAndHeldContracts() throws {
+        let holdings = try decodeHoldings(#"""
+        {"holdings":[
+          {"positionKey":"contract","symbol":"AAPL261218C00200000","assetClass":"ASSET_CLASS_OPTION","side":"HOLDING_SIDE_SHORT","quantity":"-3","availableQuantity":"-2"},
+          {"symbol":"AAPL261218P00200000","assetClass":"ASSET_CLASS_OPTION","side":"HOLDING_SIDE_LONG","quantity":"4"}
+        ]}
+        """#)
+        let stores = holdings.map(OptionTradeStore.init(closing:))
+        XCTAssertEqual(stores.map(\.intent), [.buyToClose, .sellToClose])
+        XCTAssertEqual(stores.map(\.draft.quantityText), ["2", "4"])
+        XCTAssertEqual(stores[0].draft.positionKey, "contract")
+        stores[0].intent = .buyToOpen
+        XCTAssertNil(stores[0].draft.positionKey)
+    }
+
+    @MainActor
+    func testCloseConfirmationKeepsOneClientOrderID() throws {
+        let holding = try XCTUnwrap(decodeHoldings(#"{"holdings":[{"symbol":"MSFT","side":"HOLDING_SIDE_LONG","quantity":"1.5"}]}"#).first)
+        func snapshot(limited: Bool) -> PositionCloseConfirmationSnapshot {
+            PositionCloseConfirmationSnapshot(position: holding, environment: .live, limitsFractionalOrders: limited)
+        }
+        let first = snapshot(limited: true)
+        XCTAssertEqual(first.clientOrderID, first.clientOrderID)
+        XCTAssertNotEqual(first.clientOrderID, snapshot(limited: true).clientOrderID)
+        XCTAssertLessThanOrEqual(first.clientOrderID.count, 48)
+        XCTAssertTrue(first.mayExceedFractionalLimit)
+        XCTAssertFalse(snapshot(limited: false).mayExceedFractionalLimit)
+    }
+
+    @MainActor
+    func testCloseConfirmationNoticesAnOrderForLessThanThePosition() throws {
+        let holding = try XCTUnwrap(decodeHoldings(#"{"holdings":[{"symbol":"TSLA","side":"HOLDING_SIDE_SHORT","quantity":"-10"}]}"#).first)
+        let snapshot = PositionCloseConfirmationSnapshot(position: holding, environment: .live, limitsFractionalOrders: true)
+        func order(_ quantity: String) throws -> AlpacaOrder {
+            try JSONDecoder().decode(AlpacaOrder.self, from: Data(#"{"id":"o1","symbol":"TSLA","side":"buy"\#(quantity)}"#.utf8))
+        }
+        XCTAssertEqual(snapshot.reducedQuantity(in: try order(#","qty":"6""#)), 6)
+        XCTAssertNil(snapshot.reducedQuantity(in: try order(#","qty":"10.0""#)))
+        XCTAssertNil(snapshot.reducedQuantity(in: try order("")))
     }
 
     func testOpenPositionComesFromCoreHoldings() async throws {
@@ -4937,14 +5311,25 @@ final class BrokerPasskeyTests: XCTestCase {
         }
         XCTAssertEqual(notifier.identityIDs, ["brk_a"])
 
-        let holding = Holding(
-            assetID: nil, symbol: "AAPL", exchange: nil, assetClass: "us_equity", assetMarginable: nil,
-            quantity: "1", quantityAvailable: "1", averageEntryPrice: "100", side: "long", marketValue: "100",
-            costBasis: "100", unrealizedPL: "0", unrealizedPLPC: "0", unrealizedIntradayPL: "0",
-            unrealizedIntradayPLPC: "0", currentPrice: "100", lastDayPrice: "100", changeToday: "0", currency: "USD"
-        )
+        func holding(side: String = "long", nonstandard: Bool? = nil, repeatIndex: Int? = nil) -> Holding {
+            Holding(
+                assetID: nil, symbol: "AAPL", exchange: nil, assetClass: "us_equity", assetMarginable: nil,
+                quantity: "1", quantityAvailable: "1", averageEntryPrice: "100", side: side, marketValue: "100",
+                costBasis: "100", unrealizedPL: "0", unrealizedPLPC: "0", unrealizedIntradayPL: "0",
+                unrealizedIntradayPLPC: "0", currentPrice: "100", lastDayPrice: "100", changeToday: "0", currency: "USD",
+                nonstandard: nonstandard, repeatIndex: repeatIndex
+            )
+        }
+        for untradable in [holding(side: Holding.unknownSide), holding(nonstandard: true), holding(repeatIndex: 2)] {
+            do {
+                _ = try await app.closePosition(untradable, clientOrderID: "vicu-refused")
+                XCTFail("a position that cannot be closed by its symbol was closed")
+            } catch {}
+        }
+        XCTAssertTrue(portfolio.closeIDs.isEmpty)
         portfolio.onClose = { await app.logoutVicuSession() }
-        _ = try await app.closePosition(holding)
+        _ = try await app.closePosition(holding(), clientOrderID: "vicu-close")
+        XCTAssertEqual(portfolio.closeIDs, ["vicu-close"])
         XCTAssertNil(app.vicuSession)
         XCTAssertTrue(app.portfolio.orders.isEmpty)
     }
@@ -5273,6 +5658,7 @@ private final class SwitchingAccountServices: HomeServicing, OrdersServicing, @u
 
 private final class ClosingPortfolioService: PortfolioServicing, @unchecked Sendable {
     let order: AlpacaOrder
+    var closeIDs: [String] = []
     var onClose: @MainActor () async -> Void = {}
     var onFetchPortfolio: @MainActor () -> Void = {}
 
@@ -5286,7 +5672,8 @@ private final class ClosingPortfolioService: PortfolioServicing, @unchecked Send
         throw APIClientError.emptyResponse
     }
     func fetchPositions(context: ActiveAccountContext) async throws -> [Holding] { [] }
-    func closeOpenPosition(symbolOrAssetID: String, context: ActiveAccountContext) async throws -> AlpacaOrder {
+    func closeOpenPosition(symbolOrAssetID: String, clientOrderID: String, limits: PositionCloseLimits?, context: ActiveAccountContext) async throws -> AlpacaOrder {
+        closeIDs.append(clientOrderID)
         await onClose()
         return order
     }

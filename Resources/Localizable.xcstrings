@@ -1,6 +1,176 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "orders.replace.unconfirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The change wasn't confirmed. Current order status is %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未确认改单生效，当前订单状态为%@。"
+          }
+        }
+      }
+    },
+    "trade.confirm.retry_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The previous order may have gone through. Check your orders before starting a new trade."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一笔委托可能已提交。请先核对订单，再发起新交易。"
+          }
+        }
+      }
+    },
+    "broker.connect.load_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t load brokers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加载券商列表"
+          }
+        }
+      }
+    },
+    "trade.asset.close_only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only orders that close a position are allowed for this security."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该证券只允许平仓。"
+          }
+        }
+      }
+    },
+    "trade.cash.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cash buying power could not be verified. Cash-only orders are unavailable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确认可用现金购买力，暂时不能提交现金买单。"
+          }
+        }
+      }
+    },
+    "trade.submission.rejected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The broker rejected the order. Check the order details before trying again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "券商已拒绝这笔订单，请先检查订单详情。"
+          }
+        }
+      }
+    },
+    "broker.connect.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No brokers are available to connect."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无可连接的券商。"
+          }
+        }
+      }
+    },
+    "orders.replace.pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Order change awaiting broker confirmation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待券商确认改单。"
+          }
+        }
+      }
+    },
+    "trade.cover.exceeds_short": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buy no more than the available short position."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "买入平仓数量不能超过可回补的空头持仓。"
+          }
+        }
+      }
+    },
+    "orders.replace.close_quantity_increase": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To increase a closing order’s quantity, cancel it and place a new order."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "增加平仓数量需先撤单，再提交新订单。"
+          }
+        }
+      }
+    },
     "account.buying_power": {
       "localizations": {
         "en": {
@@ -6494,6 +6664,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "长桥证券"
+          }
+        }
+      }
+    },
+    "broker.name.webull": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webull"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "微牛证券"
+          }
+        }
+      }
+    },
+    "broker.webull.disclosure_disclaimer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webull does not warrant or guarantee that Vicu will work as advertised or expected. Before authorizing, review our [Terms of Use](https://vicu.trading/terms/) and [Privacy Policy](https://vicu.trading/privacy/)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "微牛证券不对 Vicu 是否按宣传或预期运行作出任何保证或担保。授权前，请先阅读[服务条款](https://vicu.trading/terms/)与[隐私政策](https://vicu.trading/privacy/)。"
+          }
+        }
+      }
+    },
+    "broker.webull.disclosure_grant": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By allowing Vicu to access your Webull accounts, you are granting Vicu access to your account information and authorization to place transactions at your direction. One authorization can cover several accounts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许 Vicu 访问您的微牛证券账户，即表示您授予 Vicu 读取账户信息的权限，并授权其按您的指令提交交易。一次授权可包含多个账户。"
           }
         }
       }
@@ -14252,6 +14473,23 @@
         }
       }
     },
+    "orders.detail.managed_by_broker": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This order can only be changed or canceled in your broker's app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该委托仅可在券商 App 内改单或撤单。"
+          }
+        }
+      }
+    },
     "orders.detail.linked_legs": {
       "extractionState": "manual",
       "localizations": {
@@ -16889,6 +17127,23 @@
         }
       }
     },
+    "position_detail.close_submitted_partial_format": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: close order submitted for %2$@ of %3$@. Open orders may hold the rest."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 平仓订单已提交 %2$@，持仓共 %3$@，其余可能被未成交委托占用。"
+          }
+        }
+      }
+    },
     "position_detail.close_unavailable": {
       "extractionState": "manual",
       "localizations": {
@@ -17311,6 +17566,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "空头"
+          }
+        }
+      }
+    },
+    "position_detail.side_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Side unknown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方向未知"
+          }
+        }
+      }
+    },
+    "position_detail.managed_by_broker": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This position can only be closed in your broker's app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该持仓仅可在券商 App 内平仓。"
           }
         }
       }
@@ -19915,6 +20204,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "碎股订单需要 DAY 有效期。"
+          }
+        }
+      }
+    },
+    "trade.error.fractional_requires_market": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fractional shares can only be traded with market orders."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "碎股仅支持市价单，限价单须为整数股。"
+          }
+        }
+      }
+    },
+    "trade.warning.fractional_above_one_share": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place the whole shares first, then submit a separate order for the fractional remainder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超过 1 股的碎股委托不能提交，请先交易整数股，再单独交易剩余碎股。"
+          }
+        }
+      }
+    },
+    "trade.warning.fractional_buy_below_minimum": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fractional buy orders must be at least $5."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "碎股买入金额不能低于 $5。"
           }
         }
       }

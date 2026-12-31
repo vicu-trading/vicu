@@ -1,5 +1,11 @@
 import Foundation
 
+struct PositionCloseLimits: Sendable {
+    let expectedSide: String
+    let maxQty: String
+    let positionKey: String
+}
+
 struct Holding: Codable, Hashable, Identifiable, Sendable {
     let assetID: String?
     let symbol: String
@@ -20,8 +26,23 @@ struct Holding: Codable, Hashable, Identifiable, Sendable {
     let lastDayPrice: String?
     var changeToday: String?
     var currency: String? = nil
+    var nonstandard: Bool? = nil
+    var repeatIndex: Int? = nil
+    var positionKey: String? = nil
+    var closeRestricted: Bool? = nil
+    var contractMultiplier: String? = nil
 
-    var id: String { assetID ?? symbol }
+    var id: String {
+        let base = positionKey ?? assetID ?? symbol
+        guard !isTradableBySymbol || repeatIndex != nil else { return base }
+        return [
+            base,
+            isSideUnknown ? "unknown-side" : nil,
+            nonstandard == true ? "nonstandard" : nil,
+            closeRestricted == true ? "restricted" : nil,
+            repeatIndex.map(String.init)
+        ].compactMap { $0 }.joined(separator: "|")
+    }
     var currencyCode: String { currency ?? "USD" }
     var assetCategory: PositionAssetCategory {
         PositionAssetCategory(position: self)
@@ -58,12 +79,52 @@ struct Holding: Codable, Hashable, Identifiable, Sendable {
         case lastDayPrice = "lastday_price"
         case changeToday = "change_today"
         case currency
+        case nonstandard
+        case repeatIndex = "repeat_index"
+        case positionKey = "position_key"
+        case closeRestricted = "close_restricted"
+        case contractMultiplier = "contract_multiplier"
     }
 }
 
 extension Array where Element == Holding {
     func inCurrency(_ currencyCode: String) -> [Holding] {
         filter { $0.currencyCode.caseInsensitiveCompare(currencyCode) == .orderedSame }
+    }
+
+    func numberingRepeats() -> [Holding] {
+        var counts: [String: Int] = [:]
+        return map { holding in
+            let count = counts[holding.id, default: 0] + 1
+            counts[holding.id] = count
+            guard count > 1 else { return holding }
+            var repeated = holding
+            repeated.repeatIndex = count
+            return repeated
+        }
+    }
+
+    var tradingPosition: Holding? {
+        guard let first else { return nil }
+        guard contains(where: { $0.positionKey != nil }) else { return first }
+        let available = filter(\.isTradableBySymbol)
+        if available.count == 1 { return available[0] }
+        var restricted = first
+        restricted.closeRestricted = true
+        return restricted
+    }
+
+    func current(_ holding: Holding) -> Holding? {
+        if let match = first(where: { $0.id == holding.id }) {
+            return match
+        }
+        guard holding.positionKey == nil else { return nil }
+        let sameSymbol = filter {
+            $0.positionKey == nil && $0.symbol.caseInsensitiveCompare(holding.symbol) == .orderedSame
+                && ($0.nonstandard == true) == (holding.nonstandard == true)
+                && ($0.closeRestricted == true) == (holding.closeRestricted == true)
+        }
+        return sameSymbol.count == 1 ? sameSymbol.first : nil
     }
 }
 
@@ -180,15 +241,30 @@ extension String {
 }
 
 extension Holding {
+    static let unknownSide = "unknown"
+
+    var isSideUnknown: Bool { side == Self.unknownSide }
+
+    var isTradableBySymbol: Bool { !isSideUnknown && nonstandard != true && closeRestricted != true }
+
+    var isClosable: Bool {
+        guard isTradableBySymbol, repeatIndex == nil else { return false }
+        if positionKey != nil, assetCategory == .option {
+            guard let available = NumberParser.decimal(from: quantityAvailable), available != 0 else { return false }
+        }
+        return true
+    }
+
     var isShort: Bool {
         switch side?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "short": true
-        case "long": false
+        case "long", Self.unknownSide: false
         default: (NumberParser.decimal(from: quantity) ?? 0) < 0
         }
     }
 
     var signedQuantity: Decimal? {
-        NumberParser.decimal(from: quantity).map { isShort ? -abs($0) : abs($0) }
+        guard !isSideUnknown else { return nil }
+        return NumberParser.decimal(from: quantity).map { isShort ? -abs($0) : abs($0) }
     }
 }

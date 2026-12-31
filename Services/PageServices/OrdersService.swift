@@ -2,6 +2,7 @@ import Foundation
 
 protocol OrdersServicing: Sendable {
     func fetchRecentOrders(context: ActiveAccountContext) async throws -> [AlpacaOrder]
+    func fetchOpenOrders(context: ActiveAccountContext) async throws -> [AlpacaOrder]
     func fetchSymbolOrders(
         symbol: String,
         after: Date?,
@@ -17,6 +18,12 @@ protocol OrdersServicing: Sendable {
     ) async throws -> AlpacaOrder
 }
 
+extension OrdersServicing {
+    func fetchOpenOrders(context: ActiveAccountContext) async throws -> [AlpacaOrder] {
+        try await fetchRecentOrders(context: context).filter { OrderStatusFilter.open.matches($0) }
+    }
+}
+
 struct OrdersService: OrdersServicing {
     private let broker: any BrokerGateway
 
@@ -26,6 +33,10 @@ struct OrdersService: OrdersServicing {
 
     func fetchRecentOrders(context: ActiveAccountContext) async throws -> [AlpacaOrder] {
         try await broker.fetchRecentOrders(context: context)
+    }
+
+    func fetchOpenOrders(context: ActiveAccountContext) async throws -> [AlpacaOrder] {
+        try await broker.fetchOpenOrders(context: context)
     }
 
     func fetchSymbolOrders(

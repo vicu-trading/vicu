@@ -670,7 +670,7 @@ private final class HoldingsByAccount: PortfolioServicing, @unchecked Sendable {
             currentPrice: nil, lastDayPrice: nil, changeToday: nil
         )]
     }
-    func closeOpenPosition(symbolOrAssetID: String, context: ActiveAccountContext) async throws -> AlpacaOrder {
+    func closeOpenPosition(symbolOrAssetID: String, clientOrderID: String, limits: PositionCloseLimits?, context: ActiveAccountContext) async throws -> AlpacaOrder {
         throw APIClientError.emptyResponse
     }
     func fetchPortfolioHistory(

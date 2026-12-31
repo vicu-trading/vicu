@@ -323,6 +323,27 @@ struct VicuAssistantTests {
     }
 
     @Test @MainActor
+    func marketConversationIsClearedOnAccountChange() async {
+        let service = FakeService()
+        service.events = [
+            .context(AssistantContext(sources: [], asOf: nil, conversationID: "c-1")),
+            .delta("Market data"),
+            .done(AssistantDone(outcome: .completed, remainingToday: 4, isFreeQuestionAllowed: true))
+        ]
+        let store = makeStore(service, scope: .market)
+        store.start(task: AssistantLaunch.marketRotationTask)
+        await settle(store)
+        #expect(store.turns.count == 1)
+        store.accountDidChange()
+        await settle(store)
+        #expect(store.turns.isEmpty)
+        #expect(store.ask(question: "What changed?"))
+        await settle(store)
+        #expect(service.requests.count == 2)
+        #expect(service.requests.last?.conversationID == nil)
+    }
+
+    @Test @MainActor
     func anAnswerCutOffMidwayIsKeptAndCanBeRetried() async {
         let service = FakeService()
         service.events = [

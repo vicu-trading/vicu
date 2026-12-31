@@ -19,6 +19,8 @@ final class PortfolioIntelligenceTests: XCTestCase {
         state.applyPrices(["AAPL": 20.5, "TSLA": 11, "AAPL261218C00200000": Decimal(string: "0.2")!, "MSFT": 1])
         XCTAssertEqual(state.positions.map(\.marketValue), ["2050", "-1100", "2000"])
         XCTAssertEqual(state.positions.map(\.unrealizedPL), ["550", "0", nil])
+        XCTAssertNil(state.positions.last?.unrealizedIntradayPL)
+        XCTAssertNil(state.positions.last?.unrealizedIntradayPLPC)
         XCTAssertEqual(state.account?.equity, "3950")
         XCTAssertEqual(state.account?.portfolioValue, "3950")
         XCTAssertEqual(state.account?.longMarketValue, "4050")
@@ -35,6 +37,33 @@ final class PortfolioIntelligenceTests: XCTestCase {
 
         state.applyPositions(reported, fetchedAt: Date().addingTimeInterval(1))
         XCTAssertEqual(state.positions.first?.marketValue, "2000")
+    }
+
+    func testLivePricesRevalueEveryHoldingOfOneSymbol() async {
+        var state = PortfolioState()
+        state.applyAccount(makeAccount(equity: "3000", cash: "0", buyingPower: "0", longMV: "3000", shortMV: "0"))
+        let plain = makePosition(symbol: "AAPL", marketValue: "1000", unrealizedPL: "0", unrealizedPLPC: "0", quantity: "50")
+        let combined = makePosition(symbol: "AAPL", marketValue: "2000", unrealizedPL: "0", unrealizedPLPC: "0", quantity: "100")
+        state.applyPositions([plain, combined].numberingRepeats())
+        state.applyPrices(["AAPL": 21])
+        XCTAssertEqual(state.positions.map(\.marketValue), ["1050", "2100"])
+        XCTAssertEqual(state.account?.equity, "3150")
+
+        let report = await service.analyze(portfolio: state, environment: .paper, locale: enLocale)
+        XCTAssertEqual(report.positionWeightsBySymbol["AAPL"] ?? 0, 1, accuracy: 1e-9)
+        XCTAssertEqual(report.health.concentrationRatio, 1, accuracy: 1e-9)
+    }
+
+    func testConcentrationCombinesLotsBeforeChoosingLargestSymbol() async {
+        var state = PortfolioState()
+        state.applyPositions([
+            makePosition(symbol: "AAPL", marketValue: "3000", unrealizedPL: "50", unrealizedPLPC: nil),
+            makePosition(symbol: "AAPL", marketValue: "2000", unrealizedPL: "40", unrealizedPLPC: nil),
+            makePosition(symbol: "MSFT", marketValue: "4000", unrealizedPL: "10", unrealizedPLPC: nil)
+        ].numberingRepeats())
+        let report = await service.analyze(portfolio: state, environment: .paper, locale: enLocale)
+        XCTAssertEqual(report.health.topHoldingSymbol, "AAPL")
+        XCTAssertEqual(report.health.concentrationRatio, 5.0 / 9.0, accuracy: 1e-9)
     }
 
     func testLivePricesSurviveReverseRefreshOrderAndPruneStaleQuotes() {
@@ -129,8 +158,12 @@ final class PortfolioIntelligenceTests: XCTestCase {
             )
         ]
 
-        let segments = await service.analyze(portfolio: state, environment: .live, locale: enLocale).allocation.segments
-
+        let analysis = await service.analyze(portfolio: state, environment: .live, locale: enLocale)
+        let segments = analysis.allocation.segments
+        XCTAssertNil(analysis.attribution.totalUnrealizedPL)
+        XCTAssertNil(analysis.health.topHoldingSymbol)
+        XCTAssertFalse(analysis.actions.contains { $0.kind == .concentrationRisk })
+        XCTAssertNil(segments.last?.unrealizedPL)
         XCTAssertEqual(segments.map(\.category), [.stock, .option])
         XCTAssertEqual(segments.map(\.weight), [1, 0])
         XCTAssertEqual(segments.map(\.unpricedCount), [0, 1])
@@ -587,6 +620,25 @@ final class PortfolioIntelligenceTests: XCTestCase {
         XCTAssertTrue(snapshot.actions.contains { $0.kind == .marginPressure && $0.severity == .critical })
     }
 
+    func testUnknownBuyingPowerIsNotReadAsZero() async {
+        func analyze(cash: String, buyingPower: String, value: String) async -> PortfolioIntelligenceSnapshot {
+            var state = PortfolioState()
+            state.account = makeAccount(equity: "1000", cash: cash, buyingPower: buyingPower, longMV: value, shortMV: "0")
+            state.positions = [makePosition(symbol: "NVDA", marketValue: value, unrealizedPL: "0", unrealizedPLPC: "0")]
+            return await service.analyze(portfolio: state, environment: .live, locale: enLocale)
+        }
+        let unknown = await analyze(cash: "-100", buyingPower: "", value: "1100")
+        let zero = await analyze(cash: "-100", buyingPower: "0", value: "1100")
+        XCTAssertFalse(unknown.actions.contains { $0.kind == .marginPressure })
+        XCTAssertTrue(zero.actions.contains { $0.kind == .marginPressure && $0.severity == .critical })
+        XCTAssertGreaterThan(unknown.health.liquidityScore, zero.health.liquidityScore)
+
+        let leveraged = await analyze(cash: "-500", buyingPower: "", value: "1500")
+        let card = leveraged.actions.first { $0.kind == .marginPressure }
+        XCTAssertEqual(card?.severity, .attention)
+        XCTAssertEqual(card?.detail.contains(AppFormatter.placeholder), true)
+    }
+
     func testTakeProfitActionUsesClosingSide() async {
         let cases: [(String, String, String, PortfolioAIActionDestination)] = [
             ("NVDA", "us_equity", "short", .trade(symbol: "NVDA", side: .buy)),
@@ -755,6 +807,8 @@ final class PortfolioIntelligenceTests: XCTestCase {
         ]
         let mixedSnapshot = await service.analyze(portfolio: mixed, environment: .live, locale: enLocale)
         XCTAssertEqual(mixedSnapshot.health.winRate ?? -1, 1.0, accuracy: 1e-9)
-        XCTAssertEqual(mixedSnapshot.health.topHoldingSymbol, "NVDA")
+        XCTAssertNil(mixedSnapshot.health.topHoldingSymbol)
+        XCTAssertNil(mixedSnapshot.attribution.totalUnrealizedPL)
+        XCTAssertFalse(mixedSnapshot.actions.contains { $0.kind == .concentrationRisk })
     }
 }

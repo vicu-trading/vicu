@@ -51,7 +51,7 @@ enum NotificationPolicy {
         orderSubmitted order: AlpacaOrder,
         preferences: AppNotificationPreferences
     ) -> Bool {
-        preferences.allows(.tradeOrderSubmitted)
+        !order.rejectedAtSubmission && preferences.allows(.tradeOrderSubmitted)
     }
 
     static func shouldNotify(

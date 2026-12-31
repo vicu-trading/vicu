@@ -155,6 +155,7 @@ struct BrokerLinkChallenge: Sendable, Equatable {
 enum BrokerOAuthTarget: Sendable, Equatable, Hashable {
     case alpaca(TradeEnvironment)
     case longbridge
+    case webull
 
     var provider: BrokerProvider {
         switch self {
@@ -162,6 +163,8 @@ enum BrokerOAuthTarget: Sendable, Equatable, Hashable {
             .alpaca
         case .longbridge:
             .longbridge
+        case .webull:
+            .webull
         }
     }
 
@@ -169,7 +172,7 @@ enum BrokerOAuthTarget: Sendable, Equatable, Hashable {
         switch self {
         case .alpaca(let environment):
             environment
-        case .longbridge:
+        case .longbridge, .webull:
             .live
         }
     }
@@ -180,6 +183,8 @@ enum BrokerOAuthTarget: Sendable, Equatable, Hashable {
             self = .alpaca(environment)
         case .longbridge:
             self = .longbridge
+        case .webull:
+            self = .webull
         }
     }
 }
@@ -479,6 +484,8 @@ struct VicuAuthClient: VicuAuthServicing {
         switch provider {
         case .longbridge:
             return "BROKER_KIND_LONGBRIDGE"
+        case .webull:
+            return "BROKER_KIND_WEBULL"
         case .alpaca:
             throw APIClientError.invalidResponse
         }
@@ -728,7 +735,7 @@ extension VicuAuthClient {
             response = try await connect.post(
                 path: Auth.startLinkAlpacaOAuth, body: StartOAuthRequest(env: Self.protoAlpacaEnv(for: env)), auth: .requiredAppSession
             )
-        case .longbridge:
+        case .longbridge, .webull:
             let request = StartLinkBrokerOAuthRequest(broker: try Self.protoBrokerKind(for: target.provider), theme: Self.protoConsentTheme(for: theme))
             response = try await connect.post(path: Auth.startLinkBrokerOAuth, body: request, auth: .requiredAppSession)
         }
@@ -737,7 +744,7 @@ extension VicuAuthClient {
 
     func finishBrokerLink(_ target: BrokerOAuthTarget, code: String, state: String) async throws -> VicuSession {
         var fields = ["code": code, "state": state]
-        if target.provider == .longbridge { fields["broker"] = try Self.protoBrokerKind(for: .longbridge) }
+        if target.provider != .alpaca { fields["broker"] = try Self.protoBrokerKind(for: target.provider) }
         let path = target.provider == .alpaca ? Auth.linkAlpacaOAuth : Auth.linkBrokerOAuth
         let generation = await sessionCoordinator.currentGeneration()
         let response: UserEnvelopeResponse = try await connect.post(path: path, body: fields, auth: .requiredAppSession)
@@ -776,18 +783,18 @@ extension VicuAuthClient {
     private struct ConnectionList: Decodable {
         struct Connection: Decodable {
             let id: String
-            let publicId: String
-            let provider: String
-            let env: String
-            let accountId: String
+            let publicId: String?
+            let provider: String?
+            let env: String?
+            let accountId: String?
             let label: String?
             let oauthConnected: Bool?
             let createdAt: String?
             let lastUsedAt: String?
 
-            func identity() throws -> VicuLinkedIdentity {
-                guard !id.isEmpty, !publicId.isEmpty, !accountId.isEmpty,
-                      let broker = BrokerProvider(rawValue: provider.replacingOccurrences(of: "BROKER_PROVIDER_", with: "").lowercased()),
+            func identity() throws -> VicuLinkedIdentity? {
+                guard let broker = BrokerProvider.allCases.first(where: { $0.protoName == provider }) else { return nil }
+                guard !id.isEmpty, let publicId, !publicId.isEmpty, let accountId, !accountId.isEmpty, let env,
                       let environment = TradeEnvironment(rawValue: env.replacingOccurrences(of: "ACCOUNT_ENV_", with: "").lowercased()) else {
                     throw APIClientError.invalidResponse
                 }
@@ -803,12 +810,17 @@ extension VicuAuthClient {
         let connections: [Connection]?
     }
 
+    private struct ConnectionsRequest: Encodable, Sendable {
+        let connectionId: String?
+        let knownProviders: [String]
+    }
+
     func connections(removing id: String? = nil) async throws -> VicuSession {
         let generation = await sessionCoordinator.currentGeneration()
         let path = id == nil ? APIPaths.VicuServer.Brokerage.listBrokerConnections : APIPaths.VicuServer.Brokerage.unlinkBrokerConnection
-        let fields = id.map { ["connectionId": $0] } ?? [:]
-        let result: ConnectionList = try await connect.post(path: path, body: fields, auth: .requiredAppSession)
-        let accounts = try (result.connections ?? []).map { try $0.identity() }
+        let request = ConnectionsRequest(connectionId: id, knownProviders: BrokerProvider.allCases.map(\.protoName))
+        let result: ConnectionList = try await connect.post(path: path, body: request, auth: .requiredAppSession)
+        let accounts = try (result.connections ?? []).compactMap { try $0.identity() }
         guard Set(accounts.map(\.id)).count == accounts.count else { throw APIClientError.invalidResponse }
         return try await sessionCoordinator.replaceConnections(accounts, generation: generation, mutation: id != nil)
     }

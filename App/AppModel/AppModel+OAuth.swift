@@ -167,6 +167,7 @@ extension AppModel {
 
     private func linkBroker(_ target: BrokerOAuthTarget, to session: VicuSession, reconnecting id: String?, selectConnected: Bool = false) async throws -> CredentialConnectResult {
         guard session.ready else { return .cancelled }
+        pendingBrokerAccountChoice = false
         let previousSelection = session.connections.isEmpty
             ? nil
             : services.configurationStore.optionalValue(for: session.selectionKey)
@@ -179,11 +180,15 @@ extension AppModel {
         let updated = try await services.account.connections()
         guard updated.userID == session.userID, vicuSession?.userID == session.userID else { return .cancelled }
         let env = id == nil ? linked.authorizedEnvironment(for: target) : session.connections.first { $0.id == id }?.tradeEnvironment
-        let isMismatch = if let id, !session.connections.contains(where: { $0.id == id && $0.oauthConnected }),
-                            updated.connections.contains(where: { item in
-                                item.oauthConnected && item.id != id && item.brokerProvider == target.provider &&
-                                    !session.connections.contains(where: { $0.id == item.id && $0.oauthConnected })
-                            }) {
+        let coversSeveralAccounts = services.brokers.isEnabled(.multiAccountAuthorization, for: target.provider)
+        let reauthorized = updated.connections.first { $0.id == id && $0.oauthConnected }
+        let isMismatch = if let previous = session.connections.first(where: { $0.id == id && $0.oauthConnected }) {
+            (reauthorized?.lastLoginAt.timeIntervalSince(previous.lastLoginAt) ?? 0) <= 0
+        } else if let id, !coversSeveralAccounts || reauthorized == nil,
+                  updated.connections.contains(where: { item in
+                      item.oauthConnected && item.id != id && item.brokerProvider == target.provider &&
+                          !session.connections.contains(where: { $0.id == item.id && $0.oauthConnected })
+                  }) {
             true
         } else {
             false
@@ -220,6 +225,12 @@ extension AppModel {
         if id == nil, target.provider == .longbridge,
            session.connections.isEmpty || paperAccountConnectedPrompt != nil {
             recordLongbridgePaperPromptIfNeeded(authorizedEnvironment: env)
+        }
+        if id == nil, coversSeveralAccounts {
+            let knownIDs = Set(session.connections.map(\.id))
+            pendingBrokerAccountChoice = updated.connectedBrokerIdentities(for: env)
+                .filter { $0.brokerProvider == target.provider && !knownIDs.contains($0.id) }
+                .count > 1
         }
         AppFeedback.play(.authenticated)
         watchlistsStore.noteBrokerReauthorized(identityID: id)
@@ -297,10 +308,13 @@ extension AppModel {
             nil
         }
 
+        let connectionLabel = connection.map {
+            $0.brokerProvider?.namesAccountsByType == true ? $0.accountIDLabel : $0.shortAccountSuffix
+        }
         oauthReconnectPrompt = OAuthReconnectPrompt(
             provider: resolvedProvider,
             environment: resolvedEnv,
-            currentAccountLabel: connection?.shortAccountSuffix ?? currentLabel
+            currentAccountLabel: connectionLabel ?? currentLabel
         )
         oauthReconnectPrompt?.connectionID = connection?.id ?? expiredOAuthIdentity?.id ?? activeAccountContext?.identityID
     }
@@ -533,6 +547,7 @@ extension AppModel {
     ) async {
         let targetEnvironment = selectedEnvironment(updatedSession, fallback: preferredEnvironment)
         emailChallenge = nil
+        pendingBrokerAccountChoice = false
         let generation = nextCredentialOperationGeneration()
         accountNotice = nil
         accessSheet = nil
@@ -554,7 +569,7 @@ extension AppModel {
         recomputeActiveAccountContext()
         if canBrowseMarkets {
             Task { @MainActor [weak self] in
-                await self?.refreshBrokerPrecisions()
+                await self?.refreshBrokerConfiguration()
             }
         }
         if isCredentialBootstrapComplete {
@@ -601,6 +616,7 @@ extension AppModel {
         accessSheet = nil
         accountNotice = nil
         emailChallenge = nil
+        pendingBrokerAccountChoice = false
         showsBrokerManager = false
         vicuSession = nil
         resetInvestmentThemesState()
@@ -699,6 +715,13 @@ extension AppModel {
         }
         pendingPaperAccountPrompt = nil
         paperAccountConnectedPrompt = pending
+    }
+
+    func presentPendingBrokerAccountChoice() {
+        guard pendingBrokerAccountChoice else { return }
+        pendingBrokerAccountChoice = false
+        guard vicuSession?.ready == true else { return }
+        showsBrokerManager = true
     }
 
     func dismissPaperAccountConnectedPrompt() {

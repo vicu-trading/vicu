@@ -17,6 +17,7 @@ struct AlpacaAsset: Codable, Identifiable, Sendable {
     let borrowStatus: String?
     let fractionable: Bool?
     let attributes: [String]?
+    var closeOnly: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -35,6 +36,7 @@ struct AlpacaAsset: Codable, Identifiable, Sendable {
         case borrowStatus = "borrow_status"
         case fractionable
         case attributes
+        case closeOnly = "close_only"
     }
 }
 

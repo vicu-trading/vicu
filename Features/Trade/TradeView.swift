@@ -73,7 +73,7 @@ struct TradeView: View {
             store.updateLocale(app.appLanguage.locale)
             store.setPrecision(app.activeBrokerPrecision)
             store.setAllowsFractionalShares(app.allowsFractionalShares)
-            store.setSupportsBracketOrders(app.isBrokerFeatureEnabled(.bracketOrders))
+            applyBrokerFeatures()
             store.setActiveAccountID(app.activeAccountContext?.identityID)
         }
         .onChange(of: supportsExtendedHours, initial: true) { _, supported in
@@ -87,7 +87,7 @@ struct TradeView: View {
         }
         .onChange(of: app.activeAccountContext) { _, nextContext in
             store.setPrecision(app.activeBrokerPrecision)
-            store.setSupportsBracketOrders(app.isBrokerFeatureEnabled(.bracketOrders))
+            applyBrokerFeatures()
             store.setActiveAccountID(nextContext?.identityID)
         }
         .onChange(of: app.activeAccountContext?.cacheScopeID) { oldScope, newScope in
@@ -109,7 +109,11 @@ struct TradeView: View {
         .modifier(TradeConfirmation(
             state: store.review,
             submit: { snapshot in
-                await store.submit(
+                guard snapshot.marginEnabled == store.isMarginEnabled,
+                      snapshot.submissionOrder.positionKey == store.resolvedSubmissionDraft(for: snapshot.order).positionKey else {
+                    return .failure(L10n.Trade.contextNotLoaded(locale: app.appLanguage.locale))
+                }
+                return await store.submit(
                     snapshot.order,
                     submissionOrder: snapshot.submissionOrder,
                     clientOrderID: snapshot.clientOrderID,
@@ -122,11 +126,27 @@ struct TradeView: View {
         ))
     }
 
+    private func applyBrokerFeatures() {
+        store.setSupportsBracketOrders(app.isBrokerFeatureEnabled(.bracketOrders))
+        store.setSupportsDollarSizing(app.isBrokerFeatureEnabled(.dollarSizing))
+        store.setSupportsExtendedHoursFractionalShares(app.isBrokerFeatureEnabled(.extendedHoursFractionalShares))
+        store.setSendsStockSellIntent(app.isBrokerFeatureEnabled(.stockSellIntent))
+        store.setRequiresCashBuyingPower(app.isBrokerFeatureEnabled(.requiresCashBuyingPower))
+        store.setLimitsFractionalOrders(app.isBrokerFeatureEnabled(.fractionalOrderLimits))
+    }
+
     private func reviewOrder() {
         let validation = store.validation
         if validation.canSubmit {
             AppFeedback.play(.review)
-            store.review.snapshot = TradeOrderConfirmationSnapshot(store: store, environment: app.environment)
+            store.review.present(
+                TradeOrderConfirmationSnapshot(store: store, environment: app.environment),
+                scope: app.activeAccountContext?.cacheScopeID,
+                session: app.pushAlerts.sessionGeneration
+            ) { previous in
+                previous.order == store.draft && previous.environment == app.environment
+                    && previous.marginEnabled == store.isMarginEnabled
+            }
         } else {
             AppFeedback.play(.warning)
             store.message = validation.errors.first

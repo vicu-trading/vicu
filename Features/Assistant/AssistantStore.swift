@@ -158,8 +158,16 @@ final class AssistantStore {
     func select(scope newScope: AssistantScope) {
         guard !newScope.isSameSubject(as: scope) else { return }
         AppFeedback.play(.selection)
-        stop()
         scope = newScope
+        resetConversation()
+    }
+
+    func accountDidChange() {
+        resetConversation()
+    }
+
+    private func resetConversation() {
+        stop()
         turns = []
         followups = []
         previousFollowups = []

@@ -9,7 +9,19 @@ struct LongbridgeModule: BrokerModule {
 
     let brand = BrokerBrand(imageName: "BrokerLongbridge", roundsCorners: true)
 
-    let features: Set<BrokerFeature> = [.longbridgeFunds, .orderLimits, .watchlistImport, .extendedHoursTrading]
+    let features: Set<BrokerFeature> = [
+        .longbridgeFunds,
+        .orderLimits,
+        .watchlistImport,
+        .extendedHoursTrading,
+        .extendedHoursFractionalShares,
+        .dollarSizing,
+        .timeInForceReplacement,
+        .idempotentSubmission,
+        .optionTradingLevels,
+        .completeOrderHistory,
+        .reauthorizationWhileConnected,
+    ]
 
     let environments: [TradeEnvironment] = [.live, .paper]
 

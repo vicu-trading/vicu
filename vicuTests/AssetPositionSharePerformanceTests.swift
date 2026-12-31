@@ -16,7 +16,7 @@ final class AssetPositionSharePerformanceTests: XCTestCase {
         XCTAssertEqual(performance.percent, Decimal(string: "0.25"))
     }
 
-    func testSharePerformanceFallsBackToMarketValueAndCostBasis() {
+    func testSharePerformanceDoesNotEstimateUnreportedProfitOrReturn() {
         let position = makePosition(
             marketValue: "1250.00",
             costBasis: "1000.00",
@@ -26,8 +26,8 @@ final class AssetPositionSharePerformanceTests: XCTestCase {
 
         let performance = AssetPositionSharePerformance.unrealized(position: position)
 
-        XCTAssertEqual(performance.amount, Decimal(string: "250.00"))
-        XCTAssertEqual(performance.percent, Decimal(string: "0.25"))
+        XCTAssertNil(performance.amount)
+        XCTAssertNil(performance.percent)
     }
 
     func testNearZeroNegativePerformanceHasNoDirection() {
@@ -70,6 +70,24 @@ final class AssetPositionSharePerformanceTests: XCTestCase {
         XCTAssertEqual(AssetPositionShareScope.defaultScope(for: position), .position)
     }
 
+    func testDayProfitNeverComesFromMarketMovementEvenWithoutPositionKey() {
+        var position = makePosition(unrealizedPL: "24.50")
+        for key in [nil, "regular"] {
+            position.positionKey = key
+            XCTAssertFalse(AssetPositionSharePerformance.intraday(position: position).hasData)
+            XCTAssertEqual(AssetPositionShareScope.defaultScope(for: position), .position)
+        }
+        position.unrealizedIntradayPL = "-1.60"
+        let amountOnly = AssetPositionSharePerformance.intraday(position: position)
+        XCTAssertEqual(amountOnly.amount, Decimal(string: "-1.60"))
+        XCTAssertNil(amountOnly.percent)
+        position.unrealizedIntradayPL = nil
+        position.unrealizedIntradayPLPC = "-0.007"
+        let ratioOnly = AssetPositionSharePerformance.intraday(position: position)
+        XCTAssertNil(ratioOnly.amount)
+        XCTAssertEqual(ratioOnly.percent, Decimal(string: "-0.007"))
+    }
+
     func testDefaultScopeUsesIntradayWhenIntradayHasMovement() {
         let position = makePosition(
             unrealizedPL: "240.00",
@@ -104,14 +122,14 @@ final class AssetPositionSharePerformanceTests: XCTestCase {
         XCTAssertEqual(AssetPositionShareScope.defaultScope(for: position), .intraday)
     }
 
-    func testShortPositionFallbackPercentPreservesProfitLossSign() {
+    func testReportedShortPositionPerformancePreservesProfitLossSign() {
         let profitableShort = makePosition(
             quantity: "-10",
             side: "short",
             marketValue: "-800.00",
             costBasis: "-1000.00",
-            unrealizedPL: nil,
-            unrealizedPLPC: nil
+            unrealizedPL: "200",
+            unrealizedPLPC: "0.2"
         )
         let gain = AssetPositionSharePerformance.unrealized(position: profitableShort)
         XCTAssertEqual(gain.amount, Decimal(string: "200.00"))
@@ -122,8 +140,8 @@ final class AssetPositionSharePerformanceTests: XCTestCase {
             side: "short",
             marketValue: "-1250.00",
             costBasis: "-1000.00",
-            unrealizedPL: nil,
-            unrealizedPLPC: nil
+            unrealizedPL: "-250",
+            unrealizedPLPC: "-0.25"
         )
         let loss = AssetPositionSharePerformance.unrealized(position: losingShort)
         XCTAssertEqual(loss.amount, Decimal(string: "-250.00"))

@@ -11,6 +11,8 @@ struct PositionDetailView: View {
     @State private var optionSharePayload: OptionStrategySharePayload?
     @State private var underlyingPrice: Double?
     @State private var closeConfirmation: PositionCloseConfirmationSnapshot?
+    @State private var uncertainClose: UnconfirmedSubmission<PositionCloseConfirmationSnapshot>?
+    @State private var optionCloseRequest: OptionTradeRequest?
 
     private let symbol: String
     private let initialPosition: Holding?
@@ -26,8 +28,12 @@ struct PositionDetailView: View {
     }
 
     private var position: Holding? {
-        app.portfolio.positions.first { PositionDisplay.normalizedSymbol($0.symbol) == symbol }
-            ?? (app.portfolio.hasLoadedPositions ? nil : initialPosition)
+        let current = if let initialPosition {
+            app.portfolio.positions.current(initialPosition)
+        } else {
+            app.portfolio.positions.first { PositionDisplay.normalizedSymbol($0.symbol) == symbol }
+        }
+        return current ?? (app.portfolio.hasLoadedPositions ? nil : initialPosition)
     }
 
     private enum ScrollTarget {
@@ -41,10 +47,37 @@ struct PositionDetailView: View {
                     proxy.scrollTo(ScrollTarget.closePosition)
                 }) { snapshot in
                     PositionCloseConfirmationSheet(snapshot: snapshot) {
-                        try await app.closePosition(snapshot.position)
+                        guard let scope = snapshot.accountScope, scope == app.activeAccountContext?.cacheScopeID else {
+                            throw APIClientError.underlying(L10n.string("trade.confirm.environment_changed", locale: app.appLanguage.locale))
+                        }
+                        if let previous = uncertainClose {
+                            guard app.isBrokerFeatureEnabled(.idempotentSubmission),
+                                  previous.snapshot.id == snapshot.id, previous.mayRetry() else {
+                                throw APIClientError.underlying(L10n.string("trade.confirm.retry_unavailable", locale: app.appLanguage.locale))
+                            }
+                        }
+                        let startedAt = uncertainClose?.startedAt ?? .now
+                        do {
+                            let order = try await app.closePosition(snapshot.position, clientOrderID: snapshot.clientOrderID)
+                            guard scope == app.activeAccountContext?.cacheScopeID else { throw CancellationError() }
+                            uncertainClose = nil
+                            return order
+                        } catch {
+                            guard scope == app.activeAccountContext?.cacheScopeID else { throw CancellationError() }
+                            if error.isWriteOutcomeUnknown {
+                                uncertainClose = UnconfirmedSubmission(snapshot: snapshot, startedAt: startedAt)
+                                throw BrokerError.outcomeUnknown
+                            }
+                            if case .brokerRejected? = error as? BrokerError {
+                                uncertainClose = nil
+                                closeConfirmation?.clientOrderID = OrderDraft.newClientOrderID()
+                            }
+                            throw error
+                        }
                     } onClosed: { _ in
                         dismiss()
                     }
+                    .overlay { AppToastOverlay() }
                 }
         }
     }
@@ -99,7 +132,12 @@ struct PositionDetailView: View {
         .onChange(of: app.activeAccountContext?.cacheScopeID) { oldScope, newScope in
             guard oldScope != newScope else { return }
             closeConfirmation = nil
+            uncertainClose = nil
+            optionCloseRequest = nil
             dismiss()
+        }
+        .navigationDestination(item: $optionCloseRequest) { request in
+            OptionTradeView(presentedStore: request.store)
         }
         .sheet(item: $positionSharePayload) { payload in
             AssetPositionShareSheet(payload: payload)
@@ -130,11 +168,19 @@ struct PositionDetailView: View {
                 }
 
                 if position.isUSMarketTradable {
-                    PositionCloseActionButton {
-                        presentCloseConfirmation(for: position)
+                    if position.isClosable {
+                        PositionCloseActionButton {
+                            presentClose(for: position)
+                        }
+                        .adaptiveColumn(.leading)
+                        .id(ScrollTarget.closePosition)
+                    } else {
+                        AppSheetWarningBanner(
+                            message: L10n.PositionDetail.managedByBroker(locale: app.appLanguage.locale),
+                            systemImage: "info.circle"
+                        )
+                        .adaptiveColumn(.leading)
                     }
-                    .adaptiveColumn(.leading)
-                    .id(ScrollTarget.closePosition)
                 }
             }
         } else if loadFailed {
@@ -212,26 +258,55 @@ struct PositionDetailView: View {
         }
     }
 
-    private func presentCloseConfirmation(for position: Holding) {
+    private func presentClose(for position: Holding) {
         guard app.hasCredentials else {
             toastCenter.showErrorMessage(L10n.Credentials.accountRequired(locale: app.appLanguage.locale))
             return
         }
 
+        if position.assetCategory == .option, app.isBrokerFeatureEnabled(.optionLimitClose) {
+            optionCloseRequest = OptionTradeRequest(store: OptionTradeStore(closing: position))
+            return
+        }
+
+        if let previous = uncertainClose {
+            if app.isBrokerFeatureEnabled(.idempotentSubmission), previous.mayRetry(),
+               previous.snapshot.position.id == position.id,
+               previous.snapshot.position.signedQuantity == position.signedQuantity {
+                closeConfirmation = previous.snapshot
+            } else {
+                Task { await confirmCloseAfterRefresh() }
+            }
+            return
+        }
+        confirmClose(of: position)
+    }
+
+    private func confirmCloseAfterRefresh() async {
+        guard !isLoading, await loadPosition(), uncertainClose != nil, closeConfirmation == nil,
+              let position, position.isClosable else { return }
+        uncertainClose = nil
+        confirmClose(of: position)
+    }
+
+    private func confirmClose(of position: Holding) {
         closeConfirmation = PositionCloseConfirmationSnapshot(
             position: position,
-            environment: app.environment
+            environment: app.environment,
+            limitsFractionalOrders: app.isBrokerFeatureEnabled(.fractionalOrderLimits),
+            accountScope: app.activeAccountContext?.cacheScopeID
         )
     }
 
-    private func loadPosition() async {
+    @discardableResult
+    private func loadPosition() async -> Bool {
         guard app.hasCredentials else {
             toastCenter.showErrorMessage(L10n.Credentials.accountRequired(locale: app.appLanguage.locale))
-            return
+            return false
         }
 
         guard !symbol.isEmpty else {
-            return
+            return false
         }
 
         isLoading = true
@@ -240,19 +315,37 @@ struct PositionDetailView: View {
         do {
             try await app.refreshPositions()
             loadFailed = false
+            return true
         } catch where error.isRequestCancellation {
-            return
+            return false
         } catch {
             loadFailed = true
             toastCenter.showError(error, locale: app.appLanguage.locale)
+            return false
         }
     }
 }
 
-private struct PositionCloseConfirmationSnapshot: Identifiable {
+struct PositionCloseConfirmationSnapshot: Identifiable {
     let id = UUID()
+    var clientOrderID = OrderDraft.newClientOrderID()
     let position: Holding
     let environment: TradeEnvironment
+    let limitsFractionalOrders: Bool
+    var accountScope: String? = nil
+
+    var mayExceedFractionalLimit: Bool {
+        guard limitsFractionalOrders, [.stock, .etf].contains(position.assetCategory),
+              let quantity = NumberParser.decimal(from: position.quantity) else { return false }
+        return quantity.isFractional && abs(quantity) > 1
+    }
+
+    func reducedQuantity(in order: AlpacaOrder) -> Decimal? {
+        guard let held = NumberParser.decimal(from: position.quantity),
+              let ordered = NumberParser.decimal(from: order.quantity),
+              ordered > 0, ordered < abs(held) else { return nil }
+        return ordered
+    }
 
     var symbol: String {
         PositionDisplay.normalizedSymbol(position.symbol)
@@ -317,10 +410,8 @@ private struct PositionCloseConfirmationSheet: View {
 
                 AppSheetInfoCard(items: detailItems)
 
-                AppSheetWarningBanner(
-                    message: L10n.PositionDetail.closeSheetMessage(symbol: snapshot.symbol, locale: locale)
-                )
-                .padding(.top, 12)
+                AppSheetWarningBanner(messages: warningMessages)
+                    .padding(.top, 12)
 
                 AppSheetActionButton(
                     title: L10n.PositionDetail.closeConfirmAction(locale: locale),
@@ -330,10 +421,19 @@ private struct PositionCloseConfirmationSheet: View {
                 ) {
                     await submit()
                 }
+                .disabled(snapshot.mayExceedFractionalLimit)
                 .padding(.top, 20)
                 .padding(.bottom, 4)
             }
         }
+    }
+
+    private var warningMessages: [String] {
+        var messages = [L10n.PositionDetail.closeSheetMessage(symbol: snapshot.symbol, locale: locale)]
+        if snapshot.mayExceedFractionalLimit {
+            messages.append(L10n.Trade.fractionalAboveOneShare(locale: locale))
+        }
+        return messages
     }
 
     private var detailItems: [AppSheetInfoItem] {
@@ -373,7 +473,7 @@ private struct PositionCloseConfirmationSheet: View {
     }
 
     private func submit() async {
-        guard !isSubmitting else {
+        guard !isSubmitting, !snapshot.mayExceedFractionalLimit else {
             return
         }
 
@@ -383,19 +483,48 @@ private struct PositionCloseConfirmationSheet: View {
         do {
             let order = try await onConfirm()
             dismiss()
-            showSuccessToastAfterDismissal()
+            showResultAfterDismissal(of: order)
             onClosed(order)
         } catch {
             isSubmitting = false
-            toastCenter.showError(error, locale: locale)
+            if !error.isRequestCancellation { toastCenter.showError(error, locale: locale) }
         }
     }
 
-    private func showSuccessToastAfterDismissal() {
-        Task { @MainActor [toastCenter, symbol = snapshot.symbol, locale = locale] in
-            try? await Task.sleep(for: .milliseconds(320))
-            toastCenter.show(L10n.PositionDetail.closeSubmitted(symbol: symbol, locale: locale))
+    private func showResultAfterDismissal(of order: AlpacaOrder) {
+        let reducedQuantity = snapshot.reducedQuantity(in: order)
+        let message = if let reducedQuantity {
+            L10n.PositionDetail.closeSubmittedPartially(
+                symbol: snapshot.symbol,
+                ordered: quantityText(reducedQuantity),
+                held: quantityText(NumberParser.decimal(from: snapshot.position.quantity).map(abs)),
+                locale: locale
+            )
+        } else {
+            L10n.PositionDetail.closeSubmitted(symbol: snapshot.symbol, locale: locale)
         }
+        Task { @MainActor [toastCenter] in
+            try? await Task.sleep(for: .milliseconds(320))
+            if reducedQuantity == nil {
+                toastCenter.show(message)
+            } else {
+                toastCenter.show(
+                    message,
+                    systemImage: "exclamationmark.triangle.fill",
+                    tone: .warning,
+                    duration: .seconds(4)
+                )
+            }
+        }
+    }
+
+    private func quantityText(_ quantity: Decimal?) -> String {
+        PositionDisplay.quantityText(
+            quantity.map { NSDecimalNumber(decimal: $0).stringValue },
+            assetClass: snapshot.position.assetClass,
+            symbol: snapshot.position.symbol,
+            locale: locale
+        )
     }
 }
 
@@ -832,7 +961,7 @@ private struct PositionDetailSectionModel: Identifiable {
                     id: "side",
                     title: L10n.PositionDetail.side,
                     value: PositionDisplay.sideText(of: position, locale: locale),
-                    systemImage: position.isShort ? "arrow.down.right.circle" : "arrow.up.right.circle",
+                    systemImage: PositionDisplay.sideImage(of: position),
                     valueTint: PositionDisplay.sideTint(of: position)
                 ),
                 PositionDetailRowModel(
@@ -1036,13 +1165,20 @@ enum PositionDisplay {
     }
 
     static func sideText(of position: Holding, locale: Locale) -> String {
-        position.isShort
+        guard !position.isSideUnknown else { return L10n.PositionDetail.sideUnknown(locale: locale) }
+        return position.isShort
             ? L10n.PositionDetail.short(locale: locale)
             : L10n.PositionDetail.long(locale: locale)
     }
 
     static func sideTint(of position: Holding) -> Color {
-        position.isShort ? AppTheme.ColorToken.negative : AppTheme.ColorToken.positive
+        guard !position.isSideUnknown else { return .secondary }
+        return position.isShort ? AppTheme.ColorToken.negative : AppTheme.ColorToken.positive
+    }
+
+    static func sideImage(of position: Holding) -> String {
+        guard !position.isSideUnknown else { return "questionmark.circle" }
+        return position.isShort ? "arrow.down.right.circle" : "arrow.up.right.circle"
     }
 
     static func quantityText(

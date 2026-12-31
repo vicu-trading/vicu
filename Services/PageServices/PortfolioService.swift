@@ -4,7 +4,7 @@ protocol PortfolioServicing: Sendable {
     func fetchAccount(context: ActiveAccountContext) async throws -> AlpacaAccount
     func fetchPortfolio(context: ActiveAccountContext) async throws -> BrokeragePortfolio
     func fetchPositions(context: ActiveAccountContext) async throws -> [Holding]
-    func closeOpenPosition(symbolOrAssetID: String, context: ActiveAccountContext) async throws -> AlpacaOrder
+    func closeOpenPosition(symbolOrAssetID: String, clientOrderID: String, limits: PositionCloseLimits?, context: ActiveAccountContext) async throws -> AlpacaOrder
     func fetchPortfolioHistory(
         range: PortfolioHistoryRange,
         accountCreatedAt: String?,
@@ -31,8 +31,8 @@ struct PortfolioService: PortfolioServicing {
         try await broker.fetchPositions(context: context)
     }
 
-    func closeOpenPosition(symbolOrAssetID: String, context: ActiveAccountContext) async throws -> AlpacaOrder {
-        try await broker.closeOpenPosition(symbolOrAssetID: symbolOrAssetID, context: context)
+    func closeOpenPosition(symbolOrAssetID: String, clientOrderID: String, limits: PositionCloseLimits?, context: ActiveAccountContext) async throws -> AlpacaOrder {
+        try await broker.closeOpenPosition(symbolOrAssetID: symbolOrAssetID, clientOrderID: clientOrderID, limits: limits, context: context)
     }
 
     func fetchPortfolioHistory(

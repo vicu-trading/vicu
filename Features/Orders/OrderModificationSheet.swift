@@ -73,6 +73,10 @@ struct OrderModificationQuote: Equatable, Sendable {
 struct OrderModificationDraft: Identifiable, Sendable {
     let order: AlpacaOrder
     let field: AlpacaOrderPriceField
+    var allowsTimeInForceChange = true
+    var allowsFractionalQuantity = true
+    var restrictClosingQuantity = false
+    var accountScope: String? = nil
 
     var id: String { "\(order.id)-\(field.rawValue)" }
 
@@ -158,7 +162,7 @@ struct OrderModificationDraft: Identifiable, Sendable {
     }
 
     var supportsTimeInForceEditing: Bool {
-        initialTimeInForce != nil && !isOption && !isCrypto && order.extendedHours != true
+        allowsTimeInForceChange && initialTimeInForce != nil && !isOption && !isCrypto && order.extendedHours != true
     }
 
     func maxQuantityFractionDigits(
@@ -174,7 +178,8 @@ struct OrderModificationDraft: Identifiable, Sendable {
         }
         if order.extendedHours == true
             || timeInForce == .gtc
-            || isMultiLegOrder {
+            || isMultiLegOrder
+            || !allowsFractionalQuantity {
             return 0
         }
         if allowsFractionalShares || (NumberParser.decimal(from: initialQuantityText)?.isFractional == true) {
@@ -210,10 +215,14 @@ struct OrderModificationDraft: Identifiable, Sendable {
             guard let qty = NumberParser.decimal(from: trimmedQty), qty > 0 else {
                 return L10n.Orders.invalidQuantity(locale: locale)
             }
-            if isOption && qty.isFractional {
+            if (isOption || !allowsFractionalQuantity) && qty.isFractional {
                 return L10n.Orders.invalidQuantity(locale: locale)
             }
             let quantityChanged = decimalChanged(from: initialQuantityText, to: quantityText)
+            if quantityChanged, restrictClosingQuantity, order.reportedPositionIntent?.isClosing == true,
+               let original = NumberParser.decimal(from: order.quantity), qty > original {
+                return L10n.string("orders.replace.close_quantity_increase", locale: locale)
+            }
             if quantityChanged && filledQuantity > 0 && qty <= filledQuantity {
                 let category = PositionAssetCategory(symbol: order.symbol, assetClass: order.assetClass)
                 let filledText = AppFormatter.quantity(filledQuantity, category: category)
@@ -701,6 +710,10 @@ struct OrderModificationSheet: View {
 
     private func submit() async {
         guard !isSubmitting else { return }
+        guard let scope = draft.accountScope, scope == app.activeAccountContext?.cacheScopeID else {
+            dismiss()
+            return
+        }
         focusedField = nil
 
         guard let request = draft.makeReplaceRequest(
@@ -719,10 +732,24 @@ struct OrderModificationSheet: View {
 
         do {
             let replaced = try await app.replaceOrder(draft.order, request: request)
-            toastCenter.show(L10n.Orders.priceReplacedToast(symbol: draft.order.symbol, locale: locale))
+            guard scope == app.activeAccountContext?.cacheScopeID else { return }
+            if replaced.rejectedAtSubmission {
+                toastCenter.showErrorMessage(L10n.string("trade.submission.rejected", locale: locale))
+            } else if replaced.normalizedStatus == "pending_replace" {
+                toastCenter.show(L10n.string("orders.replace.pending", locale: locale), systemImage: "clock", tone: .warning)
+            } else if replaced.confirmsReplacement(request) {
+                toastCenter.show(L10n.Orders.priceReplacedToast(symbol: draft.order.symbol, locale: locale))
+            } else {
+                toastCenter.show(
+                    L10n.format("orders.replace.unconfirmed", locale: locale, OrderDisplay.statusText(replaced.status, locale: locale)),
+                    systemImage: "exclamationmark.triangle.fill",
+                    tone: .warning
+                )
+            }
             onReplaced?(replaced)
             dismiss()
         } catch {
+            guard scope == app.activeAccountContext?.cacheScopeID else { return }
             toastCenter.showError(error, locale: locale)
         }
     }

@@ -23,7 +23,7 @@ struct HomeUnderlyingHolding: Equatable {
         }
         let coveredSymbols = Set(strategy.legs.map(\.input.symbol))
         let allPositionsCovered = positions.allSatisfy { position in
-            coveredSymbols.contains(OCCOptionSymbol(position.symbol)?.symbol ?? position.symbol.uppercased())
+            position.isTradableBySymbol && coveredSymbols.contains(OCCOptionSymbol(position.symbol)?.symbol ?? position.symbol.uppercased())
         }
         return allPositionsCovered ? strategy : nil
     }
@@ -210,7 +210,7 @@ enum HomeHoldingsSegments {
             let value = remainder.reduce(Decimal.zero) { $0 + $1.value }
             let remainderPLs = remainder.compactMap(\.unrealizedPL)
             let unpricedCount = remainder.reduce(0) { $0 + $1.unpricedCount }
-            let unrealizedPL: Double? = remainderPLs.isEmpty || unpricedCount > 0
+            let unrealizedPL: Double? = remainderPLs.count != remainder.count || unpricedCount > 0
                 ? nil
                 : NSDecimalNumber(decimal: remainderPLs.reduce(Decimal.zero, +)).doubleValue
             segments.append(
@@ -771,7 +771,7 @@ struct HomeHoldingsRingCard: View {
 
     static func subtitle(for holding: HomeUnderlyingHolding, locale: Locale) -> String {
         var parts: [String] = []
-        if let stock = holding.stock {
+        for stock in holding.positions where stock.assetCategory != .option {
             parts.append(quantityText(for: stock, locale: locale))
         }
 

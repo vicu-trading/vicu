@@ -545,6 +545,167 @@ final class FeedbackTests: XCTestCase {
     }
 
     @MainActor
+    func testReplacementEventuallyAcceptsBrokerValuesAndExpiresMissingRows() throws {
+        let clock = ContinuousClock.now
+        let request = AlpacaReplaceOrderRequest(
+            qty: nil, notional: nil, time_in_force: nil, limit_price: "10.5", stop_price: nil, trail: nil, client_order_id: nil
+        )
+        let service = FeedbackOrdersService()
+        try service.set("1", status: "pending_replace", at: .now, limit: "10.5")
+        let pending = try XCTUnwrap(service.orders["1"])
+        try service.set("1", status: "new", at: .now)
+        let unchanged = try XCTUnwrap(service.orders["1"])
+        var portfolio = PortfolioState()
+        portfolio.orders = [pending]
+        portfolio.pendingReplacements["1"] = PendingOrderReplacement(request: request, now: clock)
+        var missing = portfolio
+        missing.applyOrders([], now: clock)
+        XCTAssertEqual(missing.orders.first?.normalizedStatus, "pending_replace")
+        missing.applyOrders([], now: clock.advanced(by: .seconds(10)))
+        XCTAssertTrue(missing.orders.isEmpty)
+        XCTAssertTrue(missing.pendingReplacements.isEmpty)
+        portfolio.applyOrders([unchanged], now: clock.advanced(by: .seconds(10)))
+        XCTAssertEqual(portfolio.orders.first?.normalizedStatus, "new")
+        XCTAssertEqual(portfolio.orders.first?.limitPrice, "10")
+        XCTAssertTrue(portfolio.pendingReplacements.isEmpty)
+        XCTAssertFalse(unchanged.confirmsReplacement(request))
+        for status in ["canceled", "cancelled", "filled", "expired", "rejected", "pending_replace"] {
+            try service.set("1", status: status, at: .now, limit: "10.50")
+            XCTAssertFalse(try XCTUnwrap(service.orders["1"]).confirmsReplacement(request))
+        }
+        try service.set("1", status: "new", at: .now, limit: "10.50")
+        XCTAssertTrue(try XCTUnwrap(service.orders["1"]).confirmsReplacement(request))
+    }
+
+    @MainActor
+    func testDetailsArrivingDuringListRefreshPreserveOtherOrders() throws {
+        func order(_ id: String, day: Int, status: String = "new") throws -> AlpacaOrder {
+            try JSONDecoder().decode(AlpacaOrder.self, from: JSONEncoder().encode([
+                "id": id, "symbol": "AAPL", "status": status, "submitted_at": "2026-12-0\(day)T15:00:00Z"
+            ]))
+        }
+        var portfolio = PortfolioState()
+        portfolio.orders = [
+            try order("old", day: 1, status: "filled"),
+            try order("missing", day: 3),
+            try order("placed", day: 9)
+        ]
+        portfolio.applyOrders(
+            [try order("a", day: 8), try order("removed", day: 6), try order("b", day: 4), try order("old", day: 1)],
+            preserving: ["old", "missing", "removed", "placed"]
+        )
+        XCTAssertEqual(portfolio.orders.map(\.id), ["placed", "a", "b", "missing", "old"])
+        XCTAssertEqual(portfolio.orders.last?.status, "filled")
+
+        let request = AlpacaReplaceOrderRequest(
+            qty: nil, notional: nil, time_in_force: nil, limit_price: "10.5", stop_price: nil, trail: nil, client_order_id: nil
+        )
+        portfolio.pendingReplacements["b"] = PendingOrderReplacement(request: request)
+        portfolio.applyOrders([try order("a", day: 8), try order("old", day: 1)])
+        XCTAssertEqual(portfolio.orders.map(\.id), ["a", "b", "old"])
+    }
+
+    func testOnlyRequestsThatMayHaveArrivedAreUnknown() {
+        func server(_ status: Int) -> VicuServerError {
+            .connectError(statusCode: status, code: nil, message: "", reason: nil, metadata: [:])
+        }
+        let unknown: [Error] = [
+            BrokerError.outcomeUnknown, CancellationError(), APIClientError.cancelled, APIClientError.invalidResponse,
+            APIClientError.decodingFailed(type: "", message: ""), APIClientError.transport(URLError(.timedOut)),
+            URLError(.networkConnectionLost), server(500), server(503), server(504)
+        ]
+        for error in unknown { XCTAssertTrue(error.isWriteOutcomeUnknown, "\(error)") }
+        let settled: [Error] = [
+            BrokerError.brokerRejected(message: ""), OrderDraftError.conflictingSize, APIClientError.underlying(""),
+            APIClientError.transport(URLError(.notConnectedToInternet)), URLError(.cannotConnectToHost),
+            VicuServerError.unauthenticatedSession, server(401), server(404), server(409), server(429)
+        ]
+        for error in settled { XCTAssertFalse(error.isWriteOutcomeUnknown, "\(error)") }
+    }
+
+    @MainActor
+    func testRefusalSettlesTheOrderOnlyWhereItsIDIsRemembered() async throws {
+        func submit(_ provider: BrokerProvider, failingWith error: Error) async -> TradeSubmitResult {
+            let app = makeApp(orders: FeedbackOrdersService(), provider: provider, trade: RefusingTradeService(error: error))
+            app.environment = .paper
+            return await app.submit(OrderDraft(), clientOrderID: "id", confirmedEnvironment: .paper)
+        }
+        let refusal = BrokerError.brokerRejected(message: "no")
+        guard case .rejected = await submit(.webull, failingWith: refusal) else {
+            return XCTFail("a final refusal kept its order id")
+        }
+        guard case .failure = await submit(.alpaca, failingWith: refusal) else {
+            return XCTFail("a refused repeat says nothing about the first order")
+        }
+        let offline = APIClientError.transport(URLError(.notConnectedToInternet))
+        guard case .failure = await submit(.webull, failingWith: offline) else {
+            return XCTFail("an unsent order was reported as unknown")
+        }
+    }
+
+    @MainActor
+    func testUnconfirmedTradeReusesItsIDWithinOneAccountAndSession() {
+        struct Draft: Identifiable { let id: String }
+        let clock = ContinuousClock.now
+        let state = TradeReviewState<Draft>()
+        func present(_ id: String, scope: String = "a", session: Int = 1, matching: String? = nil) -> String? {
+            state.present(Draft(id: id), scope: scope, session: session) { $0.id == matching }
+            return state.snapshot?.id
+        }
+        let first = Draft(id: "first")
+        _ = present("first")
+        state.record(.uncertain(""), for: first, startedAt: clock)
+        XCTAssertEqual(present("second", matching: "first"), "first")
+        XCTAssertEqual(state.unconfirmed(for: first)?.mayRetry(at: clock.advanced(by: .seconds(30))), true)
+        XCTAssertEqual(state.unconfirmed(for: first)?.mayRetry(at: clock.advanced(by: .seconds(600))), false)
+        state.record(.failure(""), for: first, startedAt: clock)
+        XCTAssertNotNil(state.unconfirmed(for: first))
+
+        let edited = Draft(id: "edited")
+        XCTAssertEqual(present("edited"), "edited")
+        state.record(.uncertain(""), for: edited, startedAt: clock)
+        XCTAssertEqual(present("next", matching: "first"), "first")
+        state.record(.rejected(""), for: edited, startedAt: clock)
+        XCTAssertEqual(present("next", matching: "first"), "first")
+        XCTAssertEqual(present("next", matching: "edited"), "next")
+        state.record(.rejected(""), for: first, startedAt: clock)
+        XCTAssertEqual(present("next", matching: "first"), "next")
+
+        state.record(.uncertain(""), for: first, startedAt: clock)
+        XCTAssertEqual(present("other", scope: "b", matching: "first"), "other")
+        XCTAssertNil(state.unconfirmed(for: first))
+        state.record(.uncertain(""), for: first, startedAt: clock)
+        XCTAssertEqual(present("later", scope: "b", session: 2, matching: "first"), "later")
+        XCTAssertNil(state.unconfirmed(for: first))
+    }
+
+    @MainActor
+    func testPendingReplacementWaitsForMatchingPushOrManualRead() async throws {
+        let request = AlpacaReplaceOrderRequest(
+            qty: nil, notional: nil, time_in_force: nil, limit_price: "10.5", stop_price: nil, trail: nil, client_order_id: nil
+        )
+        let sink = useSharedRecorder(identity: "id-1")
+        let orders = FeedbackOrdersService()
+        let app = makeApp(orders: orders, provider: .webull)
+        try orders.set("1", status: "new", at: .now)
+        let order = try XCTUnwrap(orders.orders["1"])
+        try orders.set("1", status: "pending_replace", at: .now, limit: "10.50")
+        _ = try await app.replaceOrder(order, request: request)
+        XCTAssertTrue(sink.patterns.isEmpty)
+        XCTAssertEqual(orders.reads, 0)
+        try orders.set("1", status: "new", at: .now)
+        let stale = try await app.fetchOrderDetail(orderID: "1")
+        XCTAssertEqual(stale.normalizedStatus, "pending_replace")
+        XCTAssertEqual(stale.limitPrice, "10.50")
+        try orders.set("1", status: "new", at: .now, limit: "10.50")
+        await app.applyOrderUpdates(.init(isLive: true, frames: [try update("1", "new")]))
+        XCTAssertEqual(app.portfolio.orders.first?.normalizedStatus, "new")
+        XCTAssertEqual(app.portfolio.orders.first?.limitPrice, "10.50")
+        XCTAssertTrue(app.portfolio.pendingReplacements.isEmpty)
+        XCTAssertEqual(sink.patterns.map(\.sound), [.latch])
+    }
+
+    @MainActor
     private func useSharedRecorder(identity: String) -> FeedbackRecorder {
         let sink = FeedbackRecorder()
         let previous = AppFeedback.shared
@@ -556,11 +717,15 @@ final class FeedbackTests: XCTestCase {
     }
 
     @MainActor
-    private func makeApp(orders: FeedbackOrdersService) -> AppModel {
-        let app = AppModel(services: .testing(orders: orders))
-        app.activeAccountContext = ActiveAccountContext(
-            environment: .paper, brokerProvider: .alpaca, identityID: "id-1", brokerAccountID: "acct-1", displayLabel: "1234"
+    private func makeApp(
+        orders: FeedbackOrdersService, provider: BrokerProvider = .alpaca, trade: (any TradeServicing)? = nil
+    ) -> AppModel {
+        let app = AppModel(services: .testing(orders: orders, trade: trade))
+        let context = ActiveAccountContext(
+            environment: .paper, brokerProvider: provider, identityID: "id-1", brokerAccountID: "acct-1", displayLabel: "1234"
         )
+        app.activeAccountContext = context
+        app.brokerRuntime.activate(context, precision: app.activeBrokerPrecision)
         app.hasCredentials = true
         return app
     }
@@ -586,9 +751,20 @@ final class FeedbackTests: XCTestCase {
     }
 }
 
+private struct RefusingTradeService: TradeServicing {
+    let error: Error
+    func fetchAccount(context: ActiveAccountContext) async throws -> AlpacaAccount { throw error }
+    func fetchOpenPosition(symbolOrAssetID: String, context: ActiveAccountContext) async throws -> Holding? { throw error }
+    func submitOrder(_ draft: OrderDraft, clientOrderID: String?, context: ActiveAccountContext) async throws -> AlpacaOrder {
+        throw error
+    }
+}
+
 private final class FeedbackOrdersService: OrdersServicing, @unchecked Sendable {
     var orders: [String: AlpacaOrder] = [:]
     var failure: Error?
+    var reads = 0
+    var onRead: (Int) -> Void = { _ in }
 
     func set(_ id: String, status: String, at date: Date, limit: String = "10") throws {
         let stamp = date.ISO8601Format()
@@ -603,6 +779,11 @@ private final class FeedbackOrdersService: OrdersServicing, @unchecked Sendable 
         symbol: String, after: Date?, limit: Int, context: ActiveAccountContext
     ) async throws -> [AlpacaOrder] { [] }
     func fetchOrder(id: String, nested: Bool, context: ActiveAccountContext) async throws -> AlpacaOrder {
+        reads += 1
+        onRead(reads)
+        return try stored(id)
+    }
+    private func stored(_ id: String) throws -> AlpacaOrder {
         guard let order = orders[id] else { throw APIClientError.emptyResponse }
         return order
     }
@@ -611,7 +792,7 @@ private final class FeedbackOrdersService: OrdersServicing, @unchecked Sendable 
     }
     func replaceOrder(
         id: String, request: AlpacaReplaceOrderRequest, context: ActiveAccountContext
-    ) async throws -> AlpacaOrder { try await fetchOrder(id: id, nested: false, context: context) }
+    ) async throws -> AlpacaOrder { try stored(id) }
 }
 
 @MainActor

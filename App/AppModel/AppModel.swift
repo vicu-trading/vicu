@@ -36,6 +36,10 @@ final class AppModel: AssetDetailServicing {
                     emailChallenge = nil
                 }
             }
+            if oldValue?.userID != vicuSession?.userID {
+                connectableBrokers = []
+                failedToLoadConnectableBrokers = false
+            }
             if let vicuSession { rememberPasskeyLogin(for: vicuSession) }
         }
     }
@@ -65,6 +69,7 @@ final class AppModel: AssetDetailServicing {
     var brokerConnectPrompt: BrokerConnectPrompt?
     var paperAccountConnectedPrompt: PaperAccountConnectedPrompt?
     @ObservationIgnored var pendingPaperAccountPrompt: PaperAccountConnectedPrompt?
+    @ObservationIgnored var pendingBrokerAccountChoice = false
     @ObservationIgnored var isRenewingGuestSession = false
     @ObservationIgnored var needsGuestRenewal = false
     @ObservationIgnored var lastGuestRenewalAttemptAt: Date?
@@ -137,6 +142,10 @@ final class AppModel: AssetDetailServicing {
         }
     }
     var brokerPrecisions: [BrokerProvider: BrokerPrecision] = BrokerPrecision.defaultMap
+    private(set) var connectableBrokers: [BrokerProvider] = []
+    private(set) var isLoadingConnectableBrokers = false
+    private(set) var failedToLoadConnectableBrokers = false
+    @ObservationIgnored private var brokerListGeneration = 0
     var cachedMarketOverview: MarketOverview?
     var isMarketOverviewFromStaleCache = false
     var themeCatalog: [InvestmentTheme] = []
@@ -188,6 +197,7 @@ final class AppModel: AssetDetailServicing {
     @ObservationIgnored var accountRefreshGeneration = 0
     @ObservationIgnored var positionsRefreshGeneration = 0
     @ObservationIgnored var ordersRefreshGeneration = 0
+    @ObservationIgnored var ordersChangedDuringRefresh: Set<String>?
     @ObservationIgnored var historyRefreshGeneration = 0
     @ObservationIgnored var holdingPriceFollowerCount = 0
     @ObservationIgnored var holdingPriceFeedScope: [String] = []
@@ -403,6 +413,36 @@ final class AppModel: AssetDetailServicing {
 
     func applyBrokerPrecision(_ rule: BrokerPrecision, for provider: BrokerProvider) {
         applyBrokerPrecisions([provider: rule])
+    }
+
+    func refreshBrokerConfiguration() async {
+        async let precisions: Void = refreshBrokerPrecisions()
+        async let brokers: Void = refreshConnectableBrokers()
+        _ = await (precisions, brokers)
+    }
+
+    func refreshConnectableBrokers() async {
+        guard canBrowseMarkets else { return }
+        brokerListGeneration &+= 1
+        let generation = brokerListGeneration
+        let userID = vicuSession?.userID
+        isLoadingConnectableBrokers = true
+        defer {
+            if generation == brokerListGeneration { isLoadingConnectableBrokers = false }
+        }
+        let listed: [BrokerProvider]
+        do {
+            listed = try await services.brokerage.listConnectableBrokers()
+        } catch let error as VicuServerError where error.isUnimplemented {
+            listed = BrokerProvider.defaultConnectable
+        } catch {
+            guard !error.isRequestCancellation, generation == brokerListGeneration, userID == vicuSession?.userID else { return }
+            failedToLoadConnectableBrokers = true
+            return
+        }
+        guard generation == brokerListGeneration, userID == vicuSession?.userID else { return }
+        failedToLoadConnectableBrokers = false
+        connectableBrokers = BrokerProvider.connectable(from: listed)
     }
 
     func refreshBrokerPrecisions() async {

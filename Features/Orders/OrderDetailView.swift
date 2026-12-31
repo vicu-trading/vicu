@@ -8,6 +8,10 @@ private struct OrderSyncState: Hashable {
     let limitPrice: String?
     let stopPrice: String?
     let updatedAt: String?
+    let isReadOnly: Bool
+    let positionIntent: String?
+    let nonstandard: Bool?
+    let contractMultiplier: String?
 
     init(_ order: AlpacaOrder) {
         status = order.status
@@ -17,12 +21,17 @@ private struct OrderSyncState: Hashable {
         limitPrice = order.limitPrice
         stopPrice = order.stopPrice
         updatedAt = order.updatedAt
+        isReadOnly = order.isReadOnly
+        positionIntent = order.positionIntent
+        nonstandard = order.nonstandard
+        contractMultiplier = order.contractMultiplier
     }
 }
 
 struct OrderDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppToastCenter.self) private var toastCenter
+    @Environment(\.dismiss) private var dismiss
     @State private var order: AlpacaOrder
     @State private var loadState: LoadState<AlpacaOrder>
     @State private var isAdditionalExpanded = false
@@ -59,6 +68,7 @@ struct OrderDetailView: View {
     }
 
     private var resolvedCurrentPrice: Decimal? {
+        guard order.nonstandard != true else { return nil }
         if let liveMarketPrice, liveMarketPrice > 0 {
             return liveMarketPrice
         }
@@ -77,7 +87,7 @@ struct OrderDetailView: View {
             return nil
         }
         if let position = app.portfolio.positions.first(where: {
-            $0.symbol.caseInsensitiveCompare(order.symbol) == .orderedSame
+            $0.isTradableBySymbol && $0.symbol.caseInsensitiveCompare(order.symbol) == .orderedSame
         }),
            let price = NumberParser.decimal(from: position.currentPrice),
            price > 0 {
@@ -87,13 +97,7 @@ struct OrderDetailView: View {
     }
 
     private var currentPositionQuantity: Decimal? {
-        if let position = app.portfolio.positions.first(where: {
-            $0.symbol.caseInsensitiveCompare(order.symbol) == .orderedSame
-        }),
-           let quantity = position.signedQuantity {
-            return quantity
-        }
-        return app.portfolio.hasLoadedPositions ? 0 : nil
+        app.portfolio.heldQuantity(of: order.symbol)
     }
 
     private var mergedSymbolOrders: [AlpacaOrder] {
@@ -110,6 +114,7 @@ struct OrderDetailView: View {
     }
 
     private var symbolHistoryMayBeTruncated: Bool {
+        guard app.isBrokerFeatureEnabled(.completeOrderHistory) else { return true }
         if hasLoadedSymbolOrders {
             return symbolOrders.count >= AppModel.symbolOrdersFetchLimit
         }
@@ -167,7 +172,7 @@ struct OrderDetailView: View {
     }
 
     private var performanceInputs: OrderPerformanceInputs? {
-        if order.isMultiLegOptionOrder {
+        if order.nonstandard == true || order.isMultiLegOptionOrder {
             return nil
         }
         if hasFilledExecution {
@@ -192,7 +197,7 @@ struct OrderDetailView: View {
     }
 
     private var expectsPerformanceCard: Bool {
-        if order.isMultiLegOptionOrder {
+        if order.nonstandard == true || order.isMultiLegOptionOrder {
             return false
         }
         if hasFilledExecution {
@@ -310,6 +315,15 @@ struct OrderDetailView: View {
                         .adaptiveColumn(.leading)
                     }
 
+                    if order.isWorkingReadOnly {
+                        AppSheetWarningBanner(
+                            message: L10n.Orders.managedByBroker(locale: locale),
+                            systemImage: "info.circle"
+                        )
+                        .formPositionMarker("managedByBroker")
+                        .adaptiveColumn(.trailing)
+                    }
+
                     OrderDetailCard(fields: primaryFields)
                         .formPositionMarker("fields")
                         .adaptiveColumn(.trailing)
@@ -364,7 +378,14 @@ struct OrderDetailView: View {
                 PageOverflowMenu(title: L10n.Orders.actionMenu(locale: locale)) {
                     if order.supportsPriceReplacement, let field = order.editablePriceField {
                         Button {
-                            activeActionSheet = .replacePrice(OrderModificationDraft(order: order, field: field))
+                            activeActionSheet = .replacePrice(OrderModificationDraft(
+                                order: order,
+                                field: field,
+                                allowsTimeInForceChange: app.isBrokerFeatureEnabled(.timeInForceReplacement),
+                                allowsFractionalQuantity: !app.isBrokerFeatureEnabled(.fractionalOrderLimits),
+                                restrictClosingQuantity: app.isBrokerFeatureEnabled(.guardedPositionClose),
+                                accountScope: app.activeAccountContext?.cacheScopeID
+                            ))
                         } label: {
                             Label(L10n.Orders.replacePrice(locale: locale), systemImage: "pencil")
                         }
@@ -376,7 +397,7 @@ struct OrderDetailView: View {
                         }
 
                         Button(role: .destructive) {
-                            activeActionSheet = .cancelOrder(OrderCancellationDraft(order: order))
+                            activeActionSheet = .cancelOrder(OrderCancellationDraft(order: order, account: app.activeAccountContext))
                         } label: {
                             Label(L10n.Orders.cancelOrder(locale: locale), systemImage: "xmark.circle")
                         }
@@ -396,7 +417,7 @@ struct OrderDetailView: View {
                     }
                 case .cancelOrder(let draft):
                     OrderCancellationConfirmationSheet(draft: draft) {
-                        await cancelCurrentOrder(draft.order)
+                        await cancelCurrentOrder(draft)
                     }
                 }
             }
@@ -409,19 +430,27 @@ struct OrderDetailView: View {
         .task(id: order.id) {
             await loadOrder()
         }
+        .onChange(of: app.activeAccountContext?.cacheScopeID) {
+            activeActionSheet = nil
+            dismiss()
+        }
         .task(id: latestSyncState) {
             await reloadIfOutdated()
         }
     }
 
-    private func cancelCurrentOrder(_ targetOrder: AlpacaOrder) async -> Bool {
+    private func cancelCurrentOrder(_ draft: OrderCancellationDraft) async -> Bool {
+        guard let account = draft.account, app.isCurrentAccountContext(account) else { return false }
+        let targetOrder = app.portfolio.orders.first { $0.id == draft.order.id } ?? draft.order
         do {
             try await app.cancelOrder(targetOrder)
+            guard app.isCurrentAccountContext(account) else { return false }
             let symbol = OrderOptionStrategy.underlyingSymbol(of: targetOrder) ?? targetOrder.symbol
             toastCenter.show(L10n.Orders.cancelRequestedToast(symbol: symbol, locale: locale))
             await loadOrder()
             return true
         } catch {
+            guard app.isCurrentAccountContext(account) else { return false }
             toastCenter.showError(error, locale: locale)
             return false
         }
@@ -627,7 +656,7 @@ struct OrderDetailView: View {
             return nil
         }
 
-        let multiplier: Decimal = isOptionOrder ? 100 : 1
+        guard let multiplier = order.notionalMultiplier else { return nil }
 
         if let filledQty = NumberParser.decimal(from: order.filledQuantity),
            filledQty > 0,
@@ -928,7 +957,7 @@ struct OrderDetailView: View {
         }
 
         let isFilled = (NumberParser.decimal(from: targetOrder.filledQuantity) ?? 0) > 0
-        guard isFilled, !targetOrder.isMultiLegOptionOrder else {
+        guard isFilled, targetOrder.nonstandard != true, !targetOrder.isMultiLegOptionOrder else {
             return nil
         }
 
@@ -966,6 +995,7 @@ struct OrderDetailView: View {
     }
 
     private func fetchLiveMarketPrice(for targetOrder: AlpacaOrder) async -> Decimal? {
+        guard targetOrder.nonstandard != true else { return nil }
         if let resolved = OrderOptionStrategy.resolve(targetOrder) {
             let strategy = resolved.closing(app.portfolio.closingCombinationIDs.contains(targetOrder.id))
             guard strategy.supportsPayoffChart, !strategy.isExpired() else {
@@ -1137,7 +1167,7 @@ enum OrderPerformanceSnapshot: Equatable {
         historyMayBeTruncated: Bool = false,
         now: Date = Date()
     ) -> OrderPerformanceSnapshot? {
-        guard !order.isMultiLegOptionOrder else {
+        guard order.nonstandard != true, !order.isMultiLegOptionOrder else {
             return nil
         }
         let intents = positionIntents(
@@ -1145,9 +1175,8 @@ enum OrderPerformanceSnapshot: Equatable {
             symbolOrders: symbolOrders,
             currentPositionQuantity: currentPositionQuantity
         )
-        let symbolOrders = symbolOrders.filter { !$0.isMultiLegOptionOrder }
-        let isOption = order.assetClass?.lowercased() == "us_option" || order.symbol.count > 10
-        let multiplier: Decimal = isOption ? 100 : 1
+        let symbolOrders = symbolOrders.filter { $0.nonstandard != true && !$0.isMultiLegOptionOrder }
+        guard let multiplier = order.notionalMultiplier else { return nil }
 
         if let filledQty = NumberParser.decimal(from: order.filledQuantity),
            filledQty > quantityDustThreshold,
@@ -1601,6 +1630,8 @@ struct OrderPerformanceInputs: Equatable {
         let assetClass: String?
         let side: String?
         let positionIntent: String?
+        let nonstandard: Bool?
+        let contractMultiplier: String?
         let status: String?
         let filledQuantity: String?
         let filledAveragePrice: String?
@@ -1617,6 +1648,8 @@ struct OrderPerformanceInputs: Equatable {
             assetClass = order.assetClass
             side = order.side
             positionIntent = order.positionIntent
+            nonstandard = order.nonstandard
+            contractMultiplier = order.contractMultiplier
             status = order.status
             filledQuantity = order.filledQuantity
             filledAveragePrice = order.filledAveragePrice
@@ -2550,7 +2583,7 @@ enum OrderDisplay {
             L10n.Orders.Detail.statusStopped(locale: locale)
         case "suspended":
             L10n.Orders.Detail.statusSuspended(locale: locale)
-        case "canceled":
+        case "canceled", "cancelled":
             L10n.Orders.Detail.statusCanceled(locale: locale)
         case "expired":
             L10n.Orders.Detail.statusExpired(locale: locale)

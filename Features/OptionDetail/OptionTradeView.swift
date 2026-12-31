@@ -217,7 +217,13 @@ struct OptionTradeView: View {
 
         store.message = nil
         AppFeedback.play(.review)
-        store.review.snapshot = OptionTradeConfirmationSnapshot(store: store, environment: app.environment)
+        store.review.present(
+            OptionTradeConfirmationSnapshot(store: store, environment: app.environment),
+            scope: app.activeAccountContext?.cacheScopeID,
+            session: app.pushAlerts.sessionGeneration
+        ) { previous in
+            previous.order == store.draft && previous.environment == app.environment
+        }
     }
 
     private func showErrorMessage(_ message: String?) {
@@ -256,8 +262,17 @@ final class OptionTradeStore {
     private(set) var account: AlpacaAccount? {
         didSet { refreshDerivedState() }
     }
+    private var confirmedPositionKey: String?
+    @ObservationIgnored private var loadGeneration = 0
     private(set) var position: Holding? {
-        didSet { refreshDerivedState() }
+        didSet {
+            let key = intent.isClosing ? (confirmedPositionKey ?? position?.positionKey) : nil
+            if draft.positionKey != key {
+                draft.positionKey = key
+            } else {
+                refreshDerivedState()
+            }
+        }
     }
     private(set) var underlyingPosition: Holding? {
         didSet { refreshDerivedState() }
@@ -267,6 +282,11 @@ final class OptionTradeStore {
         didSet { refreshDerivedState() }
     }
     private(set) var isLoading = false {
+        didSet { refreshDerivedState() }
+    }
+    private var requiresCashBuyingPower = false
+    private var uncommittedShares: Decimal?
+    private(set) var reportsTradingLevels = true {
         didSet { refreshDerivedState() }
     }
     var isSubmitting = false
@@ -299,6 +319,20 @@ final class OptionTradeStore {
         self.draft = draft
         refreshDerivedState()
         fillDefaultLimitPriceIfNeeded()
+    }
+
+    convenience init(closing holding: Holding) {
+        self.init(
+            contractSymbol: holding.symbol,
+            initialIntent: holding.isShort ? .buyToClose : .sellToClose,
+            initialSnapshotModel: nil
+        )
+        confirmedPositionKey = holding.positionKey
+        draft.positionKey = holding.positionKey
+        let quantity = holding.quantityAvailable ?? (holding.positionKey == nil ? holding.quantity : nil)
+        if let available = NumberParser.decimal(from: quantity), available != 0 {
+            setContractsText(Self.displayWholeNumber(abs(available)))
+        }
     }
 
     func updateLocale(_ locale: Locale) {
@@ -409,6 +443,7 @@ final class OptionTradeStore {
         let accountCash = NumberParser.decimal(from: account.cash)
         let totalBP = NumberParser.decimal(from: account.buyingPower)
 
+        guard !requiresCashBuyingPower || nonMarginable != nil || optionsBP != nil else { return nil }
         let cashBounds = [optionsBP, nonMarginable, accountCash].compactMap { $0 }
         if let minBound = cashBounds.min() {
             if let totalBP {
@@ -432,11 +467,17 @@ final class OptionTradeStore {
     }
 
     var positionQuantity: Decimal {
-        NumberParser.decimal(from: position?.quantity) ?? 0
+        guard position?.isTradableBySymbol == true else { return 0 }
+        return position?.signedQuantity ?? 0
     }
 
     var availableOptionQuantity: Decimal {
-        NumberParser.decimal(from: position?.quantityAvailable) ?? positionQuantity
+        guard position?.isTradableBySymbol == true else { return 0 }
+        guard let available = NumberParser.decimal(from: position?.quantityAvailable) else {
+            return position?.positionKey != nil ? 0 : positionQuantity
+        }
+        let availableQuantity = min(abs(available), abs(positionQuantity))
+        return position?.isShort == true ? -availableQuantity : availableQuantity
     }
 
     var longContractsAvailable: Decimal {
@@ -448,10 +489,16 @@ final class OptionTradeStore {
     }
 
     var underlyingSharesAvailable: Decimal {
+        guard underlyingPosition?.isTradableBySymbol == true, underlyingPosition?.isShort == false else { return 0 }
+        if derivesUncommittedShares { return uncommittedShares ?? 0 }
         let quantity = NumberParser.decimal(from: underlyingPosition?.quantityAvailable)
             ?? NumberParser.decimal(from: underlyingPosition?.quantity)
             ?? 0
         return max(quantity, 0)
+    }
+
+    private var derivesUncommittedShares: Bool {
+        requiresCashBuyingPower && underlyingPosition != nil && underlyingPosition?.quantityAvailable == nil
     }
 
     var maxContractsAvailable: Int {
@@ -554,8 +601,16 @@ final class OptionTradeStore {
             return
         }
 
+        loadGeneration &+= 1
+        let generation = loadGeneration
+        let scope = app.activeAccountContext?.cacheScopeID
+        var isCurrent: Bool {
+            !Task.isCancelled && generation == loadGeneration && scope == app.activeAccountContext?.cacheScopeID
+        }
+        requiresCashBuyingPower = app.isBrokerFeatureEnabled(.requiresCashBuyingPower)
+        reportsTradingLevels = app.isBrokerFeatureEnabled(.optionTradingLevels)
         isLoading = true
-        defer { isLoading = false }
+        defer { if generation == loadGeneration { isLoading = false } }
 
         async let underlyingSnapshotTask: AlpacaResolvedStockSnapshot? = try? app.fetchTradeSnapshot(
             symbol: descriptor.underlyingSymbol
@@ -564,24 +619,38 @@ final class OptionTradeStore {
         var firstError: Error?
 
         do {
-            account = try await app.fetchAccountDetails()
+            let loadedAccount = try await app.fetchAccountDetails()
+            guard isCurrent else { return }
+            account = loadedAccount
         } catch {
+            guard isCurrent else { return }
+            account = nil
             firstError = firstError ?? error
         }
 
-        let symbols = descriptor.type == .call ? [contractSymbol, descriptor.underlyingSymbol] : [contractSymbol]
         do {
-            let positions = try await app.fetchOpenPositions(symbols: symbols)
-            position = positions[app.normalizedMarketSymbol(contractSymbol)]
-            underlyingPosition = descriptor.type == .call
-                ? positions[app.normalizedMarketSymbol(descriptor.underlyingSymbol)]
+            let positions = try await app.fetchOpenPositions()
+            guard isCurrent else { return }
+            let underlying = descriptor.type == .call
+                ? app.tradingPosition(of: descriptor.underlyingSymbol, in: positions)
                 : nil
+            let shares = await loadUncommittedShares(of: underlying, positions: positions, app: app)
+            guard isCurrent else { return }
+            position = app.tradingPosition(of: contractSymbol, in: positions)
+            uncommittedShares = shares
+            underlyingPosition = underlying
         } catch {
+            guard isCurrent else { return }
+            position = nil
+            underlyingPosition = nil
+            uncommittedShares = nil
+            if requiresCashBuyingPower { account = nil }
             firstError = firstError ?? error
         }
 
         do {
             if let loadedSnapshot = try await app.fetchOptionSnapshot(symbol: contractSymbol, forceReload: force) {
+                guard isCurrent else { return }
                 snapshot = loadedSnapshot
                 initialSnapshotModel = nil
                 if !hasEditedLimitPrice {
@@ -592,7 +661,9 @@ final class OptionTradeStore {
             firstError = firstError ?? error
         }
 
-        if let resolvedStock = await underlyingSnapshotTask {
+        let stock = await underlyingSnapshotTask
+        guard isCurrent else { return }
+        if let resolvedStock = stock {
             let stockSnapshot = resolvedStock.snapshot
             let candidates = [
                 stockSnapshot?.latestTrade?.price,
@@ -612,6 +683,19 @@ final class OptionTradeStore {
             errorMessage = nil
             message = nil
         }
+    }
+
+    private func loadUncommittedShares(of underlying: Holding?, positions: [Holding], app: AppModel) async -> Decimal? {
+        guard requiresCashBuyingPower, let underlying, underlying.isTradableBySymbol, !underlying.isShort,
+              underlying.quantityAvailable == nil, let held = underlying.signedQuantity else { return nil }
+        guard held >= Self.contractMultiplier else { return held }
+        guard let orders = try? await app.fetchOpenOrders() else { return nil }
+        return OrderPositionEffect.uncommittedShares(
+            of: app.normalizedMarketSymbol(underlying.symbol),
+            held: held,
+            positions: positions,
+            openOrders: orders
+        )
     }
 
     func setContractsText(_ rawText: String) {
@@ -718,8 +802,8 @@ final class OptionTradeStore {
             return .failure(L10n.Trade.simpleSubmitting(locale: locale))
         }
 
-        if draft != snapshot.order {
-            draft = snapshot.order
+        guard draft == snapshot.order else {
+            return .failure(L10n.Trade.contextNotLoaded(locale: locale))
         }
 
         guard validation.canSubmit else {
@@ -738,9 +822,9 @@ final class OptionTradeStore {
             await load(app: app, force: true)
             message = L10n.Trade.orderSubmitted(locale: locale)
             return .success(order)
-        case .failure(let errorMessage):
+        case .failure(let errorMessage), .rejected(let errorMessage), .uncertain(let errorMessage):
             message = errorMessage
-            return .failure(errorMessage)
+            return result
         }
     }
 
@@ -749,8 +833,12 @@ final class OptionTradeStore {
         account: AlpacaAccount?,
         position: Holding? = nil,
         underlyingPosition: Holding? = nil,
-        underlyingSpotPrice: Double? = nil
+        underlyingSpotPrice: Double? = nil,
+        reportsTradingLevels: Bool = true,
+        requiresCashBuyingPower: Bool = false
     ) {
+        self.requiresCashBuyingPower = requiresCashBuyingPower
+        self.reportsTradingLevels = reportsTradingLevels
         self.account = account
         self.position = position
         self.underlyingPosition = underlyingPosition
@@ -761,6 +849,19 @@ final class OptionTradeStore {
     private var permissionIssue: String? {
         if account?.tradingBlocked == true || account?.accountBlocked == true || account?.tradeSuspendedByUser == true {
             return L10n.Trade.accountTradingBlocked(locale: locale)
+        }
+
+        if intent.isClosing, let key = confirmedPositionKey, position?.positionKey != key {
+            return L10n.PositionDetail.closeUnavailable(locale: locale)
+        }
+        if position?.isTradableBySymbol == false {
+            return L10n.PositionDetail.managedByBroker(locale: locale)
+        }
+
+        guard account == nil || reportsTradingLevels || account?.optionsTradingLevel != nil else {
+            return intent == .sellToOpen && descriptor.type == nil
+                ? L10n.Trade.simpleOrderUnavailable(locale: locale)
+                : nil
         }
 
         guard optionsTradingLevel > 0 else {
@@ -826,7 +927,7 @@ final class OptionTradeStore {
             }
         }
 
-        if account == nil, !isLoading {
+        if account == nil || (isLoading && requiresCashBuyingPower) {
             issues.append(.generic(L10n.Trade.contextNotLoaded(locale: locale)))
         }
 
@@ -903,6 +1004,10 @@ final class OptionTradeStore {
                 exceededMessage: L10n.Trade.optionErrorCspExceedsBuyingPower(locale: locale)
             )
         case .call:
+            if derivesUncommittedShares, underlyingPosition?.isTradableBySymbol == true, underlyingPosition?.isShort == false,
+               uncommittedShares == nil {
+                return [.generic(L10n.Trade.contextNotLoaded(locale: locale))]
+            }
             let requiredShares = requestedContracts * Self.contractMultiplier
             guard underlyingSharesAvailable >= requiredShares else {
                 return [
@@ -933,7 +1038,7 @@ final class OptionTradeStore {
         }
 
         guard let optionsBuyingPower else {
-            return [.generic(L10n.Trade.contextNotLoaded(locale: locale))]
+            return [.generic(requiresCashBuyingPower ? L10n.string("trade.cash.unavailable", locale: locale) : L10n.Trade.contextNotLoaded(locale: locale))]
         }
 
         guard requiredBuyingPower <= optionsBuyingPower else {
@@ -961,6 +1066,7 @@ final class OptionTradeStore {
         var nextDraft = draft
         nextDraft.side = intent.side
         nextDraft.positionIntent = intent
+        nextDraft.positionKey = intent.isClosing ? (confirmedPositionKey ?? position?.positionKey) : nil
         nextDraft.orderType = .limit
         nextDraft.timeInForce = .day
         nextDraft.notionalText = ""
@@ -1069,7 +1175,7 @@ struct OptionTradeConfirmationSnapshot: Identifiable {
 
     @MainActor
     init(store: OptionTradeStore, environment: TradeEnvironment) {
-        clientOrderID = "vicu-\(UUID().uuidString.lowercased())"
+        clientOrderID = OrderDraft.newClientOrderID()
         order = store.draft
         descriptor = store.descriptor
         intent = store.intent

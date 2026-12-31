@@ -152,6 +152,7 @@ private struct RootView: View {
             ),
             onDismiss: {
                 app.flushPendingPaperAccountPrompt()
+                app.presentPendingBrokerAccountChoice()
             }
         ) { _ in
             BrokerConnectSheet()

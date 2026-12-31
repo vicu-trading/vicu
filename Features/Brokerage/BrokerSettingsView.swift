@@ -194,10 +194,15 @@ struct BrokerConnectSheet: View {
     @State private var longbridgeNetworkNoticeConfirmed = false
     var embedded = false
     var prompt: OAuthReconnectPrompt?
-    @State private var provider: BrokerProvider = .alpaca
+    @State private var selectedProvider: BrokerProvider = .alpaca
     @State private var selectedEnvironment: TradeEnvironment?
     @State private var errorMessage: String?
     @State private var mismatch = false
+
+    private var provider: BrokerProvider {
+        let choices = app.connectableBrokers
+        return choices.contains(selectedProvider) ? selectedProvider : choices.first ?? selectedProvider
+    }
 
     static func defaultEnvironment(for provider: BrokerProvider, session: VicuSession?) -> TradeEnvironment {
         session?.connections.contains(where: {
@@ -228,7 +233,7 @@ struct BrokerConnectSheet: View {
                 guard newProvider != provider else { return }
                 AppFeedback.play(.selection)
                 errorMessage = nil
-                provider = newProvider
+                selectedProvider = newProvider
             }
         )
     }
@@ -257,6 +262,10 @@ struct BrokerConnectSheet: View {
                 }
             }
         }
+        .task {
+            guard prompt == nil else { return }
+            await app.refreshConnectableBrokers()
+        }
         .alert("acct.mismatch", isPresented: $mismatch) {
             Button("acct.done") { app.dismissOAuthReconnectSheet() }
         }
@@ -267,7 +276,24 @@ struct BrokerConnectSheet: View {
             if let session = app.vicuSession, session.ready {
                 Text(verbatim: session.accountSummary).font(AppTypography.caption).foregroundStyle(Color(.secondaryLabel))
             }
-            authorizeStep(prompt?.provider ?? provider)
+            if prompt == nil && app.connectableBrokers.isEmpty && app.isLoadingConnectableBrokers {
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 100)
+            } else if prompt == nil && app.connectableBrokers.isEmpty {
+                ContentUnavailableView {
+                    if app.failedToLoadConnectableBrokers {
+                        Label("broker.connect.load_failed", systemImage: "exclamationmark.triangle")
+                    } else {
+                        Label("broker.connect.none", systemImage: "building.columns")
+                    }
+                } actions: {
+                    Button("vicu_oauth.retry") {
+                        Task { await app.refreshConnectableBrokers() }
+                    }
+                }
+            } else {
+                authorizeStep(prompt?.provider ?? provider)
+            }
         }
         .padding(.top, 4)
         .padding(.bottom, 16)
@@ -303,14 +329,14 @@ struct BrokerConnectSheet: View {
                     }
                     .font(AppTypography.control).padding(16)
                 } else {
-                    Picker(L10n.Broker.brokerLabel, selection: providerBinding) {
-                        ForEach(BrokerProvider.allCases) { broker in
-                            Text(L10n.Broker.name(broker, locale: locale)).tag(broker)
-                        }
+                    if app.connectableBrokers.count > 2 {
+                        pickerRow(title: L10n.Broker.brokerLabel) { providerPicker }
+                    } else {
+                        providerPicker
+                            .pickerStyle(.segmented)
+                            .disabled(app.isOAuthAuthorizing)
+                            .padding(12)
                     }
-                    .pickerStyle(.segmented)
-                    .disabled(app.isOAuthAuthorizing)
-                    .padding(12)
 
                     if provider.authorizableEnvironments.count > 1 {
                         AppSheetDivider().padding(.horizontal, 16)
@@ -391,6 +417,14 @@ struct BrokerConnectSheet: View {
         }
     }
 
+    private var providerPicker: some View {
+        Picker(L10n.Broker.brokerLabel, selection: providerBinding) {
+            ForEach(app.connectableBrokers) { broker in
+                Text(L10n.Broker.name(broker, locale: locale)).tag(broker)
+            }
+        }
+    }
+
     private func pickerRow(title: LocalizedStringKey, @ViewBuilder picker: () -> some View) -> some View {
         HStack {
             Text(title)
@@ -421,6 +455,7 @@ struct BrokerConnectSheet: View {
     }
 
     private func authorize(_ provider: BrokerProvider) {
+        guard prompt != nil || app.connectableBrokers.contains(provider) else { return }
         Task {
             let targetEnv = provider.authorizableEnvironments.contains(activeEnvironment) ? activeEnvironment : .live
             let target = BrokerOAuthTarget(provider: provider, environment: targetEnv)
@@ -432,13 +467,17 @@ struct BrokerConnectSheet: View {
             }
             switch result {
             case .success(let environment):
-                if app.pendingPaperAccountPrompt == nil {
+                let choosesAccount = app.pendingBrokerAccountChoice
+                if choosesAccount {
+                    toastCenter.show(L10n.Credentials.connected(to: L10n.Broker.name(provider, locale: locale), locale: locale))
+                } else if app.pendingPaperAccountPrompt == nil {
                     toastCenter.show(app.connectedAccountToastMessage(for: environment, provider: provider, locale: locale))
                 }
                 if embedded {
+                    app.pendingBrokerAccountChoice = false
                     if app.brokerConnectPrompt != nil {
                         app.dismissBrokerConnectSheet()
-                    } else if prompt == nil {
+                    } else if prompt == nil, !choosesAccount {
                         dismiss()
                     }
                 } else if prompt == nil {

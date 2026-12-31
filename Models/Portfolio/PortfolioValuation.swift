@@ -62,9 +62,9 @@ private struct MarketValueChange {
     var net: Decimal { long - short }
 
     init(from old: [Holding], to new: [Holding], currency: String) {
-        let oldBySymbol = Dictionary(old.map { ($0.symbol, $0) }, uniquingKeysWith: { first, _ in first })
+        let oldByID = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for holding in new where holding.currencyCode.caseInsensitiveCompare(currency) == .orderedSame {
-            guard let previous = oldBySymbol[holding.symbol],
+            guard let previous = oldByID[holding.id],
                   previous.quantity == holding.quantity,
                   previous.side == holding.side,
                   let oldValue = NumberParser.decimal(from: previous.marketValue),
@@ -88,9 +88,11 @@ private extension AlpacaAccount {
 
 private extension Holding {
     func valued(at price: Decimal) -> Holding? {
-        guard price > 0, let quantity = signedQuantity, quantity != 0,
+        guard isTradableBySymbol, price > 0, let quantity = signedQuantity, quantity != 0,
               NumberParser.decimal(from: currentPrice) != price else { return nil }
-        let units = quantity * (assetCategory == .option ? 100 : 1)
+        let multiplier = NumberParser.decimal(from: contractMultiplier) ?? (assetCategory == .option ? 100 : 1)
+        guard multiplier > 0 else { return nil }
+        let units = quantity * multiplier
         let value = units * price
         var valued = self
         valued.currentPrice = price.plainString

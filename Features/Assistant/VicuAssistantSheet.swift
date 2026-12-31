@@ -125,10 +125,7 @@ private struct VicuAssistantSheet: View {
         }
         .onChange(of: app.activeAccountContext?.cacheScopeID) { oldScope, newScope in
             guard oldScope != newScope, let store else { return }
-            if store.scope == .portfolio {
-                store.resetToTasks()
-                store.reloadConfig()
-            }
+            store.accountDidChange()
         }
     }
 

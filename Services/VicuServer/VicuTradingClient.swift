@@ -23,18 +23,26 @@ enum BrokerError: LocalizedError, Equatable, Sendable {
     }
 }
 
+extension BrokerProvider {
+    var protoName: String {
+        switch self {
+        case .alpaca:
+            "BROKER_PROVIDER_ALPACA"
+        case .longbridge:
+            "BROKER_PROVIDER_LONGBRIDGE"
+        case .webull:
+            "BROKER_PROVIDER_WEBULL"
+        }
+    }
+}
+
 struct VicuAccountTargetDTO: Encodable, Sendable, Equatable {
     let provider: String
     let env: String
     let identityId: String?
 
     init(provider: BrokerProvider = .alpaca, environment: TradeEnvironment, identityID: String?) {
-        self.provider = switch provider {
-        case .alpaca:
-            "BROKER_PROVIDER_ALPACA"
-        case .longbridge:
-            "BROKER_PROVIDER_LONGBRIDGE"
-        }
+        self.provider = provider.protoName
         self.env = switch environment {
         case .paper:
             "ACCOUNT_ENV_PAPER"
@@ -53,7 +61,7 @@ protocol VicuTradingServicing: Sendable {
         range: PortfolioHistoryRange,
         accountCreatedAt: String?
     ) async throws -> [PortfolioHistoryPoint]
-    func closePosition(target: VicuAccountTargetDTO, symbolOrAssetID: String) async throws -> AlpacaOrder
+    func closePosition(target: VicuAccountTargetDTO, symbolOrAssetID: String, clientOrderID: String, limits: PositionCloseLimits?) async throws -> AlpacaOrder
     func listOrders(
         target: VicuAccountTargetDTO,
         status: String,
@@ -118,11 +126,15 @@ struct VicuTradingClient: VicuTradingServicing {
         return response.toPortfolioHistoryPoints()
     }
 
-    func closePosition(target: VicuAccountTargetDTO, symbolOrAssetID: String) async throws -> AlpacaOrder {
+    func closePosition(target: VicuAccountTargetDTO, symbolOrAssetID: String, clientOrderID: String, limits: PositionCloseLimits?) async throws -> AlpacaOrder {
         let request = ClosePositionRequestDTO(
             target: target,
             symbolOrAssetId: symbolOrAssetID,
-            cancelOrders: false
+            cancelOrders: false,
+            clientOrderId: clientOrderID,
+            expectedSide: limits?.expectedSide,
+            maxQty: limits?.maxQty,
+            positionKey: limits?.positionKey
         )
         let response: OrderEnvelopeResponseDTO = try await sendTradingRPC(
             path: APIPaths.VicuServer.Trading.closePosition,
@@ -196,7 +208,7 @@ struct VicuTradingClient: VicuTradingServicing {
             )
         }
 
-        let request = try PlaceOrderRequestDTO(target: target, payload: alpacaPayload)
+        let request = try PlaceOrderRequestDTO(target: target, payload: alpacaPayload, positionKey: draft.positionKey)
         let response: OrderEnvelopeResponseDTO = try await sendTradingRPC(
             path: APIPaths.VicuServer.Trading.placeOrder,
             body: request,
@@ -305,13 +317,16 @@ struct VicuTradingClient: VicuTradingServicing {
                 pnlReset: nil
             )
         case .oneWeek:
+            let intraday = BrokerProvider.allCases.first { $0.protoName == target.provider }.map {
+                BrokerCatalog.app.isEnabled(.intradayPortfolioHistory, for: $0)
+            } ?? false
             return GetPortfolioHistoryRequestDTO(
                 target: target,
                 period: "1W",
-                timeframe: "1H",
+                timeframe: intraday ? "1H" : "1D",
                 start: nil,
                 end: nil,
-                intradayReporting: "continuous",
+                intradayReporting: intraday ? "continuous" : nil,
                 pnlReset: "no_reset"
             )
         case .oneMonth, .threeMonths, .oneYear, .yearToDate:
@@ -347,6 +362,10 @@ private struct ClosePositionRequestDTO: Encodable, Sendable {
     let target: VicuAccountTargetDTO
     let symbolOrAssetId: String
     let cancelOrders: Bool
+    let clientOrderId: String
+    let expectedSide: String?
+    let maxQty: String?
+    let positionKey: String?
 }
 
 private struct ListOrdersRequestDTO: Encodable, Sendable {
@@ -395,8 +414,9 @@ struct PlaceOrderRequestDTO: Encodable, Sendable, Equatable {
     let extendedHours: Bool?
     let clientOrderId: String?
     let positionIntent: String?
+    let positionKey: String?
 
-    init(target: VicuAccountTargetDTO, payload: AlpacaOrderRequest) throws {
+    init(target: VicuAccountTargetDTO, payload: AlpacaOrderRequest, positionKey: String? = nil) throws {
         let orderClass = payload.order_class?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if (orderClass != nil && orderClass != "" && orderClass != "simple")
             || payload.take_profit != nil
@@ -421,6 +441,7 @@ struct PlaceOrderRequestDTO: Encodable, Sendable, Equatable {
 
         self.target = target
         self.symbol = payload.symbol
+        self.positionKey = VicuProtoJSON.nonEmptyString(positionKey)
         self.side = side
         self.orderType = orderType
         self.timeInForce = timeInForce
@@ -770,6 +791,9 @@ struct VicuOrderDTO: Decodable, Sendable {
     let failedAt: String?
     let replacedAt: String?
     let highWaterMark: String?
+    let readOnly: Bool
+    let nonstandard: Bool
+    let contractMultiplier: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -804,6 +828,9 @@ struct VicuOrderDTO: Decodable, Sendable {
         case failedAt
         case replacedAt
         case highWaterMark
+        case readOnly
+        case nonstandard
+        case contractMultiplier
     }
 
     init(from decoder: Decoder) throws {
@@ -840,10 +867,14 @@ struct VicuOrderDTO: Decodable, Sendable {
         failedAt = VicuProtoJSON.nonEmptyString(try c.decodeIfPresent(String.self, forKey: .failedAt))
         replacedAt = VicuProtoJSON.nonEmptyString(try c.decodeIfPresent(String.self, forKey: .replacedAt))
         highWaterMark = VicuProtoJSON.canonicalDecimalString(try c.decodeIfPresent(String.self, forKey: .highWaterMark))
+        readOnly = try c.decodeIfPresent(Bool.self, forKey: .readOnly) ?? false
+        nonstandard = try c.decodeIfPresent(Bool.self, forKey: .nonstandard) ?? false
+        contractMultiplier = VicuProtoJSON.canonicalDecimalString(try c.decodeIfPresent(String.self, forKey: .contractMultiplier))
     }
 
-    func toAlpacaOrder() -> AlpacaOrder {
-        AlpacaOrder(
+    func toAlpacaOrder(inheritsReadOnly: Bool = false) -> AlpacaOrder {
+        let isReadOnly = readOnly || nonstandard || inheritsReadOnly
+        return AlpacaOrder(
             id: id,
             clientOrderID: clientOrderId,
             createdAt: createdAt,
@@ -873,13 +904,16 @@ struct VicuOrderDTO: Decodable, Sendable {
             stopPrice: stopPrice,
             status: status,
             extendedHours: extendedHours,
-            legs: legs.flatMap { $0.isEmpty ? nil : $0.map { $0.toAlpacaOrder() } },
+            legs: legs.flatMap { $0.isEmpty ? nil : $0.map { $0.toAlpacaOrder(inheritsReadOnly: isReadOnly) } },
             trailPercent: trailPercent,
             trailPrice: trailPrice,
             highWaterMark: highWaterMark,
             subtag: nil,
             source: nil,
-            expiresAt: expiredAt
+            expiresAt: expiredAt,
+            readOnly: isReadOnly,
+            nonstandard: nonstandard,
+            contractMultiplier: contractMultiplier
         )
     }
 
@@ -958,6 +992,7 @@ struct VicuAssetDTO: Decodable, Sendable {
     let name: String?
     let status: String?
     let tradable: Bool
+    let closeOnly: Bool
     let marginable: Bool
     let maintenanceMarginRequirement: Double?
     let marginRequirementLong: String?
@@ -976,6 +1011,7 @@ struct VicuAssetDTO: Decodable, Sendable {
         case name
         case status
         case tradable
+        case closeOnly
         case marginable
         case maintenanceMarginRequirement
         case marginRequirementLong
@@ -996,6 +1032,7 @@ struct VicuAssetDTO: Decodable, Sendable {
         name = VicuProtoJSON.nonEmptyString(try c.decodeIfPresent(String.self, forKey: .name))
         status = VicuProtoJSON.nonEmptyString(try c.decodeIfPresent(String.self, forKey: .status))
         tradable = try c.decodeIfPresent(Bool.self, forKey: .tradable) ?? false
+        closeOnly = try c.decodeIfPresent(Bool.self, forKey: .closeOnly) ?? false
         marginable = try c.decodeIfPresent(Bool.self, forKey: .marginable) ?? false
         maintenanceMarginRequirement = c.decodeProtoDoubleIfPresent(forKey: .maintenanceMarginRequirement)
         marginRequirementLong = VicuProtoJSON.canonicalDecimalString(try c.decodeIfPresent(String.self, forKey: .marginRequirementLong))
@@ -1028,7 +1065,8 @@ struct VicuAssetDTO: Decodable, Sendable {
             easyToBorrow: easyToBorrow,
             borrowStatus: borrowStatus,
             fractionable: fractionable,
-            attributes: attributes
+            attributes: attributes,
+            closeOnly: closeOnly
         )
     }
 }

@@ -386,6 +386,7 @@
 		0E1000000000000000000006 /* BrokerKit/BrokerRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E1000000000000000001006 /* BrokerKit/BrokerRuntime.swift */; };
 		0E1000000000000000000007 /* Brokers/Alpaca/AlpacaModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E1000000000000000001007 /* Brokers/Alpaca/AlpacaModule.swift */; };
 		0E1000000000000000000008 /* Brokers/Longbridge/LongbridgeModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E1000000000000000001008 /* Brokers/Longbridge/LongbridgeModule.swift */; };
+		0E1000000000000000000040 /* Brokers/Webull/WebullModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E1000000000000000001040 /* Brokers/Webull/WebullModule.swift */; };
 		0E1000000000000000000009 /* App/BrokerModules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E1000000000000000001009 /* App/BrokerModules.swift */; };
 		0E1000000000000000000010 /* Services/Brokerage/BrokerRPC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E1000000000000000001010 /* Services/Brokerage/BrokerRPC.swift */; };
 		0E1000000000000000000011 /* Services/Brokerage/BrokerageModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E1000000000000000001011 /* Services/Brokerage/BrokerageModels.swift */; };
@@ -839,6 +840,7 @@
 		0E1000000000000000001006 /* BrokerKit/BrokerRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrokerKit/BrokerRuntime.swift; sourceTree = "<group>"; };
 		0E1000000000000000001007 /* Brokers/Alpaca/AlpacaModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Brokers/Alpaca/AlpacaModule.swift; sourceTree = "<group>"; };
 		0E1000000000000000001008 /* Brokers/Longbridge/LongbridgeModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Brokers/Longbridge/LongbridgeModule.swift; sourceTree = "<group>"; };
+		0E1000000000000000001040 /* Brokers/Webull/WebullModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Brokers/Webull/WebullModule.swift; sourceTree = "<group>"; };
 		0E1000000000000000001009 /* App/BrokerModules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/BrokerModules.swift; sourceTree = "<group>"; };
 		0E1000000000000000001010 /* Services/Brokerage/BrokerRPC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Brokerage/BrokerRPC.swift; sourceTree = "<group>"; };
 		0E1000000000000000001011 /* Services/Brokerage/BrokerageModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/Brokerage/BrokerageModels.swift; sourceTree = "<group>"; };
@@ -1312,6 +1314,7 @@
 				0E1000000000000000001010 /* Services/Brokerage/BrokerRPC.swift */,
 				0E1000000000000000001009 /* App/BrokerModules.swift */,
 				0E1000000000000000001008 /* Brokers/Longbridge/LongbridgeModule.swift */,
+				0E1000000000000000001040 /* Brokers/Webull/WebullModule.swift */,
 				0E1000000000000000001007 /* Brokers/Alpaca/AlpacaModule.swift */,
 				0E1000000000000000001006 /* BrokerKit/BrokerRuntime.swift */,
 				0E1000000000000000001005 /* BrokerKit/BrokerCatalog.swift */,
@@ -1912,6 +1915,7 @@
 				0E1000000000000000000010 /* Services/Brokerage/BrokerRPC.swift in Sources */,
 				0E1000000000000000000009 /* App/BrokerModules.swift in Sources */,
 				0E1000000000000000000008 /* Brokers/Longbridge/LongbridgeModule.swift in Sources */,
+				0E1000000000000000000040 /* Brokers/Webull/WebullModule.swift in Sources */,
 				0E1000000000000000000007 /* Brokers/Alpaca/AlpacaModule.swift in Sources */,
 				0E1000000000000000000006 /* BrokerKit/BrokerRuntime.swift in Sources */,
 				0E1000000000000000000005 /* BrokerKit/BrokerCatalog.swift in Sources */,

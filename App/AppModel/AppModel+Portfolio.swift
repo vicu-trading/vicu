@@ -25,6 +25,7 @@ extension AppModel {
         let accountGen = accountRefreshGeneration
         let positionsGen = positionsRefreshGeneration
         let ordersGen = ordersRefreshGeneration
+        ordersChangedDuringRefresh = []
         let historyGen = historyRefreshGeneration
         let displayLocale = appLanguage.locale
         var didReceiveValue = false
@@ -33,6 +34,9 @@ extension AppModel {
 
         portfolio.prepareForRefresh()
         defer {
+            if ordersGen == ordersRefreshGeneration {
+                ordersChangedDuringRefresh = nil
+            }
             if isCurrentAccountContext(activeContext) {
                 portfolio.isRefreshing = false
                 if portfolioHistoryTask == nil {
@@ -117,7 +121,9 @@ extension AppModel {
                     didReceiveValue = true
                 case .orders(let orders):
                     guard ordersGen == ordersRefreshGeneration else { continue }
-                    portfolio.applyOrders(orders)
+                    let changedIDs = ordersChangedDuringRefresh ?? []
+                    ordersChangedDuringRefresh = nil
+                    portfolio.applyOrders(orders, preserving: changedIDs)
                     didReceiveValue = true
                 case .history(let range, let history):
                     guard historyGen == historyRefreshGeneration else { continue }
@@ -392,8 +398,9 @@ extension AppModel {
             throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
         }
 
-        let order = try await services.orders.fetchOrder(id: orderID, nested: true, context: activeContext)
+        let fetched = try await services.orders.fetchOrder(id: orderID, nested: true, context: activeContext)
         guard isCurrentAccountContext(activeContext) else { throw CancellationError() }
+        let order = portfolio.reconcileReplacement(fetched)
         mergePortfolioOrder(order)
         return order
     }
@@ -428,6 +435,15 @@ extension AppModel {
         }
         let cached = newestEntry?.value ?? []
         return mergedWithPortfolioOrders(cached, symbol: normalizedSymbol)
+    }
+
+    func fetchOpenOrders() async throws -> [AlpacaOrder] {
+        guard let activeContext = activeAccountContext else {
+            throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
+        }
+        let orders = try await services.orders.fetchOpenOrders(context: activeContext)
+        guard isCurrentAccountContext(activeContext) else { throw CancellationError() }
+        return orders
     }
 
     func fetchSymbolOrders(
@@ -502,9 +518,9 @@ extension AppModel {
     }
 
     @discardableResult
-    func closePosition(_ position: Holding) async throws -> AlpacaOrder {
+    func closePosition(_ position: Holding, clientOrderID: String) async throws -> AlpacaOrder {
         let symbolOrAssetID = closePositionIdentifier(for: position)
-        guard !symbolOrAssetID.isEmpty else {
+        guard position.isClosable, !symbolOrAssetID.isEmpty else {
             throw APIClientError.underlying(L10n.PositionDetail.closeUnavailable(locale: appLanguage.locale))
         }
 
@@ -512,9 +528,29 @@ extension AppModel {
             throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
         }
 
+        let limits: PositionCloseLimits?
+        if isBrokerFeatureEnabled(.guardedPositionClose) {
+            if let qty = position.signedQuantity, qty.isFractional, abs(qty) > 1 {
+                throw APIClientError.underlying(L10n.Trade.fractionalAboveOneShare(locale: appLanguage.locale))
+            }
+            guard let key = position.positionKey, !key.isEmpty,
+                  let qty = position.signedQuantity, qty != 0 else {
+                throw APIClientError.underlying(L10n.PositionDetail.closeUnavailable(locale: appLanguage.locale))
+            }
+            limits = PositionCloseLimits(
+                expectedSide: position.isShort ? "short" : "long",
+                maxQty: NSDecimalNumber(decimal: abs(qty)).stringValue,
+                positionKey: key
+            )
+        } else {
+            limits = nil
+        }
+
         let order = try await refreshingAfterUncertainWrite(.submission) {
             try await services.portfolio.closeOpenPosition(
                 symbolOrAssetID: symbolOrAssetID,
+                clientOrderID: clientOrderID,
+                limits: limits,
                 context: activeContext
             )
         }
@@ -522,6 +558,9 @@ extension AppModel {
         AppFeedback.shared.order(identityID: activeContext.identityID, id: order.id, status: order.status, submission: true)
         mergePortfolioOrder(order)
         await liveActivities.orderDidChange(order)
+        if order.rejectedAtSubmission {
+            throw BrokerError.brokerRejected(message: L10n.string("trade.submission.rejected", locale: appLanguage.locale))
+        }
         lastError = nil
 
         Task { @MainActor [weak self] in
@@ -563,6 +602,9 @@ extension AppModel {
         }
         guard isCurrentAccountContext(activeContext) else { return replacedOrder }
         announceReplacement(of: order, with: replacedOrder, request: request, identityID: activeContext.identityID)
+        if replacedOrder.normalizedStatus == "pending_replace", isBrokerFeatureEnabled(.replacementReadback) {
+            portfolio.pendingReplacements[replacedOrder.id] = PendingOrderReplacement(request: request)
+        }
         replacePortfolioOrder(oldID: order.id, with: replacedOrder)
         await liveActivities.orderDidChange(replacedOrder)
         lastError = nil
@@ -601,6 +643,10 @@ extension AppModel {
             return .failure(message)
         }
 
+        if isBrokerFeatureEnabled(.guardedPositionClose), draft.positionIntent?.isClosing == true,
+           draft.positionKey?.isEmpty != false {
+            return .failure(L10n.PositionDetail.closeUnavailable(locale: appLanguage.locale))
+        }
         do {
             let submittedOrder = try await refreshingAfterUncertainWrite(.submission) {
                 try await services.trade.submitOrder(
@@ -609,13 +655,22 @@ extension AppModel {
                     context: activeContext
                 )
             }
-            guard isCurrentAccountContext(activeContext) else { return .success(submittedOrder) }
+            guard isCurrentAccountContext(activeContext) else {
+                return submittedOrder.rejectedAtSubmission
+                    ? .rejected(L10n.string("trade.submission.rejected", locale: appLanguage.locale))
+                    : .success(submittedOrder)
+            }
             AppFeedback.shared.order(
                 identityID: activeContext.identityID, id: submittedOrder.id,
                 status: submittedOrder.status, submission: true
             )
             mergePortfolioOrder(submittedOrder)
             await liveActivities.orderDidChange(submittedOrder)
+            if submittedOrder.rejectedAtSubmission {
+                let message = L10n.string("trade.submission.rejected", locale: appLanguage.locale)
+                if isCurrentAccountContext(activeContext) { lastError = message }
+                return .rejected(message)
+            }
             let appNotifier = services.appNotifier
             let notificationLocale = appLanguage.locale
             let notificationPreferencesSnapshot = notificationPreferences
@@ -635,6 +690,12 @@ extension AppModel {
         } catch {
             let message = localizedErrorDescription(error, locale: appLanguage.locale)
             if isCurrentAccountContext(activeContext) { lastError = message }
+            if error.isWriteOutcomeUnknown {
+                return .uncertain(L10n.VicuOAuth.outcomeUnknownError(locale: appLanguage.locale))
+            }
+            if case .brokerRejected? = error as? BrokerError, isBrokerFeatureEnabled(.idempotentSubmission) {
+                return .rejected(message)
+            }
             return .failure(message)
         }
     }
@@ -650,8 +711,9 @@ extension AppModel {
             if context == activeAccountContext, let event = OrderFeedbackPolicy.failure(error, of: request) {
                 AppFeedback.play(event)
             }
-            if error as? BrokerError == .outcomeUnknown {
+            if let context, isCurrentAccountContext(context), error.isWriteOutcomeUnknown {
                 Task { @MainActor [weak self] in
+                    guard self?.isCurrentAccountContext(context) == true else { return }
                     await self?.refresh()
                 }
             }
@@ -667,6 +729,7 @@ extension AppModel {
     }
 
     private func mergePortfolioOrder(_ order: AlpacaOrder) {
+        ordersChangedDuringRefresh?.insert(order.id)
         if let index = portfolio.orders.firstIndex(where: { $0.id == order.id }) {
             portfolio.orders[index] = order
         } else {
@@ -674,7 +737,7 @@ extension AppModel {
         }
         let normalizedSymbol = order.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         if !normalizedSymbol.isEmpty {
-            symbolOrdersCache.removeValue(forKey: normalizedSymbol)
+            symbolOrdersCache = symbolOrdersCache.filter { !$0.key.hasPrefix("\(normalizedSymbol)|") }
         }
         portfolio.hasLoadedOrders = true
     }
@@ -696,6 +759,8 @@ extension AppModel {
     }
 
     private func removePortfolioOrder(id: String) {
+        ordersChangedDuringRefresh?.insert(id)
+        portfolio.pendingReplacements.removeValue(forKey: id)
         portfolio.orders.removeAll { $0.id == id }
         portfolio.hasLoadedOrders = true
     }

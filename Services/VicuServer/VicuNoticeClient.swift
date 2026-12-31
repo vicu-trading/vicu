@@ -106,6 +106,7 @@ private struct NoticeDTO: Decodable, Sendable {
         case "NOTICE_APP_AUDIENCE_GUEST": .guests
         case "NOTICE_APP_AUDIENCE_BROKER_ALPACA": .broker(.alpaca)
         case "NOTICE_APP_AUDIENCE_BROKER_LONGBRIDGE": .broker(.longbridge)
+        case "NOTICE_APP_AUDIENCE_BROKER_WEBULL": .broker(.webull)
         default: .unsupported
         }
     }

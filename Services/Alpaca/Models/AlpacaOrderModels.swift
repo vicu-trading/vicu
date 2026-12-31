@@ -37,6 +37,19 @@ struct AlpacaOrder: Codable, Identifiable, Sendable {
     let subtag: String?
     let source: String?
     let expiresAt: String?
+    var readOnly: Bool? = nil
+    var nonstandard: Bool? = nil
+    var contractMultiplier: String? = nil
+
+    var rejectedAtSubmission: Bool {
+        ["rejected", "failed"].contains(normalizedStatus ?? "")
+    }
+
+    var notionalMultiplier: Decimal? {
+        guard assetClass?.lowercased() == "us_option" || symbol.count > 10 else { return 1 }
+        if let value = NumberParser.decimal(from: contractMultiplier), value > 0 { return value }
+        return nonstandard == true ? nil : 100
+    }
 
     var summary: String {
         "\(side?.uppercased() ?? "ORDER") \(quantity ?? notional ?? "--") \(symbol) \(status ?? "")"
@@ -79,6 +92,9 @@ struct AlpacaOrder: Codable, Identifiable, Sendable {
         case subtag
         case source
         case expiresAt = "expires_at"
+        case readOnly = "read_only"
+        case nonstandard
+        case contractMultiplier = "contract_multiplier"
     }
 }
 
@@ -235,7 +251,17 @@ extension AlpacaOrder {
         normalizedStatus == "replaced" || isSupersededByReplacement
     }
 
+    var isReadOnly: Bool { readOnly == true || nonstandard == true }
+
     var supportsCancellation: Bool {
+        !isReadOnly && isCancellableByStatus
+    }
+
+    var isWorkingReadOnly: Bool {
+        isReadOnly && isCancellableByStatus
+    }
+
+    private var isCancellableByStatus: Bool {
         guard isUSMarketTradable,
               !isSupersededByReplacement,
               let status = normalizedStatus else {
@@ -246,7 +272,8 @@ extension AlpacaOrder {
     }
 
     var supportsPriceReplacement: Bool {
-        guard isUSMarketTradable,
+        guard !isReadOnly,
+              isUSMarketTradable,
               !isMultiLegOptionOrder,
               editablePriceField != nil,
               !isNotionalOrder,
@@ -282,6 +309,10 @@ extension AlpacaOrder {
         default: nil
         }
         return AlpacaDateParser.date(moment ?? updatedAt)
+    }
+
+    func confirmsReplacement(_ request: AlpacaReplaceOrderRequest) -> Bool {
+        (OrderFeedbackPolicy.isWorking(status) || normalizedStatus == "partially_filled") && reflects(request)
     }
 
     func reflects(_ request: AlpacaReplaceOrderRequest) -> Bool {
@@ -320,7 +351,7 @@ extension AlpacaOrder {
         (type ?? orderType ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
-    private var normalizedStatus: String? {
+    var normalizedStatus: String? {
         let value = status?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
         return value.isEmpty ? nil : value
     }

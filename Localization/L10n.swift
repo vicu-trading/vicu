@@ -725,6 +725,10 @@ enum L10n {
             L10n.format("position_detail.close_submitted_format", locale: locale, symbol)
         }
 
+        static func closeSubmittedPartially(symbol: String, ordered: String, held: String, locale: Locale) -> String {
+            L10n.format("position_detail.close_submitted_partial_format", locale: locale, symbol, ordered, held)
+        }
+
         static func closeUnavailable(locale: Locale = .current) -> String {
             L10n.string("position_detail.close_unavailable", locale: locale)
         }
@@ -735,6 +739,14 @@ enum L10n {
 
         static func short(locale: Locale = .current) -> String {
             L10n.string("position_detail.short", locale: locale)
+        }
+
+        static func sideUnknown(locale: Locale) -> String {
+            L10n.string("position_detail.side_unknown", locale: locale)
+        }
+
+        static func managedByBroker(locale: Locale) -> String {
+            L10n.string("position_detail.managed_by_broker", locale: locale)
         }
 
         static func quantityUnitShare(locale: Locale = .current) -> String {
@@ -936,6 +948,8 @@ enum L10n {
                 L10n.string("broker.name.alpaca", locale: locale)
             case .longbridge:
                 L10n.string("broker.name.longbridge", locale: locale)
+            case .webull:
+                L10n.string("broker.name.webull", locale: locale)
             }
         }
         static var brokerLabel: LocalizedStringKey { "broker.label" }
@@ -945,6 +959,8 @@ enum L10n {
                 L10n.string("vicu_oauth.disclosure.grant", locale: locale)
             case .longbridge:
                 L10n.string("broker.longbridge.disclosure_grant", locale: locale)
+            case .webull:
+                L10n.string("broker.webull.disclosure_grant", locale: locale)
             }
         }
         static func disclosureDisclaimer(_ provider: BrokerProvider, locale: Locale = .current) -> String {
@@ -953,6 +969,8 @@ enum L10n {
                 L10n.string("vicu_oauth.disclosure.disclaimer", locale: locale)
             case .longbridge:
                 L10n.string("broker.longbridge.disclosure_disclaimer", locale: locale)
+            case .webull:
+                L10n.string("broker.webull.disclosure_disclaimer", locale: locale)
             }
         }
         static var longbridgeNetworkNoticeTitle: LocalizedStringKey { "broker.longbridge.network_notice.title" }
@@ -1673,6 +1691,7 @@ enum L10n {
         static func cancelHoldSubmitting(locale: Locale) -> String { L10n.string("orders.cancel.sheet.hold_submitting", locale: locale) }
         static func cancelRequestedToast(symbol: String, locale: Locale) -> String { L10n.format("orders.toast.cancel_requested_format", locale: locale, symbol) }
         static func priceReplacedToast(symbol: String, locale: Locale) -> String { L10n.format("orders.toast.price_replaced_format", locale: locale, symbol) }
+        static func managedByBroker(locale: Locale) -> String { L10n.string("orders.detail.managed_by_broker", locale: locale) }
         static func actionNotCancelable(locale: Locale) -> String { L10n.string("orders.error.not_cancelable", locale: locale) }
         static func actionNotReplaceable(locale: Locale) -> String { L10n.string("orders.error.not_replaceable", locale: locale) }
         static func invalidPrice(locale: Locale) -> String { L10n.string("orders.error.invalid_price", locale: locale) }
@@ -1855,6 +1874,15 @@ enum L10n {
         }
         static func fractionalRequiresDay(locale: Locale) -> String {
             L10n.string("trade.error.fractional_requires_day", locale: locale)
+        }
+        static func fractionalRequiresMarket(locale: Locale) -> String {
+            L10n.string("trade.error.fractional_requires_market", locale: locale)
+        }
+        static func fractionalAboveOneShare(locale: Locale) -> String {
+            L10n.string("trade.warning.fractional_above_one_share", locale: locale)
+        }
+        static func fractionalBuyBelowMinimum(locale: Locale) -> String {
+            L10n.string("trade.warning.fractional_buy_below_minimum", locale: locale)
         }
         static func notionalRequiresDay(locale: Locale) -> String {
             L10n.string("trade.error.notional_requires_day", locale: locale)

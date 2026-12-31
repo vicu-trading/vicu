@@ -5,6 +5,7 @@ protocol BrokerageServicing: Sendable {
     func getInstrument(symbol: String) async throws -> AlpacaAsset
     func getTradingCalendar(startDate: String?, endDate: String?) async throws -> BrokerMarketSchedule
     func getBrokerPrecisions() async throws -> [BrokerProvider: BrokerPrecision]
+    func listConnectableBrokers() async throws -> [BrokerProvider]
 }
 
 extension BrokerageServicing {
@@ -18,6 +19,10 @@ extension BrokerageServicing {
 
     func getBrokerPrecisions() async throws -> [BrokerProvider: BrokerPrecision] {
         [:]
+    }
+
+    func listConnectableBrokers() async throws -> [BrokerProvider] {
+        []
     }
 }
 
@@ -44,7 +49,7 @@ struct VicuBrokerageClient: BrokerageServicing {
         }
         return BrokeragePortfolio(
             account: account.toModel(),
-            holdings: (response.holdings ?? []).compactMap { $0.toModel() }
+            holdings: response.positions
         )
     }
 
@@ -103,5 +108,15 @@ struct VicuBrokerageClient: BrokerageServicing {
             }
         }
         return out
+    }
+
+    func listConnectableBrokers() async throws -> [BrokerProvider] {
+        let response: ListBrokersResponseDTO = try await connect.post(
+            path: APIPaths.VicuServer.Brokerage.listBrokers,
+            body: ListBrokersRequestDTO(),
+            auth: .requiredAppSession,
+            retryPolicy: .onStaleConnection
+        )
+        return response.connectableBrokers
     }
 }

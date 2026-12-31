@@ -6,7 +6,8 @@ extension VicuLinkedIdentity {
     }
 
     func brokerAccountDetail(_ locale: Locale) -> String {
-        [tradeEnvironment?.titleText(locale: locale), "••••" + subject.suffix(4)].compactMap { $0 }.joined(separator: " ")
+        let account = brokerProvider?.namesAccountsByType == true ? accountIDLabel : "••••" + subject.suffix(4)
+        return [tradeEnvironment?.titleText(locale: locale), account].compactMap { $0 }.joined(separator: " ")
     }
 }
 
@@ -360,6 +361,13 @@ struct BrokerConnectionDetailView: View {
         identity.id == app.activeAccountContext?.identityID
     }
 
+    private var offersReconnect: Bool {
+        guard identity.oauthConnected else { return true }
+        return identity.brokerProvider.map {
+            app.services.brokers.isEnabled(.reauthorizationWhileConnected, for: $0)
+        } ?? false
+    }
+
     private var status: LocalizedStringKey {
         guard identity.oauthConnected else { return "acct.authExpired" }
         return isCurrent ? "acct.current" : "acct.connected"
@@ -387,7 +395,7 @@ struct BrokerConnectionDetailView: View {
             }
         } secondary: {
             Section {
-                if !identity.oauthConnected || identity.brokerProvider == .longbridge {
+                if offersReconnect {
                     Button("acct.reconnect") { app.reconnectBroker(identity) }
                 }
                 if identity.oauthConnected && !isCurrent {

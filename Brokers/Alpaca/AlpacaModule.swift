@@ -15,6 +15,11 @@ struct AlpacaModule: BrokerModule {
         .oauthDashboardRetryHint,
         .alpacaAccountDetails,
         .extendedHoursTrading,
+        .extendedHoursFractionalShares,
+        .dollarSizing,
+        .timeInForceReplacement,
+        .optionTradingLevels,
+        .completeOrderHistory,
     ]
 
     let environments: [TradeEnvironment] = [.live, .paper]

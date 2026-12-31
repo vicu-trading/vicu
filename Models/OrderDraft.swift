@@ -11,11 +11,16 @@ struct OrderDraft: Equatable, Sendable {
     var limitPriceText = ""
     var extendedHours = false
     var positionIntent: OrderPositionIntent?
+    var positionKey: String?
     var takeProfitStopLossEnabled = false
     var takeProfitPriceText = ""
     var stopLossPriceText = ""
     var allowsLedgerDustSweep = false
     var usesCryptoQuantity = false
+
+    static func newClientOrderID() -> String {
+        "vicu-\(UUID().uuidString.lowercased())"
+    }
 
     var normalizedSymbol: String {
         symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -324,6 +329,8 @@ enum OrderPositionIntent: String, CaseIterable, Identifiable, Sendable {
     case buyToClose = "buy_to_close"
     case sellToOpen = "sell_to_open"
     case sellToClose = "sell_to_close"
+
+    var isClosing: Bool { self == .buyToClose || self == .sellToClose }
 
     var id: String { rawValue }
 

@@ -36,15 +36,27 @@ struct BrokerPrecision: Codable, Equatable, Hashable, Sendable {
         percentDecimals: 2
     )
 
+    static let webullDefault = BrokerPrecision(
+        shareQuantityDecimals: 5,
+        equityPriceDecimals: 2,
+        subDollarPriceDecimals: 4,
+        optionPriceDecimals: 2,
+        moneyDecimals: 2,
+        percentDecimals: 2
+    )
+
     static let defaultMap: [BrokerProvider: BrokerPrecision] = [
         .alpaca: .alpacaDefault,
-        .longbridge: .longbridgeDefault
+        .longbridge: .longbridgeDefault,
+        .webull: .webullDefault
     ]
 
     static func defaultPrecision(for provider: BrokerProvider?) -> BrokerPrecision {
         switch provider {
         case .longbridge:
             return .longbridgeDefault
+        case .webull:
+            return .webullDefault
         case .alpaca, .none:
             return .alpacaDefault
         }

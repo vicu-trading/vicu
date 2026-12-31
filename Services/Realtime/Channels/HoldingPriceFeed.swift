@@ -27,7 +27,7 @@ struct HoldingPriceFeed: Sendable {
     }
 
     private func subscribe(to holdings: [Holding], board: HoldingPriceBoard) -> [RealtimeSubscription] {
-        let priced = holdings.filter(\.isUSMarketTradable).sorted { $0.grossValue > $1.grossValue }
+        let priced = holdings.filter { $0.isUSMarketTradable && $0.isTradableBySymbol }.sorted { $0.grossValue > $1.grossValue }
         let options = priced.filter { $0.assetCategory == .option }.prefix(Self.optionLimit)
         let stocks = priced.filter { [.stock, .etf].contains($0.assetCategory) }.prefix(Self.stockLimit)
         let symbolsByFeed = Dictionary(

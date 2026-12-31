@@ -16,6 +16,7 @@ struct TradeOrderConfirmationSnapshot: Identifiable {
     let environment: TradeEnvironment
     let positionQuantity: Decimal
     let cashBuyingPower: Decimal?
+    let marginEnabled: Bool
     let isClosingShortPosition: Bool
     let takeProfitReturnFraction: Double?
     let stopLossReturnFraction: Double?
@@ -23,7 +24,7 @@ struct TradeOrderConfirmationSnapshot: Identifiable {
 
     @MainActor
     init(store: TradeStore, environment: TradeEnvironment) {
-        clientOrderID = "vicu-\(UUID().uuidString.lowercased())"
+        clientOrderID = OrderDraft.newClientOrderID()
         order = store.draft
         submissionOrder = store.resolvedSubmissionDraft(for: store.draft)
         showsEquitySession = !store.isCryptoAsset
@@ -44,6 +45,7 @@ struct TradeOrderConfirmationSnapshot: Identifiable {
         self.environment = environment
         positionQuantity = store.availableSellQuantity
         cashBuyingPower = store.cashBuyingPower
+        marginEnabled = store.isMarginEnabled
         isClosingShortPosition = store.isClosingShortPosition
         takeProfitReturnFraction = store.draft.takeProfitStopLossEnabled ? store.takeProfitReturnFraction : nil
         stopLossReturnFraction = store.draft.takeProfitStopLossEnabled ? store.stopLossReturnFraction : nil
@@ -51,11 +53,8 @@ struct TradeOrderConfirmationSnapshot: Identifiable {
     }
 
     var usesMarginBuyingPower: Bool {
-        guard order.side == .buy,
-              !isClosingShortPosition,
-              let cashBuyingPower else {
-            return false
-        }
+        guard order.side == .buy, !isClosingShortPosition else { return false }
+        guard let cashBuyingPower else { return marginEnabled }
 
         let requiredNotional: Decimal? = {
             if let protectiveLimitPrice,

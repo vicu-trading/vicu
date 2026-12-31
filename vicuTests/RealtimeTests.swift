@@ -381,7 +381,12 @@ struct LiveResourceTests {
 
     @Test
     func holdingsFollowTheirQuotesAndOptionFrames() async throws {
-        let holdings = [Holding.fixture(symbol: "AAPL"), .fixture(symbol: "AAPL261218C00200000", assetClass: "us_option")]
+        var adjusted = Holding.fixture(symbol: "AAPL261218C00210000", assetClass: "us_option")
+        adjusted.nonstandard = true
+        let unsided = Holding.fixture(symbol: "MSFT", side: Holding.unknownSide)
+        let holdings = [
+            Holding.fixture(symbol: "AAPL"), .fixture(symbol: "AAPL261218C00200000", assetClass: "us_option"), adjusted, unsided
+        ]
         var updates: [HoldingPriceUpdate] = []
         let follow = Task {
             await HoldingPriceFeed(realtime: realtime, pace: .milliseconds(1)).follow(holdings) { updates.append($0) }
@@ -436,10 +441,10 @@ final class StubRealtimeClient: RealtimeServicing {
 }
 
 private extension Holding {
-    static func fixture(symbol: String, assetClass: String = "us_equity") -> Holding {
+    static func fixture(symbol: String, assetClass: String = "us_equity", side: String = "long") -> Holding {
         Holding(
             assetID: nil, symbol: symbol, exchange: nil, assetClass: assetClass, assetMarginable: nil,
-            quantity: "1", quantityAvailable: "1", averageEntryPrice: nil, side: "long", marketValue: "100",
+            quantity: "1", quantityAvailable: "1", averageEntryPrice: nil, side: side, marketValue: "100",
             costBasis: nil, unrealizedPL: nil, unrealizedPLPC: nil, unrealizedIntradayPL: nil,
             unrealizedIntradayPLPC: nil, currentPrice: nil, lastDayPrice: nil, changeToday: nil
         )

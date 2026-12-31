@@ -925,24 +925,20 @@ extension AppModel {
         )
     }
 
-    func fetchOpenPositions(symbols: [String]) async throws -> [String: Holding] {
+    func fetchOpenPositions() async throws -> [Holding] {
         guard let activeContext = activeAccountContext else {
             throw APIClientError.underlying(L10n.Credentials.accountRequired(locale: appLanguage.locale))
         }
 
-        let wanted = Set(symbols.map(normalizedMarketSymbol).filter { !$0.isEmpty })
-        guard !wanted.isEmpty else {
-            return [:]
-        }
+        let positions = try await services.portfolio.fetchPositions(context: activeContext)
+        guard isCurrentAccountContext(activeContext) else { throw CancellationError() }
+        return positions
+    }
 
-        var matches: [String: Holding] = [:]
-        for position in try await services.portfolio.fetchPositions(context: activeContext) {
-            let symbol = normalizedMarketSymbol(position.symbol)
-            if wanted.contains(symbol), matches[symbol] == nil {
-                matches[symbol] = position
-            }
-        }
-        return matches
+    func tradingPosition(of symbol: String, in positions: [Holding]) -> Holding? {
+        let wanted = normalizedMarketSymbol(symbol)
+        guard !wanted.isEmpty else { return nil }
+        return positions.filter { normalizedMarketSymbol($0.symbol) == wanted }.tradingPosition
     }
 
     func fetchTradeCoreContext(symbol: String, feed: AlpacaMarketDataFeed = .iex) async throws -> TradeContext {
@@ -967,6 +963,7 @@ extension AppModel {
             positionRequest,
             assetRequest
         )
+        guard isCurrentAccountContext(activeContext) else { throw CancellationError() }
 
         return TradeContext(
             account: account,

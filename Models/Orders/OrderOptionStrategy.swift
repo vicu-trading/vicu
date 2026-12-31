@@ -612,14 +612,15 @@ enum OrderPositionEffect {
 
     static func intents(
         in orders: [AlpacaOrder],
-        held: [String: Decimal]?
+        held: [String: Decimal]?,
+        unresolvableSymbols: Set<String> = []
     ) -> [String: OrderPositionIntent] {
         var result: [String: OrderPositionIntent] = [:]
         var unresolved: [(order: AlpacaOrder, symbol: String)] = []
         for order in orders where !order.isMultiLegOptionOrder {
             if let reported = order.reportedPositionIntent {
                 result[order.id] = reported
-            } else if let symbol = instrumentSymbol(of: order) {
+            } else if let symbol = instrumentSymbol(of: order), !unresolvableSymbols.contains(symbol) {
                 unresolved.append((order, symbol))
             }
         }
@@ -720,12 +721,92 @@ enum OrderPositionEffect {
 
     static func heldQuantities(in positions: [Holding]) -> [String: Decimal] {
         positions.reduce(into: [:]) { result, position in
-            let normalized = position.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            guard !normalized.isEmpty, let quantity = position.signedQuantity, !quantity.isNaN, quantity != 0 else {
+            guard position.isTradableBySymbol, let symbol = heldSymbol(of: position),
+                  let quantity = position.signedQuantity, !quantity.isNaN, quantity != 0 else {
                 return
             }
-            result[OCCOptionSymbol(normalized)?.symbol ?? normalized, default: .zero] += quantity
+            result[symbol, default: .zero] += quantity
         }
+    }
+
+    static func unresolvableSymbols(in positions: [Holding]) -> Set<String> {
+        Set(positions.filter { !$0.isTradableBySymbol }.compactMap(heldSymbol(of:)))
+    }
+
+    static func uncommittedShares(
+        of underlying: String,
+        held: Decimal,
+        positions: [Holding],
+        openOrders: [AlpacaOrder]
+    ) -> Decimal? {
+        func isCall(_ symbol: String) -> Bool {
+            guard let contract = OCCOptionSymbol(symbol), contract.right == .call else { return false }
+            return OCCOptionSymbol.baseUnderlying(from: contract.underlying) == underlying
+        }
+
+        var longCalls: [String: Decimal] = [:]
+        var callShares = Decimal.zero
+        var combinationBalance = Decimal.zero
+        for position in positions {
+            guard let symbol = heldSymbol(of: position), symbol == underlying || isCall(symbol) else { continue }
+            let quantity = position.signedQuantity
+            guard let size = quantity
+                ?? NumberParser.decimal(from: position.quantity)
+                ?? NumberParser.decimal(from: position.quantityAvailable), !size.isNaN else { return nil }
+            if symbol == underlying {
+                if quantity == nil { combinationBalance += abs(size) }
+                continue
+            }
+            let shares = abs(size) * (positiveDecimal(position.contractMultiplier) ?? sharesPerContract)
+            if let quantity {
+                if quantity < 0 { callShares += shares } else { longCalls[symbol, default: .zero] += quantity }
+            } else {
+                combinationBalance -= shares
+            }
+        }
+        var committed = callShares + max(.zero, -combinationBalance)
+
+        for order in openOrders {
+            if order.isMultiLegOptionOrder {
+                guard let parsed = OrderOptionStrategy.parseLegs(of: order) else {
+                    let symbols = [order.symbol] + (order.legs ?? []).map(\.symbol)
+                    if symbols.contains(where: { $0.uppercased() == underlying || isCall($0) }) { return nil }
+                    continue
+                }
+                let change = parsed.remainingBySymbol.reduce(Decimal.zero) { total, leg in
+                    if leg.key == underlying { return total + leg.value }
+                    return isCall(leg.key) && parsed.legIntentCloses != true ? total + leg.value * sharesPerContract : total
+                }
+                committed += max(.zero, -change)
+                continue
+            }
+            let symbol = OCCOptionSymbol(order.symbol)?.symbol
+                ?? order.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard symbol == underlying || isCall(symbol) else { continue }
+            if order.nonstandard == true, order.reportedPositionIntent != .sellToClose { return nil }
+            guard let side = order.side?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !side.isEmpty else {
+                return nil
+            }
+            guard side == "sell", symbol == underlying || order.reportedPositionIntent != .sellToClose else { continue }
+            guard let total = positiveDecimal(order.quantity) else { return nil }
+            let remaining = max(.zero, total - (positiveDecimal(order.filledQuantity) ?? .zero))
+            if symbol == underlying {
+                committed += remaining
+            } else if order.reportedPositionIntent == nil, remaining <= longCalls[symbol, default: .zero] {
+                longCalls[symbol, default: .zero] -= remaining
+            } else {
+                committed += remaining * sharesPerContract
+            }
+        }
+        return max(.zero, held - committed)
+    }
+
+    private static let sharesPerContract = Decimal(100)
+
+    private static func heldSymbol(of position: Holding) -> String? {
+        let normalized = position.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !normalized.isEmpty else { return nil }
+        return OCCOptionSymbol(normalized)?.symbol ?? normalized
     }
 
     private static func filledIntents(
@@ -941,6 +1022,7 @@ enum OrderPositionEffect {
     }
 
     private static func instrumentSymbol(of order: AlpacaOrder) -> String? {
+        guard order.nonstandard != true else { return nil }
         if let contract = OCCOptionSymbol(order.symbol) {
             return contract.symbol
         }

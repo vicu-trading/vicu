@@ -4,7 +4,7 @@ struct HomeOverviewMetricsCard: View {
     @Environment(\.marketColors) private var market
     @Environment(\.prefersStackedMetrics) private var prefersStackedMetrics
     let allocation: PortfolioAllocationBreakdown
-    let totalUnrealizedPL: Double
+    let totalUnrealizedPL: Decimal?
     let hasLoadedPositions: Bool
     let hasPositions: Bool
     var showsInitialSkeleton = false
@@ -13,8 +13,9 @@ struct HomeOverviewMetricsCard: View {
         allocation.currencyCode
     }
 
-    private var positionsMarketValue: Double {
-        allocation.longMarketValue + allocation.shortMarketValue
+    private var positionsMarketValue: Double? {
+        guard let long = allocation.longMarketValue, let short = allocation.shortMarketValue else { return nil }
+        return long + short
     }
 
     private var unrealizedPLTint: Color {

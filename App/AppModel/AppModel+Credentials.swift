@@ -63,7 +63,7 @@ extension AppModel {
         recomputeActiveAccountContext()
         if canBrowseMarkets {
             Task { @MainActor [weak self] in
-                await self?.refreshBrokerPrecisions()
+                await self?.refreshBrokerConfiguration()
             }
         }
 

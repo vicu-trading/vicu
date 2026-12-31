@@ -68,6 +68,7 @@ struct OptionStrategyDetailView: View {
                         stockPosition: app.portfolio.positions.first {
                             ($0.assetCategory == .stock || $0.assetCategory == .etf)
                                 && $0.isUSMarketTradable
+                                && $0.isTradableBySymbol
                                 && !$0.isShort
                                 && $0.symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == group.underlying
                         },

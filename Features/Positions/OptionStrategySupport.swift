@@ -2,7 +2,7 @@ import SwiftUI
 
 extension OptionStrategyLegInput {
     init?(position: Holding) {
-        guard let quantity = position.signedQuantity, abs(quantity) > 0 else {
+        guard position.isTradableBySymbol, let quantity = position.signedQuantity, abs(quantity) > 0 else {
             return nil
         }
 

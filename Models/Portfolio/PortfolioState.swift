@@ -1,5 +1,15 @@
 import Foundation
 
+struct PendingOrderReplacement: Sendable {
+    let request: AlpacaReplaceOrderRequest
+    let deadline: ContinuousClock.Instant
+
+    init(request: AlpacaReplaceOrderRequest, now: ContinuousClock.Instant = .now) {
+        self.request = request
+        deadline = now.advanced(by: .seconds(5))
+    }
+}
+
 struct PortfolioState: Sendable {
     var account: AlpacaAccount?
     var positions: [Holding] = [] {
@@ -14,6 +24,7 @@ struct PortfolioState: Sendable {
     private(set) var optionStrategies: [OptionStrategyGroup] = []
     private(set) var optionStrategiesByID: [String: OptionStrategyGroup] = [:]
     private(set) var optionStrategiesByUnderlying: [String: [OptionStrategyGroup]] = [:]
+    var pendingReplacements: [String: PendingOrderReplacement] = [:]
     var orders: [AlpacaOrder] = [] {
         didSet {
             rebuildClosingCombinations()
@@ -102,11 +113,62 @@ struct PortfolioState: Sendable {
         valuationRevision &+= 1
     }
 
-    mutating func applyOrders(_ orders: [AlpacaOrder]) {
-        self.orders = orders
+    mutating func reconcileReplacement(_ order: AlpacaOrder, now: ContinuousClock.Instant = .now) -> AlpacaOrder {
+        guard let replacement = pendingReplacements[order.id] else { return order }
+        guard now < replacement.deadline else {
+            pendingReplacements.removeValue(forKey: order.id)
+            return order
+        }
+        if let pending = orders.first(where: { $0.id == order.id }),
+           pending.normalizedStatus == "pending_replace",
+           OrderStatusFilter.open.matches(order),
+           order.normalizedStatus != "pending_cancel",
+           !order.reflects(replacement.request),
+           (NumberParser.decimal(from: order.filledQuantity) ?? 0) == (NumberParser.decimal(from: pending.filledQuantity) ?? 0) {
+            return pending
+        }
+        if order.normalizedStatus != "pending_replace" {
+            pendingReplacements.removeValue(forKey: order.id)
+        }
+        return order
+    }
+
+    mutating func applyOrders(
+        _ orders: [AlpacaOrder],
+        preserving changedIDs: Set<String> = [],
+        now: ContinuousClock.Instant = .now
+    ) {
+        var updated = orders
+        if !changedIDs.isEmpty {
+            let changed = self.orders.filter { changedIDs.contains($0.id) }
+            let changedByID = Dictionary(changed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            updated = orders.compactMap { changedIDs.contains($0.id) ? changedByID[$0.id] : $0 }
+            Self.insertMissing(changed, into: &updated)
+        }
+        if !pendingReplacements.isEmpty {
+            pendingReplacements = pendingReplacements.filter { now < $0.value.deadline }
+            updated = updated.map { reconcileReplacement($0, now: now) }
+            Self.insertMissing(self.orders.filter { pendingReplacements[$0.id] != nil }, into: &updated)
+        }
+        self.orders = updated
         hasLoadedOrders = true
         structuralRevision &+= 1
         valuationRevision &+= 1
+    }
+
+    private static func insertMissing(_ missing: [AlpacaOrder], into orders: inout [AlpacaOrder]) {
+        func placedAt(_ order: AlpacaOrder) -> Date? {
+            AlpacaDateParser.date(order.submittedAt ?? order.createdAt)
+        }
+        var ids = Set(orders.map(\.id))
+        for order in missing where ids.insert(order.id).inserted {
+            guard let date = placedAt(order) else {
+                orders.insert(order, at: 0)
+                continue
+            }
+            let index = orders.firstIndex { placedAt($0).map { $0 <= date } ?? false } ?? orders.endIndex
+            orders.insert(order, at: index)
+        }
     }
 
     mutating func applyHistory(
@@ -151,6 +213,13 @@ struct PortfolioState: Sendable {
         valuationRevision &+= 1
     }
 
+    func heldQuantity(of symbol: String) -> Decimal? {
+        let held = positions.filter { $0.symbol.caseInsensitiveCompare(symbol) == .orderedSame }
+        guard !held.isEmpty else { return hasLoadedPositions ? 0 : nil }
+        let quantities = held.compactMap { $0.isTradableBySymbol ? $0.signedQuantity : nil }
+        return quantities.count == held.count ? quantities.reduce(0, +) : nil
+    }
+
     func optionStrategy(id: String) -> OptionStrategyGroup? {
         optionStrategiesByID[id]
     }
@@ -158,7 +227,8 @@ struct PortfolioState: Sendable {
     private mutating func rebuildPositionIntents() {
         let updated = OrderPositionEffect.intents(
             in: orders,
-            held: hasLoadedPositions ? OrderPositionEffect.heldQuantities(in: positions) : nil
+            held: hasLoadedPositions ? OrderPositionEffect.heldQuantities(in: positions) : nil,
+            unresolvableSymbols: OrderPositionEffect.unresolvableSymbols(in: positions)
         )
         if positionIntents != updated {
             positionIntents = updated
@@ -215,6 +285,7 @@ struct PortfolioState: Sendable {
         report = PortfolioReport()
         positions = []
         orders = []
+        pendingReplacements = [:]
         history = []
         historyLoadedRange = nil
         historyByRange = [:]

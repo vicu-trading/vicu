@@ -35,6 +35,10 @@ struct GetPortfolioRequestDTO: Encodable, Sendable {
 struct GetPortfolioResponseDTO: Decodable, Sendable {
     let account: BrokerageAccountDTO?
     let holdings: [HoldingDTO]?
+
+    var positions: [Holding] {
+        (holdings ?? []).compactMap { $0.toModel() }.numberingRepeats()
+    }
 }
 
 struct HoldingDTO: Decodable, Sendable {
@@ -56,6 +60,9 @@ struct HoldingDTO: Decodable, Sendable {
     var unrealizedProfitLossRatio: String?
     var dayProfitLoss: String?
     var dayChangeRatio: String?
+    var nonstandard: Bool?
+    var positionKey: String?
+    var closeRestricted: Bool?
 
     func toModel() -> Holding? {
         guard let symbol = symbol?.trimmingCharacters(in: .whitespacesAndNewlines), !symbol.isEmpty else {
@@ -81,7 +88,11 @@ struct HoldingDTO: Decodable, Sendable {
             currentPrice: VicuProtoJSON.canonicalDecimalString(lastPrice),
             lastDayPrice: VicuProtoJSON.canonicalDecimalString(previousClose),
             changeToday: VicuProtoJSON.canonicalDecimalString(dayChangeRatio),
-            currency: currency?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().nilIfEmpty
+            currency: currency?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().nilIfEmpty,
+            nonstandard: nonstandard,
+            positionKey: VicuProtoJSON.nonEmptyString(positionKey),
+            closeRestricted: closeRestricted,
+            contractMultiplier: VicuProtoJSON.canonicalDecimalString(multiplier)
         )
     }
 
@@ -104,11 +115,11 @@ struct HoldingDTO: Decodable, Sendable {
         }
     }
 
-    private static func side(_ value: String?) -> String? {
+    private static func side(_ value: String?) -> String {
         switch value {
         case "HOLDING_SIDE_LONG": "long"
         case "HOLDING_SIDE_SHORT": "short"
-        default: nil
+        default: Holding.unknownSide
         }
     }
 }
@@ -209,6 +220,21 @@ struct BrokerageInstrumentDTO: Decodable, Sendable {
         case "ASSET_CLASS_CRYPTO": "crypto"
         default: nil
         }
+    }
+}
+
+struct ListBrokersRequestDTO: Encodable, Sendable {}
+
+struct ListBrokersResponseDTO: Decodable, Sendable {
+    struct Broker: Decodable, Sendable {
+        let provider: String?
+        let connectable: Bool?
+    }
+
+    let brokers: [Broker]?
+
+    var connectableBrokers: [BrokerProvider] {
+        (brokers ?? []).filter { $0.connectable == true }.compactMap { BrokerageAccountDTO.provider($0.provider) }
     }
 }
 

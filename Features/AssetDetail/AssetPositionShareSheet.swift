@@ -148,7 +148,11 @@ struct AssetPositionShareCard: View {
     }
 
     private var badges: [String] {
-        let side = payload.position.isShort ? [L10n.PositionDetail.short(locale: locale)] : []
+        let side = if payload.position.isSideUnknown {
+            [L10n.PositionDetail.sideUnknown(locale: locale)]
+        } else {
+            payload.position.isShort ? [L10n.PositionDetail.short(locale: locale)] : []
+        }
         return side + [payload.exchange].filter { $0 != AppFormatter.placeholder }
     }
 
@@ -170,71 +174,16 @@ struct AssetPositionSharePerformance {
     }
 
     static func intraday(position: Holding) -> AssetPositionSharePerformance {
-        let amount = NumberParser.decimal(from: position.unrealizedIntradayPL)
-            ?? calculatedIntradayAmount(position: position)
-        let percent = NumberParser.decimal(from: position.unrealizedIntradayPLPC)
-            ?? calculatedIntradayPercent(position: position)
-
-        return AssetPositionSharePerformance(amount: amount, percent: percent)
+        AssetPositionSharePerformance(
+            amount: NumberParser.decimal(from: position.unrealizedIntradayPL),
+            percent: NumberParser.decimal(from: position.unrealizedIntradayPLPC)
+        )
     }
 
     static func unrealized(position: Holding) -> AssetPositionSharePerformance {
-        let amount = NumberParser.decimal(from: position.unrealizedPL)
-            ?? calculatedUnrealizedAmount(position: position)
-        let percent = NumberParser.decimal(from: position.unrealizedPLPC)
-            ?? calculatedUnrealizedPercent(position: position)
-
-        return AssetPositionSharePerformance(amount: amount, percent: percent)
-    }
-
-    private static func calculatedUnrealizedAmount(position: Holding) -> Decimal? {
-        let marketValue = NumberParser.decimal(from: position.marketValue)
-        let costBasis = NumberParser.decimal(from: position.costBasis)
-        guard let marketValue, let costBasis else {
-            return nil
-        }
-        return marketValue - costBasis
-    }
-
-    private static func calculatedUnrealizedPercent(position: Holding) -> Decimal? {
-        guard let costBasis = NumberParser.decimal(from: position.costBasis),
-              costBasis != 0,
-              let amount = calculatedUnrealizedAmount(position: position) else {
-            return nil
-        }
-        return amount / abs(costBasis)
-    }
-
-    private static func calculatedIntradayAmount(position: Holding) -> Decimal? {
-        guard position.assetCategory != .option,
-              let currentPrice = NumberParser.decimal(from: position.currentPrice),
-              let lastDayPrice = NumberParser.decimal(from: position.lastDayPrice),
-              let rawQuantity = NumberParser.decimal(from: position.quantity) else {
-            return nil
-        }
-
-        let quantity = AppPrecision.truncateQuantity(abs(rawQuantity), category: position.assetCategory)
-        let direction = positionDirection(position)
-        return (currentPrice - lastDayPrice) * quantity * direction
-    }
-
-    private static func calculatedIntradayPercent(position: Holding) -> Decimal? {
-        if let changeToday = NumberParser.decimal(from: position.changeToday) {
-            return changeToday * positionDirection(position)
-        }
-
-        guard position.assetCategory != .option,
-              let currentPrice = NumberParser.decimal(from: position.currentPrice),
-              let lastDayPrice = NumberParser.decimal(from: position.lastDayPrice),
-              lastDayPrice != 0 else {
-            return nil
-        }
-
-        let direction = positionDirection(position)
-        return ((currentPrice - lastDayPrice) / lastDayPrice) * direction
-    }
-
-    private static func positionDirection(_ position: Holding) -> Decimal {
-        position.isShort ? -1 : 1
+        AssetPositionSharePerformance(
+            amount: NumberParser.decimal(from: position.unrealizedPL),
+            percent: NumberParser.decimal(from: position.unrealizedPLPC)
+        )
     }
 }

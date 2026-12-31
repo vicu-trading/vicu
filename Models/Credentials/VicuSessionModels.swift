@@ -4,6 +4,9 @@ import Foundation
 enum BrokerProvider: String, Codable, Sendable, Equatable, CaseIterable, Identifiable {
     case alpaca
     case longbridge
+    case webull
+
+    static let defaultConnectable: [BrokerProvider] = [.alpaca, .longbridge]
 
     var id: String { rawValue }
 
@@ -15,9 +18,22 @@ enum BrokerProvider: String, Codable, Sendable, Equatable, CaseIterable, Identif
         switch self {
         case .alpaca:
             [.live, .paper]
-        case .longbridge:
+        case .longbridge, .webull:
             [.live]
         }
+    }
+
+    var namesAccountsByType: Bool {
+        switch self {
+        case .alpaca, .longbridge:
+            false
+        case .webull:
+            true
+        }
+    }
+
+    static func connectable(from brokers: [BrokerProvider]) -> [BrokerProvider] {
+        allCases.filter(brokers.contains)
     }
 }
 
@@ -67,11 +83,14 @@ struct VicuLinkedIdentity: Codable, Sendable, Equatable, Identifiable {
         return "\(brokerName) \(idPart)"
     }
 
+    private static let brokerLabelPrefix =
+        "^(?:\(BrokerProvider.allCases.map(\.rawValue).joined(separator: "|")))(?:\\s+(?:paper|live))?\\s+"
+
     var accountIDLabel: String {
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedLabel.isEmpty {
             let stripped = trimmedLabel.replacingOccurrences(
-                of: #"^(?:alpaca|longbridge)(?:\s+(?:paper|live))?\s+"#,
+                of: Self.brokerLabelPrefix,
                 with: "",
                 options: [.regularExpression, .caseInsensitive]
             ).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -233,9 +252,9 @@ struct VicuSession: Codable, Sendable, Equatable {
         switch target {
         case .alpaca(let environment):
             environment
-        case .longbridge:
-            (latestBrokerIdentity(where: { $0.brokerProvider == .longbridge && $0.oauthConnected })
-                ?? latestBrokerIdentity(where: { $0.brokerProvider == .longbridge }))?.tradeEnvironment
+        case .longbridge, .webull:
+            (latestBrokerIdentity(where: { $0.brokerProvider == target.provider && $0.oauthConnected })
+                ?? latestBrokerIdentity(where: { $0.brokerProvider == target.provider }))?.tradeEnvironment
                 ?? target.environment
         }
     }

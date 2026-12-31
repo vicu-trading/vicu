@@ -25,9 +25,10 @@ protocol BrokerGateway: Sendable {
     func fetchPortfolio(context: ActiveAccountContext) async throws -> BrokeragePortfolio
     func fetchPositions(context: ActiveAccountContext) async throws -> [Holding]
     func fetchOpenPosition(symbolOrAssetID: String, context: ActiveAccountContext) async throws -> Holding?
-    func closeOpenPosition(symbolOrAssetID: String, context: ActiveAccountContext) async throws -> AlpacaOrder
+    func closeOpenPosition(symbolOrAssetID: String, clientOrderID: String, limits: PositionCloseLimits?, context: ActiveAccountContext) async throws -> AlpacaOrder
 
     func fetchRecentOrders(context: ActiveAccountContext) async throws -> [AlpacaOrder]
+    func fetchOpenOrders(context: ActiveAccountContext) async throws -> [AlpacaOrder]
     func fetchSymbolOrders(
         symbol: String,
         after: Date?,
@@ -121,23 +122,33 @@ struct VicuTradingBrokerAdapter: BrokerGateway {
         let query = symbolOrAssetID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return nil }
         let positions = try await brokerage.getPortfolio(context: context).holdings
-        return positions.first { position in
+        return positions.filter { position in
             position.symbol.caseInsensitiveCompare(query) == .orderedSame
                 || position.assetID?.caseInsensitiveCompare(query) == .orderedSame
-        }
+        }.tradingPosition
     }
 
-    func closeOpenPosition(symbolOrAssetID: String, context: ActiveAccountContext) async throws -> AlpacaOrder {
+    func closeOpenPosition(symbolOrAssetID: String, clientOrderID: String, limits: PositionCloseLimits?, context: ActiveAccountContext) async throws -> AlpacaOrder {
         try await trading.closePosition(
             target: makeTarget(from: context),
-            symbolOrAssetID: symbolOrAssetID
+            symbolOrAssetID: symbolOrAssetID,
+            clientOrderID: clientOrderID,
+            limits: limits
         )
     }
 
     func fetchRecentOrders(context: ActiveAccountContext) async throws -> [AlpacaOrder] {
+        try await listOrders(status: "all", context: context)
+    }
+
+    func fetchOpenOrders(context: ActiveAccountContext) async throws -> [AlpacaOrder] {
+        try await listOrders(status: "open", context: context)
+    }
+
+    private func listOrders(status: String, context: ActiveAccountContext) async throws -> [AlpacaOrder] {
         try await trading.listOrders(
             target: makeTarget(from: context),
-            status: "all",
+            status: status,
             limit: 500,
             symbols: nil,
             after: nil,

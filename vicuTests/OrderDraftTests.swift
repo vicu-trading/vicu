@@ -542,7 +542,8 @@ final class TradeStoreEstimationTests: XCTestCase {
         quantity: String,
         quantityAvailable: String? = nil,
         marketValue: String = "1500.00",
-        currentPrice: String? = "150.00"
+        currentPrice: String? = "150.00",
+        side: String = "long"
     ) -> Holding {
         Holding(
             assetID: "asset-1",
@@ -553,7 +554,7 @@ final class TradeStoreEstimationTests: XCTestCase {
             quantity: quantity,
             quantityAvailable: quantityAvailable,
             averageEntryPrice: "140.00",
-            side: "long",
+            side: side,
             marketValue: marketValue,
             costBasis: "1400.00",
             unrealizedPL: "100.00",
@@ -750,6 +751,110 @@ final class TradeStoreEstimationTests: XCTestCase {
         XCTAssertEqual(regularWire.type, "market")
         XCTAssertNil(regularWire.limit_price)
         XCTAssertNil(regularWire.extended_hours)
+    }
+
+    func testStockSellIntentIsSentOnlyToBrokersThatNeedIt() throws {
+        func payload(position: Holding?, sendsIntent: Bool, extendedHours: Bool = false) throws -> AlpacaOrderRequest {
+            let store = TradeStore(
+                symbol: "AAPL", side: .sell, orderType: .market, sizingMode: .shares,
+                seed: TradeSeedContext(
+                    account: makeAccount(), asset: makeAsset(), position: position,
+                    latestQuote: makeQuote(bid: 99.90, ask: 100.00), latestTrade: makeTrade(price: 100.00)
+                )
+            )
+            store.setSendsStockSellIntent(sendsIntent)
+            store.setMarginEnabled(position == nil)
+            store.setExtendedHours(extendedHours)
+            store.setSimpleInputText("1")
+            return try store.resolvedSubmissionDraft(for: store.draft).requestPayload()
+        }
+        let held = makePosition(quantity: "10", quantityAvailable: "10")
+        XCTAssertEqual(try payload(position: held, sendsIntent: true).position_intent, "sell_to_close")
+        XCTAssertEqual(try payload(position: held, sendsIntent: true, extendedHours: true).position_intent, "sell_to_close")
+        XCTAssertEqual(try payload(position: nil, sendsIntent: true).position_intent, "sell_to_open")
+        XCTAssertNil(try payload(position: held, sendsIntent: false).position_intent)
+        XCTAssertNil(try payload(position: nil, sendsIntent: false).position_intent)
+    }
+
+    func testExplicitStockBuysCarryOnlyTheConfirmedClosingPositionKey() throws {
+        func store(_ position: Holding?) -> TradeStore {
+            let store = TradeStore(symbol: "AAPL", side: .buy, seed: TradeSeedContext(
+                account: makeAccount(), asset: makeAsset(), position: position,
+                latestQuote: makeQuote(bid: 99.90, ask: 100.00), latestTrade: makeTrade(price: 100.00)
+            ))
+            store.setSendsStockSellIntent(true)
+            store.setSimpleInputText("1")
+            return store
+        }
+        let opening = store(nil)
+        let buy = opening.resolvedSubmissionDraft(for: opening.draft)
+        XCTAssertEqual(buy.positionIntent, .buyToOpen)
+        XCTAssertNil(buy.positionKey)
+        var short = makePosition(quantity: "-3", quantityAvailable: "-2", side: "short")
+        short.positionKey = "lot-a"
+        let closing = store(short)
+        let cover = closing.resolvedSubmissionDraft(for: closing.draft)
+        let request = try PlaceOrderRequestDTO(
+            target: VicuAccountTargetDTO(provider: .webull, environment: .paper, identityID: "a"),
+            payload: cover.requestPayload(), positionKey: cover.positionKey
+        )
+        XCTAssertEqual(request.positionIntent, "POSITION_INTENT_BUY_TO_CLOSE")
+        XCTAssertEqual(request.positionKey, "lot-a")
+        var unsignedShort = makePosition(quantity: "3", quantityAvailable: "2", side: "short")
+        unsignedShort.positionKey = "lot-a"
+        let unsigned = store(unsignedShort)
+        XCTAssertEqual(unsigned.resolvedSubmissionDraft(for: unsigned.draft).positionIntent, .buyToClose)
+        short.closeRestricted = true
+        XCTAssertFalse(store(short).validation.canSubmit)
+    }
+
+    func testFractionalOrderLimitsEnforceWholeSharesAndMinimumMarketSize() throws {
+        let seed = TradeSeedContext(
+            account: makeAccount(), asset: makeAsset(), position: makePosition(quantity: "2.5", quantityAvailable: "2.5"),
+            latestQuote: makeQuote(bid: 99.90, ask: 100.00), latestTrade: makeTrade(price: 100.00)
+        )
+        let locale = Locale(identifier: "en")
+        let store = TradeStore(symbol: "AAPL", side: .sell, orderType: .market, sizingMode: .shares, seed: seed)
+        store.updateLocale(locale)
+        store.setLimitsFractionalOrders(true)
+        store.fillQuickAmount(percent: 1)
+        XCTAssertEqual(try store.resolvedSubmissionDraft(for: store.draft).requestPayload().qty, "2.5")
+        XCTAssertFalse(store.validation.canSubmit)
+        XCTAssertTrue(store.validation.errors.contains(L10n.Trade.fractionalAboveOneShare(locale: locale)))
+
+        store.prepareLimitOrder()
+        store.setLimitPriceText("100")
+        XCTAssertEqual(store.draft.quantityText, "2")
+        store.fillQuickAmount(percent: 1)
+        XCTAssertEqual(try store.resolvedSubmissionDraft(for: store.draft).requestPayload().qty, "2")
+
+        store.draft.quantityText = "0.5"
+        XCTAssertFalse(store.validation.canSubmit)
+
+        let buy = TradeStore(symbol: "AAPL", side: .buy, orderType: .market, sizingMode: .shares, seed: seed)
+        buy.updateLocale(locale)
+        buy.setLimitsFractionalOrders(true)
+        buy.setSimpleInputText("0.01")
+        XCTAssertFalse(buy.validation.canSubmit)
+        XCTAssertTrue(buy.validation.errors.contains(L10n.Trade.fractionalBuyBelowMinimum(locale: locale)))
+        buy.setSimpleInputText("0.5")
+        XCTAssertTrue(buy.validation.warnings.isEmpty)
+    }
+
+    func testPositionThatCannotBeTradedBySymbolBlocksSelling() {
+        let position = makePosition(quantity: "10", quantityAvailable: "10", side: Holding.unknownSide)
+        let store = TradeStore(
+            symbol: "AAPL", side: .sell, orderType: .market, sizingMode: .shares,
+            seed: TradeSeedContext(
+                account: makeAccount(), asset: makeAsset(), position: position,
+                latestQuote: makeQuote(bid: 99.90, ask: 100.00), latestTrade: makeTrade(price: 100.00)
+            )
+        )
+        store.setMarginEnabled(true)
+        store.setSimpleInputText("1")
+        XCTAssertFalse(store.canOpenShortPosition)
+        XCTAssertFalse(store.isShortSellModeActive)
+        XCTAssertFalse(store.validation.canSubmit)
     }
 
     func testTradeStoreDisablesExtendedHoursWhenUnsupported() throws {
@@ -1274,7 +1379,7 @@ final class TradeStoreEstimationTests: XCTestCase {
         let shortCoverSeed = TradeSeedContext(
             account: makeAccount(buyingPower: "5000.00", cash: "1000.00", nonMarginableBuyingPower: "1000.00"),
             asset: makeAsset(fractionable: false, marginable: true),
-            position: makePosition(quantity: "-10", quantityAvailable: "-10"),
+            position: makePosition(quantity: "-10", quantityAvailable: "-10", side: "short"),
             latestQuote: makeQuote(bid: 99.95, ask: 100.00),
             latestTrade: makeTrade(price: 100.00)
         )
@@ -1473,7 +1578,8 @@ final class TradeStoreEstimationTests: XCTestCase {
             quantity: "-10",
             quantityAvailable: "-10",
             marketValue: "-1000.00",
-            currentPrice: "100.00"
+            currentPrice: "100.00",
+            side: "short"
         )
         let seed = TradeSeedContext(
             account: makeAccount(buyingPower: "5000.00", cash: "200.00", nonMarginableBuyingPower: "200.00"),
@@ -2018,6 +2124,14 @@ final class TradeStoreEstimationTests: XCTestCase {
             underlyingPosition: makePosition(symbol: "NVDA", quantity: "250", quantityAvailable: "250")
         )
 
+        store.configureForTesting(account: account, requiresCashBuyingPower: true)
+        XCTAssertEqual(store.optionsBuyingPower, 1_500)
+        store.configureForTesting(
+            account: account,
+            position: makePosition(symbol: "NVDA261218C00140000", quantity: "5", quantityAvailable: "4"),
+            underlyingPosition: makePosition(symbol: "NVDA", quantity: "250", quantityAvailable: "250")
+        )
+
         XCTAssertEqual(store.midPrice, Decimal(string: "4.25"))
         XCTAssertEqual(store.draft.limitPriceText, "4.25")
         XCTAssertEqual(store.limitPriceDeltaFraction ?? 1, 0, accuracy: 0.0001)
@@ -2148,6 +2262,42 @@ final class OrderPerformanceLedgerTests: XCTestCase {
             source: nil,
             expiresAt: nil
         )
+    }
+
+    func testSharesBackingOtherCallsAndSalesCannotCoverAnotherCall() throws {
+        let call = "AAPL261218C00300000"
+        func holding(_ json: String) throws -> Holding {
+            try JSONDecoder().decode(Holding.self, from: Data(json.utf8))
+        }
+        func sell(_ symbol: String, _ quantity: String?, filled: String = "0", intent: String? = nil) -> AlpacaOrder {
+            makeOrder(
+                id: UUID().uuidString, symbol: symbol, assetClass: symbol == "AAPL" ? "us_equity" : "us_option", side: "sell",
+                positionIntent: intent, status: "new", quantity: quantity, filledQuantity: filled, filledAveragePrice: nil, filledAt: nil
+            )
+        }
+        func shares(_ positions: [Holding], _ orders: [AlpacaOrder] = []) -> Decimal? {
+            OrderPositionEffect.uncommittedShares(of: "AAPL", held: 500, positions: positions, openOrders: orders)
+        }
+        let stock = try holding(#"{"symbol":"AAPL","qty":"500","side":"long"}"#)
+        let shortCall = try holding(#"{"symbol":"\#(call)","qty":"-1","side":"short"}"#)
+        let longCall = try holding(#"{"symbol":"\#(call)","qty":"1","side":"long"}"#)
+        let combinedStock = try holding(#"{"symbol":"AAPL","qty_available":"100","side":"unknown","close_restricted":true}"#)
+        let combinedCall = try holding(#"{"symbol":"\#(call)","qty_available":"1","side":"unknown","close_restricted":true}"#)
+        let unreadable = try holding(#"{"symbol":"AAPL","side":"unknown","close_restricted":true}"#)
+
+        XCTAssertEqual(shares([stock]), 500)
+        XCTAssertEqual(shares([stock, shortCall]), 400)
+        XCTAssertEqual(shares([stock, combinedStock, combinedCall]), 500)
+        XCTAssertEqual(shares([stock, combinedCall]), 400)
+        XCTAssertNil(shares([stock, unreadable]))
+        XCTAssertEqual(shares([stock], [sell("AAPL", "150", filled: "50"), sell(call, "2", intent: "sell_to_open")]), 200)
+        XCTAssertEqual(shares([stock, longCall], [sell(call, "1", intent: "sell_to_close")]), 500)
+        XCTAssertEqual(shares([stock, longCall], [sell(call, "1"), sell(call, "1")]), 400)
+        XCTAssertEqual(shares([stock], [sell("MSFT", "100"), sell("AAPL261218P00300000", "1")]), 500)
+        XCTAssertNil(shares([stock], [sell("AAPL", "0")]))
+        var adjusted = sell("AAPL", "1", intent: "sell_to_open")
+        adjusted.nonstandard = true
+        XCTAssertNil(shares([stock], [adjusted]))
     }
 
     func testFIFORealizedPLAcrossMultipleBuyLotsIgnoresLivePrice() {
@@ -2869,7 +3019,8 @@ final class OrderPerformanceLedgerTests: XCTestCase {
             trailPrice: String? = nil,
             trailPercent: String? = nil,
             timeInForce: String? = "day",
-            extendedHours: Bool = false
+            extendedHours: Bool = false,
+            positionIntent: String? = nil
         ) -> AlpacaOrder {
             AlpacaOrder(
                 id: "ord-mod-1",
@@ -2895,7 +3046,7 @@ final class OrderPerformanceLedgerTests: XCTestCase {
                 orderType: type,
                 side: "buy",
                 type: type,
-                positionIntent: nil,
+                positionIntent: positionIntent,
                 timeInForce: timeInForce,
                 limitPrice: limitPrice,
                 stopPrice: stopPrice,
@@ -3023,6 +3174,20 @@ final class OrderPerformanceLedgerTests: XCTestCase {
                 locale: Locale(identifier: "en")
             )
         )
+
+        let closing = OrderModificationDraft(
+            order: makeOrder(quantity: "2", positionIntent: "buy_to_close"),
+            field: .limitPrice, restrictClosingQuantity: true
+        )
+        XCTAssertNil(closing.makeReplaceRequest(priceText: "105.50", quantityText: "3", timeInForce: .day))
+        XCTAssertEqual(closing.makeReplaceRequest(priceText: "105.50", quantityText: "1", timeInForce: .day)?.qty, "1")
+        let opening = OrderModificationDraft(
+            order: makeOrder(quantity: "2", positionIntent: "buy_to_open"),
+            field: .limitPrice, restrictClosingQuantity: true
+        )
+        XCTAssertEqual(opening.makeReplaceRequest(priceText: "105.50", quantityText: "3", timeInForce: .day)?.qty, "3")
+        let wholeShareDraft = OrderModificationDraft(order: fractionalOrder, field: .limitPrice, allowsFractionalQuantity: false)
+        XCTAssertEqual(wholeShareDraft.maxQuantityFractionDigits(allowsFractionalShares: true, timeInForce: .day), 0)
 
         let cryptoOrder = makeOrder(
             symbol: "SHIB/USD",

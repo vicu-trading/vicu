@@ -134,7 +134,7 @@ private struct OrdersList: View {
     private var ordersFingerprint: String {
         app.portfolio.orders
             .map {
-                "\($0.id)|\($0.summary)|\($0.filledQuantity ?? "")|\($0.filledAveragePrice ?? "")|\($0.limitPrice ?? "")|\($0.updatedAt ?? "")|\($0.createdAt ?? "")|\($0.submittedAt ?? "")|\($0.filledAt ?? "")|\($0.legs?.count ?? 0)"
+                "\($0.id)|\($0.summary)|\($0.filledQuantity ?? "")|\($0.filledAveragePrice ?? "")|\($0.limitPrice ?? "")|\($0.stopPrice ?? "")|\($0.isReadOnly)|\($0.positionIntent ?? "")|\($0.nonstandard == true)|\($0.contractMultiplier ?? "")|\($0.updatedAt ?? "")|\($0.createdAt ?? "")|\($0.submittedAt ?? "")|\($0.filledAt ?? "")|\($0.legs?.count ?? 0)"
             }
             .joined(separator: "\n")
     }
@@ -200,6 +200,10 @@ private struct OrdersList: View {
         .onChange(of: filterState) { _, newValue in
             reconcileTransientFilterTracking(with: newValue)
             filterPipeline.accept(newValue)
+        }
+        .onChange(of: app.activeAccountContext?.cacheScopeID) {
+            presentedSheet = nil
+            filterPipeline.acceptOrders(app.portfolio.orders)
         }
         .onChange(of: ordersFingerprint) { _, _ in
             filterPipeline.acceptOrders(app.portfolio.orders)
@@ -273,7 +277,14 @@ private struct OrdersList: View {
                         presentCancellationSheet(for: order)
                     },
                     onReplacePrice: { order, field in
-                        presentedSheet = .replacePrice(OrderModificationDraft(order: order, field: field))
+                        presentedSheet = .replacePrice(OrderModificationDraft(
+                            order: order,
+                            field: field,
+                            allowsTimeInForceChange: app.isBrokerFeatureEnabled(.timeInForceReplacement),
+                            allowsFractionalQuantity: !app.isBrokerFeatureEnabled(.fractionalOrderLimits),
+                            restrictClosingQuantity: app.isBrokerFeatureEnabled(.guardedPositionClose),
+                            accountScope: app.activeAccountContext?.cacheScopeID
+                        ))
                     },
                     onSelect: navigationPath.map { path in
                         { path.wrappedValue = [.order($0)] }

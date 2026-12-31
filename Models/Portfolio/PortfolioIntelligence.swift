@@ -124,7 +124,7 @@ struct PortfolioAllocationSegment: Identifiable, Sendable, Equatable {
     let value: Double
     let weight: Double
     let count: Int
-    let unrealizedPL: Double
+    let unrealizedPL: Double?
     var unpricedCount = 0
 
     var id: String { category.id }
@@ -135,9 +135,9 @@ struct PortfolioAllocationBreakdown: Sendable, Equatable {
     let totalGrossValue: Double
     let netEquity: Double
     let cashBalance: Double
-    let buyingPower: Double
-    let longMarketValue: Double
-    let shortMarketValue: Double
+    let buyingPower: Double?
+    let longMarketValue: Double?
+    let shortMarketValue: Double?
     let leverageRatio: Double
     let currencyCode: String
 }
@@ -155,7 +155,7 @@ struct PortfolioAttributionItem: Identifiable, Sendable, Equatable {
 struct PortfolioAttributionSummary: Sendable, Equatable {
     let topContributors: [PortfolioAttributionItem]
     let topDetractors: [PortfolioAttributionItem]
-    let totalUnrealizedPL: Double
+    let totalUnrealizedPL: Decimal?
 }
 
 struct PortfolioIntelligenceSnapshot: Sendable, Equatable {
